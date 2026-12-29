@@ -51,6 +51,8 @@ import me.meeshy.sdk.model.sticker.StickerTemplate
 import me.meeshy.sdk.model.sticker.StickerTemplateCatalog
 import me.meeshy.sdk.model.sticker.StickerTemplateFamily
 import me.meeshy.ui.R
+import me.meeshy.ui.component.kit.MeeshyGlassTone
+import me.meeshy.ui.component.kit.MeeshyProgressRing
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyRadius
@@ -64,13 +66,14 @@ public data class StickerLibraryThumb(public val id: String, public val model: A
 /**
  * « Mes stickers » tels que l'hôte les sert. [onPaste] : coller l'image du presse-papiers ; [onLift] : détourer le sujet
  * d'une photo. Chacun n'est remis que s'il AGIT ici (presse-papiers sans image, détourage non servi ⇒ `null`, la porte
- * n'est pas dessinée).
+ * n'est pas dessinée). [arriving] : les images choisies qui se préparent, montrées sous leur anneau (#26812).
  */
 @Immutable
 public class StickerLibraryShelf(
     public val items: List<StickerLibraryThumb>,
     public val onPaste: (() -> Unit)?,
     public val onLift: (() -> Unit)?,
+    public val arriving: List<StickerLibraryThumb> = emptyList(),
 )
 
 /**
@@ -193,7 +196,11 @@ internal fun LazyGridScope.libraryShelf(library: StickerLibraryShelf) {
     item(key = "library:header", span = { GridItemSpan(maxLineSpan) }, contentType = "libraryHeader") {
         LibraryHeader(library)
     }
+    items(library.arriving.size, key = { "library:arriving:${library.arriving[it].id}" }, contentType = { "arriving" }) { index ->
+        ArrivingSticker(library.arriving[index])
+    }
     if (library.items.isEmpty()) {
+        if (library.arriving.isNotEmpty()) return
         item(key = "library:empty", span = { GridItemSpan(maxLineSpan) }, contentType = "empty") {
             Text(
                 text = stringResource(R.string.sticker_library_empty),
@@ -212,6 +219,14 @@ internal fun LazyGridScope.libraryShelf(library: StickerLibraryShelf) {
                 AsyncImage(model = thumb.model, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.padding(4.dp))
             }
         }
+    }
+}
+
+@Composable
+private fun ArrivingSticker(thumb: StickerLibraryThumb) {
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        AsyncImage(model = thumb.model, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.size(StickerArtCellSize).padding(4.dp))
+        MeeshyProgressRing(progress = null, label = stringResource(R.string.media_preparing), diameter = 32.dp, scrim = true, tone = MeeshyGlassTone.Plain)
     }
 }
 

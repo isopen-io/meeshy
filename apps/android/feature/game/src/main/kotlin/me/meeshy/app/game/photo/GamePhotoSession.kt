@@ -105,6 +105,14 @@ class GamePhotoSession(
     var frozen: Bitmap? by mutableStateOf(null)
         private set
 
+    /** La photo choisie dans la galerie se lit (#26812) : l'écran le dit, et aucune prise ne part entre-temps. */
+    var openingGallery: Boolean by mutableStateOf(false)
+        private set
+
+    /** La photo choisie ne s'est pas lue ; un nouveau choix l'efface. */
+    var galleryUnreadable: Boolean by mutableStateOf(false)
+        private set
+
     /** L'emblème se pose : 0 → 1 pendant la frappe en place. */
     var strike: Float by mutableStateOf(0f)
         private set
@@ -210,7 +218,7 @@ class GamePhotoSession(
 
     /** Par la case du cadre ([CaptureZone.FRAME]) la prise part dans la galerie ; hors cadre, elle reste dans l'app. */
     suspend fun take(zone: CaptureZone) {
-        if (state != PhotoFlowState.Camera(PhotoCameraPhase.Live) || taking) return
+        if (state != PhotoFlowState.Camera(PhotoCameraPhase.Live) || taking || openingGallery) return
         taking = true
         try {
             val shot = camera.capture()
@@ -224,6 +232,20 @@ class GamePhotoSession(
         } finally {
             taking = false
         }
+    }
+
+    /** Une photo choisie dans la galerie : [read] la décode hors du fil principal, puis elle se frappe ; illisible, elle se dit. */
+    suspend fun openGalleryPhoto(read: suspend () -> Bitmap?) {
+        if (openingGallery) return
+        openingGallery = true
+        galleryUnreadable = false
+        val image = try {
+            read()
+        } finally {
+            openingGallery = false
+        }
+        if (state !is PhotoFlowState.Camera) return
+        if (image == null) galleryUnreadable = true else useGalleryPhoto(image)
     }
 
     suspend fun useGalleryPhoto(image: Bitmap) {

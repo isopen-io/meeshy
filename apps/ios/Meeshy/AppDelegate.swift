@@ -533,29 +533,7 @@ extension AppDelegate: @preconcurrency UNUserNotificationCenterDelegate {
                 await PushedMediaAutoSaveQueue.shared.drain()
             }
         }
-        let type = userInfo["type"] as? String ?? "unknown"
-        let conversationId = userInfo["conversationId"] as? String
-        let postId = userInfo["postId"] as? String
-
-        let socketConnected = MessageSocketManager.shared.isConnected
-        logger.info("Foreground notification: type=\(type) conversation=\(conversationId ?? "-") postId=\(postId ?? "-") socketConnected=\(socketConnected)")
-
-        // Socket vivant → le toast in-app (gaté par les préférences) prend le
-        // relais, pas de bannière native. Socket down → bannière système
-        // UNIQUEMENT si les préférences l'autorisent (master push, DND, toggle
-        // par catégorie), son/badge gatés par « Sons »/« Badges ».
-        let options = NotificationPresentationResolver.options(
-            socketConnected: socketConnected,
-            prefs: UserPreferencesManager.shared.notification,
-            rawType: userInfo["type"] as? String,
-            conversationType: userInfo["conversationType"] as? String,
-            conversationId: conversationId,
-            // iPad multi-fenêtre : une conversation affichée dans N'IMPORTE
-            // QUELLE fenêtre tait sa bannière, pas seulement la plus récente.
-            activeConversationId: conversationId.flatMap {
-                NotificationToastManager.shared.isConversationOpen($0) ? $0 : nil
-            } ?? MessageSocketManager.shared.activeConversationId
-        )
+        let options = foregroundPresentation(of: userInfo)
 
         // Un push de REMPLACEMENT (édition, réaction changée) annule la bannière d'avant AVANT
         // que la version d'après soit présentée — même règle que la NSE, pour
@@ -570,6 +548,33 @@ extension AppDelegate: @preconcurrency UNUserNotificationCenterDelegate {
             )
             completionHandler(options)
         }
+    }
+
+    private func foregroundPresentation(of userInfo: [AnyHashable: Any]) -> UNNotificationPresentationOptions {
+        let type = userInfo["type"] as? String ?? "unknown"
+        let conversationId = userInfo["conversationId"] as? String
+        let postId = userInfo["postId"] as? String
+
+        let socketConnected = MessageSocketManager.shared.isConnected
+        logger.info("Foreground notification: type=\(type) conversation=\(conversationId ?? "-") postId=\(postId ?? "-") socketConnected=\(socketConnected)")
+
+        // Socket vivant → le toast in-app (gaté par les préférences) prend le
+        // relais, pas de bannière native. Socket down → bannière système
+        // UNIQUEMENT si les préférences l'autorisent (master push, DND, toggle
+        // par catégorie), son/badge gatés par « Sons »/« Badges ».
+        return NotificationPresentationResolver.options(
+            socketConnected: socketConnected,
+            prefs: UserPreferencesManager.shared.notification,
+            rawType: userInfo["type"] as? String,
+            conversationType: userInfo["conversationType"] as? String,
+            conversationId: conversationId,
+            // iPad multi-fenêtre : une conversation affichée dans N'IMPORTE
+            // QUELLE fenêtre tait sa bannière, pas seulement la plus récente.
+            activeConversationId: conversationId.flatMap {
+                NotificationToastManager.shared.isConversationOpen($0) ? $0 : nil
+            } ?? MessageSocketManager.shared.activeConversationId,
+            isConversationProtected: conversationId.map { ConversationLockManager.shared.mayBeLocked($0) } ?? false
+        )
     }
 
     /// Called when the user interacts with a notification (tap, action button, etc.).

@@ -462,13 +462,13 @@ final class LentilleRowBehaviourAnchorTests: XCTestCase {
 
     // behaviour-matrix:L17
     /// Réel — volet « résolveur ConversationListEmptyBranch non modifié » :
-    /// les quatre cas restent exactement ceux d'avant la Lentille, aucun cas
-    /// ajouté ni retiré.
-    func test_L17_emptyBranchResolver_stillHasExactlyItsFourOriginalCases() throws {
+    /// les quatre cas d'avant la Lentille, dans leur ordre, puis le seul que les
+    /// archives et les chats protégés vides ont ajouté (#26776). Rien d'autre.
+    func test_L17_emptyBranchResolver_keepsItsFourOriginalCases_andTheEmptyShelf() throws {
         let code = normalizedCode(try listViewSource())
         XCTAssertTrue(
-            code.contains("enum ConversationListEmptyBranch: Equatable { case skeleton case searchNoResults case syncError case createFirstConversation }"),
-            "L17 : ConversationListEmptyBranch doit rester EXACTEMENT ces quatre cas, dans cet " +
+            code.contains("enum ConversationListEmptyBranch: Equatable { case skeleton case searchNoResults case syncError case createFirstConversation case emptyShelf(ConversationShelf) }"),
+            "L17 : ConversationListEmptyBranch doit rester EXACTEMENT ces cas, dans cet " +
             "ordre — le résolveur des branches vides n'a pas été modifié par la Lentille."
         )
     }

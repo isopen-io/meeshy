@@ -37,7 +37,9 @@ final class ExtensionShareDispatcher: ShareDispatching {
 
     private let shareId: String
     private let session: ShareSession?
-    private let staged: [ShareStagedMedia]
+    /// Chaque fichier copié, sous l'identifiant de sa tuile : il arrive après
+    /// l'ouverture de l'écran (`adopt`, #26812).
+    private var stagedById: [String: ShareStagedMedia]
     private let now: () -> Date
     private let sendShare: Send
     private let createDirect: CreateDirect
@@ -57,7 +59,7 @@ final class ExtensionShareDispatcher: ShareDispatching {
     init(
         shareId: String,
         session: ShareSession?,
-        staged: [ShareStagedMedia],
+        staged: [ShareStagedMedia] = [],
         now: @escaping () -> Date = Date.init,
         sendShare: @escaping Send = { share, session in await ShareSender.send(share: share, session: session) },
         createDirect: @escaping CreateDirect = { userId, session in await ExtensionShareDispatcher.createDirectConversation(with: userId, session: session) },
@@ -68,7 +70,7 @@ final class ExtensionShareDispatcher: ShareDispatching {
         )
         self.shareId = shareId
         self.session = session
-        self.staged = staged
+        stagedById = Dictionary(staged.map { ($0.relPath, $0) }, uniquingKeysWith: { first, _ in first })
         self.now = now
         self.sendShare = sendShare
         self.createDirect = createDirect
@@ -82,6 +84,9 @@ final class ExtensionShareDispatcher: ShareDispatching {
     /// Les fichiers copiés appartiennent désormais à une fiche : la fermeture ne
     /// doit plus les effacer.
     var holdsStagedMedia: Bool { hasAttemptedSend || !relayedConversationIds.isEmpty }
+
+    /// Un fichier vient d'être copié : il part sous l'identifiant de sa tuile.
+    func adopt(_ media: ShareStagedMedia, as id: String) { stagedById[id] = media }
 
     var createsGroups: Bool { false }
 
@@ -134,7 +139,7 @@ final class ExtensionShareDispatcher: ShareDispatching {
 
     /// Les pièces que l'utilisateur a gardées, dans l'ordre choisi à l'écran.
     func keptMedia(of subject: ShareSubject) -> [ShareStagedMedia] {
-        subject.incomingMediaIds.compactMap { id in staged.first { $0.relPath == id } }
+        subject.incomingMediaIds.compactMap { stagedById[$0] }
     }
 
     // MARK: - Une personne sans conversation

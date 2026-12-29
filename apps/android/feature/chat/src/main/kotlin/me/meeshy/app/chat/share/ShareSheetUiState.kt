@@ -1,20 +1,25 @@
 package me.meeshy.app.chat.share
 
 import androidx.compose.runtime.Immutable
+import kotlinx.coroutines.flow.StateFlow
 import me.meeshy.sdk.model.share.ShareDelivery
 import me.meeshy.sdk.model.share.ShareLimits
 import me.meeshy.sdk.model.share.ShareRecipient
 import me.meeshy.sdk.model.share.SharePlan
 import me.meeshy.sdk.model.share.SharePlanner
+import me.meeshy.sdk.model.share.SharePreparation
 import me.meeshy.sdk.model.share.ShareSendBarState
 import me.meeshy.sdk.model.share.ShareSheetState
 import me.meeshy.sdk.model.share.ShareSubject
 import me.meeshy.sdk.model.share.ShareWithdrawReason
+import me.meeshy.sdk.model.share.preparation
 
 /** Tout ce que l'écran de partage unique sait ; la vue le projette, elle ne relit aucun drapeau de protection. */
 @Immutable
 internal data class ShareSheetUiState(
     val subject: ShareSubject? = null,
+    /** Les pièces d'une autre app qui se copient encore, par clé, avec la part copiée que seul leur cercle suit (#26812). */
+    val preparing: Map<String, StateFlow<Float?>> = emptyMap(),
     val sheet: ShareSheetState = ShareSheetState(),
     val conversations: List<ShareRecipient> = emptyList(),
     val people: List<ShareRecipient> = emptyList(),
@@ -54,6 +59,9 @@ internal data class ShareSheetUiState(
     /** Au plus [ShareLimits.MAX_RECIPIENTS] destinataires : le onzième est refusé. */
     val selectionIsFull: Boolean get() = sheet.selection.size >= ShareLimits.MAX_RECIPIENTS
 
+    private val preparation: SharePreparation
+        get() = (subject as? ShareSubject.Incoming)?.preparation(preparing.keys) ?: SharePreparation.NONE
+
     val sendBar: ShareSendBarState?
-        get() = plan?.let { ShareSendBarState.of(it, sheet.selection, sheet.hasSent, online = !isOffline) }
+        get() = plan?.let { ShareSendBarState.of(it, sheet.selection, sheet.hasSent, online = !isOffline, preparation = preparation) }
 }

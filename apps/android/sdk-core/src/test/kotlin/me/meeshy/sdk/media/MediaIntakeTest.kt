@@ -7,6 +7,9 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.InputStream
+import java.util.concurrent.Callable
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.Executors
 
 /** #13553 — un média choisi se copie EN FLUX dans le cache privé : aucun tableau de sa taille, borne appliquée pendant la copie. */
 class MediaIntakeTest {
@@ -46,6 +49,25 @@ class MediaIntakeTest {
 
         assertThat(MediaIntake.copy(hostile, cache, "a.pdf", "application/pdf")).isNull()
         assertThat(MediaIntake.directory(cache).listFiles().orEmpty()).isEmpty()
+    }
+
+    /** #26812 — les pièces d'un même choix se copient ensemble : `mkdirs` rend faux à celle qui n'a pas créé le dossier. */
+    @Test
+    fun `copies started together on an empty cache are all kept`() {
+        val together = 3
+        val pool = Executors.newFixedThreadPool(together)
+        try {
+            repeat(300) {
+                val cache = folder.newFolder()
+                val gate = CyclicBarrier(together)
+                val copies = List(together) { rank ->
+                    pool.submit(Callable { gate.await(); MediaIntake.copy(zeros(8), cache, "$rank.jpg", "image/jpeg") })
+                }
+                assertThat(copies.map { it.get() }).doesNotContain(null)
+            }
+        } finally {
+            pool.shutdownNow()
+        }
     }
 
     @Test

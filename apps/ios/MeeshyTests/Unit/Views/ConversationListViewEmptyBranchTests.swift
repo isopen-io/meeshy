@@ -70,6 +70,22 @@ final class ConversationListViewEmptyBranchTests: XCTestCase {
         XCTAssertEqual(branch, .createFirstConversation)
     }
 
+    // Archives ou chats protégés ouverts sur rien (#26776) : jamais « créez-en une ».
+    func test_emptyBranch_openShelfWithNothingInIt_saysSo() {
+        for shelf in [ConversationShelf.archives, .protected] {
+            XCTAssertEqual(ConversationListView.emptyBranch(
+                loadState: .loaded, loadFailed: false, searchTextIsEmpty: true, emptiedShelf: shelf), .emptyShelf(shelf))
+        }
+    }
+
+    // Un chargement en échec ne dit pas « Aucun chat protégé » : il ne le sait pas.
+    func test_emptyBranch_openShelf_neverHidesAFailureNorASearch() {
+        XCTAssertEqual(ConversationListView.emptyBranch(
+            loadState: .loaded, loadFailed: true, searchTextIsEmpty: true, emptiedShelf: .protected), .syncError)
+        XCTAssertEqual(ConversationListView.emptyBranch(
+            loadState: .loaded, loadFailed: false, searchTextIsEmpty: false, emptiedShelf: .protected), .searchNoResults)
+    }
+
     func test_emptyBranch_offlineNoFailure_returnsCreateFirstConversation() {
         // `.offline` with a genuinely empty (not just stale) cache: no sync
         // failure signal was raised for THIS load, so it's a real empty state.

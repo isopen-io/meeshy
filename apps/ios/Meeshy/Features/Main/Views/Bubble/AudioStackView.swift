@@ -19,9 +19,9 @@ import MeeshyUI
 /// `onPlayAudio(track.id)` → the `ConversationAudioCoordinator` queue, which
 /// chains the tracks top to bottom.
 ///
-/// Language (#10678, #26314) : a row's own language pills choose THAT track only
-/// (the player's `externalLanguage`, per row) ; the shared footer's translation
-/// action speaks for the whole message.
+/// Language (#10678, #26780) : the flags at a row's foot and the shared footer's
+/// translation action speak for the whole message ; each track then plays that
+/// language when it has it, its own otherwise.
 struct AudioStackView: View {
     /// The audio attachments of THIS message (count > 1, all same message).
     let items: [MessageAttachment]
@@ -44,6 +44,7 @@ struct AudioStackView: View {
     let onShareFile: ((URL) -> Void)?
     let onShowTranslationDetail: ((String) -> Void)?
     let onPlayAudio: ((String) -> Void)?
+    var onChooseAudioLanguage: ((String) -> Void)? = nil
     /// Cold-open (F1) : forwardés à chaque page (`AudioMediaView`) — voir
     /// `BubbleStandardLayout.conversationName` / `.audioQueueTailProvider`.
     var conversationName: String? = nil
@@ -82,7 +83,8 @@ struct AudioStackView: View {
                 : AnyLayout(HStackLayout(spacing: MeeshySpacing.sm))
             foot {
                 if let onToggle = footerActions.onToggleTranslation {
-                    TranslationActionMark(action: footerModel.translation, listens: footerModel.listensToTranslation, tint: Color(hex: accentColor),
+                    TranslationActionMark(action: footerModel.translation, listens: footerModel.listensToTranslation,
+                                          face: .flag(originalLanguage: footerModel.originalLanguage), tint: Color(hex: accentColor),
                                           onToggle: onToggle, onExplore: footerActions.onExploreTranslation)
                         // Dite par les actions nommées de la bulle (`TranslationAccessibilityActions`).
                         .accessibilityHidden(true)
@@ -138,6 +140,7 @@ struct AudioStackView: View {
             footerModel: nil,
             footerActions: .none,
             onPlayAudio: onPlayAudio,
+            onChooseAudioLanguage: onChooseAudioLanguage,
             conversationName: conversationName,
             audioQueueTailProvider: audioQueueTailProvider,
             onOpenFullscreen: Self.fullscreenOpener(for: attachment, via: onOpenFullscreen)

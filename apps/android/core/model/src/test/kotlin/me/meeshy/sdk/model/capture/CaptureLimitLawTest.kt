@@ -56,4 +56,15 @@ class CaptureLimitLawTest {
     fun `sans plafond, une prise de deux heures court librement`() {
         assertThat(CaptureLimitLaw.onTick(7199.0, 7200.0, null)).isEqualTo(CaptureLimitTick.NONE)
     }
+
+    @Test
+    fun `la part du plafond deja prise va de 0 a 1, et n'existe pas sans plafond`() {
+        val voice = CaptureLimits.VOICE_RECORDING_MAX_SECONDS
+        assertThat(CaptureLimitLaw.fraction(0.0, voice)).isEqualTo(0f)
+        assertThat(CaptureLimitLaw.fraction(37.5, voice)).isEqualTo(0.5f)
+        assertThat(CaptureLimitLaw.fraction(90.0, voice)).isEqualTo(1f)
+        assertThat(CaptureLimitLaw.fraction(-1.0, voice)).isEqualTo(0f)
+        assertThat(CaptureLimitLaw.fraction(30.0, null)).isNull()
+        assertThat(CaptureLimitLaw.fraction(30.0, 0.0)).isNull()
+    }
 }

@@ -28,6 +28,7 @@ import me.meeshy.sdk.model.mediacache.MediaCacheCategory
 import me.meeshy.ui.component.media.ComposerLivePlayerState
 import me.meeshy.ui.component.media.ComposerLiveVideo
 import me.meeshy.ui.component.media.rememberComposerLivePlayer
+import me.meeshy.ui.component.media.rememberComposerPicture
 import me.meeshy.ui.component.retouch.rememberComposerLookAuthor
 import me.meeshy.ui.component.retouch.rememberStoryVideoLookEffects
 

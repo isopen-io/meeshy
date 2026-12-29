@@ -349,6 +349,8 @@ export function purgeAccountLocalData({
     `meeshy.translation-offer.${scope}`,
     /* La langue que chaque conversation retient (#26727) — `composeLanguageStorageKey`. */
     `meeshy.compose-language.${scope}`,
+    /* « Lecture automatique » du plein écran audio (#26782) — `audioAutoplayStorageKey`. */
+    `meeshy.audio-autoplay.${scope}`,
     /* L'épingle de l'ajout au Kernel sans code (#25160) — `kernelDepositPinKey`. */
     `meeshy.kernel-deposit-pin.${scope}`,
   ]);

@@ -24,12 +24,15 @@ import { swipeEngages } from './swipe';
  */
 export const ROW_SWIPE_MAX_ACTIONS = 3;
 export const ROW_SWIPE_CELL = 76;
-export const ROW_SWIPE_RUBBER_BAND = 0.18;
+/** Ce que la ligne cède au plus, passé ses boutons, si loin que tire le doigt (#26778). Mêmes valeurs que `SwipeRowRules` (iOS). */
+export const ROW_SWIPE_STRETCH_LIMIT = 48;
+/** La part du doigt suivie au premier pixel passé les boutons ; elle ne fait que baisser ensuite. */
+export const ROW_SWIPE_STRETCH_STIFFNESS = 0.3;
 export const ROW_SWIPE_SNAP_FRACTION = 0.35;
 /** En px/s, dans le sens de lecture. */
 export const ROW_SWIPE_SNAP_VELOCITY = 450;
 /**
- * LE BALAYAGE COMPLET (#26085) — forcer au-delà des boutons étire l'action du
+ * LE BALAYAGE COMPLET (#26085) — forcer au-delà des boutons arme l'action du
  * bord et la déclenche au lâcher. Mêmes valeurs que `SwipeRowRules` (iOS) et
  * `SwipeRowLaw` (Android).
  */
@@ -89,14 +92,18 @@ export function rowSwipeEngages(dx: number, dy: number): boolean {
   return swipeEngages(dx, dy, 'normal');
 }
 
-/** Le décalage à peindre : la ligne suit le doigt, au-delà de la zone comprise (#26085) ; un côté sans action résiste. */
+/**
+ * Le décalage à peindre : la ligne suit le doigt jusqu'au dernier bouton, puis freine de plus en plus sans jamais
+ * atteindre `ROW_SWIPE_STRETCH_LIMIT`. Un côté sans action freine dès le premier pixel. Le balayage complet s'arme à la
+ * distance du DOIGT (`rowSwipeArmed`), jamais à celle de la ligne freinée.
+ */
 export function rowSwipeOffset(params: { readonly base: number; readonly dx: number; readonly widths: RowSwipeWidths }): number {
-  const { base, dx, widths } = params;
-  const raw = base + dx;
-  if (raw === 0) return 0;
-  const zone = raw > 0 ? widths.leading : widths.trailing;
-  if (zone === 0) return dx * ROW_SWIPE_RUBBER_BAND;
-  return raw;
+  const position = params.base + params.dx;
+  const zone = position > 0 ? params.widths.leading : params.widths.trailing;
+  const excess = Math.abs(position) - zone;
+  if (excess <= 0) return position;
+  const stretch = ROW_SWIPE_STRETCH_LIMIT * (1 - 1 / ((excess * ROW_SWIPE_STRETCH_STIFFNESS) / ROW_SWIPE_STRETCH_LIMIT + 1));
+  return position > 0 ? zone + stretch : -(zone + stretch);
 }
 
 /** La distance qui arme l'action du bord : la moitié de la ligne, plafonnée, et toujours nettement au-delà des boutons. */

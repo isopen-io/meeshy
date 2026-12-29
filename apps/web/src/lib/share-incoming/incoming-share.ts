@@ -1,4 +1,4 @@
-import type { SendPayload } from '@/lib/send/send-sheet-plan';
+import { isArriving, type ShownFile, type ShownPayload } from '@/lib/send/arriving-file';
 import type { SendSheetRequest } from '@/lib/send/send-sheet-store';
 
 /**
@@ -10,10 +10,13 @@ import type { SendSheetRequest } from '@/lib/send/send-sheet-store';
  * décide ce que ce contenu devient.
  */
 export type IncomingShare = {
-  readonly files: readonly File[];
+  /** Lus, ou annoncés et encore en route (#26812). */
+  readonly files: readonly ShownFile[];
   readonly text: string;
   readonly title: string;
   readonly url: string;
+  /** Les noms des fichiers partagés que rien n'a pu lire : la feuille les dit. */
+  readonly lost?: readonly string[];
 };
 
 /**
@@ -21,7 +24,7 @@ export type IncomingShare = {
  * ne filtre pas toujours ; ce qu'on écarte ici, le site commun aux deux
  * entrées, ce sont les fichiers VIDES, qu'aucun envoi ne sait porter.
  */
-const isShareableFile = (file: File): boolean => file.size > 0;
+const isShareableFile = (file: ShownFile): boolean => isArriving(file) || file.size > 0;
 
 const HTTP_URL = /https?:\/\/[^\s<>"']+/i;
 
@@ -45,7 +48,7 @@ function textOf(share: IncomingShare): { readonly text: string; readonly link: s
  * le plan la poserait deux fois. Rien d'exploitable : `null`, et aucun écran
  * ne s'ouvre pour un partage vide.
  */
-export function payloadOfIncomingShare(share: IncomingShare): SendPayload | null {
+export function payloadOfIncomingShare(share: IncomingShare): ShownPayload | null {
   const files = share.files.filter(isShareableFile);
   if (files.length > 0) return { kind: 'files', files };
   const { text, link } = textOf(share);
@@ -56,15 +59,18 @@ export function payloadOfIncomingShare(share: IncomingShare): SendPayload | null
 /**
  * La demande que l'écran de partage reçoit : toujours « envoyer » (ce n'est
  * pas un message qu'on transfère). Le texte joint à des FICHIERS devient leur
- * légende (D9) ; « Plus d'options… » quand le partage porte une adresse.
+ * légende (D9) ; « Plus d'options… » quand le partage porte une adresse. Un
+ * fichier perdu se dit, même quand il ne reste rien d'autre à envoyer (#26812).
  */
 export function requestOfIncomingShare(share: IncomingShare): SendSheetRequest | null {
-  const payload = payloadOfIncomingShare(share);
+  const lost = [...(share.lost ?? []), ...share.files.filter((file) => !isShareableFile(file)).map((file) => file.name)];
+  const losses = lost.length === 0 ? {} : { lost };
+  const payload = payloadOfIncomingShare(share) ?? (lost.length === 0 ? null : { kind: 'files' as const, files: [] });
   if (payload === null) return null;
   if (payload.kind === 'files') {
     const { text, link } = textOf(share);
     const caption = [text, link ?? ''].filter((part) => part !== '').join('\n');
-    return { intent: 'share', payload, ...(caption === '' ? {} : { caption }) };
+    return { intent: 'share', payload, ...(caption === '' ? {} : { caption }), ...losses };
   }
-  return { intent: 'share', payload, ...(payload.kind === 'text' && payload.url !== undefined ? { moreOptions: { url: payload.url } } : {}) };
+  return { intent: 'share', payload, ...losses, ...(payload.kind === 'text' && payload.url !== undefined ? { moreOptions: { url: payload.url } } : {}) };
 }

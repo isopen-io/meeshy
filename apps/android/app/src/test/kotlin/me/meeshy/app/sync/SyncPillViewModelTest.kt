@@ -40,6 +40,7 @@ class SyncPillViewModelTest {
         val stopped = MutableSharedFlow<TypingEvent>(extraBufferCapacity = 8)
         val sent = MutableSharedFlow<Pair<String, String>>(extraBufferCapacity = 8)
         val open = MutableStateFlow<String?>(null)
+        val protectedIds = MutableStateFlow(emptySet<String>())
         val types = MutableStateFlow(mapOf("c1" to "direct", "c2" to "direct", "g1" to "group", "k1" to "community"))
         val prefs = InMemorySyncPillPreferencesStore()
         val game = SyncPillGameAnnouncements()
@@ -60,6 +61,8 @@ class SyncPillViewModelTest {
             override val selfId: String? = "me"
             override val openConversationId: Flow<String?> = open
             override val conversationTypes: Flow<Map<String, String>> = types
+            override fun isProtected(conversationId: String): Boolean = conversationId in protectedIds.value
+            override val protectedConversationIds: Flow<Set<String>> = protectedIds
         }
         val store = ConnectionStatusStore(online, socket, MutableStateFlow(0))
         val batteryItems = MutableSharedFlow<SyncPillBatteryItem>(extraBufferCapacity = 8)
@@ -437,6 +440,34 @@ class SyncPillViewModelTest {
         assertThat(vm.uiState.value.rows).hasSize(1)
         advanceTimeBy(SyncPillViewModel.TYPING_SAFETY_TIMEOUT_MS + 1)
         runCurrent()
+        assertThat(vm.uiState.value.rows).isEmpty()
+    }
+
+    @Test
+    fun `26802 la frappe dans une conversation protegee par un code ne s'annonce jamais`() = runTest {
+        val f = Fakes().apply { protectedIds.value = setOf("c1") }
+        val vm = viewModel(f)
+
+        f.started.emit(TypingEvent("c1", "u1", "ana"))
+        runCurrent()
+        assertThat(vm.uiState.value.rows).isEmpty()
+
+        f.started.emit(TypingEvent("c2", "u2", "bob"))
+        runCurrent()
+        assertThat(vm.uiState.value.rows.single().literalLabel).isEqualTo("@bob")
+    }
+
+    @Test
+    fun `26802 un code pose pendant qu'on y ecrit tait la frappe aussitot`() = runTest {
+        val f = Fakes()
+        val vm = viewModel(f)
+        f.started.emit(TypingEvent("c1", "u1", "ana"))
+        runCurrent()
+        assertThat(vm.uiState.value.rows.single().literalLabel).isEqualTo("@ana")
+
+        f.protectedIds.value = setOf("c1")
+        runCurrent()
+
         assertThat(vm.uiState.value.rows).isEmpty()
     }
 

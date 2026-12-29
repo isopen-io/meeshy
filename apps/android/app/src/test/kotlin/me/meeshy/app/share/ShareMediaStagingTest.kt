@@ -1,6 +1,11 @@
 package me.meeshy.app.share
 
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.database.Cursor
+import android.database.MatrixCursor
 import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import java.io.ByteArrayInputStream
@@ -17,6 +22,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 
@@ -69,6 +75,23 @@ class ShareMediaStagingTest {
         assertThat(media.relPath).isEqualTo("media-intake/share-share1-0.mp4")
         assertThat(staged("share-share1-0.mp4").length()).isEqualTo(3 * mib + 5)
         assertThat(stream.largestRequest).isAtMost(ShareStagingPolicy.COPY_BUFFER_BYTES)
+    }
+
+    @Test
+    fun `a folder that another copy has just created is no failure`() {
+        val uri = Uri.parse("content://com.example.gallery/a.jpg")
+        register(uri, VirtualStream(32))
+        val createdMeanwhile = object : File(directory.path) {
+            override fun mkdirs(): Boolean {
+                super.mkdirs()
+                return false
+            }
+        }
+
+        val result = ShareMediaStaging(context.contentResolver, createdMeanwhile, ShareStagingBudget(), { Long.MAX_VALUE })
+            .stage(uri, "share1", 0, "image/jpeg")
+
+        assertThat(result.outcome.getOrThrow().bytes).isEqualTo(32L)
     }
 
     @Test
@@ -226,5 +249,47 @@ class ShareMediaStagingTest {
         assertThat(staged("share-share10-0.mp4").exists()).isFalse()
         assertThat(budget.reservedBytes).isEqualTo(0L)
         assertThat(budget.reservedFiles).isEqualTo(0)
+    }
+
+    /** Une app qui annonce la taille et le type de ce qu'elle remet. */
+    class AnnouncingProvider : ContentProvider() {
+        override fun onCreate(): Boolean = true
+        override fun getType(uri: Uri): String = "image/png"
+        override fun query(uri: Uri, projection: Array<String>?, selection: String?, selectionArgs: Array<String>?, sortOrder: String?): Cursor =
+            MatrixCursor(arrayOf(OpenableColumns.SIZE)).apply { addRow(arrayOf<Any>(ANNOUNCED_BYTES)) }
+        override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+        override fun delete(uri: Uri, selection: String?, selectionArgs: Array<String>?): Int = 0
+        override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<String>?): Int = 0
+    }
+
+    private fun announced(name: String): Uri {
+        Robolectric.buildContentProvider(AnnouncingProvider::class.java).create("com.example.announcing")
+        return Uri.parse("content://com.example.announcing/$name")
+    }
+
+    private fun copiedParts(uri: Uri, shareId: String): List<Float?> {
+        val parts = mutableListOf<Float?>()
+        register(uri, VirtualStream(ANNOUNCED_BYTES))
+        staging().stage(uri, shareId, 0, "image/png") { part -> parts += part }
+        return parts
+    }
+
+    @Test
+    fun `a copy tells how much of the announced size is done, slice after slice`() {
+        assertThat(copiedParts(announced("a.png"), "share11")).containsExactly(0.25f, 0.5f, 0.75f, 1f).inOrder()
+    }
+
+    @Test
+    fun `a source that announces no size gives no part, so its ring turns without a number`() {
+        assertThat(copiedParts(Uri.parse("content://com.example.gallery/a.png"), "share12").toSet()).isEqualTo(setOf<Float?>(null))
+    }
+
+    @Test
+    fun `the type of a piece is known before its copy, even when a mixed share announces none`() {
+        assertThat(ShareMediaStaging.mimeOf(context.contentResolver, announced("b"), "*/*")).isEqualTo("image/png")
+    }
+
+    private companion object {
+        const val ANNOUNCED_BYTES = 4L * 64L * 1024L
     }
 }

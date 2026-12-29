@@ -235,6 +235,16 @@ final class KernelHomeLayoutTests: XCTestCase {
                        [.recents, .images, .videos, .documents, .music, .settings])
     }
 
+    /// #26777 — « Chats » suit « Récents » : au bout de la rangée, elle serait hors de l'écran. Quand on choisit une pièce à
+    /// envoyer, elle n'y est pas.
+    func test_chips_theKeptChatsFollowTheRecents_onlyWhenBrowsing() {
+        XCTAssertEqual(KernelHomeChip.scrolling(servesMessages: true, showsChats: true).prefix(3), [.recents, .chats, .messages])
+        XCTAssertEqual(KernelHomeChip.scrolling(servesMessages: false, showsChats: true).prefix(2), [.recents, .chats])
+        XCTAssertFalse(KernelHomeChip.scrolling(servesMessages: true).contains(.chats))
+        XCTAssertNil(KernelHomeChip.chats.folder)
+        XCTAssertTrue(KernelHomeChip.chats.isReadApart, "la recherche du panneau lit des pièces, pas des chats")
+    }
+
     func test_home_opensOnTheRecents() {
         XCTAssertEqual(KernelHomeChip.home, .recents)
     }

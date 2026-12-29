@@ -25,7 +25,12 @@ public enum class SwipeRowEdge { LEADING, TRAILING }
 public object SwipeRowLaw {
     public const val MAX_ACTIONS_PER_SIDE: Int = 3
     public const val ACTION_WIDTH_DP: Float = 76f
-    public const val RUBBER_FACTOR: Float = 0.18f
+
+    /** Ce que la ligne cede au plus, passe ses boutons, si loin que tire le doigt (#26778, iOS `SwipeRowRules`). */
+    public const val STRETCH_LIMIT_DP: Float = 48f
+
+    /** La part du doigt suivie au premier point passe les boutons ; elle ne fait que baisser ensuite. */
+    public const val STRETCH_STIFFNESS: Float = 0.3f
     public const val SNAP_THRESHOLD: Float = 0.35f
     public const val SNAP_VELOCITY: Float = 450f
     public const val MINIMUM_DISTANCE_DP: Float = 22f
@@ -42,26 +47,17 @@ public object SwipeRowLaw {
     public fun <T> capped(actions: List<T>): List<T> = actions.take(MAX_ACTIONS_PER_SIDE)
 
     /**
-     * Decalage visuel : au-dela de la zone d'action, l'elastique freine, sauf si le balayage complet est
-     * permis ([fullSwipe]) ou la ligne suit encore le doigt.
+     * Decalage visuel : la ligne suit le doigt jusqu'au dernier bouton, puis freine de plus en plus sans jamais atteindre
+     * [STRETCH_LIMIT_DP]. Un cote sans action freine des le premier point. Le balayage complet s'arme a la distance du
+     * DOIGT ([armedEdge]), jamais a celle de la ligne freinee.
      */
-    public fun effectiveOffset(
-        openOffset: Float,
-        drag: Float,
-        leadingWidth: Float,
-        trailingWidth: Float,
-        fullSwipe: Boolean = false,
-    ): Float {
-        val raw = openOffset + drag
-        if (raw > 0f) {
-            if (leadingWidth <= 0f) return drag * RUBBER_FACTOR
-            if (raw > leadingWidth && !fullSwipe) return leadingWidth + (raw - leadingWidth) * RUBBER_FACTOR
-        } else if (raw < 0f) {
-            if (trailingWidth <= 0f) return drag * RUBBER_FACTOR
-            val magnitude = -raw
-            if (magnitude > trailingWidth && !fullSwipe) return -(trailingWidth + (magnitude - trailingWidth) * RUBBER_FACTOR)
-        }
-        return raw
+    public fun effectiveOffset(openOffset: Float, drag: Float, leadingWidth: Float, trailingWidth: Float): Float {
+        val position = openOffset + drag
+        val zone = if (position > 0f) leadingWidth else trailingWidth
+        val excess = abs(position) - zone
+        if (excess <= 0f) return position
+        val stretch = STRETCH_LIMIT_DP * (1f - 1f / (excess * STRETCH_STIFFNESS / STRETCH_LIMIT_DP + 1f))
+        return if (position > 0f) zone + stretch else -(zone + stretch)
     }
 
     /** La distance qui arme l'action du bord : la moitie de la ligne, plafonnee, toujours au-dela des boutons. */

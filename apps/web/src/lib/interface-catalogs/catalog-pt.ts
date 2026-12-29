@@ -506,6 +506,7 @@ const pt = {
   'media.video.position': 'Posição de reprodução',
   'media.audio.position': 'Posição de reprodução',
   'media.audio.speed': 'Velocidade de reprodução',
+  'media.audio.autoplay': 'Reprodução automática',
   'media.video.position.value': '{elapsed} de {total}',
   'media.video.duration': 'Duração',
   'media.video.remaining': 'Tempo restante',

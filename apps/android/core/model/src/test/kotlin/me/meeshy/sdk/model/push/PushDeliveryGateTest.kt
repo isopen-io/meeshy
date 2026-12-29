@@ -21,7 +21,16 @@ class PushDeliveryGateTest {
         preferences: UserNotificationPreferences = UserNotificationPreferences(),
         focus: FocusFilterSnapshot = FocusFilterSnapshot.PERMISSIVE,
         now: LocalDateTime = awake,
-    ) = PushDeliveryContext(appInForeground, socketConnected, activeConversationId, preferences, focus, now)
+        isConversationProtected: Boolean = false,
+    ) = PushDeliveryContext(
+        appInForeground,
+        socketConnected,
+        activeConversationId,
+        preferences,
+        focus,
+        now,
+        isConversationProtected,
+    )
 
     @Test
     fun `un push autorise en arriere-plan leve une alerte sonore`() {
@@ -47,6 +56,14 @@ class PushDeliveryGateTest {
         val decision = PushDeliveryGate.decide(payload(), context(activeConversationId = "c1"))
 
         assertThat(decision).isEqualTo(PushDelivery.Alert(playSound = true))
+    }
+
+    @Test
+    fun `une conversation protegee par un code se tait au premier plan et reste annoncee en arriere-plan`() {
+        assertThat(PushDeliveryGate.decide(payload(), context(appInForeground = true, isConversationProtected = true)))
+            .isEqualTo(PushDelivery.Suppress)
+        assertThat(PushDeliveryGate.decide(payload(), context(isConversationProtected = true)))
+            .isEqualTo(PushDelivery.Alert(playSound = true))
     }
 
     @Test

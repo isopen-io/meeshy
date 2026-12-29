@@ -148,8 +148,9 @@ extension AudioFullscreenPage {
     /// Sinon, démarre une nouvelle session.
     ///
     /// **Dans les trois cas, la suite est celle du plein écran** (#10383) :
-    /// tous les vocaux reçus après celui-ci, dans l'ordre de réception — la fin
-    /// d'un vocal enchaîne donc sur la page voisine. Le conteneur rend la file
+    /// tous les vocaux reçus après celui-ci, dans l'ordre de réception. La fin
+    /// d'un vocal n'y passe que si « Lecture automatique » est activée (#26782) ;
+    /// un « suivant » touché, toujours. Le conteneur rend la file
     /// de la conversation (les non écoutés) en se refermant.
     func playThroughCoordinator(urlString: String) {
         let coordinator = ConversationAudioCoordinator.sharedForTesting

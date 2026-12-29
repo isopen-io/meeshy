@@ -49,6 +49,8 @@ import me.meeshy.sdk.model.composer.TrayEntryKind
 import me.meeshy.ui.component.composer.PieceRemoveBadge
 import me.meeshy.ui.component.kit.MeeshyGlassTone
 import me.meeshy.ui.component.kit.MeeshyProgressRing
+import me.meeshy.ui.component.media.ComposerVideoFrame
+import me.meeshy.ui.component.media.rememberComposerPicture
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyMediaChromeColors
 import me.meeshy.ui.theme.MeeshyRadius
@@ -232,7 +234,7 @@ private fun PreparingFace(name: String, item: PendingAttachment?, held: ImageBit
         val source = item?.sourceUri
         when {
             held != null -> HeldFace(held)
-            source != null -> AsyncImage(model = source, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(TILE_SIDE))
+            source != null -> AsyncImage(model = rememberComposerPicture(item.pictureOf(source)), contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.size(TILE_SIDE))
         }
         Box(Modifier.size(TILE_SIDE).background(Color.Black.copy(alpha = LOADING_VEIL)))
         MeeshyProgressRing(
@@ -244,6 +246,10 @@ private fun PreparingFace(name: String, item: PendingAttachment?, held: ImageBit
         )
     }
 }
+
+/** Coil ne sait pas lire une vidéo : sa première image se lit à la même adresse (#14705). */
+private fun PendingAttachment.pictureOf(source: String): Any =
+    if (type == PendingAttachmentType.VIDEO) ComposerVideoFrame(source) else source
 
 @Composable
 private fun PlaceFace() {

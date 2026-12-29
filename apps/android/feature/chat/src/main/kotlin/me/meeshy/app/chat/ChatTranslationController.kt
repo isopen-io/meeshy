@@ -153,9 +153,10 @@ internal class ChatTranslationController(
 
     // Montrer
 
-    /** [language] `null` : l'original. Une langue qui manque se demande. */
+    /** [language] `null`, ou celle du message (le drapeau d'origine d'un vocal, #26780) : l'original. Une langue qui manque se demande. */
     fun show(messageId: String, language: String?) {
-        speakOf(setOf(messageId), language)
+        val origin = messageOf(messageId)?.originalLanguage
+        speakOf(setOf(messageId), language?.takeUnless { it isSame origin })
         present(messageId, language)
     }
 

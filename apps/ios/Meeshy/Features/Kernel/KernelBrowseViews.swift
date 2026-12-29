@@ -270,6 +270,7 @@ struct KernelHomeChipsBar: View {
     let onShow: (KernelHomeChip) -> Void
     let onSettings: () -> Void
     var servesMessages = false
+    var showsChats = false
     @Environment(\.meeshyPanelExit) private var exit
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -283,7 +284,7 @@ struct KernelHomeChipsBar: View {
             : AnyLayout(HStackLayout(spacing: MeeshySpacing.xsPlus))
         layout {
             MeeshyChipRow(
-                KernelHomeChip.scrolling(servesMessages: servesMessages).map(Self.chip),
+                KernelHomeChip.scrolling(servesMessages: servesMessages, showsChats: showsChats).map(Self.chip),
                 selection: selected.map { [$0] } ?? [],
                 label: KernelHomeCopy.chips,
                 surface: .theme,
@@ -319,6 +320,7 @@ struct KernelHomeChipsBar: View {
     private static func chip(_ chip: KernelHomeChip) -> MeeshyChip<KernelHomeChip> {
         switch chip {
         case .recents: return MeeshyChip(id: chip, title: KernelHomeCopy.recents)
+        case .chats: return MeeshyChip(id: chip, title: KernelShelfCopy.folder)
         case .messages: return MeeshyChip(id: chip, title: KernelKeptCopy.folder)
         case .publications: return MeeshyChip(id: chip, title: KernelBookmarkCopy.folder)
         case .communities: return MeeshyChip(id: chip, title: KernelBookmarkCopy.communities)

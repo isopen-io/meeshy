@@ -78,6 +78,7 @@ Trois paliers, comptés sur le texte du champ :
 
 - I1. **Maintenir le micro** : la **rangée entière** ((+), champ, bouton de droite) devient **une longue capsule translucide** qui scintille sous le doigt, avec le point rouge, le compteur et l'onde ; **relâcher envoie aussitôt** ; **glisser jusqu'au bord droit annule** (indice « Glisser pour annuler » au bord, une haptique au franchissement) ; glisser vers le haut verrouille en mains libres, et la rangée revient. *(Retour porteur, #24624 : remplace « la bande devient une onde en miroir, glisser hors du micro annule » pour la phase de MAINTIEN seulement ; la prise mains libres garde la bande d'I2.)*
 - I2. **Toucher le micro** : la **même vue** dans la bande, sans tenir. Le micro **quitte le champ** ; le **point rouge du compteur devient ■**.
+  - *Amendé le 2026-12-28 (#26781)* : le temps qui reste avant le plafond se lit sur un **anneau autour du ■**, plus sur une barre ; pendant le maintien (I1), c'est un **cercle plus grand autour du point rouge** qui clignote. Orange et « encore N s » sur les dix dernières secondes.
 - I3. *(Retirée le 2026-12-19, #24927.)* Pendant l'enregistrement, **(+) reste (+)** : le ■ du spectre arrête déjà la prise, un × à gauche du champ le doublait.
 - I4. Le champ reste **libre** : on y écrit pendant l'enregistrement (placeholder « Écrire… »).
 - I5. L'icône photo (ou l'appui long sur (+)) ajoute une **photo ou une image** de la photothèque, qui se pose au-dessus de la bande.

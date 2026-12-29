@@ -1,0 +1,165 @@
+import XCTest
+@testable import Meeshy
+
+/// Un chat protégé rangé dans le Kernel (#26777) : il garde son code, quitte les chats protégés, et ne s'ouvre que depuis le
+/// Kernel. Le trousseau de cet appareil en tient la liste ; sans Kernel, les chats redeviennent protégés.
+@MainActor
+final class ConversationKernelLocksTests: XCTestCase {
+
+    private let chat = "0000000000000000000000e1"
+    private let other = "0000000000000000000000e2"
+
+    private final class Capability {
+        var hasKernel = true
+    }
+
+    private func makeSUT(vault: InMemoryConversationLockVault = InMemoryConversationLockVault(), defaults: UserDefaults? = nil,
+                         capability: Capability? = nil, purge: @escaping @MainActor (String) -> Void = { _ in }) -> ConversationLockManager {
+        let capability = capability ?? Capability()
+        return ConversationLockManager(vault: vault, defaults: defaults ?? UserDefaults(suiteName: "kernel-locks-\(UUID().uuidString)")!,
+                                       biometrics: StubBiometricUnlocker(), iterations: 1_000, purgeDeliveredBanners: purge,
+                                       isProtectedDataAvailable: { true }, hasKernel: { capability.hasKernel }, notificationCenter: NotificationCenter())
+    }
+
+    private func protect(_ ids: String..., in sut: ConversationLockManager) {
+        ids.forEach { sut.setLock(conversationId: $0, pin: "1234") }
+    }
+
+    func test_moveToKernel_aProtectedChat_leavesTheProtectedOnes_andStaysMasked() {
+        let sut = makeSUT()
+        protect(chat, other, in: sut)
+
+        XCTAssertTrue(sut.moveToKernel(chat))
+
+        XCTAssertEqual(sut.kernelConversationIds, [chat])
+        XCTAssertEqual(sut.protectedConversationIds, [other])
+        XCTAssertTrue(sut.isLocked(chat), "rangé, il garde son code : tout ce qui masque un contenu protégé le masque encore")
+        XCTAssertTrue(sut.opensThroughKernel(chat))
+        XCTAssertFalse(sut.opensThroughKernel(other))
+    }
+
+    func test_moveToKernel_aChatWithoutACode_isRefused() {
+        let sut = makeSUT()
+
+        XCTAssertFalse(sut.moveToKernel(chat))
+        XCTAssertTrue(sut.kernelConversationIds.isEmpty)
+    }
+
+    /// Un trousseau qui refuse l'écriture : le chat n'est pas annoncé rangé alors qu'il ne le serait plus au lancement suivant.
+    func test_moveToKernel_whenTheVaultRefuses_movesNothing() {
+        let vault = InMemoryConversationLockVault()
+        let sut = makeSUT(vault: vault)
+        protect(chat, in: sut)
+        vault.refusesWrites = true
+
+        XCTAssertFalse(sut.moveToKernel(chat))
+        XCTAssertEqual(sut.protectedConversationIds, [chat])
+    }
+
+    func test_moveToKernel_forgetsAnOpeningAlreadyGranted_andClearsItsBanners() {
+        var purged: [String] = []
+        let sut = makeSUT(purge: { purged.append($0) })
+        protect(chat, in: sut)
+        guard case .granted = sut.attemptLock(conversationId: chat, pin: "1234") else { return XCTFail("le code est le bon") }
+        purged = []
+
+        sut.moveToKernel(chat)
+
+        XCTAssertFalse(sut.admitsOpening(chat), "le code tapé avant de le ranger ne l'ouvre plus")
+        XCTAssertEqual(purged, [chat])
+    }
+
+    func test_theKeptChats_surviveARelaunch() {
+        let vault = InMemoryConversationLockVault(), defaults = UserDefaults(suiteName: "kernel-locks-\(UUID().uuidString)")!
+        let first = makeSUT(vault: vault, defaults: defaults)
+        protect(chat, in: first)
+        first.moveToKernel(chat)
+
+        XCTAssertEqual(makeSUT(vault: vault, defaults: defaults).kernelConversationIds, [chat])
+    }
+
+    func test_admitFromKernel_isWorthOneOpening() {
+        let sut = makeSUT()
+        protect(chat, other, in: sut)
+        sut.moveToKernel(chat)
+
+        sut.admitFromKernel(chat)
+        sut.admitFromKernel(other)
+
+        XCTAssertTrue(sut.admitsOpening(chat))
+        XCTAssertFalse(sut.admitsOpening(chat), "la suivante repasse par le Kernel")
+        XCTAssertFalse(sut.admitsOpening(other), "le Kernel n'ouvre que ce qu'il garde")
+    }
+
+    func test_removeFromKernel_givesTheChatBackToTheProtectedOnes_withItsCode() {
+        let sut = makeSUT()
+        protect(chat, in: sut)
+        sut.moveToKernel(chat)
+
+        XCTAssertTrue(sut.removeFromKernel(chat))
+
+        XCTAssertEqual(sut.protectedConversationIds, [chat])
+        XCTAssertTrue(sut.verifyLock(conversationId: chat, pin: "1234"))
+    }
+
+    func test_removingItsCode_takesTheChatOutOfTheKernelToo() {
+        let sut = makeSUT()
+        protect(chat, in: sut)
+        sut.moveToKernel(chat)
+
+        sut.removeLock(conversationId: chat)
+        protect(chat, in: sut)
+
+        XCTAssertTrue(sut.kernelConversationIds.isEmpty, "protégé de nouveau, il n'est pas rangé à l'insu de la personne")
+    }
+
+    /// « Déverrouiller tout » demande le code maître : il n'ouvre pas le Kernel, qui a le sien.
+    func test_removeLocksOutsideKernel_leavesTheKeptChats() {
+        let sut = makeSUT()
+        protect(chat, other, in: sut)
+        sut.moveToKernel(chat)
+
+        sut.removeLocksOutsideKernel()
+
+        XCTAssertFalse(sut.isLocked(other))
+        XCTAssertEqual(sut.kernelConversationIds, [chat])
+    }
+
+    func test_releaseKernelConversations_makesThemProtectedAgain() {
+        let sut = makeSUT()
+        protect(chat, other, in: sut)
+        sut.moveToKernel(chat)
+
+        sut.releaseKernelConversations()
+
+        XCTAssertEqual(sut.protectedConversationIds, [chat, other])
+    }
+
+    /// Une version de l'app, ou un serveur, sans Kernel : le chat serait introuvable. Il se retrouve avec les protégés.
+    func test_withoutAKernel_theKeptChatsAreProtectedOnes_andComeBackWithIt() {
+        let capability = Capability()
+        let sut = makeSUT(capability: capability)
+        protect(chat, in: sut)
+        sut.moveToKernel(chat)
+
+        capability.hasKernel = false
+        XCTAssertEqual(sut.protectedConversationIds, [chat])
+        XCTAssertFalse(sut.opensThroughKernel(chat))
+        XCTAssertFalse(sut.moveToKernel(chat))
+
+        capability.hasKernel = true
+        XCTAssertEqual(sut.kernelConversationIds, [chat])
+    }
+
+    func test_loggingOut_leavesNoTraceOfTheKeptChats() {
+        let vault = InMemoryConversationLockVault()
+        let sut = makeSUT(vault: vault)
+        protect(chat, in: sut)
+        sut.moveToKernel(chat)
+
+        sut.resetForLogout()
+
+        XCTAssertTrue(sut.kernelConversationIds.isEmpty)
+        XCTAssertFalse(vault.items.values.contains { $0.contains(chat) })
+    }
+}

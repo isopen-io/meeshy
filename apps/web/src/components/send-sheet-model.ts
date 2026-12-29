@@ -6,9 +6,10 @@ import type { PersonSummary } from '@/lib/api/friend-requests';
 import type { Conversation } from '@/lib/api/types';
 import { candidatesFor } from '@/lib/conversation-new/candidates';
 import type { SendSheetCatalogKey } from '@/lib/i18n-send-sheet-catalog';
+import type { ShownPayload } from '@/lib/send/arriving-file';
 import { sendRefusalOf, type SendRefusal } from '@/lib/send/forward-refusal';
 import { conversationEncrypted } from '@/lib/send/share-entry';
-import { targetKeyOf, type SendPayload, type SendPlanError, type SendPreview, type SendTarget } from '@/lib/send/send-sheet-plan';
+import { targetKeyOf, type SendPlanError, type SendPreview, type SendTarget } from '@/lib/send/send-sheet-plan';
 import type { TargetStatus } from '@/lib/send/send-sheet-run';
 import { avatarOf, initialsOf, participantAvatarOf, peerOf, presenceKeyOf, titleOf } from '@/lib/view/conversation';
 
@@ -322,7 +323,7 @@ function fromPreview(preview: SendPreview): PreviewView {
 }
 
 /** L'aperçu de CE QUI PART — `leaving` : combien de messages restent après le retrait (D6). */
-export function previewOf(payload: SendPayload, leaving?: number): PreviewView {
+export function previewOf(payload: ShownPayload, leaving?: number): PreviewView {
   switch (payload.kind) {
     case 'messages': {
       const count = leaving ?? payload.preview.count ?? payload.messages.length;

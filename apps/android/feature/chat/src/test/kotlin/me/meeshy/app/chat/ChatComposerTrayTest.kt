@@ -78,7 +78,7 @@ class ChatComposerTrayTest {
         override suspend fun delete(paths: Collection<String>) = Unit
     }
 
-    private class Previews : PendingMediaPreviewing {
+    private class Previews(private val events: MutableList<String>) : PendingMediaPreviewing {
         val kept = mutableListOf<Triple<String, String?, MessageEffects>>()
         override suspend fun keep(cmid: String, thumbnailPath: String?, effects: MessageEffects): String? {
             kept += Triple(cmid, thumbnailPath, effects)
@@ -89,6 +89,9 @@ class ChatComposerTrayTest {
         override suspend fun keepPlayable(cmid: String, item: MediaUploadItem, effects: MessageEffects): String? {
             playable += Triple(cmid, item.mimeType, effects)
             return "file:///previews/$cmid.voice.m4a".takeIf { item.mimeType.startsWith("audio/") }
+        }
+        override suspend fun keepSharp(cmid: String, item: MediaUploadItem, effects: MessageEffects) {
+            events += "sharp:$cmid"
         }
         override suspend fun release(attachments: List<ApiMessageAttachment>) = Unit
     }
@@ -140,7 +143,7 @@ class ChatComposerTrayTest {
         coEvery { uploads.enqueueAs(any(), any(), any(), any(), any(), any()) } coAnswers { events += "seal:${firstArg<String>()}" }
         val ingestor = Ingestor().also { if (!open) it.gate = CompletableDeferred() }
         val tray = ComposerTrayController(RuntimeEnvironment.getApplication(), ingestor)
-        val previews = Previews()
+        val previews = Previews(events)
         tray.attach(Host(this))
         val composer = ChatComposerController(
             scope = screenScope(),
@@ -236,6 +239,19 @@ class ChatComposerTrayTest {
             )
         }
         assertThat(attachments.captured.single().duration).isEqualTo(4_200)
+    }
+
+    @Test
+    fun `the bubble is posted before any photo is prepared at full size, which waits for every piece to be sealed`() = runTest {
+        val r = rig()
+        r.tray.stageBytes(byteArrayOf(1), "a.jpg", "image/jpeg")
+        r.tray.stageBytes(byteArrayOf(2), "b.jpg", "image/jpeg")
+        advanceUntilIdle()
+
+        r.composer.send()
+        advanceUntilIdle()
+
+        assertThat(r.events).containsExactly("bubble", "seal:upload-0", "seal:upload-1", "sharp:upload-0", "sharp:upload-1").inOrder()
     }
 
     @Test

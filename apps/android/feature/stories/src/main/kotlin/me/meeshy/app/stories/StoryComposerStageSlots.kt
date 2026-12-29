@@ -24,6 +24,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import me.meeshy.sdk.model.composer.ComposerFormat
 import me.meeshy.sdk.model.composer.ComposerLimitNotice
 import me.meeshy.sdk.model.composer.ComposerObjectKind
+import me.meeshy.ui.component.media.rememberComposerPicture
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.component.retouch.LocalComposerLookAuthor
 import me.meeshy.ui.component.retouch.rememberComposerLookAuthor
@@ -273,6 +274,8 @@ internal fun sceneNotice(state: StoryComposerUiState): String? = when (val error
     null, StoryPublishFailures.PUBLISH_FAILED -> publishFailedNotice(state.publishFailedFormats)
     StoryComposerUploadReducer.LOCATION_REFUSED -> stringResource(R.string.stories_composer_media_location_refused)
     StoryComposerUploadReducer.SLIDES_FULL -> stringResource(R.string.composer_slide_rail_capReached)
+    StoryComposerUploadReducer.INTAKE_BUSY -> stringResource(R.string.story_composer_incoming_busy)
+    StoryComposerUploadReducer.SOME_MEDIA_LOST -> stringResource(R.string.story_composer_incoming_some_lost)
     StoryComposerViewModel.MEDIA_FAILED -> stringResource(R.string.story_composer_incoming_failed)
     StoryComposerViewModel.STICKER_IMAGE_FAILED -> stringResource(R.string.story_sticker_image_failed)
     StoryComposerViewModel.SOUND_FAILED -> stringResource(R.string.story_sound_sheet_upload_failed)

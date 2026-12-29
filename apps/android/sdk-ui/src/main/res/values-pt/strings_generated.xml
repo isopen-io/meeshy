@@ -51,6 +51,7 @@
     <string name="audio_editor_use">Usar o áudio</string>
     <string name="audio_editor_volume_normal">Normal</string>
     <string name="audio_fullscreen_airplay">Transmitir para um dispositivo</string>
+    <string name="audio_fullscreen_autoplay">Reprodução automática</string>
     <string name="audio_fullscreen_dial">Posição na mensagem de voz</string>
     <string name="audio_fullscreen_language_choose">Traduzir o áudio</string>
     <string name="audio_fullscreen_transcription_action">Transcrever</string>

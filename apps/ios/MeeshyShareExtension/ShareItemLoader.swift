@@ -2,24 +2,12 @@ import Foundation
 import MeeshySDK
 import UniformTypeIdentifiers
 
-/// Les chargements lancés, un par fournisseur, dans l'ordre des fournisseurs.
-nonisolated struct ShareItemLoads: Sendable {
-    let tasks: [Task<ShareLoadOutcome, Never>]
-
-    func gather() async -> ShareGathered {
-        var outcomes: [ShareLoadOutcome] = []
-        for task in tasks { outcomes.append(await task.value) }
-        return ShareExtractionReduction.gathered(from: outcomes)
-    }
-}
-
 /// Charge ce que la feuille système a remis (#11134, #11064).
 ///
 /// **Le fournisseur ne quitte jamais l'appelant.** `NSItemProvider` n'est pas
 /// `Sendable` : chaque chargement est LANCÉ ici, de façon synchrone, et seul
 /// ce qui en sort traverse les fils — l'URL d'un fichier déjà copié, un texte,
-/// un lien. Les chargements courent en parallèle (le système les sert sur ses
-/// propres files) ; `ShareItemLoads.gather()` les relit dans l'ordre.
+/// un lien. `ShareIntake` décide lesquels courent ensemble (#26812).
 ///
 /// Chaque fichier est copié DANS la complétion de `loadFileRepresentation` :
 /// l'URL fournie est supprimée à son retour. Le dossier du partage n'est créé
@@ -34,42 +22,24 @@ nonisolated enum ShareItemLoader {
     typealias Deliver = @Sendable (ShareLoadOutcome) -> Void
     typealias ItemHandler = @Sendable ((any NSSecureCoding)?, (any Error)?) -> Void
 
-    static func start(
-        _ providers: [NSItemProvider],
-        shareId: String,
-        prepareMediaRoot: @escaping PrepareMediaRoot = { ShareMediaStaging.prepareMediaRoot(shareId: $0) },
-        sourcePolicy: ShareSourcePolicy = .live,
-        budget: ShareByteBudget = ShareByteBudget(limit: ShareLimits.maxTotalBytes)
-    ) -> ShareItemLoads {
-        let context = ShareStagingContext(shareId: shareId, prepareMediaRoot: prepareMediaRoot, sourcePolicy: sourcePolicy, budget: budget)
-        return ShareItemLoads(tasks: providers.enumerated().map { index, provider in
-            awaiting { deliver in load(provider, index: index, context: context, deliver: deliver) }
-        })
-    }
-
-    private static func awaiting(_ start: (@escaping Deliver) -> Void) -> Task<ShareLoadOutcome, Never> {
-        let (stream, continuation) = AsyncStream<ShareLoadOutcome>.makeStream(bufferingPolicy: .bufferingNewest(1))
-        start { outcome in
-            continuation.yield(outcome)
-            continuation.finish()
-        }
-        return Task {
-            for await outcome in stream { return outcome }
-            return .nothing
-        }
-    }
-
-    private static func load(_ provider: NSItemProvider, index: Int, context: ShareStagingContext, deliver: @escaping Deliver) {
-        switch ShareItemRepresentation.choose(from: provider.registeredTypeIdentifiers) {
+    /// Rend la progression du chargement d'un fichier, qui se suit et s'annule ;
+    /// `nil` pour un texte ou un lien.
+    static func load(
+        _ provider: NSItemProvider,
+        as representation: ShareItemRepresentation,
+        index: Int,
+        context: ShareStagingContext,
+        trace: ShareCopyTrace?,
+        deliver: @escaping Deliver
+    ) -> Progress? {
+        switch representation {
         case .media(let typeIdentifier), .file(let typeIdentifier):
-            _ = provider.loadFileRepresentation(
+            return provider.loadFileRepresentation(
                 forTypeIdentifier: typeIdentifier,
                 completionHandler: fileHandler(
                     typeIdentifier: typeIdentifier, suggestedName: provider.suggestedName,
-                    index: index, context: context, deliver: deliver)
+                    index: index, context: context, trace: trace, deliver: deliver)
             )
-        case .fileURL:
-            deliver(.staged(ShareStagingResult(index: index, outcome: .failure(.refusedSource))))
         case .link:
             provider.loadItem(
                 forTypeIdentifier: UTType.url.identifier, options: nil,
@@ -79,8 +49,19 @@ nonisolated enum ShareItemLoader {
             provider.loadItem(forTypeIdentifier: UTType.text.identifier, options: nil) { item, _ in
                 deliver(.payload(.text(asText(item))))
             }
-        case .unsupported:
-            deliver(.nothing)
+        case .fileURL, .unsupported:
+            deliver(immediateOutcome(of: representation, index: index) ?? .nothing)
+        }
+        return nil
+    }
+
+    /// Ce qui se sait sans rien charger : une URL de fichier nue se refuse, un
+    /// type inconnu ne rend rien.
+    static func immediateOutcome(of representation: ShareItemRepresentation, index: Int) -> ShareLoadOutcome? {
+        switch representation {
+        case .fileURL: return .staged(ShareStagingResult(index: index, outcome: .failure(.refusedSource)))
+        case .unsupported: return .nothing
+        case .media, .file, .link, .text: return nil
         }
     }
 
@@ -89,11 +70,12 @@ nonisolated enum ShareItemLoader {
         suggestedName: String?,
         index: Int,
         context: ShareStagingContext,
+        trace: ShareCopyTrace?,
         deliver: @escaping Deliver
     ) -> @Sendable (URL?, (any Error)?) -> Void {
         { url, error in
             deliver(.staged(context.stage(
-                url, error: error, typeIdentifier: typeIdentifier, index: index, suggestedName: suggestedName)))
+                url, error: error, typeIdentifier: typeIdentifier, index: index, suggestedName: suggestedName, trace: trace)))
         }
     }
 
@@ -148,10 +130,11 @@ nonisolated struct ShareStagingContext: Sendable {
     /// `suggestedName` : le nom que le fournisseur annonce, second candidat du
     /// nom d'origine après celui de la copie du système (#11531).
     func stage(
-        _ url: URL?, error: (any Error)?, typeIdentifier: String?, index: Int, suggestedName: String? = nil
+        _ url: URL?, error: (any Error)?, typeIdentifier: String?, index: Int, suggestedName: String? = nil,
+        trace: ShareCopyTrace? = nil
     ) -> ShareStagingResult {
         ShareStagingResult(index: index, outcome: copy(
-            url, error: error, typeIdentifier: typeIdentifier, index: index, suggestedName: suggestedName))
+            url, error: error, typeIdentifier: typeIdentifier, index: index, suggestedName: suggestedName, trace: trace))
     }
 
     private func copy(
@@ -159,8 +142,10 @@ nonisolated struct ShareStagingContext: Sendable {
         error: (any Error)?,
         typeIdentifier: String?,
         index: Int,
-        suggestedName: String?
+        suggestedName: String?,
+        trace: ShareCopyTrace?
     ) -> Result<ShareStagedMedia, ShareMediaStagingError> {
+        if trace?.isAbandoned == true { return .failure(.abandoned) }
         guard let url else { return .failure(.copyFailed(error?.localizedDescription ?? "aucune URL fournie")) }
         guard url.isFileURL, sourcePolicy.admits(url) else { return .failure(.refusedSource) }
         guard let mediaRoot = prepareMediaRoot(shareId) else { return .failure(.appGroupUnavailable) }
@@ -177,7 +162,8 @@ nonisolated struct ShareStagingContext: Sendable {
                 mime: ShareMediaStaging.mimeType(typeIdentifier: typeIdentifier, fileExtension: url.pathExtension),
                 freeBytes: ShareMediaStaging.availableCapacityBytes(at: mediaRoot),
                 budget: budget,
-                suggestedName: suggestedName
+                suggestedName: suggestedName,
+                trace: trace
             ))
         } catch let error as ShareMediaStagingError {
             return .failure(error)

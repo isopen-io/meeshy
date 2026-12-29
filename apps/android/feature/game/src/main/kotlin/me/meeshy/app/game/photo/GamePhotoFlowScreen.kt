@@ -94,6 +94,8 @@ import me.meeshy.sdk.model.game.photo.PhotoReferralFlame
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.game.MeeFigure
 import me.meeshy.ui.component.game.rememberGameHaptics
+import me.meeshy.ui.component.kit.MeeshyGlassTone
+import me.meeshy.ui.component.kit.MeeshyProgressRing
 import me.meeshy.ui.component.retouch.RetouchSourceDecoder
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
@@ -112,6 +114,8 @@ internal const val PHOTO_SAVE_TAG = "game.photo.save"
 internal const val PHOTO_SHARE_TAG = "game.photo.share"
 internal const val PHOTO_NOTICE_TAG = "game.photo.notice"
 internal const val PHOTO_CAMERA_FAILURE_TAG = "game.photo.camera.failure"
+internal const val PHOTO_GALLERY_OPENING_TAG = "game.photo.gallery.opening"
+internal const val PHOTO_GALLERY_FAILURE_TAG = "game.photo.gallery.failure"
 
 /** Les deux lignes du cadre et sa date, dans la langue de l'interface. */
 @Composable
@@ -166,7 +170,7 @@ fun GamePhotoFlowDialog(
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         uri ?: return@rememberLauncherForActivityResult
-        scope.launch { decodePicked(context, uri)?.let { session.useGalleryPhoto(it) } }
+        scope.launch { session.openGalleryPhoto { decodePicked(context, uri) } }
     }
     Dialog(
         onDismissRequest = session::close,
@@ -187,8 +191,7 @@ fun GamePhotoFlowDialog(
 }
 
 private suspend fun decodePicked(context: Context, uri: Uri) = withContext(Dispatchers.IO) {
-    runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
-        ?.let { RetouchSourceDecoder.decode(it, SOURCE_LONG_SIDE) }
+    RetouchSourceDecoder.decode(SOURCE_LONG_SIDE) { context.contentResolver.openInputStream(uri) }
 }
 
 /** Le contenu du déroulé, piloté par sa session — les gestes système (permission, galerie, partage) lui sont remis. */
@@ -309,8 +312,10 @@ private fun CameraStep(session: GamePhotoSession, phase: PhotoCameraPhase, onGal
                     is PhotoCameraPhase.Failed -> Unit
                 }
                 ScaledPhotoCanvas(session.moment, session.text, PhotoFormat.Story, PhotoBackground.Clear, Modifier.fillMaxSize())
+                if (session.openingGallery) GalleryOpening(Modifier.align(Alignment.Center))
             }
         }
+        if (session.galleryUnreadable) CameraNote(stringResource(me.meeshy.ui.R.string.media_unreadable), PHOTO_GALLERY_FAILURE_TAG)
         if (phase is PhotoCameraPhase.Failed) FailureNote(phase.reason)
         Row(
             Modifier.padding(bottom = MeeshySpacing.lg),
@@ -370,12 +375,30 @@ private fun FailureNote(reason: CameraFailure) {
         CameraFailure.Unsupported -> R.string.game_photo_camera_unsupported
         CameraFailure.Unavailable -> R.string.game_photo_camera_unavailable
     }
+    CameraNote(stringResource(text), PHOTO_CAMERA_FAILURE_TAG)
+}
+
+@Composable
+private fun CameraNote(text: String, tag: String) {
     Text(
-        stringResource(text),
-        Modifier.padding(horizontal = MeeshySpacing.xl).testTag(PHOTO_CAMERA_FAILURE_TAG),
+        text,
+        Modifier.padding(horizontal = MeeshySpacing.xl).testTag(tag),
         color = Color.White,
         fontWeight = FontWeight.Medium,
         textAlign = TextAlign.Center,
+    )
+}
+
+/** La photo choisie se copie et se décode : le cadre le dit au lieu de rester sur la caméra. */
+@Composable
+private fun GalleryOpening(modifier: Modifier) {
+    MeeshyProgressRing(
+        progress = null,
+        label = stringResource(me.meeshy.ui.R.string.media_preparing),
+        modifier = modifier.testTag(PHOTO_GALLERY_OPENING_TAG),
+        diameter = 64.dp,
+        scrim = true,
+        tone = MeeshyGlassTone.Plain,
     )
 }
 

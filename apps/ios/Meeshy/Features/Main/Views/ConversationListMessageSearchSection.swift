@@ -37,7 +37,7 @@ struct ConversationListMessageSearchSection: View {
                         .buttonStyle(MeeshyPointerButtonStyle())
                     }
                     if model.walksByItself { nextPageSentinel }
-                    if model.canLoadMore && model.awaitsGesture { searchFurther }
+                    if model.offersFurther { searchFurther }
                 }
             }
             .padding(.horizontal, MeeshySpacing.lg)
@@ -59,11 +59,11 @@ struct ConversationListMessageSearchSection: View {
         .id(model.nextCursor)
     }
 
-    /// La suite d'une recherche qui n'a rien montré, ou dont la page a échoué :
+    /// La suite d'une recherche qui n'a rien montré, dont la page a échoué, ou que le serveur n'a pas encore reçue :
     /// c'est le geste qui la relance, jamais le défilement seul (#16476).
     private var searchFurther: some View {
         Button {
-            Task { await model.loadMore() }
+            Task { await model.searchFurther() }
         } label: {
             Text(String(localized: "search.messages.further", defaultValue: "Chercher plus loin"))
                 .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))

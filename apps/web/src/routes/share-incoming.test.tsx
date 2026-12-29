@@ -4,7 +4,9 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 
 import { sessionStore } from '@/lib/api/session';
 import type { IncomingShare } from '@/lib/share-incoming/incoming-share';
+import { SHARE_FAILED_PATH } from '@/lib/share-incoming/share-target';
 import type { ShareEntryDeps } from '@/lib/share-incoming/web-entry';
+import { clearFeedbackPill, feedbackPillStore } from '@/lib/view/feedback-pill';
 import ShareIncomingScreen from '@/routes/share-incoming';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -33,6 +35,8 @@ afterEach(() => {
     sessionStore.getState().clearSession();
   });
   container.remove();
+  clearFeedbackPill();
+  window.history.replaceState(null, '', '/share');
 });
 
 const received: IncomingShare = { files: [], text: 'Bonjour', title: '', url: '' };
@@ -53,6 +57,10 @@ async function mount() {
     root.render(<ShareIncomingScreen deps={deps} />);
   });
   return { opened, navigations };
+}
+
+async function waitForPill(): Promise<void> {
+  for (let turn = 0; turn < 50 && feedbackPillStore.getState().current === null; turn += 1) await new Promise((resolve) => setTimeout(resolve, 5));
 }
 
 const signIn = () =>
@@ -83,5 +91,27 @@ describe('/share', () => {
     signIn();
     await mount();
     expect(container.textContent).toBe('');
+  });
+
+  test('pendant la lecture, un cercle indéterminé, nommé pour qui ne le voit pas (#26812)', async () => {
+    signIn();
+    await mount();
+    const ring = container.querySelector('[data-kit-progress-ring]');
+    expect(ring?.getAttribute('role')).toBe('progressbar');
+    expect(ring?.getAttribute('aria-label')).toBe('Chargement…');
+    expect(ring?.hasAttribute('aria-valuenow')).toBe(false);
+  });
+
+  test('un partage que le worker n’a pas pu ranger se dit, et l’accueil s’ouvre (#26812)', async () => {
+    signIn();
+    window.history.replaceState(null, '', SHARE_FAILED_PATH);
+    const { opened, navigations } = await mount();
+    await waitForPill();
+    expect(opened).toEqual([]);
+    expect(navigations).toEqual(['/chats']);
+    expect(feedbackPillStore.getState().current).toMatchObject({
+      kind: 'error',
+      message: 'Le partage n’a pas pu être reçu. Il faut le refaire depuis l’autre application.',
+    });
   });
 });

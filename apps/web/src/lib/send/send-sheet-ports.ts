@@ -1,3 +1,5 @@
+import type { StoreApi } from 'zustand/vanilla';
+
 import { forwardMessages } from '@/lib/api/forward';
 import { apiDeps, postMediaUploadDeps } from '@/lib/api/deps';
 import { createDirectConversation, createGroupConversation, type ConversationsDeps } from '@/lib/api/conversations';
@@ -12,7 +14,9 @@ import { createTextPost, publishFromAttachment, repostWithCaption } from '@/lib/
 import type { TusCheckpointStore } from '@/lib/api/tus-checkpoint';
 
 import { createMountedPieces, type MountedPieces } from './mounted-pieces';
-import type { SendSheetPorts } from './send-sheet-run';
+import { sendProgressStore, trackPreparation, type SendProgressState } from './send-progress';
+import type { ReadyMedia, SendSheetPorts } from './send-sheet-run';
+import { sharedPieceId } from './shared-piece-id';
 import { DIRECT_UPLOAD_LIMITS, type UploadBatchLimits } from './upload-batches';
 import { uploadPending } from './upload-pending';
 
@@ -38,6 +42,8 @@ export type SendSheetPortsParams = {
   readonly uploadLimits?: UploadBatchLimits;
   /** Les checkpoints de la reprise — IndexedDB par défaut, `null` pour les témoins. */
   readonly resumableCheckpoints?: TusCheckpointStore | null;
+  /** Où la feuille lit le cercle de chaque fichier (#26812) — le magasin des envois par défaut. */
+  readonly progress?: StoreApi<SendProgressState>;
 };
 
 /**
@@ -58,25 +64,22 @@ type UploadRoutes = {
   readonly prepare: ImagePreparer;
   readonly limits: UploadBatchLimits;
   readonly checkpoints?: TusCheckpointStore | null;
-  readonly pieces: SharedPieces;
+  /** Les fichiers que la passerelle a déjà gardés, d'un essai à l'autre. */
+  readonly mounted: MountedPieces;
+  readonly progress: StoreApi<SendProgressState>;
 };
 
-/** Ce qu'un partage retient d'un essai à l'autre : le nom de chaque fichier, et l'identifiant de ceux que la passerelle a gardés. */
-type SharedPieces = { readonly idOf: (file: File) => string; readonly mounted: MountedPieces };
+let shares = 0;
 
-let sharedPieces = 0;
-
-function createSharedPieces(): SharedPieces {
-  const ids = new WeakMap<File, string>();
-  const idOf = (file: File): string => {
-    const known = ids.get(file);
-    if (known !== undefined) return known;
-    sharedPieces += 1;
-    const fresh = `shared-${sharedPieces}`;
-    ids.set(file, fresh);
-    return fresh;
-  };
-  return { idOf, mounted: createMountedPieces() };
+/** Ouvre la progression d'UN téléversement de la feuille, et l'efface à sa fin, réussie ou non. */
+async function tracked<T>(progress: StoreApi<SendProgressState>, work: (shareId: string) => Promise<T>): Promise<T> {
+  shares += 1;
+  const shareId = `share-${shares}`;
+  try {
+    return await work(shareId);
+  } finally {
+    progress.getState().clear(shareId);
+  }
 }
 
 type Uploaded = ApiResult<{ readonly attachmentIds: readonly string[] }>;
@@ -84,21 +87,41 @@ type Uploaded = ApiResult<{ readonly attachmentIds: readonly string[] }>;
 /**
  * UN PARTAGE PART EN LOTS (#12974) — jusqu'à 100 fichiers et 5 Go
  * (`SHARE_LIMITS`), qu'aucune requête unique de la passerelle n'accepte : le
- * même téléversement que celui d'un message (`upload-pending.ts`), sans bulle
- * où montrer sa progression. Le premier refus arrête tout : un message ne part
+ * même téléversement que celui d'un message (`upload-pending.ts`), dont chaque
+ * tuile de la feuille montre la progression (#26812). Le premier refus arrête tout : un message ne part
  * jamais amputé. Les fichiers déjà gardés se retiennent, pour « Réessayer »
  * comme pour la destination suivante : seul le reste remonte (#26656).
  */
-async function uploadFiles(routes: UploadRoutes, files: readonly File[]): Promise<Uploaded> {
-  const pending = await routes.prepare.prepareUploads(files.map((file) => ({ file, localId: routes.pieces.idOf(file) })));
-  const transfer = {
-    media: routes.media,
-    limits: routes.limits,
-    mounted: routes.pieces.mounted,
-    ...(routes.checkpoints === undefined ? {} : { checkpoints: routes.checkpoints }),
-  };
-  const uploaded = await uploadPending({ deps: { ...routes.deps, transfer }, pending });
-  return uploaded.ok ? { ok: true, data: { attachmentIds: uploaded.ids } } : uploaded.failure;
+function uploadFiles(routes: UploadRoutes, files: readonly File[]): Promise<Uploaded> {
+  return tracked(routes.progress, async (shareId) => {
+    const pieces = files.map((file) => ({ file, localId: sharedPieceId(file) }));
+    const pending = await routes.prepare.prepareUploads(pieces, trackPreparation(routes.progress, shareId, pieces));
+    const transfer = {
+      media: routes.media,
+      limits: routes.limits,
+      mounted: routes.mounted,
+      progress: routes.progress,
+      ...(routes.checkpoints === undefined ? {} : { checkpoints: routes.checkpoints }),
+    };
+    const uploaded = await uploadPending({ deps: { ...routes.deps, transfer }, pending, clientMessageId: shareId });
+    return uploaded.ok ? { ok: true, data: { attachmentIds: uploaded.ids } } : uploaded.failure;
+  });
+}
+
+/** Le média d'une publication : la même tuile, le même cercle, par la reprise. */
+function uploadMedia(routes: Pick<UploadRoutes, 'media' | 'prepare' | 'progress'>, file: File): Promise<ApiResult<ReadyMedia>> {
+  return tracked(routes.progress, async (shareId) => {
+    const localId = sharedPieceId(file);
+    const onPrepared = trackPreparation(routes.progress, shareId, [{ file, localId }]);
+    const [{ uploadPostMedia }, prepared] = await Promise.all([import('@/lib/api/post-media-upload'), routes.prepare.prepare(file)]);
+    onPrepared({ file: prepared, localId });
+    return uploadPostMedia({
+      ...routes.media,
+      file: prepared,
+      uploadContext: 'story',
+      onProgress: (fraction) => routes.progress.getState().reportPiece(shareId, localId, fraction * prepared.size, prepared.size),
+    });
+  });
 }
 
 async function downloadFile(
@@ -120,7 +143,8 @@ export function createSendSheetPorts(params: SendSheetPortsParams): SendSheetPor
   const mediaDeps = params.media ?? postMediaUploadDeps;
   const fetchImpl = params.fetchImpl ?? fetch;
   const prepare = params.prepare ?? browserImagePreparer;
-  const pieces = createSharedPieces();
+  const progress = params.progress ?? sendProgressStore;
+  const mounted = createMountedPieces();
 
   return {
     online: params.online ?? browserOnline,
@@ -139,16 +163,13 @@ export function createSendSheetPorts(params: SendSheetPortsParams): SendSheetPor
         deps,
         media: mediaDeps,
         prepare,
-        pieces,
+        mounted,
+        progress,
         limits: params.uploadLimits ?? DIRECT_UPLOAD_LIMITS,
         ...(params.resumableCheckpoints === undefined ? {} : { checkpoints: params.resumableCheckpoints }),
       }, files),
     fetchFile: (media) => downloadFile(fetchImpl, media),
-    uploadMedia: async (file) => {
-      const { uploadPostMedia } = await import('@/lib/api/post-media-upload');
-      const result = await uploadPostMedia({ ...mediaDeps, file: await prepare.prepare(file), uploadContext: 'story' });
-      return result.ok ? { ok: true, data: result.data } : result;
-    },
+    uploadMedia: (file) => uploadMedia({ media: mediaDeps, prepare, progress }, file),
     publishMedia: async ({ format, media, caption }) => {
       const [{ buildStoryCanvasEffects, studioMediaKindOf }, { publishStory }, { storyMediaCaptionPayload }] = await Promise.all([
         import('@/lib/stories/story-document'),

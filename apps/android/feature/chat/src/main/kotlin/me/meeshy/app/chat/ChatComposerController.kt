@@ -767,7 +767,6 @@ internal class ChatComposerController(
             val name = piece.upload.fileName
             // Une pièce du Kernel n'écrit aucun aperçu en clair : sa bulle montre la version servie à l'accusé (#24444).
             val previews = pendingPreviews.takeIf { piece.item.held == null }
-            previews?.keepSharp(piece.cmid, piece.upload, effects)
             ApiMessageAttachment(
                 id = piece.cmid,
                 fileName = name,
@@ -801,6 +800,7 @@ internal class ChatComposerController(
             origin = textOrigin,
             beforeQueueing = { sealAndRelease(tray, batch, pieces, bubbleCid) },
         )
+        pieces.filter { it.item.held == null }.forEach { pendingPreviews.keepSharp(it.cmid, it.upload, effects) }
     }
 
     /** Scelle les octets de chaque pièce dans la file durable, sous la bulle [bubbleCid] ; sur échec, rien n'y reste. */

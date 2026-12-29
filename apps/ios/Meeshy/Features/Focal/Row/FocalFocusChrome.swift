@@ -79,7 +79,7 @@ struct FocalFocusChrome {
             if let translation = content.translation, !content.requiresVeil, translation.action != .none {
                 focusChip {
                     TranslationActionMark(
-                        action: translation.action, listens: translation.listens, tint: focusAccent,
+                        action: translation.action, listens: translation.listens, face: translation.markFace, tint: focusAccent,
                         onToggle: { actions.onSetActiveDisplayLanguage?(content.messageId, $0) },
                         onExplore: actions.onShowTranslationDetail.map { open in { open(content.messageId) } }
                     )

@@ -51,6 +51,7 @@
     <string name="audio_editor_use">استخدام الصوت</string>
     <string name="audio_editor_volume_normal">عادي</string>
     <string name="audio_fullscreen_airplay">البث إلى جهاز</string>
+    <string name="audio_fullscreen_autoplay">التشغيل التلقائي</string>
     <string name="audio_fullscreen_dial">الموضع في الرسالة الصوتية</string>
     <string name="audio_fullscreen_language_choose">ترجمة الصوت</string>
     <string name="audio_fullscreen_transcription_action">نسخ نصي</string>

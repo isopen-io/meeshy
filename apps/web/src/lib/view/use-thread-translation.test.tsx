@@ -13,12 +13,14 @@ import { askedThreadLanguageStore, currentThreadLanguages } from '@/lib/api/thre
 import type { Conversation, Message } from '@/lib/api/types';
 import { clearTranslationChoices, translationChoiceStore } from '@/lib/translation/choices';
 import { REQUEST_STORAGE_PREFIX, translationRequestStore } from '@/lib/translation/request-store';
+import { standingLanguageOf } from '@/lib/translation/standing-language';
 import { createActMounter } from '@/test-support/act-mount';
 import { stubGlobal, type RendreGlobal } from '@/test-support/global-patch';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { isolateInterfaceLanguage } from '@/test-support/interface-language-isolation';
 import { stubOnline } from '@/test-support/navigator-online';
 
+import { readMessage } from './message-translation';
 import { useThreadTranslation } from './use-thread-translation';
 
 isolateInterfaceLanguage();
@@ -195,6 +197,22 @@ test('choisir au pied d’une suite montre toute la suite dans cette langue', as
   expect([...translationChoiceStore.getState().byContent]).toEqual([['m-0', 'fr'], ['m-1', 'fr']]);
 });
 
+test('un vocal dont le lecteur offre déjà la langue laisse la marque de la suite au texte, et suit quand même son geste (#26779)', async () => {
+  const text = row('m-0', { originalLanguage: 'es' });
+  const voice = row('m-1', {
+    content: '',
+    originalLanguage: 'es',
+    translations: [],
+    attachments: [{ id: 'a-1', mimeType: 'audio/mp4', fileUrl: '/a-1', transcription: { type: 'audio', transcribedText: 'Hola', language: 'es' }, translations: { fr: { type: 'audio', transcription: 'Bonjour', url: '/fr' } } }],
+  } as never);
+  const api = await mount({ messages: [text, voice] });
+  const marks = () => [text, voice].map((message) => api().translationOf(message).action);
+  expect(marks()).toEqual(['translate', 'none']);
+  act(() => api().host.show(text, 'fr', ['m-0', 'm-1']));
+  expect([...translationChoiceStore.getState().byContent]).toEqual([['m-0', 'fr'], ['m-1', 'fr']]);
+  expect(marks()).toEqual(['show-original', 'none']);
+});
+
 describe('demander ce qui manque', () => {
   const real = sessionStore.getState().session;
   let restoreTransport: RendreGlobal = () => {};
@@ -221,6 +239,30 @@ describe('demander ce qui manque', () => {
     });
     expect(sent.filter(({ method }) => method === 'POST').map(({ body }) => body)).toMatchObject([{ targetLanguage: 'fr' }]);
     expect(Object.values(translationRequestStore.store.getState().entries).map(({ request: { state, target } }) => [target.id, state])).toEqual([['m-1', 'pending']]);
+  });
+
+  test('un vocal parlé dans une autre langue que son message : la choisir rend la voix de l’auteur, sans rien demander (#26780)', async () => {
+    /* Le message part dans la langue d'interface de l'auteur ; la transcription, elle, entend de l'anglais. */
+    const voice = row('m-2', {
+      content: '',
+      originalLanguage: 'es',
+      translations: [],
+      attachments: [{ id: 'a-1', mimeType: 'audio/mp4', fileUrl: '/a-1', transcription: { type: 'audio', transcribedText: 'Hello', language: 'en' }, translations: { fr: { type: 'audio', transcription: 'Bonjour', url: '/fr' } } }],
+    } as never);
+    const sent: HttpRequest[] = [];
+    sessionStore.setState({ session: { status: 'authenticated', user: { id: 'u-me', username: 'moi', systemLanguage: 'fr' }, token: 't' } as never });
+    await import('@/lib/translation/live');
+    restoreTransport = stubGlobal(apiDeps.transport, 'request', (input: HttpRequest) => {
+      sent.push(input);
+      return new Promise<never>(() => {});
+    });
+    const api = await mount({ messages: [voice] });
+    await act(async () => {
+      api().host.show(voice, 'en');
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    });
+    expect(standingLanguageOf(readMessage(voice))).toBe('en');
+    expect(sent.filter(({ method }) => method === 'POST')).toEqual([]);
   });
 
   test('une langue que le serveur a déjà se lit, elle ne se redemande pas (#26684)', async () => {

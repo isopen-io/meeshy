@@ -23,6 +23,7 @@ const itMediaViewer = {
   'media.audio.skip_back': 'Indietro di 10 secondi',
   'media.audio.skip_forward': 'Avanti di 10 secondi',
   'media.audio.transcript_empty': 'Nessuna trascrizione',
+  'media.audio.transcript_full': 'Trascrizione completa',
   'media.audio.languages': 'Ascolta in un’altra lingua',
   'media.audio.transcribe': 'Trascrivi',
   'media.audio.transcribing': 'Trascrizione in corso…',

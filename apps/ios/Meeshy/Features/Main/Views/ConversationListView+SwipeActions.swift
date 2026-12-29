@@ -20,10 +20,14 @@ nonisolated enum ConversationTrailingSwipe: Equatable, Sendable {
 /// Les actions de balayage d'une rangée de conversation : épingler à gauche —
 /// Sourdine et Verrouiller restent au menu d'appui long (directive porteur,
 /// #17242) ; le bord de fin suit `ConversationTrailingSwipe`.
+/// Dans « Chats protégés », le bord de tête range aussi dans le Kernel (#26777).
 /// Le view model porte les mutations.
 struct ConversationSwipeActions {
     let viewModel: ConversationListViewModel
     let currentUser: MeeshyUser?
+    /// « Chats protégés » est ouvert, et cet appareil sait ouvrir un Kernel.
+    var offersKernel = false
+    var keepInKernel: (Conversation) -> Void = { ConversationKernelMove.perform(on: $0.id, name: $0.displayName) }
 
     /// Labels des swipe actions précalculés UNE fois par vie de process.
     /// Les builders ci-dessous tournent pour CHAQUE conversation à CHAQUE
@@ -42,15 +46,23 @@ struct ConversationSwipeActions {
     }
 
     func leadingSwipeActions(for conversation: Conversation) -> [SwipeAction] {
-        [
-            SwipeAction(
-                icon: conversation.userState.isPinned ? "pin.slash.fill" : "pin.fill",
-                label: conversation.userState.isPinned ? SwipeLabels.unpin : SwipeLabels.pin,
-                color: MeeshyColors.pinnedBlue
-            ) {
-                Task { await viewModel.togglePin(for: conversation.id) }
-            }
-        ]
+        [pinAction(for: conversation)] + (offersKernel ? [kernelAction(for: conversation)] : [])
+    }
+
+    private func kernelAction(for conversation: Conversation) -> SwipeAction {
+        SwipeAction(icon: "lock.square.stack.fill", label: ConversationKernelCopy.action, color: MeeshyColors.indigo600) {
+            keepInKernel(conversation)
+        }
+    }
+
+    private func pinAction(for conversation: Conversation) -> SwipeAction {
+        SwipeAction(
+            icon: conversation.userState.isPinned ? "pin.slash.fill" : "pin.fill",
+            label: conversation.userState.isPinned ? SwipeLabels.unpin : SwipeLabels.pin,
+            color: MeeshyColors.pinnedBlue
+        ) {
+            Task { await viewModel.togglePin(for: conversation.id) }
+        }
     }
 
     func trailingSwipeActions(for conversation: Conversation) -> [SwipeAction] {

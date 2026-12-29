@@ -151,9 +151,12 @@ final class ConversationEpureTests: XCTestCase {
     /// Une clé dont un libellé quitte l'écran sans plus aucun lecteur est supprimée de TOUTES les langues.
     private static let deletedFromApp: [String] = [
         "conversation.lock.subtitle.confirmNewMasterPin",
+        "conversation.lock.subtitle.confirmRemoval",
         "conversation.lock.subtitle.enableBiometric",
+        "conversation.lock.subtitle.enterCurrentMasterPin",
         "conversation.lock.subtitle.reenterMasterPin",
         "conversation.lock.subtitle.unlockAll",
+        "conversation.lock.title.enableBiometric",
         "conversation.prefs.leave.message",
         "conversation.prefs.section.actions",
         "share.link.create.access.account_required.subtitle",
@@ -553,7 +556,7 @@ final class ConversationEpureTests: XCTestCase {
         let sheet = try code("Meeshy/Features/Main/Components/ConversationLockSheet.swift")
         XCTAssertTrue(sheet.contains("private var subtitleText: String?"))
         XCTAssertTrue(sheet.contains("if let subtitleText"))
-        XCTAssertEqual(sheet.components(separatedBy: "conversation.lock.subtitle.enterMasterPin").count - 1, 2, "déverrouiller tout et déverrouillage biométrique disent la même chose")
+        XCTAssertEqual(sheet.components(separatedBy: "conversation.lock.subtitle.enterMasterPin").count - 1, 1, "« Codes et protections » demande le code une seule fois")
         XCTAssertFalse(sheet.contains("reenterMasterPin"))
         XCTAssertFalse(sheet.contains("confirmNewMasterPin"))
         XCTAssertTrue(sheet.contains("conversation.lock.subtitle.chooseMasterPin"), "les sous-titres qui apprennent quelque chose (6 chiffres) restent")
@@ -931,7 +934,7 @@ final class ConversationEpureTests: XCTestCase {
 
     private static let pass4MasterPinKeys = [
         "conversation.lock.error.masterPinIncorrect", "conversation.lock.subtitle.authorizeLock", "conversation.lock.subtitle.chooseMasterPin",
-        "conversation.lock.subtitle.chooseNewMasterPin", "conversation.lock.subtitle.confirmRemoval", "conversation.lock.subtitle.enterCurrentMasterPin",
+        "conversation.lock.subtitle.chooseNewMasterPin",
         "conversation.lock.title.confirmMasterPin", "conversation.lock.title.createMasterPin", "conversation.lock.title.newMasterPin",
         "conversation.lock.title.removeMasterPin", "conversation.lock.title.verifyMasterPin", "conversation.lock.subtitle.enterMasterPin",
     ]

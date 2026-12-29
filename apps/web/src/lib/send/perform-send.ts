@@ -21,10 +21,10 @@ import { confirmedMessageOf, localMessageOf, type LocalMessage } from './local-m
 import type { SharedPlace } from './shared-place';
 import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
 import { entriesOf, type OutboxState } from './outbox-store';
-import type { SendProgressState } from './send-progress';
+import { trackPreparation, type SendProgressState } from './send-progress';
 import type { MountedPieces } from './mounted-pieces';
-import { cancellableUpload } from './send-cancel';
-import { uploadPending } from './upload-pending';
+import { cancellableUpload, unlessAborted } from './send-cancel';
+import { UPLOAD_ABORTED, uploadPending } from './upload-pending';
 import type { UploadBatchLimits } from './upload-batches';
 import type { TextOrigin } from './paste-route';
 
@@ -275,14 +275,12 @@ async function uploadPhase(params: {
     }
     return [];
   }
-  const uploaded = await cancellableUpload(message.clientMessageId, async (signal) =>
-    uploadPending({
-      deps,
-      pending: await (deps.prepare ?? browserImagePreparer).prepareUploads(upload.files),
-      clientMessageId: message.clientMessageId,
-      signal,
-    }),
-  );
+  const { clientMessageId } = message;
+  const onPrepared = trackPreparation(deps.transfer?.progress, clientMessageId, upload.files);
+  const uploaded = await cancellableUpload(clientMessageId, async (signal) => {
+    const pending = await unlessAborted((deps.prepare ?? browserImagePreparer).prepareUploads(upload.files, onPrepared), signal);
+    return pending === null ? { ok: false, failure: UPLOAD_ABORTED } : uploadPending({ deps, pending, clientMessageId, signal });
+  });
   deps.transfer?.progress.getState().clear(message.clientMessageId);
   if (!uploaded.ok) {
     deps.outbox.getState().markFailed(conversationId, message.clientMessageId, uploaded.failure);

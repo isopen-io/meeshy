@@ -85,11 +85,22 @@ final class SilentDoorsTests: XCTestCase {
         let archived = makeConversation(id: "c-arch", lastMessageAt: now, isArchivedByUser: true)
         let closed = makeConversation(id: "c-closed", lastMessageAt: now, isActive: false)
 
-        XCTAssertEqual(ConversationListEntry.recentConversationId(in: [older, archived, latest, closed]), "c-new")
+        XCTAssertEqual(ConversationListEntry.recentConversationId(in: [older, archived, latest, closed], scope: ConversationListScope()), "c-new")
+    }
+
+    /// Un chat protégé, ou rangé dans le Kernel, est lui aussi hors de la liste : le raccourci n'y mène pas (#26776).
+    func test_recentConversation_skipsWhatIsPutAway() {
+        let now = Date()
+        let listed = makeConversation(id: "c-libre", lastMessageAt: now.addingTimeInterval(-60))
+        let locked = makeConversation(id: "c-code", lastMessageAt: now)
+        let kept = makeConversation(id: "c-coffre", lastMessageAt: now)
+        let scope = ConversationListScope(protected: ["c-code"], inKernel: ["c-coffre"])
+
+        XCTAssertEqual(ConversationListEntry.recentConversationId(in: [kept, locked, listed], scope: scope), "c-libre")
     }
 
     func test_recentConversation_withNoConversation_isNil() {
-        XCTAssertNil(ConversationListEntry.recentConversationId(in: []))
+        XCTAssertNil(ConversationListEntry.recentConversationId(in: [], scope: ConversationListScope()))
     }
 
     // MARK: - Sans compte

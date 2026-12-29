@@ -8,9 +8,17 @@ import MeeshyUI
 /// page works even when the source conversation is archived or offline.
 struct StarredMessagesView: View {
     @ObservedObject private var store: StarredMessagesStore
-    init(store: StarredMessagesStore = .shared) {
+    private let contentLocks: @MainActor () -> Set<String>
+    @State private var lockedIds: Set<String>
+
+    init(store: StarredMessagesStore = .shared,
+         contentLocks: @escaping @MainActor () -> Set<String> = { ConversationLockManager.shared.contentLockedConversationIds }) {
         self.store = store
+        self.contentLocks = contentLocks
+        _lockedIds = State(initialValue: contentLocks())
     }
+
+    private var snapshots: [StarredMessageSnapshot] { store.shown(hiding: lockedIds) }
     @Environment(\.dismiss) private var dismiss
     @Environment(\.isPresented) private var isPresented
     @Environment(\.meeshyPanelDismiss) private var panelDismiss
@@ -27,7 +35,7 @@ struct StarredMessagesView: View {
         ZStack {
             theme.backgroundPrimary.ignoresSafeArea()
 
-            if store.snapshots.isEmpty {
+            if snapshots.isEmpty {
                 emptyState
             }
 
@@ -44,11 +52,14 @@ struct StarredMessagesView: View {
                 content: { rows }
             )
         }
+        .onReceive(NotificationCenter.default.publisher(for: .conversationContentLocksDidChange).receive(on: DispatchQueue.main)) { _ in
+            lockedIds = contentLocks()
+        }
     }
 
     private var rows: some View {
         LazyVStack(spacing: MeeshySpacing.smPlus) {
-            ForEach(store.snapshots) { snapshot in
+            ForEach(snapshots) { snapshot in
                 Button { navigate(to: snapshot) } label: {
                     StarredRow(snapshot: snapshot, isDark: theme.mode.isDark)
                 }
@@ -73,10 +84,10 @@ struct StarredMessagesView: View {
     /// qui ne s'y dessinerait pas deux fois. Absent sur une liste vide.
     @ViewBuilder
     private var moreOptionsMenu: some View {
-        if !store.snapshots.isEmpty {
+        if !snapshots.isEmpty {
             Menu {
                 Button(role: .destructive) {
-                    store.clearAll()
+                    store.clearAll(keeping: lockedIds)
                 } label: {
                     Label(String(localized: "starred.messages.remove_all", defaultValue: "Tout retirer", bundle: .main), systemImage: "star.slash.fill")
                 }

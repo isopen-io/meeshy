@@ -6,6 +6,8 @@ import java.io.File
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.float
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -88,6 +90,19 @@ class MeeshyTranslationMarkTest {
             assertWithMessage("$row").that(values.toggleInk.name.lowercase()).isEqualTo(row.word("encreVerbe"))
             assertWithMessage("$row").that(values.acceptsToggle).isEqualTo(row.getValue("toucher").jsonPrimitive.boolean)
         }
+    }
+
+    @Test
+    fun `contre un drapeau, chaque etat a son petit signe, et le repos aucun - les vecteurs communs`() {
+        val rows = vectors.getValue("drapeau").jsonArray.map { it.jsonObject }
+        assertThat(rows.map { it.word("etat") }).containsExactlyElementsIn(statuses.keys)
+        rows.forEach { row ->
+            val values = resolve(density = MeeshyTranslationMarkDensity.Action, status = statuses.getValue(row.word("etat")))
+            assertWithMessage("$row").that(values.flagSign?.name?.lowercase()).isEqualTo(row.getValue("signe").jsonPrimitive.contentOrNull)
+        }
+        val measures = vectors.getValue("mesures").jsonObject
+        assertThat(MeeshyTranslationMarkRecipe.FLAG_SIZE_SP).isEqualTo(measures.getValue("drapeau").jsonPrimitive.float)
+        assertThat(MeeshyTranslationMarkRecipe.FLAG_SIGN_SIZE_DP).isEqualTo(measures.getValue("signeDrapeau").jsonPrimitive.float)
     }
 
     @Test

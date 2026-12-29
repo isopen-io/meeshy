@@ -205,4 +205,20 @@ final class ExtensionShareDispatcherTests: XCTestCase {
         XCTAssertTrue(sut.holdsStagedMedia)
         XCTAssertFalse(sut.createsGroups, "D12 n'est pas offert dans l'extension")
     }
+
+    /// Les fichiers arrivent après l'ouverture de l'écran (#26812) : chacun part
+    /// sous l'identifiant de sa tuile, et une pièce pas encore copiée ne part pas.
+    func test_aFileCopiedAfterTheScreenOpened_leavesUnderItsTile() {
+        let sut = ExtensionShareDispatcher(shareId: "cid_1", session: session, remembersEndToEnd: { _ in false })
+        let subject = ShareSubject.incoming(ShareIncoming(media: ["cid_1/1", "cid_1/0"].map {
+            ShareIncomingMedia(id: $0, mimeType: "image/jpeg", bytes: 0, fileURL: nil, isReady: false)
+        }, text: nil))
+        XCTAssertEqual(sut.keptMedia(of: subject), [])
+
+        sut.adopt(photo, as: "cid_1/0")
+        XCTAssertEqual(sut.keptMedia(of: subject), [photo])
+
+        sut.adopt(video, as: "cid_1/1")
+        XCTAssertEqual(sut.keptMedia(of: subject), [video, photo], "l'ordre choisi à l'écran")
+    }
 }

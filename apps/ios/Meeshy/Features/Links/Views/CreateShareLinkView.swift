@@ -78,7 +78,7 @@ struct CreateShareLinkView: View {
     // MARK: - Conversations filtrées (pas de DM)
 
     private var sharableConversations: [Conversation] {
-        conversationListViewModel.conversations.filter { $0.type != .direct }
+        conversationListViewModel.shelves.scope.nameable(conversationListViewModel.conversations).filter { $0.type != .direct }
     }
 
     // MARK: - Étape 2 : « Règle ton lien de partage » (planche `Lien-Creer`)

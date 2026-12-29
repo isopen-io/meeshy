@@ -58,6 +58,28 @@ struct MeeshyTranslationMarkStatusTests {
         #expect(MeeshyTranslationMark.actionLineLimit(at: .accessibility5) == 2)
     }
 
+    // MARK: - Le drapeau à la place du verbe (#26779)
+
+    @Test("contre un drapeau, chaque état a son petit signe ; au repos, le drapeau suffit")
+    func flag_followsTheVectors() throws {
+        let rows = try KitAtomVectors.rows(Self.file, "drapeau")
+        #expect(rows.count == 5)
+        for row in rows {
+            let recipe = Self.recipe(try Self.status(try #require(row["etat"] as? String)))
+            #expect(recipe.flagSign?.rawValue == row["signe"] as? String, "\(row)")
+            #expect(recipe.flagSign == .ring || recipe.flagSign == nil || recipe.flagSign?.systemImage != nil, "\(row)")
+        }
+    }
+
+    @Test("le drapeau et son signe ont les mesures des vecteurs, et la cible fait 44 pt sans les prendre à la rangée")
+    func flag_measuresAndTarget() throws {
+        let measures = try #require(try KitAtomVectors.load(Self.file)["mesures"] as? [String: Double])
+        #expect(MeeshyTranslationMarkRecipe.flagSize == measures["drapeau"])
+        #expect(MeeshyTranslationMarkRecipe.flagSignSize == measures["signeDrapeau"])
+        let side = Self.recipe(.ready).tapTarget - 2 * MeeshyTranslationMarkRecipe.actionOverflow
+        #expect(side == MeeshyTranslationMarkRecipe.flagSize, "un drapeau occupe sa place, le reste de la cible déborde")
+    }
+
     @Test("« Explorer les langues » vient du kit")
     @MainActor
     func explore_isTheWordOfTheNamedAction() throws {

@@ -110,6 +110,24 @@
     inset-inline: -8px;
   }
 
+  /* LE DRAPEAU SEUL (#26779) — il ne dessine que lui-même ; sa zone tactile déborde jusqu'à la cible, dans les deux sens. */
+  .kit-translation[data-flag] .kit-translation__toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.1875rem;
+    font-size: var(--kit-translation-flag);
+    line-height: 1;
+  }
+
+  .kit-translation[data-flag] .kit-translation__toggle::after {
+    inset-inline: min(0px, calc((100% - var(--kit-translation-target)) / 2));
+  }
+
+  .kit-translation[data-flag] .kit-translation__glyph {
+    inline-size: var(--kit-translation-flag-sign);
+    block-size: var(--kit-translation-flag-sign);
+  }
+
   .kit-translation__toggle:active {
     transform: scale(var(--kit-translation-pressed));
     opacity: var(--kit-translation-pressed-opacity);

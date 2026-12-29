@@ -13,7 +13,9 @@ struct KernelHomeView: View {
     var mode: KernelRootView.Mode = .browse
     var showsExit = true
     let onExit: () -> Void
-    @State private var shown: KernelHomeChip = .home
+    /// `nil` : rien n'est encore touché, l'accueil montre ce pour quoi on l'a ouvert.
+    @State private var shown: KernelHomeChip?
+    @Environment(\.kernelOpensOn) private var opensOn
     @State private var settings = false
     @State private var viewing: KernelEntry?
     @State private var selection = KernelSelection()
@@ -40,7 +42,8 @@ struct KernelHomeView: View {
 
     var body: some View {
         VStack(spacing: MeeshySpacing.md) {
-            KernelHomeChipsBar(selected: searchesEverywhere ? nil : current, onShow: show, onSettings: { settings = true }, servesMessages: model.servesMessages)
+            KernelHomeChipsBar(selected: searchesEverywhere ? nil : current, onShow: show, onSettings: { settings = true },
+                               servesMessages: model.servesMessages, showsChats: deliver == nil)
                 .padding(.top, MeeshySpacing.sm)
             content.frame(maxHeight: .infinity)
             bottomBar
@@ -66,8 +69,8 @@ struct KernelHomeView: View {
     }
 
     /// Les messages et les liens gardés n'ont pas de nom à chercher ; un Kernel vide non plus.
-    private var isSearchable: Bool { !current.isKept && !listed.isEmpty }
-    private var searchesEverywhere: Bool { panelQuery?.everywhere == true && !current.isKept }
+    private var isSearchable: Bool { !current.isReadApart && !listed.isEmpty }
+    private var searchesEverywhere: Bool { panelQuery?.everywhere == true && !current.isReadApart }
 
     /// La recherche du panneau, tant qu'elle a un texte.
     private var search: KernelSearch? {
@@ -81,7 +84,10 @@ struct KernelHomeView: View {
         }
     }
 
-    private var current: KernelHomeChip { shown.isKept && !model.servesMessages ? .home : shown }
+    private var current: KernelHomeChip {
+        let chip = shown ?? opensOn
+        return KernelHomeChip.scrolling(servesMessages: model.servesMessages, showsChats: deliver == nil).contains(chip) ? chip : .home
+    }
 
     /// Ce qui demande de relire : un compte servi, un dossier qui devient lisible ou change de code.
     private var decodeKey: String {
@@ -91,7 +97,9 @@ struct KernelHomeView: View {
     }
 
     @ViewBuilder private var content: some View {
-        if current == .messages {
+        if current == .chats {
+            KernelChatsShelf(model: model)
+        } else if current == .messages {
             KernelKeptList(model: model, deletes: deliver == nil)
         } else if current == .publications || current == .communities {
             KernelBookmarkList(model: model, bookmarks: bookmarks, folder: current == .communities ? .communities : .publications,

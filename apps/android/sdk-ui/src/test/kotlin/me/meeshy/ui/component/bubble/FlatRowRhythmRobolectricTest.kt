@@ -13,6 +13,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -162,10 +163,10 @@ class FlatRowRhythmRobolectricTest {
             Probe("script", content("script", translation = inFrench), FocalRowDensity.SCRIPT, withGroupLanguage),
             Probe("focal", content("focal", translation = inFrench), FocalRowDensity.FOCAL, withGroupLanguage),
         )
-        inside("script", hasText(verb)).assertExists()
-        inside("focal", hasText(verb)).assertExists()
-        val scriptBelow = row("script").bottom - inside("script", hasText(verb)).getUnclippedBoundsInRoot().bottom
-        val focalBelow = row("focal").bottom - inside("focal", hasText(verb)).getUnclippedBoundsInRoot().bottom
+        inside("script", hasContentDescription(verb)).assertExists()
+        inside("focal", hasContentDescription(verb)).assertExists()
+        val scriptBelow = row("script").bottom - inside("script", hasContentDescription(verb)).getUnclippedBoundsInRoot().bottom
+        val focalBelow = row("focal").bottom - inside("focal", hasContentDescription(verb)).getUnclippedBoundsInRoot().bottom
         val expected = FocalRowRhythm.focal.paddingVertical - FocalRowRhythm.script.paddingVertical
         assertThat((focalBelow - scriptBelow).value).isWithin(0.5f).of(expected.toFloat())
     }

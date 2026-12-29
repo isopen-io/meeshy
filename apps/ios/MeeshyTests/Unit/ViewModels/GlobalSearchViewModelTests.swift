@@ -40,7 +40,8 @@ final class GlobalSearchViewModelTests: XCTestCase {
         socialSocket: MockSocialSocket? = nil,
         socialEvents: MockSocialEventsV2Reporter? = nil,
         communityService: MockCommunityService = MockCommunityService(),
-        myCommunities: [MeeshyCommunity] = []
+        myCommunities: [MeeshyCommunity] = [],
+        protectedCode: String? = nil
     ) throws -> (
         sut: GlobalSearchViewModel,
         mockAPI: MockAPIClientForApp,
@@ -59,7 +60,8 @@ final class GlobalSearchViewModelTests: XCTestCase {
             messageSocket: messageSocket ?? MockMessageSocket(),
             socialSocket: socialSocket ?? MockSocialSocket(),
             socialEvents: socialEvents ?? MockSocialEventsV2Reporter(),
-            communities: GlobalSearchCommunitySource(service: communityService, mine: { myCommunities })
+            communities: GlobalSearchCommunitySource(service: communityService, mine: { myCommunities }),
+            isProtectedCode: { $0 == protectedCode }
         )
         return (sut, mockAPI, mockUserService, mockAuthManager)
     }
@@ -423,6 +425,37 @@ final class GlobalSearchViewModelTests: XCTestCase {
     }
 
     // MARK: - Recent Searches Tests
+
+    // MARK: - Le code des chats protégés, tapé ici par erreur (#26798)
+
+    func test_theProtectedCode_isNeitherSearched_norSent() async throws {
+        let (sut, api, users, _) = try makeSUT(protectedCode: "nuage")
+
+        await sut.performSearch(query: "nuage")
+
+        XCTAssertEqual(api.requestCount, 0)
+        XCTAssertTrue(api.paginatedCursors.isEmpty)
+        XCTAssertEqual(users.searchUsersCallCount + users.searchCallCount, 0)
+        XCTAssertFalse(sut.hasSearched)
+    }
+
+    func test_theProtectedCode_isNotKeptInTheRecentSearches() throws {
+        let (sut, _, _, _) = try makeSUT(protectedCode: "nuage")
+
+        for text in ["soleil", " nuage "] { sut.addToRecentSearches(text) }
+
+        XCTAssertEqual(sut.recentSearches, ["soleil"])
+    }
+
+    /// Cherché avant de devenir le code : la liste le perd, le disque aussi.
+    func test_aRecentSearchThatBecameTheCode_isForgotten() throws {
+        UserDefaults.standard.set(["nuage", "soleil"], forKey: defaultsKey)
+
+        let (sut, _, _, _) = try makeSUT(protectedCode: "nuage")
+
+        XCTAssertEqual(sut.recentSearches, ["soleil"])
+        XCTAssertEqual(UserDefaults.standard.stringArray(forKey: defaultsKey), ["soleil"])
+    }
 
     func test_addToRecentSearches_addsNewEntry() throws {
         let (sut, _, _, _) = try makeSUT()

@@ -8,7 +8,7 @@ import type { UploadOutcome } from './upload-pending';
  * que la file durable ne rejoue pas seule — `outbox-durability.ts`), et les
  * pièces déjà montées restent (`mounted-pieces.ts`).
  *
- * Seul le temps où des OCTETS PARTENT s'annule : dès l'accusé du téléversement,
+ * Seul le temps où la pièce se PRÉPARE et où ses octets PARTENT s'annule : dès l'accusé du téléversement,
  * la requête du message est lancée et sa confirmation peut arriver — la règle de
  * `discardSend` (un envoi en vol ne s'abandonne pas) y reprend ses droits.
  */
@@ -23,6 +23,15 @@ export function abortSend(clientMessageId: string): boolean {
   if (controller === undefined) return false;
   controller.abort();
   return true;
+}
+
+/** Attend un travail qu'aucun transport ne sait interrompre (la compression) : l'annulation rend `null` aussitôt. */
+export function unlessAborted<T>(work: Promise<T>, signal: AbortSignal): Promise<T | null> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) return resolve(null);
+    signal.addEventListener('abort', () => resolve(null), { once: true });
+    work.then(resolve, reject);
+  });
 }
 
 export async function cancellableUpload(

@@ -9,7 +9,6 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -25,7 +24,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.meeshy.feature.stories.R
 import me.meeshy.sdk.media.MediaIntake
@@ -122,13 +120,9 @@ private fun StorySceneViewfinder(scene: StorySceneCapture, modifier: Modifier) {
 @Composable
 internal fun rememberStorySceneCapture(opening: ComposerOpening, viewModel: StoryComposerViewModel): StorySceneCapture {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     return remember(opening, viewModel) {
         fun captured(result: CameraResult, replacing: String?) {
-            scope.launch {
-                val item = withContext(NonCancellable + Dispatchers.IO) { context.capturedUploadItem(result) }
-                if (item != null) viewModel.onMediaPicked(listOf(item), asBackground = replacing != null, replacing = replacing)
-            }
+            viewModel.onMediaChosen(listOf(context.applicationContext.capturedChoice(result)), asBackground = replacing != null, replacing = replacing)
         }
         StorySceneCapture(
             offer = SceneQuickCapture.offer(ComposerFormat.STORY, opening),
@@ -138,12 +132,21 @@ internal fun rememberStorySceneCapture(opening: ComposerOpening, viewModel: Stor
     }
 }
 
-/** La prise du viseur, copiée dans le cache d'envoi avec son type ; le fichier de la caméra part dans tous les cas. */
-private fun Context.capturedUploadItem(result: CameraResult): MediaUploadItem? {
+/** La prise du viseur entre comme un média choisi (#26812) : son image se montre aussitôt, sa copie suit derrière l'anneau. */
+private fun Context.capturedChoice(result: CameraResult): StoryMediaChoice {
     val (uri, mime) = when (result) {
         is CameraResult.Photo -> result.uri to "image/jpeg"
         is CameraResult.Video -> result.uri to "video/mp4"
     }
+    return StoryMediaChoice(
+        hint = IncomingMediaHint.of(Uri.parse(uri), mime),
+        discard = { Uri.parse(uri).path?.let { runCatching { File(it).delete() } } },
+        prepare = { withContext(NonCancellable + Dispatchers.IO) { capturedUploadItem(uri, mime) } },
+    )
+}
+
+/** La prise du viseur, copiée dans le cache d'envoi avec son type ; le fichier de la caméra part dans tous les cas. */
+private fun Context.capturedUploadItem(uri: String, mime: String): MediaUploadItem? {
     val file = Uri.parse(uri).path?.let(::File) ?: return null
     return try {
         runCatching { file.inputStream().use { MediaIntake.copy(it, cacheDir, file.name, mime) } }.getOrNull()

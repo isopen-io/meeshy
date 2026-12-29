@@ -11,6 +11,7 @@ import me.meeshy.sdk.media.MediaCacheDirs
 import me.meeshy.sdk.media.TypedMediaCache
 import me.meeshy.sdk.media.UploadedAttachmentIds
 import me.meeshy.sdk.playback.ConversationAudioCoordinator
+import me.meeshy.sdk.playback.InMemoryAudioFullscreenAutoplayStore
 import me.meeshy.sdk.waveform.WaveformRepository
 import java.nio.file.Files
 import org.junit.After
@@ -82,6 +83,7 @@ class ScrollPillUnreadAudioTest {
             TypedMediaCache(MediaCacheDirs(root, root)),
             UnconfinedTestDispatcher(),
             ChatRestingPositions { null },
+            InMemoryAudioFullscreenAutoplayStore(),
         )
     }
 

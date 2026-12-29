@@ -65,6 +65,21 @@ class ShareSendBarStateTest {
     }
 
     @Test
+    fun `sending waits for the files still being copied and says how many are ready`() {
+        val state = ShareSendBarState.of(plan(), listOf(conv(1)), hasSent = false, online = true, preparation = SharePreparation(ready = 1, total = 3))
+        assertThat(state.banners).containsExactly(ShareSendBarState.Banner.Preparing(ready = 1, total = 3))
+        assertThat(state.button!!.enabled).isFalse()
+        assertThat(state.button!!.label).isEqualTo(ShareSendBarState.ButtonLabel.Send(1))
+    }
+
+    @Test
+    fun `once every file is ready nothing is waited for`() {
+        val state = ShareSendBarState.of(plan(), listOf(conv(1)), hasSent = false, online = true, preparation = SharePreparation(ready = 3, total = 3))
+        assertThat(state.banners).isEmpty()
+        assertThat(state.button!!.enabled).isTrue()
+    }
+
+    @Test
     fun `leaving the encryption names the unencrypted destinations of the selection`() {
         val sealed = plan(
             entry = ShareEntry.Messages(listOf(ShareMessage(id = "m1", text = "hi", encrypted = true))),

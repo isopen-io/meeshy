@@ -283,30 +283,24 @@ final class SettingsKitPassTests: XCTestCase {
         XCTAssertFalse(section.contains("Capsule()"))
     }
 
-    func test_conversationLock_moreMenu_existsOnlyWithSomethingToOffer() {
-        XCTAssertFalse(SecurityConversationLockSection.offersMore(lockedCount: 0, offersRemoval: false))
-        XCTAssertTrue(SecurityConversationLockSection.offersMore(lockedCount: 2, offersRemoval: false))
-        XCTAssertTrue(SecurityConversationLockSection.offersMore(lockedCount: 0, offersRemoval: true))
-    }
-
     func test_conversationLock_countIsAPluralOfTheCatalog_writtenOnce() throws {
         XCTAssertTrue(SecurityLockWords.locksText(count: 3).contains("3"))
         XCTAssertFalse(SecurityLockWords.locksText(count: 3).contains("(s)"))
-        let section = try code(Self.views + "SecurityConversationLockSection.swift")
-        XCTAssertFalse(section.contains("verrou(s)"))
-        XCTAssertFalse(section.contains("checkmark.shield.fill"), "« Configuré » se dit sans bouclier qui le redouble")
-        XCTAssertFalse(section.contains("(\\(lockedCount))"), "le compte n'est plus redit sur le bouton")
-        XCTAssertEqual(section.components(separatedBy: "SecurityLockWords.locksText(count: lockedCount)").count - 1, 1)
+        let sheet = try code(Self.views + "ConversationProtectionSheet.swift")
+        XCTAssertFalse(sheet.contains("verrou(s)"))
+        XCTAssertEqual(sheet.components(separatedBy: "SecurityLockWords.locksText(count: lockedCount)").count - 1, 1)
     }
 
-    func test_conversationLock_rareActionsLiveBehindTheMore_andInVoiceOverActions() throws {
+    /// Au repos, l'état du code et UNE action (#26798) : tout le reste se règle derrière le code PIN principal.
+    func test_conversationLock_atRest_offersOneAction_andTellsNothingElse() throws {
         let section = try code(Self.views + "SecurityConversationLockSection.swift")
-        XCTAssertTrue(section.contains("SettingsMoreMenu("))
-        XCTAssertTrue(section.contains(".accessibilityActions {"))
-        XCTAssertTrue(section.contains("if lockManager.offersMasterPinRemoval {"), "offersMasterPinRemoval gouverne toujours Supprimer")
+        XCTAssertTrue(section.contains("settings.security.manage"))
+        XCTAssertFalse(section.contains("checkmark.shield.fill"), "« Configuré » se dit sans bouclier qui le redouble")
         XCTAssertFalse(section.contains("adaptiveGlassProminent"))
-        XCTAssertFalse(section.contains("Capsule().fill(MeeshyColors.warning)"))
         XCTAssertTrue(section.contains("kind: .accent, size: .s36, tint: MeeshyColors.error"))
+        for told in ["SettingsMoreMenu(", ".accessibilityActions", "SecurityLockWords", "protectedConversationIds", "biometric", "offersMasterPinRemoval"] {
+            XCTAssertFalse(section.contains(told), told)
+        }
     }
 
     func test_securityScreen_rowsAreNavigationRows_whoseTilesDoNotRepeatTheirHeaders() throws {

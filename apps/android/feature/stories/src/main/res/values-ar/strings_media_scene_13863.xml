@@ -9,4 +9,6 @@
     <string name="story_composer_incoming_failed">تعذّرت إضافة الوسائط.</string>
     <string name="story_composer_incoming_retry">إعادة المحاولة</string>
     <string name="story_composer_incoming_waiting">في الانتظار</string>
+    <string name="story_composer_incoming_busy">كانت إضافة وسائط أخرى لا تزال جارية. اختر هذه مرة أخرى.</string>
+    <string name="story_composer_incoming_some_lost">تعذّرت إضافة بعض الوسائط.</string>
 </resources>

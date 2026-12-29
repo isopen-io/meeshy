@@ -58,6 +58,7 @@ struct AudioBubbleRouter: View {
     let onRequestTranscription: (() -> Void)?
     let onPlayingChange: ((Bool) -> Void)?
     let externalLanguage: Binding<String?>?
+    let languageChoice: AudioLanguageChoice?
     let availability: AudioAvailability
     let onDownload: (() -> Void)?
     let onPlayRequest: () -> Void
@@ -117,6 +118,7 @@ struct AudioBubbleRouter: View {
         onRequestTranscription: (() -> Void)? = nil,
         onPlayingChange: ((Bool) -> Void)? = nil,
         externalLanguage: Binding<String?>? = nil,
+        languageChoice: AudioLanguageChoice? = nil,
         availability: AudioAvailability = .ready,
         onDownload: (() -> Void)? = nil,
         topContent: AnyView? = nil,
@@ -136,6 +138,7 @@ struct AudioBubbleRouter: View {
         self.onRequestTranscription = onRequestTranscription
         self.onPlayingChange = onPlayingChange
         self.externalLanguage = externalLanguage
+        self.languageChoice = languageChoice
         self.availability = availability
         self.onDownload = onDownload
         self.topContent = topContent
@@ -193,6 +196,7 @@ struct AudioBubbleRouter: View {
             onRequestTranscription: onRequestTranscription,
             onPlayingChange: onPlayingChange,
             externalLanguage: externalLanguage,
+            languageChoice: languageChoice,
             availability: availability,
             onDownload: onDownload,
             topContent: topContent,
@@ -239,6 +243,7 @@ private struct AudioBubbleContent: View {
     let onRequestTranscription: (() -> Void)?
     let onPlayingChange: ((Bool) -> Void)?
     let externalLanguage: Binding<String?>?
+    let languageChoice: AudioLanguageChoice?
     let availability: AudioAvailability
     let onDownload: (() -> Void)?
     let topContent: AnyView?
@@ -283,6 +288,7 @@ private struct AudioBubbleContent: View {
             onRequestTranscription: onRequestTranscription,
             onPlayingChange: onPlayingChange,
             externalLanguage: externalLanguage,
+            languageChoice: languageChoice,
             availability: availability,
             onDownload: onDownload,
             externalPlayer: externalPlayer,

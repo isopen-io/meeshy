@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 
 import type { CoqueNative } from '@/lib/native-shell';
+import { isArriving } from '@/lib/send/arriving-file';
 
+import type { IncomingShare } from './incoming-share';
 import { listenNativeShares, parseNativeShare, PONT_PARTAGE, readNativeShare } from './native-inbox';
 
 /**
@@ -174,5 +176,119 @@ describe('listenNativeShares — le réveil du pont', () => {
   test('hors coque ou sans le pont : false', () => {
     expect(listenNativeShares(undefined, () => undefined)).toBe(false);
     expect(listenNativeShares({ PluginHeaders: [], addListener: () => ({ remove: async () => undefined }) }, () => undefined)).toBe(false);
+  });
+});
+
+/**
+ * LES TUILES D'ABORD (#26812) — la coque annonce les fichiers avant de les avoir copiés : la
+ * feuille s'ouvre sur leurs noms, et chacun prend sa place dès qu'il est lu.
+ */
+describe('readNativeShare — l’annonce, puis chaque fichier à sa place', () => {
+  const settle = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+  const announcement = (names: readonly string[]) => ({ batch: 'lot-1', files: names.map((name, rank) => ({ rank, name, mimeType: 'image/jpeg', size: 4 })), text: 'Regarde', subject: '' });
+  const copied = (name: string, rank: number) => ({ rank, path: `/cache/${name}`, name, mimeType: 'image/jpeg', size: 4 });
+
+  const announcing = (names: readonly string[]) => {
+    const calls: string[] = [];
+    let wakePiece: (data: unknown) => void = () => undefined;
+    let endCopy: (answer: unknown) => void = () => undefined;
+    let removed = 0;
+    const copy = new Promise<unknown>((resolve) => (endCopy = resolve));
+    const coque: CoqueNative & { convertFileSrc: (path: string) => string } = {
+      PluginHeaders: [{ name: PONT_PARTAGE, methods: ['announce', 'consume', 'release'].map((name) => ({ name })) }],
+      nativePromise: async (_plugin, method, options) => {
+        calls.push(method === 'consume' ? `consume ${JSON.stringify(options)}` : method);
+        if (method === 'announce') return announcement(names);
+        return method === 'consume' ? copy : undefined;
+      },
+      addListener: (_plugin, event, callback) => {
+        if (event === 'sharePiece') wakePiece = callback;
+        return { remove: async () => void (removed += 1) };
+      },
+      convertFileSrc: (path) => `http://localhost${path}`,
+    };
+    return { coque, calls, wakePiece: (data: unknown) => wakePiece(data), endCopy: (answer: unknown) => endCopy(answer), removed: () => removed };
+  };
+
+  test('les fichiers annoncés arrivent avant la fin de la copie ; celui qui est prêt se lit aussitôt', async () => {
+    const names = ['a.jpg', 'b.jpg'];
+    const { coque, calls, wakePiece, endCopy, removed } = announcing(names);
+    const announced: IncomingShare[] = [];
+    const reading = readNativeShare({ coque, fetchImpl: served({ 'http://localhost/cache/a.jpg': { body: 'aaaa' }, 'http://localhost/cache/b.jpg': { body: 'bbbb' } }), onAnnounced: (share) => announced.push(share) });
+    await settle();
+    expect(announced).toHaveLength(1);
+    expect(announced[0]).toMatchObject({ text: 'Regarde', files: [{ name: 'a.jpg', type: 'image/jpeg', size: 4 }, { name: 'b.jpg', type: 'image/jpeg', size: 4 }] });
+    expect(calls).toEqual(['announce', 'consume {"batch":"lot-1"}']);
+
+    const [a, b] = announced[0]!.files.filter(isArriving);
+    wakePiece({ batch: 'autre-lot', file: copied('intrus.jpg', 1) });
+    wakePiece({ batch: 'lot-1', file: copied('a.jpg', 0) });
+    expect((await a!.arriving)?.name).toBe('a.jpg');
+
+    endCopy({ files: names.map(copied) });
+    const share = await reading;
+    expect((await b!.arriving)?.name).toBe('b.jpg');
+    expect(share?.files.map((file) => file.name)).toEqual(names);
+    expect(share?.lost).toBeUndefined();
+    expect(calls.at(-1)).toBe('release');
+    expect(removed()).toBe(1);
+  });
+
+  test('un fichier annoncé que la coque n’a pas pu copier, ou qui arrive vide, est nommé parmi les perdus', async () => {
+    const { coque, endCopy } = announcing(['a.jpg', 'secret.jpg', 'vide.jpg']);
+    const announced: IncomingShare[] = [];
+    const reading = readNativeShare({ coque, fetchImpl: served({ 'http://localhost/cache/a.jpg': { body: 'aaaa' }, 'http://localhost/cache/vide.jpg': { body: '' } }), onAnnounced: (share) => announced.push(share) });
+    await settle();
+    endCopy({ files: [copied('a.jpg', 0), copied('vide.jpg', 2)] });
+    const share = await reading;
+    expect(share?.files.map((file) => file.name)).toEqual(['a.jpg']);
+    expect(share?.lost).toEqual(['secret.jpg', 'vide.jpg']);
+    expect(await Promise.all(announced[0]!.files.filter(isArriving).map((entry) => entry.arriving.then((file) => file?.name ?? null)))).toEqual(['a.jpg', null, null]);
+  });
+
+  test('une copie qui échoue rend tous ses fichiers perdus, sans laisser une tuile attendre', async () => {
+    const { coque, endCopy } = announcing(['a.jpg']);
+    const announced: IncomingShare[] = [];
+    const reading = readNativeShare({ coque, fetchImpl: served({}), onAnnounced: (share) => announced.push(share) });
+    await settle();
+    endCopy({});
+    expect(await reading).toEqual({ files: [], text: 'Regarde', title: '', url: '', lost: ['a.jpg'] });
+    expect(await announced[0]!.files.filter(isArriving)[0]!.arriving).toBeNull();
+  });
+
+  test('une coque sans `announce` : les tuiles s’ouvrent sur ce que `consume` décrit, avant la lecture', async () => {
+    let answer: (response: Response) => void = () => undefined;
+    const coque = coqueWith({ consume: { files: [copied('a.jpg', 0)] }, convertFileSrc: (path) => `http://localhost${path}` });
+    const announced: IncomingShare[] = [];
+    const reading = readNativeShare({ coque, fetchImpl: (() => new Promise<Response>((resolve) => (answer = resolve))) as unknown as typeof fetch, onAnnounced: (share) => announced.push(share) });
+    await settle();
+    expect(announced[0]?.files.map((file) => [file.name, isArriving(file)])).toEqual([['a.jpg', true]]);
+    answer(new Response('aaaa'));
+    expect((await reading)?.files.map((file) => file.name)).toEqual(['a.jpg']);
+  });
+
+  test('un partage de texte n’a rien à annoncer', async () => {
+    let announced = 0;
+    const share = await readNativeShare({ coque: coqueWith({ consume: { text: 'Salut' } }), onAnnounced: () => (announced += 1) });
+    expect(share).toEqual({ files: [], text: 'Salut', title: '', url: '' });
+    expect(announced).toBe(0);
+  });
+
+  test('cent fichiers : trois lectures à la fois, dans l’ordre', async () => {
+    const names = Array.from({ length: 100 }, (_, i) => `${i}.jpg`);
+    let reading = 0;
+    let peak = 0;
+    const share = await readNativeShare({
+      coque: coqueWith({ consume: { files: names.map(copied) }, convertFileSrc: (path) => `http://localhost${path}` }),
+      fetchImpl: (async () => {
+        reading += 1;
+        peak = Math.max(peak, reading);
+        await Promise.resolve();
+        reading -= 1;
+        return new Response('x');
+      }) as unknown as typeof fetch,
+    });
+    expect(peak).toBe(3);
+    expect(share?.files.map((file) => file.name)).toEqual(names);
   });
 });

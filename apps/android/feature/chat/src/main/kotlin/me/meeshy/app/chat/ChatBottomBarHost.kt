@@ -232,7 +232,7 @@ private fun ChatComposerDock(host: ChatHostContext) {
             onCancelReply = actions.cancelReply,
             onRemoveClipboard = actions.removeClipboardContent,
             onPickFile = actions.pickFile,
-            onPickPastedFile = actions.pickPastedFile,
+            onPickPastedUris = actions.pickPastedUris,
             onTextPasted = actions.notePastedText,
             onSendSticker = actions.sendSticker,
             startsMinimized = actions.composerMinimized?.value ?: false,

@@ -23,6 +23,7 @@ const arMediaViewer = {
   'media.audio.skip_back': 'الرجوع 10 ثوانٍ',
   'media.audio.skip_forward': 'التقدم 10 ثوانٍ',
   'media.audio.transcript_empty': 'لا يوجد نص مكتوب',
+  'media.audio.transcript_full': 'النص الكامل',
   'media.audio.languages': 'الاستماع بلغة أخرى',
   'media.audio.transcribe': 'تفريغ نصي',
   'media.audio.transcribing': 'جارٍ التفريغ النصي…',

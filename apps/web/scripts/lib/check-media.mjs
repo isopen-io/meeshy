@@ -178,7 +178,8 @@ export async function checkThreadMedia({ browser, BASE, expect, setScheme, AA_TH
 
   const attachmentOf = (id) => mediaPage.locator(`[data-attachment="${id}"]`);
   const rowOf = (id) => mediaPage.locator(`[data-message="${id}"]`);
-  const markOf = (id) => rowOf(id).locator('.message-translation button').first();
+  const markOf = (id) => rowOf(id).locator('.message-translation button');
+  const voiceFlagOf = (id, code) => rowOf(id).locator(`[data-voice-language="${code}"]`);
   const transcriptOf = (id) => rowOf(id).locator('[data-transcript]').first().innerText();
   const trackOf = (id) => rowOf(id).locator('audio').first().getAttribute('data-track-language');
   const srcOf = (id) => rowOf(id).locator('audio').first().getAttribute('src');
@@ -635,20 +636,21 @@ export async function checkThreadMedia({ browser, BASE, expect, setScheme, AA_TH
     `[${skin}/${scheme}] « Lecture impossible — Réessayer » est écrit DANS le widget, jamais un bandeau global`,
   );
 
-  // (j) L'ACTION DE TRADUCTION A UN EFFET sur un message MÉDIA-SEUL (revue #5805).
-  //     `media-2` n'a AUCUN texte : sa ligne basse n'existe que parce que sa
-  //     piste est traduite. Avant la revue, `languageBand` retirait la langue
+  // (j) LE DRAPEAU DU LECTEUR A UN EFFET sur un message MÉDIA-SEUL (revue #5805).
+  //     `media-2` n'a AUCUN texte : le retour à l'original se fait par le
+  //     drapeau anglais du lecteur (#26780), et la marque du message s'efface
+  //     pour ne pas montrer deux fois la même langue (#26779). Avant la revue, `languageBand` retirait la langue
   //     du TEXTE (l'originale) au lieu de celle du CONTENU SERVI, si bien que
   //     le drapeau offert était celui de la traduction DÉJÀ à l'écran —
   //     cliquer ne changeait RIEN (mesuré : ni le texte, ni la piste, ni
   //     `aria-pressed`). Le témoin lit l'EFFET, jamais l'étiquette.
   const beforePick = { text: await transcriptOf('media-2'), track: await trackOf('media-2'), src: await srcOf('media-2') };
   expect(
-    (await markOf('media-2').count()) > 0,
-    `[${skin}/${scheme}] un message MÉDIA-SEUL offre l'action de traduction (sa piste est traduite)`,
+    (await voiceFlagOf('media-2', 'en').count()) === 1 && (await markOf('media-2').count()) === 0,
+    `[${skin}/${scheme}] un message MÉDIA-SEUL offre son original par le drapeau du lecteur, et par lui seul`,
   );
-  const pickedLabel = await markOf('media-2').textContent();
-  await markOf('media-2').click();
+  const pickedLabel = await voiceFlagOf('media-2', 'en').getAttribute('aria-label');
+  await voiceFlagOf('media-2', 'en').click();
   await mediaPage.waitForTimeout(250);
   const afterPick = { text: await transcriptOf('media-2'), track: await trackOf('media-2'), src: await srcOf('media-2') };
   expect(
@@ -672,7 +674,7 @@ export async function checkThreadMedia({ browser, BASE, expect, setScheme, AA_TH
     (id) => document.querySelector(`[data-attachment="${id}"] audio`)?.paused === false,
     MEDIA_VOICE_DE_ATTACHMENT_ID,
   );
-  await markOf('media-3').click();
+  await voiceFlagOf('media-3', 'de').click();
   await mediaPage.waitForFunction(
     (id) => document.querySelector(`[data-attachment="${id}"] [data-voice-play]`)?.getAttribute('aria-label') === 'Lire l’audio',
     MEDIA_VOICE_DE_ATTACHMENT_ID,

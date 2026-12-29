@@ -53,6 +53,9 @@ export function ProtectedMediaGrid({
 
 const inert = (): void => {};
 
+/** Rien d'un message protégé ne se lance seul (#26782) : ses pièces arrivent ici drapeaux levés. */
+const never = (): boolean => false;
+
 /**
  * LA VISIONNEUSE D'UN MESSAGE PROTÉGÉ — la MÊME que celle d'un message
  * ordinaire (`media-viewer.tsx`, chunk à la demande), montée seulement après
@@ -72,7 +75,7 @@ export function ProtectedMediaViewer({
   const { frame: _frame, ...viewer } = media;
   return (
     <Suspense fallback={null}>
-      <MediaViewer {...viewer} items={items} startIndex={startIndex} onClose={onClose} />
+      <MediaViewer {...viewer} items={items} startIndex={startIndex} onClose={onClose} startsAloneAt={never} />
     </Suspense>
   );
 }

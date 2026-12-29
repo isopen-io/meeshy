@@ -9,6 +9,7 @@ import type { Attachment, Message } from '@/lib/api/types';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadMessagePiecesCatalog } from '@/lib/i18n-message-pieces-catalog';
 import { kernelOffer, type KernelKeepRequest, type KernelSharedRequest } from '@/lib/kernel/kernel-offer';
+import { readyPayloadOf } from '@/lib/send/arriving-file';
 import { sendSheetStore, type SendSheetRequest } from '@/lib/send/send-sheet-store';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
@@ -163,7 +164,7 @@ describe('« Ajouter au Kernel » de la feuille « Envoyer » (#26192) : la mêm
     const request = await menu.send();
     expect(request?.source).toEqual({ message: one, text: 'Rendez-vous à 8 h' });
     expect(request?.keep?.label).toBe('Ajouter au Kernel');
-    request?.keep?.run(request.payload);
+    request?.keep?.run(readyPayloadOf(request.payload)!);
     expect(menu.asked).toMatchObject([{ message: { message: one } }]);
   });
 
@@ -173,7 +174,7 @@ describe('« Ajouter au Kernel » de la feuille « Envoyer » (#26192) : la mêm
     const menu = await menuOn(received({ attachments: [first, second] }));
     const request = await menu.send('a-2');
     expect(request?.source).toEqual({ piece: second });
-    request?.keep?.run(request.payload);
+    request?.keep?.run(readyPayloadOf(request.payload)!);
     expect(menu.asked).toEqual([{ media: second, pieceOnly: true }]);
   });
 
@@ -182,7 +183,7 @@ describe('« Ajouter au Kernel » de la feuille « Envoyer » (#26192) : la mêm
     const photo = piece('a-1');
     const menu = await menuOn(received({ attachments: [photo] }));
     const request = await menu.send();
-    request?.keep?.run(request.payload);
+    request?.keep?.run(readyPayloadOf(request.payload)!);
     expect(menu.asked).toEqual([{ media: photo, pieceOnly: true }]);
     expect((await (await menuOn(received())).send())?.keep).toBe(undefined);
   });

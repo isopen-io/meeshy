@@ -5,24 +5,17 @@ import MeeshySDK
 #endif
 
 /// Ce que la feuille système a remis, dans la forme que lit l'écran unique.
-///
-/// L'identifiant d'une pièce est son chemin relatif dans l'App Group : c'est
-/// lui que la fiche d'envoi (`SharePendingShare.media`) et la fiche de studio
-/// (`ShareComposeHandoff.media`) portent déjà.
 nonisolated enum ShareExtensionIncoming {
-    static func make(text: String?, media: [ShareStagedMedia], mediaRoot: URL?, failures: [ShareMediaStagingError]) -> ShareIncoming {
-        ShareIncoming(
-            media: media.map { staged in
-                ShareIncomingMedia(
-                    id: staged.relPath,
-                    mimeType: staged.mime,
-                    bytes: staged.bytes,
-                    fileURL: mediaRoot?.appendingPathComponent(staged.relPath),
-                    originalName: staged.originalName
-                )
-            },
-            text: text,
-            shortfalls: shortfalls(from: failures)
+    /// La pièce copiée, sous l'identifiant de la tuile qui l'annonçait (#26812).
+    /// Son chemin relatif dans l'App Group, que portent la fiche d'envoi et celle
+    /// du studio, reste à `ExtensionShareDispatcher`, qui tient les copies.
+    static func piece(_ staged: ShareStagedMedia, id: String, mediaRoot: URL?) -> ShareIncomingMedia {
+        ShareIncomingMedia(
+            id: id,
+            mimeType: staged.mime,
+            bytes: staged.bytes,
+            fileURL: mediaRoot?.appendingPathComponent(staged.relPath),
+            originalName: staged.originalName
         )
     }
 

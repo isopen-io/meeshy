@@ -134,7 +134,7 @@ for (const mode of ['bubbles', 'focal', 'script'] as const)
         </QueryClientProvider>,
       );
       const marks = () => [...host.querySelectorAll('[data-message]')].flatMap((node) => {
-        const label = [...node.querySelectorAll('[data-kit-translation-mark] button')].find((button) => button.closest('[data-flags-vanishing]') === null)?.textContent;
+        const label = [...node.querySelectorAll('[data-kit-translation-mark] button')].find((button) => button.closest('[data-flags-vanishing]') === null)?.getAttribute('aria-label');
         return label == null ? [] : [[node.getAttribute('data-message'), label]];
       });
       const buttonOf = (id: string) => host.querySelector<HTMLButtonElement>(`[data-message="${id}"] [data-kit-translation-mark] button`);

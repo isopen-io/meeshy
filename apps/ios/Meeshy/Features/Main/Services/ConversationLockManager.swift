@@ -36,6 +36,12 @@ extension Notification.Name {
 @MainActor
 protocol ConversationLockGating: AnyObject {
     func admitsOpening(_ conversationId: String) -> Bool
+    /// Refusée, l'ouverture passe-t-elle par le code du Kernel plutôt que par celui de la conversation (#26777) ?
+    func opensThroughKernel(_ conversationId: String) -> Bool
+}
+
+extension ConversationLockGating {
+    func opensThroughKernel(_ conversationId: String) -> Bool { false }
 }
 
 // MARK: - La question des gestes de notification (#12655)
@@ -132,6 +138,13 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
     private let throttleSuffix = ".attempts"
     private let biometricStateKey = "meeshy_lock_biometric_state"
     private let lockedIdsDefaultsKey = "meeshy.lockedConversationIds"
+    private let kernelIdsKey = "meeshy_kernel_conversations"
+    private let protectedCodeKey = "meeshy_protected_chats_code"
+    /// Premier niveau vide : pas encore lu.
+    private var knownProtectedCode: ConversationPinCredential??
+    /// Une app ou un serveur sans Kernel n'y tient aucun chat : ils restent protégés par leur code.
+    private let hasKernel: @MainActor () -> Bool
+    private var knownKernelIds: Set<String>?
 
     private var openingPasses: [String: Date] = [:]
     private var cancellables = Set<AnyCancellable>()
@@ -146,9 +159,11 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
         contentLockMirrorFile: URL? = nil,
         purgeDeliveredBanners: @escaping @MainActor (String) -> Void = { _ in },
         isProtectedDataAvailable: @escaping @MainActor () -> Bool = { UIApplication.shared.isProtectedDataAvailable },
+        hasKernel: @escaping @MainActor () -> Bool = { KernelEntryAvailability.known() != .absent },
         notificationCenter: NotificationCenter = .default
     ) {
         self.vault = vault
+        self.hasKernel = hasKernel
         self.defaults = defaults
         self.biometrics = biometrics
         self.iterations = iterations
@@ -280,10 +295,12 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
 
     /// Supprime le master PIN sans condition : la déconnexion, et
     /// `removeMasterPin` une fois qu'aucun verrou n'en dépend. La biométrie,
-    /// autorisée par lui, part avec lui.
+    /// autorisée par lui, part avec lui, et le code de recherche, que lui seul
+    /// sait retirer une fois oublié.
     func forceRemoveMasterPin() {
         erase(masterPinKey)
         noteMasterPin(false)
+        removeProtectedCode()
         disableBiometricUnlock()
     }
 
@@ -383,6 +400,7 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
     }
 
     func removeLock(conversationId: String) {
+        if isInKernel(conversationId) { removeFromKernel(conversationId) }
         erase(lockKey(conversationId))
         openingPasses[conversationId] = nil
         lockedConversationIds.remove(conversationId)
@@ -395,7 +413,122 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
         lockedConversationIds.union(lockedIdsInVault() ?? []).forEach { erase(lockKey($0)) }
         openingPasses.removeAll()
         lockedConversationIds.removeAll()
+        vault.delete(kernelIdsKey)
+        knownKernelIds = nil
         saveLockedIds(wipingAll: true)
+    }
+
+    // MARK: - Les chats rangés dans le Kernel (#26777)
+
+    /// Les chats protégés rangés dans le Kernel de CET appareil. La liste vit au trousseau, jamais dans le miroir du
+    /// groupe d'apps, qui se lit sans code, et s'efface avec les verrous à la déconnexion. Un chat rangé garde son code :
+    /// tout ce qui masque un contenu verrouillé le masque donc aussi. Lue au premier besoin.
+    var kernelConversationIds: Set<String> {
+        let locked = contentLockedConversationIds
+        guard !locked.isEmpty, !storedKernelIds.isEmpty, hasKernel() else { return [] }
+        return storedKernelIds.intersection(locked)
+    }
+
+    /// Les chats protégés que l'on retrouve hors du Kernel, chacun derrière son code.
+    var protectedConversationIds: Set<String> {
+        contentLockedConversationIds.subtracting(kernelConversationIds)
+    }
+
+    func isInKernel(_ conversationId: String) -> Bool {
+        kernelConversationIds.contains(conversationId)
+    }
+
+    func opensThroughKernel(_ conversationId: String) -> Bool {
+        isInKernel(conversationId)
+    }
+
+    /// `false` : rien n'a bougé. Seul un chat déjà protégé se range.
+    @discardableResult
+    func moveToKernel(_ conversationId: String) -> Bool {
+        guard hasKernel(), isLocked(conversationId), saveKernelIds(kernelConversationIds.union([conversationId])) else { return false }
+        openingPasses[conversationId] = nil
+        purgeDeliveredBanners(conversationId)
+        return true
+    }
+
+    /// Le chat redevient un chat protégé, avec le code qu'il avait.
+    @discardableResult
+    func removeFromKernel(_ conversationId: String) -> Bool {
+        saveKernelIds(kernelConversationIds.subtracting([conversationId]))
+    }
+
+    /// Le Kernel de ce compte n'existe plus : ce qu'il rangeait serait introuvable. Les chats redeviennent protégés.
+    func releaseKernelConversations() {
+        guard !kernelConversationIds.isEmpty else { return }
+        saveKernelIds([])
+    }
+
+    /// Le Kernel ouvert vaut le code du chat, pour UNE ouverture.
+    func admitFromKernel(_ conversationId: String) {
+        guard isInKernel(conversationId) else { return }
+        openingPasses[conversationId] = now()
+    }
+
+    /// « Déverrouiller tout » (Réglages) : le code PIN principal ne sort rien du Kernel, qui a son propre code.
+    func removeLocksOutsideKernel() {
+        guard !kernelConversationIds.isEmpty else { return removeAllLocks() }
+        protectedConversationIds.forEach { removeLock(conversationId: $0) }
+    }
+
+    /// Le trousseau scellé répond « rien » sans le savoir : cette lecture-là ne se retient pas.
+    private var storedKernelIds: Set<String> {
+        if let knownKernelIds { return knownKernelIds }
+        let stored = read(kernelIdsKey).flatMap { try? JSONDecoder().decode([String].self, from: Data($0.utf8)) }
+        if stored != nil || isProtectedDataAvailable() { knownKernelIds = Set(stored ?? []) }
+        return Set(stored ?? [])
+    }
+
+    @discardableResult
+    private func saveKernelIds(_ ids: Set<String>) -> Bool {
+        guard let data = try? JSONEncoder().encode(ids.sorted()),
+              write(String(decoding: data, as: UTF8.self), for: kernelIdsKey) else { return false }
+        objectWillChange.send()
+        knownKernelIds = ids
+        announceContentLocks()
+        return true
+    }
+
+    // MARK: - Le code qui montre les chats protégés (#26798)
+
+    /// Un code est posé : lui seul, tapé dans la recherche, montre « Chats protégés ».
+    var asksProtectedCode: Bool { protectedCode != nil }
+
+    /// Le changer ou le retirer demande le code PIN principal : la liste laissée ouverte ne suffit pas.
+    var guardsProtectedCode: Bool { asksProtectedCode && hasMasterPin() }
+
+    func isProtectedCode(_ text: String) -> Bool {
+        guard ProtectedChatsCode.isLongEnough(text), let protectedCode else { return false }
+        return ProtectedChatsCode.matches(text, protectedCode)
+    }
+
+    /// `false` : rien n'est écrit, un code déjà posé reste le seul valable.
+    @discardableResult
+    func setProtectedCode(_ code: String) -> Bool {
+        guard let credential = ProtectedChatsCode.credential(for: code), write(credential.encoded, for: protectedCodeKey) else { return false }
+        objectWillChange.send()
+        knownProtectedCode = .some(credential)
+        announceContentLocks()
+        return true
+    }
+
+    func removeProtectedCode() {
+        erase(protectedCodeKey)
+        objectWillChange.send()
+        knownProtectedCode = .some(nil)
+    }
+
+    /// Lu au premier besoin, puis à chaque frappe de la recherche. Le trousseau scellé répond « rien » sans le savoir : cette
+    /// lecture-là ne se retient pas.
+    private var protectedCode: ConversationPinCredential? {
+        if let knownProtectedCode { return knownProtectedCode }
+        let stored = read(protectedCodeKey).flatMap(ConversationPinCredential.decode)
+        if stored != nil || isProtectedDataAvailable() { knownProtectedCode = .some(stored) }
+        return stored
     }
 
     // MARK: - La porte (#11386)
