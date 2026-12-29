@@ -23,8 +23,15 @@ enum PreparationTracking {
         let selectedBefore = Set(attachments.wrappedValue.map(\.id) + preparing.wrappedValue.map(\.id))
         preparing.wrappedValue.append(prep)
         Task { @MainActor [prep] in
-            switch await prep.awaitCompletion() {
+            let outcome = await prep.awaitCompletion()
+            defer { preparing.wrappedValue.removeAll { $0.id == prep.id } }
+            switch outcome {
             case .success(let prepared):
+                guard preparing.wrappedValue.contains(where: { $0.id == prep.id }) else {
+                    // Retirée (✕) à l'instant où elle finissait : elle ne revient pas.
+                    try? FileManager.default.removeItem(at: prepared.fileURL)
+                    return
+                }
                 mediaFiles.wrappedValue[prepared.attachment.id] = prepared.fileURL
                 if let thumb = prep.thumbnail {
                     thumbnails.wrappedValue[prepared.attachment.id] = thumb
@@ -34,8 +41,9 @@ enum PreparationTracking {
                 HapticFeedback.success()
             case .failure(.preparationFailed(let message)):
                 FeedbackToastManager.shared.showError(message)
+            case .failure(.withdrawn):
+                break
             }
-            preparing.wrappedValue.removeAll { $0.id == prep.id }
         }
     }
 

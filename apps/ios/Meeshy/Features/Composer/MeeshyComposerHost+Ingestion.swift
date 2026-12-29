@@ -69,6 +69,7 @@ extension MeeshyComposerHost {
         guard sceneIntakeAllowsAnother else { return }
         var fonds = ComposerPasteBackground(
             effects: viewModel.currentSlide.effects, slideImage: viewModel.slideImages[viewModel.currentSlide.id] != nil)
+        var medias: [CameraResult] = []
         for item in items {
             let cible = ComposerPasteRouting.target(for: item, format: selectedFormat, background: fonds)
             if cible == .sceneBackground { fonds = fonds.posing(item) }
@@ -79,12 +80,14 @@ extension MeeshyComposerHost {
                 viewModel.attachPastedAudio(url: url, role: cible == .sceneBackground ? .background : .foreground)
             case .image(let image):
                 railPosesNextMedia = true
-                Task { await ingestCameraCapture(.photo(image, data: nil)) }
+                medias.append(.photo(image, data: nil))
             case .video(let url):
                 railPosesNextMedia = true
-                Task { await ingestCameraCapture(.video(url)) }
+                medias.append(.video(url))
             }
         }
+        // L'un après l'autre : chacun s'écrit hors du fil principal, et ils se posent dans l'ordre collé.
+        Task { [medias] in for media in medias { await ingestCameraCapture(media) } }
     }
 
     func ingestCameraCapture(_ result: CameraResult) async {
@@ -102,7 +105,7 @@ extension MeeshyComposerHost {
             // faisait aussi arriver la photo COUCHÉE. Une seule correction
             // ferme les deux défauts, et elle est la bonne pour une raison de
             // fond : on ne reconstruit pas ce qu'on a reçu.
-            guard let photo = ComposerMediaSeeding.writeCapturedPhoto(image, original: originaux) else { return }
+            guard let photo = await ComposerMediaSeeding.writeCapturedPhoto(image, original: originaux) else { return }
             ingestIntoDocument([ComposerDocumentMediaFactory.media(
                 url: photo.url,
                 declaredMimeType: photo.mime)])
@@ -181,7 +184,8 @@ extension MeeshyComposerHost {
             let declaredType = try? sourceURL.resourceValues(forKeys: [.contentTypeKey]).contentType
             let destination = FileManager.default.temporaryDirectory
                 .appendingPathComponent(ImportedCopyName.copyName(of: sourceURL.lastPathComponent, through: .composerDocument))
-            guard (try? FileManager.default.copyItem(at: sourceURL, to: destination)) != nil else { continue }
+            guard await ComposerPhotoLibraryStaging.copy(sourceURL, to: destination) else { continue }
+            if rang == 0 { ComposerSceneIntakePreview.request(staged: destination, for: ajout, into: $sceneIntake) }
             let mime = ComposerMediaProbe.mime(forURL: destination, declaredType: declaredType)
             let duration = await ComposerMediaProbe.durationMs(forURL: destination, mime: mime)
             medias.append(ComposerDocumentMediaFactory.media(
@@ -247,5 +251,21 @@ enum ComposerPhotoLibraryStaging {
             "composer_photo_\(UUID().uuidString).\(declaredType?.preferredFilenameExtension ?? "dat")"
         )
         return await Task.detached(priority: .userInitiated) { (try? data.write(to: url)) != nil ? url : nil }.value
+    }
+
+    /// La copie d'un fichier importé, hors du fil principal : un film de plusieurs gigaoctets, ou un fichier qu'iCloud
+    /// Drive télécharge d'abord, ne fige pas l'écran (#26812).
+    @concurrent
+    nonisolated static func copy(_ source: URL, to destination: URL) async -> Bool {
+        (try? FileManager.default.copyItem(at: source, to: destination)) != nil
+    }
+
+    /// Le fichier rendu par l'importateur, copié sous le nom choisi ; `nil` quand rien ne se copie.
+    static func copy(_ picked: URL, through door: ImportedCopyName.Door) async -> URL? {
+        let scoped = picked.startAccessingSecurityScopedResource()
+        defer { if scoped { picked.stopAccessingSecurityScopedResource() } }
+        let destination = FileManager.default.temporaryDirectory
+            .appendingPathComponent(ImportedCopyName.copyName(of: picked.lastPathComponent, through: door))
+        return await copy(picked, to: destination) ? destination : nil
     }
 }

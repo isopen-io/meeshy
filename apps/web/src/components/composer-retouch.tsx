@@ -5,6 +5,8 @@ import type { CameraEngine } from '@/lib/stories/studio-camera-engine';
 import type { StudioRetouchDeps } from '@/lib/stories/studio-retouch';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 
+import { StudioOpening } from './studio-opening';
+
 /** LE STUDIO, chargé avec cette couche — jamais avec le chunk du fil. */
 const StoryComposeScreen = lazy(() => import('@/routes/story-compose'));
 
@@ -49,7 +51,7 @@ export default function ComposerRetouch({
 
   return (
     <div data-composer-retouch role="dialog" aria-modal="true" className="fixed inset-0 z-50">
-      <Suspense fallback={null}>
+      <Suspense fallback={<StudioOpening file={touched?.file ?? null} onCancel={onCancel} />}>
         <StoryComposeScreen
           retouch={{
             file: touched?.file ?? null,
@@ -85,7 +87,7 @@ export function ComposerCapture({
 
   return (
     <div data-composer-capture role="dialog" aria-modal="true" className="fixed inset-0 z-50">
-      <Suspense fallback={null}>
+      <Suspense fallback={<StudioOpening onCancel={onCancel} />}>
         <StoryComposeScreen
           retouch={{ file: null, onDone, onCancel, ...(render !== undefined ? { render } : {}), ...(camera !== undefined ? { camera } : {}) }}
         />

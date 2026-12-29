@@ -118,6 +118,31 @@ final class ComposerSceneIntakePreviewTests: XCTestCase {
                       "sans accès à la photothèque, le fichier copié ne donne aucune vignette")
     }
 
+    /// #26812 — un fichier importé montre aussi sa vignette, et sa copie ne tient pas le fil principal.
+    func test_theFileImport_offersTheThumbnail_andCopiesOffTheMainThread() throws {
+        let source = AppSourceGuard.stripComments(try AppSourceGuard.composerHostSource())
+        for porte in ["func ingestFileImporterResult", "func ingestSoundFiles"] {
+            let corps = try XCTUnwrap(Self.body(of: porte, in: source), porte)
+            XCTAssertFalse(corps.contains("copyItem("), "\(porte) copie sur le fil principal")
+            XCTAssertTrue(corps.contains("await ComposerPhotoLibraryStaging.copy("), porte)
+        }
+        let corps = try XCTUnwrap(Self.body(of: "func ingestFileImporterResult", in: source))
+        XCTAssertTrue(corps.contains("ComposerSceneIntakePreview.request(staged: destination, for: ajout"))
+    }
+
+    func test_fileCopy_landsWhole_andAMissingSourceSaysSo() async throws {
+        let source = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).txt")
+        let destination = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).txt")
+        try Data("plan".utf8).write(to: source)
+        addTeardownBlock { [source, destination].forEach { try? FileManager.default.removeItem(at: $0) } }
+
+        let copied = await ComposerPhotoLibraryStaging.copy(source, to: destination)
+        XCTAssertTrue(copied)
+        XCTAssertEqual(try Data(contentsOf: destination), Data("plan".utf8))
+        let missing = await ComposerPhotoLibraryStaging.copy(URL(fileURLWithPath: "/nulle-part.txt"), to: destination)
+        XCTAssertFalse(missing)
+    }
+
     private static func rgba(of image: CGImage, at point: CGPoint) -> (red: CGFloat, green: CGFloat)? {
         var octets = [UInt8](repeating: 0, count: 4)
         guard let context = CGContext(data: &octets, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,

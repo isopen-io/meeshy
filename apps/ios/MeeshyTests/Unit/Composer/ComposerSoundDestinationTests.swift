@@ -274,6 +274,17 @@ final class ComposerSoundDestinationWiringGuardTests: XCTestCase {
         XCTAssertTrue(code.contains(".fileImporter(isPresented:$showAudioImporter"))
     }
 
+    /// #26812 — un fichier choisi montre son anneau, sa copie ne tient pas l'écran, et n'écrase pas une prise en cours.
+    func test_unFichierImporte_montreSonAnneau_etSeCopieHorsDuFilPrincipal() throws {
+        let code = try pageDuSon()
+        XCTAssertTrue(code.contains("ifisImportingAudio{MeeshyProgressRing("), "le choix ne montre rien pendant la copie")
+        let debut = try XCTUnwrap(code.range(of: "funcimportAudioFile(frompickedURL:URL)async{"))
+        let corps = String(code[debut.upperBound...].prefix(700))
+        XCTAssertTrue(corps.contains("awaitComposerPhotoLibraryStaging.copy("))
+        XCTAssertFalse(corps.contains("copyItem("))
+        XCTAssertTrue(corps.contains("guardphase==.idleelse{"), "l'import écrase la prise commencée pendant la copie")
+    }
+
     private static func luminance(of image: CGImage, atX fx: CGFloat, y fy: CGFloat) -> CGFloat? {
         let x = Int(CGFloat(image.width - 1) * fx), y = Int(CGFloat(image.height - 1) * fy)
         guard let cropped = image.cropping(to: CGRect(x: x, y: y, width: 1, height: 1)) else { return nil }

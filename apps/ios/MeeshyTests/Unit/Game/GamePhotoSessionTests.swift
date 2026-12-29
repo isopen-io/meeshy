@@ -106,6 +106,48 @@ final class GamePhotoSessionTests: XCTestCase {
         XCTAssertEqual(rig.sut.state, .camera(.live))
     }
 
+    // MARK: - Le choix en galerie se voit (#26812)
+
+    func test_galleryChoice_showsItsLoading_fromTheChoiceUntilThePhotoIsRead() async {
+        let rig = makeRig(cameraFailure: .denied)
+        await rig.sut.chooseSelfie()
+        var duringTheRead = false
+
+        await rig.sut.chooseGalleryPhoto {
+            duringTheRead = rig.sut.isReadingGallery
+            return MockGamePhotoCamera.pixel().pngData()
+        }
+
+        XCTAssertTrue(duringTheRead)
+        XCTAssertFalse(rig.sut.isReadingGallery)
+        XCTAssertEqual(rig.sut.state, .result(.gallery, kept: nil))
+    }
+
+    func test_galleryChoice_unreadable_saysSo_andTheCameraStays() async {
+        let rig = makeRig()
+        await rig.sut.chooseSelfie()
+
+        await rig.sut.chooseGalleryPhoto { nil }
+        XCTAssertTrue(rig.sut.galleryUnreadable)
+        XCTAssertEqual(rig.sut.state, .camera(.live))
+
+        await rig.sut.chooseGalleryPhoto { MockGamePhotoCamera.pixel().pngData() }
+        XCTAssertFalse(rig.sut.galleryUnreadable, "le choix suivant efface l'échec")
+    }
+
+    func test_aCardChosenWhileTheGalleryReads_wins() async {
+        let rig = makeRig()
+        await rig.sut.chooseSelfie()
+
+        await rig.sut.chooseGalleryPhoto {
+            await rig.sut.chooseCard()
+            return MockGamePhotoCamera.pixel().pngData()
+        }
+
+        XCTAssertEqual(rig.sut.state, .result(.card, kept: nil))
+        XCTAssertEqual(rig.composer.composed.map(\.mode), [.card])
+    }
+
     func test_later_postponesTheMomentSevenDays_andClosesAsDeferred() async {
         let rig = makeRig()
         await rig.sut.later()

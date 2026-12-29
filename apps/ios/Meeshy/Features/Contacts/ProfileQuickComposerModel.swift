@@ -1,4 +1,4 @@
-import Foundation
+import UIKit
 import MeeshySDK
 
 // MARK: - Écrire sur place depuis la fiche d'un membre (#21921)
@@ -40,6 +40,41 @@ nonisolated struct ProfileQuickPiece: Identifiable, Equatable, Sendable {
     var media: ShareIncomingMedia {
         ShareIncomingMedia(id: id, mimeType: mimeType, bytes: bytes, fileURL: fileURL, originalName: name)
     }
+
+    /// La même pièce, à la place que son choix lui a réservée.
+    func placed(at slot: String) -> ProfileQuickPiece {
+        ProfileQuickPiece(id: slot, fileURL: fileURL, mimeType: mimeType, bytes: bytes, name: name)
+    }
+}
+
+/// Un média choisi, avant toute lecture (#26812) : ce qui paraît aussitôt, et comment lire le reste.
+struct ProfileQuickChoice {
+    let id = UUID().uuidString
+    let type: ComposerAttachmentType
+    let name: String
+    /// La vignette que la source tient déjà ; `nil`, elle paraîtra avec le fichier.
+    var preview: @MainActor () async -> UIImage? = { nil }
+    let read: @MainActor () async -> ProfileQuickPiece?
+}
+
+/// Une place de la barre : elle paraît au choix, son fichier la remplit quand il est prêt.
+struct ProfileQuickSlot: Identifiable, Equatable {
+    let id: String
+    let type: ComposerAttachmentType
+    let name: String
+    var preview: UIImage?
+    /// `nil` : la pièce se prépare encore.
+    var piece: ProfileQuickPiece?
+}
+
+extension ProfileQuickSlot {
+    init(_ choice: ProfileQuickChoice) {
+        self.init(id: choice.id, type: choice.type, name: choice.name)
+    }
+
+    init(_ piece: ProfileQuickPiece) {
+        self.init(id: piece.id, type: piece.composerType, name: piece.shownName, piece: piece)
+    }
 }
 
 @MainActor
@@ -47,7 +82,12 @@ final class ProfileQuickComposerModel: ObservableObject {
     nonisolated deinit {}
 
     @Published var text = ""
-    @Published private(set) var pieces: [ProfileQuickPiece] = []
+    /// Les pièces de la barre dans l'ordre du choix, prêtes ou en préparation.
+    @Published private(set) var slots: [ProfileQuickSlot] = [] {
+        didSet { wakeSends() }
+    }
+    /// Celles dont le fichier est là.
+    var pieces: [ProfileQuickPiece] { slots.compactMap(\.piece) }
     @Published private(set) var route: ProfileQuickRoute = .unknown
     /// La dernière issue ; elle se dit par `onOutcome`, aucune vue ne l'affiche.
     private(set) var notice: ProfileQuickNotice?
@@ -60,30 +100,38 @@ final class ProfileQuickComposerModel: ObservableObject {
     private let sendsOnce: Bool
     /// L'issue d'un envoi, remise même si la fiche s'est fermée entre-temps (#25932).
     private let onOutcome: @MainActor (ProfileQuickNotice) -> Void
+    /// Une pièce qui n'a pas pu être préparée quitte la barre, et son nom se dit.
+    private let onUnreadable: @MainActor (String) -> Void
+    /// Les envois qui attendent la fin d'une préparation.
+    private var waitingSends: [CheckedContinuation<Void, Never>] = []
+    private var isAwaitingPieces = false
 
     convenience init(userId: String,
                      writesARequest: @escaping @MainActor (String) async -> Bool? = { await LiveProfileAcquaintance().writesARequest(to: $0) },
                      dispatcher: @escaping () -> ShareDelivering = { LiveShareDispatcher() },
-                     onOutcome: @escaping @MainActor (ProfileQuickNotice) -> Void = { _ in }) {
+                     onOutcome: @escaping @MainActor (ProfileQuickNotice) -> Void = { _ in },
+                     onUnreadable: @escaping @MainActor (String) -> Void = { ComposerIngestFeedback.showFailure(names: [$0]) }) {
         self.init(userId: userId, readsRoute: { userId in
             switch await writesARequest(userId) {
             case true?: .request
             case false?: .direct
             case nil: .unknown
             }
-        }, dispatcher: dispatcher, sendsOnce: false, onOutcome: onOutcome)
+        }, dispatcher: dispatcher, sendsOnce: false, onOutcome: onOutcome, onUnreadable: onUnreadable)
     }
 
     init(userId: String,
          readsRoute: @escaping @MainActor (String) async -> ProfileQuickRoute,
          dispatcher: @escaping () -> ShareDelivering,
          sendsOnce: Bool,
-         onOutcome: @escaping @MainActor (ProfileQuickNotice) -> Void) {
+         onOutcome: @escaping @MainActor (ProfileQuickNotice) -> Void,
+         onUnreadable: @escaping @MainActor (String) -> Void = { ComposerIngestFeedback.showFailure(names: [$0]) }) {
         self.userId = userId
         self.readsRoute = readsRoute
         self.sendsOnce = sendsOnce
         self.dispatcher = dispatcher
         self.onOutcome = onOutcome
+        self.onUnreadable = onUnreadable
     }
 
     /// Une demande tient en 300 signes (planche `Autre-Inconnu`, #19456) ; notre directe n'a pas d'autre borne que
@@ -96,12 +144,44 @@ final class ProfileQuickComposerModel: ObservableObject {
 
     func resolveRoute() async {
         route = await readsRoute(userId)
-        if !offersAttachments { pieces = [] }
+        if !offersAttachments { slots = [] }
     }
 
     func add(_ piece: ProfileQuickPiece) {
-        guard offersAttachments, !pieces.contains(where: { $0.id == piece.id }) else { return }
-        pieces.append(piece)
+        guard offersAttachments, !slots.contains(where: { $0.id == piece.id }) else { return }
+        slots.append(ProfileQuickSlot(piece))
+    }
+
+    /// Chaque média choisi prend sa place AUSSITÔT (#26812) ; les fichiers se lisent ensuite, plusieurs de front.
+    func prepare(_ choices: [ProfileQuickChoice]) async {
+        guard offersAttachments else { return }
+        slots += choices.map(ProfileQuickSlot.init)
+        await BoundedParallel.forEach(choices) { await self.fill($0) }
+    }
+
+    private func fill(_ choice: ProfileQuickChoice) async {
+        guard holds(choice.id) else { return }
+        Task {
+            guard let image = await choice.preview() else { return }
+            update(choice.id) { $0.preview = image }
+        }
+        guard let piece = await choice.read() else {
+            guard holds(choice.id) else { return }
+            remove(id: choice.id)
+            return onUnreadable(choice.name)
+        }
+        guard holds(choice.id) else {
+            try? FileManager.default.removeItem(at: piece.fileURL)
+            return
+        }
+        update(choice.id) { $0.piece = piece.placed(at: choice.id) }
+    }
+
+    private func holds(_ id: String) -> Bool { slots.contains { $0.id == id } }
+
+    private func update(_ id: String, _ change: (inout ProfileQuickSlot) -> Void) {
+        guard let index = slots.firstIndex(where: { $0.id == id }) else { return }
+        change(&slots[index])
     }
 
     /// Ce que la barre a reçu par dépôt ou collage. Chaque fichier est une copie qui nous appartient : vers notre
@@ -122,23 +202,47 @@ final class ProfileQuickComposerModel: ObservableObject {
     }
 
     func remove(id: String) {
-        pieces.removeAll { $0.id == id }
+        slots.removeAll { $0.id == id }
     }
 
     /// Optimiste : la barre se vide aussitôt ; un refus rend le texte et les pièces, la file hors ligne n'en est pas un.
+    /// Une pièce qui se prépare encore garde sa place et son anneau : le message part dès qu'elle est prête (#26812).
     func send(text typed: String) async {
         guard !sendsOnce || !isSending else { return }
+        guard !isAwaitingPieces else { return giveBack(typed) }
         let message = String(typed.prefix(maxLength ?? typed.count)).trimmingCharacters(in: .whitespacesAndNewlines)
-        let sentPieces = offersAttachments ? pieces : []
-        guard !message.isEmpty || !sentPieces.isEmpty else { return }
+        let taken = offersAttachments ? Set(slots.map(\.id)) : []
+        guard !message.isEmpty || !taken.isEmpty else { return }
         let wasRequest = route == .request
         text = ""
-        pieces = []
+        await piecesReady(taken)
+        let sentPieces = pieces.filter { taken.contains($0.id) }
+        guard !message.isEmpty || !sentPieces.isEmpty else { return }
+        slots.removeAll { taken.contains($0.id) }
         notice = nil
         isSending = true
         let outcome = await dispatcher().deliver(Self.request(message: message, pieces: sentPieces), to: Self.recipient(userId))
         isSending = false
         settle(outcome, message: message, pieces: sentPieces, wasRequest: wasRequest)
+    }
+
+    /// Un second envoi pendant l'attente ne part pas en double : ce qui venait d'être écrit revient dans le champ.
+    private func giveBack(_ typed: String) {
+        if text.isEmpty { text = typed }
+    }
+
+    private func piecesReady(_ taken: Set<String>) async {
+        isAwaitingPieces = true
+        while slots.contains(where: { taken.contains($0.id) && $0.piece == nil }) {
+            await withCheckedContinuation { waitingSends.append($0) }
+        }
+        isAwaitingPieces = false
+    }
+
+    private func wakeSends() {
+        let woken = waitingSends
+        waitingSends = []
+        woken.forEach { $0.resume() }
     }
 
     private func settle(_ outcome: ShareDeliveryOutcome, message: String, pieces sent: [ProfileQuickPiece],
@@ -148,7 +252,7 @@ final class ProfileQuickComposerModel: ObservableObject {
         case .queued: notice = .queued
         case .failed(let reason):
             if text.isEmpty { text = message }
-            pieces = sent + pieces.filter { piece in !sent.contains { $0.id == piece.id } }
+            slots = sent.map(ProfileQuickSlot.init) + slots.filter { slot in !sent.contains { $0.id == slot.id } }
             notice = .failed(reason: reason)
         }
         if let notice { onOutcome(notice) }

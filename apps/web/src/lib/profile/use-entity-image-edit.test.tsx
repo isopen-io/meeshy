@@ -1,12 +1,12 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
-import { act } from 'react';
+import { act, lazy } from 'react';
 
 import type { EntityImageEditProps } from '@/components/entity-image-retouch';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import type { EntityImageFormat } from './entity-image-format';
-import { useEntityImageEdit } from './use-entity-image-edit';
+import { useEntityImageEdit, type EntityImageEditor } from './use-entity-image-edit';
 
 /**
  * CHOISIR UNE IMAGE D'IDENTITÉ PASSE PAR LA RETOUCHE (#17256) — le site que
@@ -31,7 +31,11 @@ afterEach(() => unmountAll());
 
 type Opened = { readonly format: EntityImageFormat; readonly name: string; readonly container: Element | null | undefined };
 
-function bench({ undecodable = async () => false, inDialog = false }: { readonly undecodable?: (file: File) => Promise<boolean>; readonly inDialog?: boolean } = {}) {
+function bench({
+  undecodable = async () => false,
+  inDialog = false,
+  editor,
+}: { readonly undecodable?: (file: File) => Promise<boolean>; readonly inDialog?: boolean; readonly editor?: EntityImageEditor } = {}) {
   const delivered: { readonly format: EntityImageFormat; readonly name: string }[] = [];
   const opened: Opened[] = [];
   function Editor({ file, format, container, onDone, onCancel }: EntityImageEditProps) {
@@ -44,7 +48,7 @@ function bench({ undecodable = async () => false, inDialog = false }: { readonly
     );
   }
   function Host() {
-    const { pick, layer } = useEntityImageEdit<EntityImageFormat>({ deliver: (format, file) => delivered.push({ format, name: file.name }), editor: Editor, undecodable });
+    const { pick, layer } = useEntityImageEdit<EntityImageFormat>({ deliver: (format, file) => delivered.push({ format, name: file.name }), editor: editor ?? Editor, undecodable });
     const inputs = (['avatar', 'banner'] as const).map((format) => <input key={format} type="file" data-input={format} onChange={(event) => pick(format, event)} />);
     return (
       <>
@@ -103,6 +107,46 @@ describe('useEntityImageEdit', () => {
     const host = await mount(element);
     await choose(host, 'avatar');
     expect(opened.at(-1)?.container).toBe(host.querySelector('dialog'));
+  });
+
+  /* #26812 — le choix se VOIT avant que la retouche ne soit prête. */
+  test('l’image choisie paraît AUSSITÔT sous un cercle, tant que rien n’est encore ouvert', async () => {
+    let verdict: ((raw: boolean) => void) | undefined;
+    const { element, delivered } = bench({ undecodable: () => new Promise<boolean>((resolve) => (verdict = resolve)) });
+    const host = await mount(element);
+    await choose(host, 'avatar');
+    const opening = document.querySelector('[data-studio-opening]');
+    expect(opening?.querySelector('img')?.getAttribute('src')).toMatch(/^blob:/);
+    expect(opening?.querySelector('[role="progressbar"]')?.getAttribute('aria-valuetext')).toBe('Chargement…');
+    expect(delivered).toEqual([]);
+    await act(async () => verdict?.(false));
+    await settle();
+    expect(document.querySelector('[data-studio-opening]')).toBeNull();
+    expect(host.querySelector('[data-editor="avatar"]')).not.toBeNull();
+  });
+
+  test('le studio qui se charge garde l’image choisie à l’écran, et ✕ en sort sans rien rendre', async () => {
+    const waiting = lazy(() => new Promise<never>(() => undefined));
+    const { element, delivered } = bench({ editor: waiting, inDialog: true });
+    const host = await mount(element);
+    await choose(host, 'avatar');
+    const opening = host.querySelector('dialog [data-studio-opening]');
+    expect(opening?.querySelector('img')).not.toBeNull();
+    await click(opening?.querySelector<HTMLElement>('[data-studio-opening-cancel]') ?? null);
+    expect(host.querySelector('[data-studio-opening]')).toBeNull();
+    expect(delivered).toEqual([]);
+  });
+
+  test('sorti pendant la vérification, rien ne part et rien ne s’ouvre', async () => {
+    let verdict: ((raw: boolean) => void) | undefined;
+    const { element, delivered } = bench({ undecodable: () => new Promise<boolean>((resolve) => (verdict = resolve)) });
+    const host = await mount(element);
+    await choose(host, 'avatar', 'photo.heic');
+    await click(document.querySelector<HTMLElement>('[data-studio-opening-cancel]'));
+    await act(async () => verdict?.(true));
+    await settle();
+    expect(host.querySelector('[data-editor]')).toBeNull();
+    expect(delivered).toEqual([]);
   });
 
   test('un HEIC que ce navigateur ne décode pas part tel quel, sans retouche', async () => {

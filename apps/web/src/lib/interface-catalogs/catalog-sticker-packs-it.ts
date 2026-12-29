@@ -29,6 +29,7 @@ const itStickerPacks = {
   'stickerPacks.submit.description': 'Descrizione',
   'stickerPacks.submit.author': 'Firma',
   'stickerPacks.submit.add': 'Aggiungi immagini',
+  'stickerPacks.submit.setAside': 'Nessuna immagine leggibile in: {files}',
   'stickerPacks.submit.itemTitle': 'Titolo',
   'stickerPacks.submit.emoji': 'Emoji',
   'stickerPacks.submit.instant': 'Instant',

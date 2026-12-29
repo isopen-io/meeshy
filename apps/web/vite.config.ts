@@ -812,6 +812,11 @@ export default defineConfig({
            * mesurée à 97,06 Ko > 97). Il voyage avec son unique dépendance, le glyphe, déjà partagé par les mêmes écrans.
            */
           if (/\/components\/(glyph|info-hint)\.tsx$/.test(id)) return 'glyph';
+          /* CE QU'UNE PIÈCE CHOISIE MONTRE (#26812). Le fil est au socle hors ligne : ce que seuls le studio, le profil, le
+             Kernel et les stickers lisent reste hors de lui. Le format d'une photo, que le fil lit, a son nom, sans quoi le
+             bundler le range avec eux et le fil les emporte tous. */
+          if (/\/(lib\/media\/heif|utils\/media-mime-type)\.[jt]s$/.test(id)) return 'media-format';
+          if (/\/lib\/(media\/each-bounded|game-photo\/use-object-url|profile\/use-images-in-flight)\.ts$/.test(id)) return 'pieces-in-flight';
           /**
            * LA LOI DU NIVEAU ET DE LA FRAPPE (#9706) — `levels`, `level-steps`,
            * `level-wire`, `mint` et `rarity` (`@meeshy/shared/utils/game`)

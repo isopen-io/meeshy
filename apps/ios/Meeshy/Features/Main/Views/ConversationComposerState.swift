@@ -277,7 +277,7 @@ extension ConversationComposerState {
     /// rend leurs fichiers, que l'hôte efface.
     mutating func detach(_ gone: Set<String>) -> [URL] {
         pendingAttachments.removeAll { gone.contains($0.id) }
-        preparingAttachments.removeAll { gone.contains($0.id) }
+        withdrawPreparations(gone)
         gone.forEach { pendingThumbnails.removeValue(forKey: $0) }
         kernelPieceIds.subtract(gone)
         return gone.compactMap { pendingMediaFiles.removeValue(forKey: $0) }

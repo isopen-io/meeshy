@@ -88,11 +88,7 @@ extension ConversationView {
 
     // MARK: - Preparation Cancellation
     func cancelPreparation(_ prep: PreparingAttachment) {
-        // Mark the in-flight prep as failed so any waiter resumes immediately
-        // and the observation task drops it from `preparingAttachments`. The
-        // Task spawned inside `AttachmentPreparationService` keeps running but
-        // can no longer write back because the handle is gone from state.
-        composerState.preparingAttachments.removeAll { $0.id == prep.id }
+        composerState.withdrawPreparations([prep.id])
     }
 
     // MARK: - Attachment Preview Tap Handler

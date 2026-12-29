@@ -527,6 +527,8 @@ public final class AudioEditorController: ObservableObject {
 
     /// Copies the caller's source into the session directory. Runs off the
     /// main actor so a multi-megabyte copy never freezes the UI. Idempotent.
+    /// `@concurrent`: a plain `nonisolated async` runs on its caller's actor (SE-0461).
+    @concurrent
     nonisolated private static func materializeOriginal(from source: URL,
                                                         to destination: URL) async -> Bool {
         let fileManager = FileManager.default

@@ -93,9 +93,7 @@ class AttachmentDownloadCenter(
      * ([DownloadOrigin.MANUAL]) qui rejoint un préchargement en devient le propriétaire : [cancelPrefetch] ne le touchera plus.
      */
     fun start(url: String, expectedSize: Long, category: MediaCacheCategory, origin: DownloadOrigin) {
-        val key = key(url)
-        val launched = launch(key, expectedSize, category, MediaTransferProfile.STANDARD, origin)
-        if (launched && origin == DownloadOrigin.MANUAL) haptics.play(DownloadHaptic.LIGHT)
+        launch(key(url), expectedSize, category, MediaTransferProfile.STANDARD, origin)
     }
 
     /**
@@ -159,15 +157,15 @@ class AttachmentDownloadCenter(
         category: MediaCacheCategory,
         profile: MediaTransferProfile,
         origin: DownloadOrigin,
-    ): Boolean {
-        if (key.isEmpty()) return false
+    ) {
+        if (key.isEmpty()) return
         val job: Job
         val gen: Long
         synchronized(lock) {
             if (tasks.containsKey(key)) {
                 requestedProfiles[key] = requestedProfiles[key]?.merged(profile) ?: profile
                 if (origin == DownloadOrigin.MANUAL) origins[key] = DownloadOrigin.MANUAL
-                return false
+                return
             }
             gen = ++generation
             requestedProfiles[key] = profile
@@ -176,8 +174,9 @@ class AttachmentDownloadCenter(
             tasks[key] = Task(job, gen)
         }
         publish(key, AttachmentDownloadEvent.Progress(DownloadProgress(0, expectedSize)))
+        // Avant le départ : un transfert très court finirait, et vibrerait sa fin, avant son début.
+        if (origin == DownloadOrigin.MANUAL) haptics.play(DownloadHaptic.LIGHT)
         job.start()
-        return true
     }
 
     private suspend fun run(key: String, gen: Long, expectedSize: Long, category: MediaCacheCategory, profile: MediaTransferProfile) {

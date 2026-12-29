@@ -136,6 +136,12 @@ export async function draftItemOf(file: File, taken: ReadonlySet<string>, id: st
   return { id, file, key: freshKey(file.name, taken), title: titleOf(file.name), emoji: '✨', animated: isStickerAnimated(bytes), instant: false, zones: [], film: null };
 }
 
+/** Le sticker au bout du pack, sous une clé qu'aucun autre n'y porte à cet instant. */
+export const withItem = (draft: PackDraft, item: DraftItem): PackDraft => ({
+  ...draft,
+  items: [...draft.items, { ...item, key: freshKey(item.file.name, new Set(draft.items.map(({ key }) => key))) }],
+});
+
 const parsedJson = (text: string): unknown => {
   try {
     return JSON.parse(text) as unknown;

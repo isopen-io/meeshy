@@ -21,12 +21,14 @@ struct ComposerAttachmentChip: View {
     var body: some View {
         HStack(spacing: MeeshySpacing.xsPlus) {
             picture
+                .overlay { preparationRing }
                 .accessibilityHidden(true)
 
             Text(attachment.name)
                 .font(.caption.weight(.medium))
                 .lineLimit(1)
                 .frame(maxWidth: 120)
+                .accessibilityValue(attachment.preparation?.stage.spokenLabel ?? "")
                 .modifier(KernelPieceKeepVoice(file: attachment.kernelFile))
 
             if let size = attachment.size {
@@ -55,19 +57,33 @@ struct ComposerAttachmentChip: View {
         }
     }
 
-    /// La vignette d'une photo ou d'une vidéo ; le glyphe de sa nature sinon, et en attendant.
+    private var pieceTint: Color { Color(hex: attachment.thumbnailColor) }
+
+    /// La vignette d'une photo ou d'une vidéo, celle de la source tant que le fichier n'est pas là ; le glyphe de sa
+    /// nature sinon.
     @ViewBuilder
     private var picture: some View {
-        if let preview {
+        if let preview = preview ?? attachment.preview {
             Image(uiImage: preview)
                 .resizable()
                 .scaledToFill()
                 .frame(width: Self.previewSide, height: Self.previewSide)
                 .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.xs, style: .continuous))
+        } else if attachment.preparation != nil {
+            RoundedRectangle(cornerRadius: MeeshyRadius.xs, style: .continuous)
+                .fill(pieceTint.opacity(MeeshyOpacity.medium))
+                .frame(width: Self.previewSide, height: Self.previewSide)
         } else {
             Image(systemName: attachment.type.glyph)
                 .font(.caption)
-                .foregroundStyle(Color(hex: attachment.thumbnailColor))
+                .foregroundStyle(pieceTint)
+        }
+    }
+
+    @ViewBuilder
+    private var preparationRing: some View {
+        if let preparation = attachment.preparation {
+            MeeshyProgressRing(progress: preparation.fraction, label: nil, diameter: MeeshyIconSize.xl, scrim: true)
         }
     }
 

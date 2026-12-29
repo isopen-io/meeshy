@@ -94,6 +94,17 @@ final class StickerSubjectLiftTests: XCTestCase {
                       "…et taper l'entrée doit atteindre le détourage : sinon c'est une affordance inerte.")
     }
 
+    /// #26812 — la case du sticker paraît au choix de la photo, un second choix attend, et une photo illisible atteint
+    /// l'app, qui le dit.
+    func test_leDetourage_montreSaCaseDesLeChoix() throws {
+        let url = MyStoriesSourceCorpus.appRoot().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("packages/MeeshySDK/Sources/MeeshyUI/Story/StickerPickerView+Emoji.swift")
+        let source = MyStoriesSourceCorpus.strippingComments(try String(contentsOf: url, encoding: .utf8))
+        XCTAssertTrue(source.contains("if isLifting { LibraryStickerLiftingTile() }"))
+        XCTAssertTrue(source.contains(".disabled(isLifting)"))
+        XCTAssertFalse(source.contains("loadImageData(liftSelection) else { return }"), "une photo illisible se tait")
+    }
+
     /// Et l'app doit INJECTER la capacité, faute de quoi l'entrée ci-dessus
     /// n'apparaît jamais — deux moitiés justes qui ne se rencontrent pas.
     func test_lApp_injecteLaCapaciteDeDetourage() throws {

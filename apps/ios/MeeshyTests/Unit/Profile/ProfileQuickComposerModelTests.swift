@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 import MeeshySDK
 @testable import Meeshy
@@ -223,6 +224,159 @@ final class ProfileQuickComposerModelTests: XCTestCase {
         sut.remove(id: "p-1")
 
         XCTAssertEqual(sut.pieces.map(\.id), ["p-2"])
+    }
+
+    // MARK: - La préparation (#26812)
+
+    /// Une lecture que le test termine quand il veut.
+    @MainActor
+    private final class Reading {
+        private var answer: CheckedContinuation<ProfileQuickPiece?, Never>?
+        private(set) var hasStarted = false
+
+        nonisolated deinit {}
+
+        func wait() async -> ProfileQuickPiece? {
+            hasStarted = true
+            return await withCheckedContinuation { answer = $0 }
+        }
+
+        func finish(with piece: ProfileQuickPiece?) {
+            answer?.resume(returning: piece)
+            answer = nil
+        }
+    }
+
+    private func makeChoice(_ reading: Reading, name: String = "Photo", preview: UIImage? = nil) -> ProfileQuickChoice {
+        ProfileQuickChoice(type: .image, name: name, preview: { preview }, read: { await reading.wait() })
+    }
+
+    private func until(_ condition: () -> Bool) async {
+        for _ in 0..<500 where !condition() { await Task.yield() }
+    }
+
+    func test_prepare_showsEveryChosenPieceAtOnce_beforeAnyFileIsRead() async {
+        let (sut, _) = makeSUT(writesARequest: false)
+        await sut.resolveRoute()
+        let first = Reading(), second = Reading()
+
+        let run = Task { await sut.prepare([makeChoice(first, name: "Photo"), makeChoice(second, name: "Vidéo")]) }
+        await until { second.hasStarted }
+
+        XCTAssertEqual(sut.slots.map(\.name), ["Photo", "Vidéo"])
+        XCTAssertTrue(sut.pieces.isEmpty)
+        XCTAssertEqual(sut.slots.map(\.composerAttachment.preparation), [ComposerPiecePreparation(), ComposerPiecePreparation()])
+
+        first.finish(with: nil)
+        second.finish(with: nil)
+        await run.value
+    }
+
+    func test_prepare_showsTheSourcePreview_whileTheFileIsRead() async {
+        let (sut, _) = makeSUT(writesARequest: false)
+        await sut.resolveRoute()
+        let reading = Reading()
+        let preview = UIImage()
+
+        let run = Task { await sut.prepare([makeChoice(reading, preview: preview)]) }
+        await until { sut.slots.first?.preview != nil }
+
+        XCTAssertTrue(sut.slots.first?.composerAttachment.preview === preview)
+        XCTAssertTrue(sut.pieces.isEmpty)
+
+        reading.finish(with: nil)
+        await run.value
+    }
+
+    func test_prepare_keepsTheChosenOrder_whenTheSecondIsReadyFirst() async {
+        let (sut, _) = makeSUT(writesARequest: false)
+        await sut.resolveRoute()
+        let first = Reading(), second = Reading()
+        let run = Task { await sut.prepare([makeChoice(first), makeChoice(second)]) }
+        await until { second.hasStarted }
+
+        second.finish(with: makePiece(id: "deux"))
+        await until { sut.pieces.count == 1 }
+        first.finish(with: makePiece(id: "un"))
+        await run.value
+
+        XCTAssertEqual(sut.pieces.map(\.name), ["un.pdf", "deux.pdf"])
+        XCTAssertEqual(sut.slots.map(\.composerAttachment.preparation), [nil, nil])
+    }
+
+    func test_prepare_anUnreadablePiece_leavesTheBar_andSaysSo_withoutStoppingTheOthers() async {
+        var unreadable: [String] = []
+        let sut = ProfileQuickComposerModel(userId: "u-rui", writesARequest: { _ in false },
+                                            onUnreadable: { unreadable.append($0) })
+        await sut.resolveRoute()
+        let broken = ProfileQuickChoice(type: .image, name: "Photo", read: { nil })
+        let sound = ProfileQuickChoice(type: .file, name: "p-1.pdf", read: { self.makePiece() })
+
+        await sut.prepare([broken, sound])
+
+        XCTAssertEqual(unreadable, ["Photo"])
+        XCTAssertEqual(sut.pieces.map(\.name), ["p-1.pdf"])
+        XCTAssertEqual(sut.slots.count, 1)
+    }
+
+    func test_prepare_aPieceRemovedMeanwhile_doesNotComeBack_andItsFileGoes() async throws {
+        let (sut, _) = makeSUT(writesARequest: false)
+        await sut.resolveRoute()
+        let reading = Reading()
+        let run = Task { await sut.prepare([makeChoice(reading)]) }
+        await until { reading.hasStarted }
+        let url = try makeIngestedFile()
+
+        sut.remove(id: try XCTUnwrap(sut.slots.first?.id))
+        reading.finish(with: ProfileQuickPiece(id: "p", fileURL: url, mimeType: "image/jpeg", bytes: 512, name: "a.jpg"))
+        await run.value
+
+        XCTAssertTrue(sut.slots.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+    }
+
+    func test_send_waitsForThePiecesInPreparation() async {
+        let (sut, spy) = makeSUT(writesARequest: false)
+        await sut.resolveRoute()
+        let reading = Reading()
+        let run = Task { await sut.prepare([makeChoice(reading)]) }
+        await until { reading.hasStarted }
+
+        let sending = Task { await sut.send(text: "Regarde") }
+        await until { sut.text.isEmpty && !spy.delivered.isEmpty }
+        XCTAssertTrue(spy.delivered.isEmpty, "rien ne part sans la pièce choisie")
+        XCTAssertEqual(sut.slots.count, 1, "la tuile garde son anneau pendant l'attente")
+
+        reading.finish(with: makePiece())
+        await run.value
+        await sending.value
+
+        guard case .incoming(let incoming)? = spy.delivered.first?.request.subject else {
+            return XCTFail("le message part avec sa pièce")
+        }
+        XCTAssertEqual(incoming.media.map(\.originalName), ["p-1.pdf"])
+        XCTAssertEqual(incoming.text, "Regarde")
+        XCTAssertTrue(sut.slots.isEmpty)
+    }
+
+    func test_send_again_whileWaiting_sendsOnce_andGivesTheTextBack() async {
+        let (sut, spy) = makeSUT(writesARequest: false)
+        await sut.resolveRoute()
+        let reading = Reading()
+        let run = Task { await sut.prepare([makeChoice(reading)]) }
+        await until { reading.hasStarted }
+        sut.text = "Regarde"
+        let sending = Task { await sut.send(text: "Regarde") }
+        await until { sut.text.isEmpty }
+
+        await sut.send(text: "Et aussi")
+        XCTAssertEqual(sut.text, "Et aussi")
+
+        reading.finish(with: makePiece())
+        await run.value
+        await sending.value
+        XCTAssertEqual(spy.delivered.count, 1)
+        XCTAssertEqual(sut.text, "Et aussi")
     }
 }
 

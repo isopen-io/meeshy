@@ -31,6 +31,7 @@ export const SMALL_LAWS: readonly string[] = [
   'links/created-notice',
   'links/link-copy',
   'media/export-extensions',
+  'media/local-media',
   'media/media-stall',
   'media/served-media',
   'mee/template',

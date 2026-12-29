@@ -14,6 +14,8 @@ public struct ConversationSettingsView: View {
 
     @State private var avatarItem: PhotosPickerItem? = nil
     @State private var bannerItem: PhotosPickerItem? = nil
+    @State private var isPreparingAvatar = false
+    @State private var isPreparingBanner = false
     @State private var showDeleteForMeAlert = false
     /// Les gestes rares (supprimer, quitter) sont rangés derrière « Plus » (épure #18078, règle 6).
     @State private var showMoreActions = false
@@ -112,10 +114,10 @@ public struct ConversationSettingsView: View {
         } message: {
             Text(String(localized: "conversation.settings.delete.confirm.message", defaultValue: "Cette conversation sera fermée pour tous les membres. Plus personne ne pourra écrire.", bundle: .module))
         }
-        .entityImagePickerFlow(pickerItem: $avatarItem, format: .avatar, accentColor: viewModel.accentColor, maxSizeKB: 500) { data in
+        .entityImagePickerFlow(pickerItem: $avatarItem, isPreparing: $isPreparingAvatar, format: .avatar, accentColor: viewModel.accentColor, maxSizeKB: 500) { data in
             Task { await viewModel.uploadCompressedAvatar(data) }
         }
-        .entityImagePickerFlow(pickerItem: $bannerItem, format: .banner, accentColor: viewModel.accentColor, maxSizeKB: 800) { data in
+        .entityImagePickerFlow(pickerItem: $bannerItem, isPreparing: $isPreparingBanner, format: .banner, accentColor: viewModel.accentColor, maxSizeKB: 800) { data in
             Task { await viewModel.uploadCompressedBanner(data) }
         }
         .task {
@@ -182,11 +184,13 @@ public struct ConversationSettingsView: View {
         // capture en constantes Sendable pour éviter « main actor-isolated property
         // can not be referenced from a Sendable closure ».
         let bannerEditLabel = String(localized: "conversation.settings.banner.edit", defaultValue: "Modifier", bundle: .module)
-        let uploadingLabel = String(localized: "common.uploading", defaultValue: "Téléversement…", bundle: .module)
+        let uploadingLabel = viewModel.isUploadingBanner || viewModel.isUploadingAvatar
+            ? String(localized: "common.uploading", defaultValue: "Téléversement…", bundle: .module)
+            : String(localized: "story.sound.library.preparing", defaultValue: "Préparation…", bundle: .module)
         let avatarEditLabel = String(localized: "conversation.settings.avatar.change", defaultValue: "Changer l'avatar", bundle: .module)
         let avatarPencilColor = Color(hex: viewModel.accentColor)
-        let isUploadingBanner = viewModel.isUploadingBanner
-        let isUploadingAvatar = viewModel.isUploadingAvatar
+        let isUploadingBanner = viewModel.isUploadingBanner || isPreparingBanner
+        let isUploadingAvatar = viewModel.isUploadingAvatar || isPreparingAvatar
         return VStack(spacing: 0) {
             ZStack(alignment: .bottomTrailing) {
                 bannerView

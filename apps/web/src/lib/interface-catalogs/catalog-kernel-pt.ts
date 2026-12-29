@@ -284,6 +284,7 @@ const ptKernel = {
   'kernel.web.addIntro': 'Toque em “Adicionar” e escolha uma foto, um vídeo, um áudio ou um documento.',
   'kernel.web.add': 'Adicionar',
   'kernel.web.adding': 'Para guardar',
+  'kernel.web.reading': 'Preparando',
   'kernel.web.waiting': 'Esperando a pasta abrir',
   'kernel.web.sending': 'Criptografando e enviando',
   'kernel.web.discard': 'Não guardar',

@@ -26,9 +26,10 @@ import {
   type ImageUpdateOutcome,
   type ProfileEditOutcome,
 } from '@/lib/api/profile-actions';
-import { needsServedPreview, UPLOAD_FORMAT_REFUSED } from '@/lib/media/heif';
+import { UPLOAD_FORMAT_REFUSED } from '@/lib/media/heif';
 import { PROFILE_IMAGE_ACCEPT } from '@/lib/profile/image-upload';
 import { useEntityImageEdit } from '@/lib/profile/use-entity-image-edit';
+import { useImagesInFlight, type ImagesInFlight } from '@/lib/profile/use-images-in-flight';
 import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore, type SessionUser } from '@/lib/api/session';
 import { statusMoodsQueryOptions } from '@/lib/api/stories';
@@ -158,8 +159,12 @@ const prismOf = (profile: MyProfile | undefined, user: SessionUser | null): Pris
   };
 };
 
-const withoutKind = (pending: PendingImages, kind: ProfileImageKind): PendingImages =>
-  kind === 'avatar' ? (pending.banner === undefined ? {} : { banner: pending.banner }) : pending.avatar === undefined ? {} : { avatar: pending.avatar };
+/** W9 (#11315) — sans aperçu lisible (HEIC), l'image servie reste sous le voile
+ * jusqu'au JPEG que la passerelle sert une fois la photo posée. */
+const pendingImagesOf = ({ avatar, banner }: ImagesInFlight<ProfileImageKind>, profile: MyProfile | undefined): PendingImages => ({
+  ...(avatar === undefined ? {} : { avatar: avatar.preview ?? profile?.avatar ?? '' }),
+  ...(banner === undefined ? {} : { banner: banner.preview ?? profile?.banner ?? '' }),
+});
 
 const PROFILE_SECTIONS = { [PROFILE_LANGUAGES_SECTION]: 'profile-languages' } as const;
 
@@ -190,7 +195,7 @@ export default function ProfileScreen() {
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<{ readonly text: string; readonly bytes?: number } | null>(null);
   const [openRank, setOpenRank] = useState<PrismRank | null>(null);
-  const [pending, setPending] = useState<PendingImages>({});
+  const inFlight = useImagesInFlight<ProfileImageKind>();
   /* LE DÉCOR (#10632) — les entrées « Bannière » et « Contour » n'existent que si le serveur sert `profileDecor` ;
      leurs libellés et les noms des choix se chargent à la demande, une fois. */
   const [decorSide, setDecorSide] = useState<DecorSide | null>(null);
@@ -266,16 +271,11 @@ export default function ProfileScreen() {
   };
 
   const uploadImage = async (kind: ProfileImageKind, file: File) => {
-    /* W9 (#11315) — un HEIC que ce navigateur ne décode pas n'a pas d'aperçu
-       local : l'écran garde l'image servie sous son voile, puis montre le JPEG
-       que la passerelle sert une fois la photo posée. */
-    const preview = (await needsServedPreview(file)) ? null : URL.createObjectURL(file);
+    const flight = inFlight.start(kind, file);
     const controller = new AbortController();
     controllers.current = { ...controllers.current, [kind]: controller };
-    setPending((current) => ({ ...current, [kind]: preview ?? profile?.[kind] ?? '' }));
-    const outcome = await performImageUpdate({ kind, file, signal: controller.signal, deps: actionDeps() });
-    if (preview !== null) URL.revokeObjectURL(preview);
-    setPending((current) => withoutKind(current, kind));
+    const outcome = await performImageUpdate({ kind, file, signal: controller.signal, onProgress: flight.report, deps: actionDeps() });
+    flight.land();
     setNotice({ text: imageNotice(language, kind, outcome), ...(outcome.status === 'saved' ? { bytes: outcome.bytesSent } : {}) });
   };
 
@@ -323,8 +323,12 @@ export default function ProfileScreen() {
               language={language}
               profile={identity}
               editing={editing && online}
-              pending={pending}
-              onPick={(kind) => inputs.current[kind]?.click()}
+              pending={pendingImagesOf(inFlight.images, profile)}
+              progress={{ avatar: inFlight.images.avatar?.progress ?? null, banner: inFlight.images.banner?.progress ?? null }}
+              onPick={(kind) => {
+                retouch.warm();
+                inputs.current[kind]?.click();
+              }}
               onCancelUpload={(kind) => controllers.current[kind]?.abort()}
               game={<GameBannerOwnSlot enabled={enabled} />}
               mood={mood}

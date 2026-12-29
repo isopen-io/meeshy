@@ -29,6 +29,7 @@ const ptStickerPacks = {
   'stickerPacks.submit.description': 'Descrição',
   'stickerPacks.submit.author': 'Assinatura',
   'stickerPacks.submit.add': 'Adicionar imagens',
+  'stickerPacks.submit.setAside': 'Nenhuma imagem legível em: {files}',
   'stickerPacks.submit.itemTitle': 'Título',
   'stickerPacks.submit.emoji': 'Emoji',
   'stickerPacks.submit.instant': 'Instante',

@@ -61,7 +61,7 @@ extension PostDetailView {
             // dit AVANT qu'il ne se monte, relâché quand il se referme.
             onShowAttachments: { sceneMeasures = sceneMeasures.recordingInputPanel(open: true) },
             onAttachmentsVisibilityChange: { sceneMeasures = sceneMeasures.recordingInputPanel(open: $0) },
-            onRecentMediaSelected: { CommentAttachmentIntake.ingest($0, into: &commentAttachments) }, onRecentMediaEdit: { commentRecentEdit = $0 },
+            onRecentMediaSelected: { CommentAttachmentIntake.ingest($0, into: $commentAttachments) }, onRecentMediaEdit: { commentRecentEdit = $0 },
             onRecentLibraryAssetSelected: { CommentAttachmentIntake.stageLinked($0, into: $commentAttachments, library: &commentLibrary) },
             recentAttachedAssetIds: commentLibrary.attachedAssetIds(liveAttachmentIds: commentAttachments.map(\.id)),
             onPhotoLibraryPreselecting: { commentLibraryOpening = $0 },
@@ -90,7 +90,7 @@ extension PostDetailView {
             allowsMultipleSelection: true
         ) { result in
             if case .success(let urls) = result {
-                CommentAttachmentIntake.admit(CommentComposerStaging.fileAttachments(from: urls), into: &commentAttachments)
+                CommentAttachmentIntake.stage(files: urls, into: $commentAttachments)
             }
         }
         // **Désigner depuis le plein écran doit AMENER au clavier** : sans ce relais, le
@@ -100,7 +100,7 @@ extension PostDetailView {
             composerFocusTrigger = true
         }
         // « Éditer » un média récent ou une pièce jointe : la scène du composeur (#9127).
-        .commentRecentMediaScene(editing: $commentRecentEdit) { CommentAttachmentIntake.ingest($0, into: &commentAttachments) }
+        .commentRecentMediaScene(editing: $commentRecentEdit) { CommentAttachmentIntake.ingest($0, into: $commentAttachments) }
         .commentSceneRetouch(attachments: $commentAttachments)
         // La caméra (#9736) et le sticker (#14335), comme dans un message ; une référence part seule (#23147).
         .commentMediaDoors(attachments: $commentAttachments, accentColor: accentColor)
@@ -143,11 +143,7 @@ extension PostDetailView {
             }
         }
         CommentComposerIngestion.stageFiles(
-            CommentComposerIngestion.files(from: ingests),
-            accentColor: accentColor
-        ) { staged in
-            CommentAttachmentIntake.admit(staged, into: &commentAttachments)
-        }
+            CommentComposerIngestion.files(from: ingests), into: $commentAttachments, accentColor: accentColor)
     }
 
     private func submitComment(text: String, attachments: [ComposerAttachment]) {

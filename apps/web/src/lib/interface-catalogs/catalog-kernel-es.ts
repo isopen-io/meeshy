@@ -284,6 +284,7 @@ const esKernel = {
   'kernel.web.addIntro': 'Toca «Añadir» y elige una foto, un vídeo, un audio o un documento.',
   'kernel.web.add': 'Añadir',
   'kernel.web.adding': 'Por guardar',
+  'kernel.web.reading': 'Preparando',
   'kernel.web.waiting': 'Espera a que se abra la carpeta',
   'kernel.web.sending': 'Cifrando y enviando',
   'kernel.web.discard': 'No guardar',

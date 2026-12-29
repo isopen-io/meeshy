@@ -284,6 +284,7 @@ const deKernel = {
   'kernel.web.addIntro': 'Tippe auf „Hinzufügen“ und wähle ein Foto, ein Video, einen Ton oder ein Dokument.',
   'kernel.web.add': 'Hinzufügen',
   'kernel.web.adding': 'Abzulegen',
+  'kernel.web.reading': 'Wird vorbereitet',
   'kernel.web.waiting': 'Wartet, bis der Ordner geöffnet ist',
   'kernel.web.sending': 'Wird verschlüsselt und gesendet',
   'kernel.web.discard': 'Nicht behalten',

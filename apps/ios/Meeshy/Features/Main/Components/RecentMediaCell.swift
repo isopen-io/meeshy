@@ -103,7 +103,8 @@ struct RecentMediaCell: View {
                 if isResolving {
                     RoundedRectangle(cornerRadius: MeeshyRadius.smPlus)
                         .fill(Color.black.opacity(0.35))
-                    ProgressView().tint(.white)
+                    MeeshyProgressRing(progress: nil, label: nil,
+                                       diameter: min(cell * 0.6, MeeshyControlSize.tapTarget), tone: .deep)
                 }
             }
             .frame(width: cell, height: cell)
@@ -159,6 +160,7 @@ struct RecentMediaCell: View {
     }
 
     private var accessibilityState: String {
+        if isResolving { return AttachmentPreparationStage.loading.spokenLabel }
         if isAttached {
             return String(localized: "composer.recent.alreadyAttached", defaultValue: "Déjà dans les pièces jointes", bundle: .main)
         }
