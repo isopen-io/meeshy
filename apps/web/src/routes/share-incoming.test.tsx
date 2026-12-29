@@ -118,6 +118,15 @@ describe('/share', () => {
     expect(ring?.hasAttribute('aria-valuenow')).toBe(false);
   });
 
+  test('le cercle se voit en thème clair : grand, et de l’encre du thème, jamais celle posée sur un média (#26814)', async () => {
+    signIn();
+    await mount();
+    const ring = container.querySelector<HTMLElement>('[data-kit-progress-ring]');
+    expect(ring?.style.width).toBe('44px');
+    expect(ring?.outerHTML).toContain('--color-ios-ink');
+    expect(ring?.outerHTML).not.toContain('--ios-on-media');
+  });
+
   test('un partage que le worker n’a pas pu ranger se dit, et l’accueil s’ouvre (#26812)', async () => {
     signIn();
     window.history.replaceState(null, '', SHARE_FAILED_PATH);

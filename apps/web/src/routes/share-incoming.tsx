@@ -48,7 +48,7 @@ export default function ShareIncomingScreen({ deps }: { readonly deps?: Pick<Sha
 
   return (
     <div className="grid h-dvh place-items-center pt-safe" aria-busy="true">
-      <MeeshyProgressRing progress={null} label={translate(currentInterfaceLanguage(), 'media.buffering')} />
+      <MeeshyProgressRing progress={null} label={translate(currentInterfaceLanguage(), 'media.buffering')} diameter={44} tone="theme" />
     </div>
   );
 }
