@@ -29,6 +29,7 @@ import {
 import { enhancedLogger } from '../utils/logger-enhanced.js';
 import { deferAfterResponse, type AfterResponse } from '../utils/after-response.js';
 import { broadcastToUser } from '../utils/socket-broadcast';
+import { evictFormerCommunity, rejudgePostRoomsInProcess } from '../socketio/postRoomAccess';
 
 const logger = enhancedLogger.child({ module: 'CommunityDeletedBroadcast' });
 
@@ -135,6 +136,8 @@ export function scheduleCommunityDeletedBroadcast(
 ): void {
   if (request.audience.length === 0) return;
   (options.afterResponse ?? deferAfterResponse)(async () => {
+    // #20576 — les publications que la communauté ouvrait se ferment avec elle.
+    rejudgePostRoomsInProcess((access) => evictFormerCommunity(access, request.audience));
     deliverCommunityDeleted(deps, request);
   }, 'community-deleted-broadcast');
 }

@@ -41,6 +41,7 @@ import { enhancedLogger } from '../utils/logger-enhanced.js';
 import { deferAfterResponse, type AfterResponse } from '../utils/after-response.js';
 import { broadcastToUser } from '../utils/socket-broadcast';
 import { announceCommunityLinkEntry } from './community-link-entry-announce';
+import { evictFormerCommunityMember, rejudgePostRoomsInProcess } from '../socketio/postRoomAccess';
 import { linkActivityRelayOf } from '../socketio/linkActivityEvents';
 import { emitServerEvent, type ServerEmitTarget } from '../socketio/serverEmit';
 
@@ -133,6 +134,9 @@ export async function broadcastCommunityMemberChanges(
   deps: CommunityMemberBroadcastDeps,
   changes: readonly CommunityMemberChange[],
 ): Promise<number> {
+  // #20576 — un départ ferme les publications Communauté, dans les deux sens.
+  new Set(changes.filter((change) => change.kind === 'left').map((change) => change.userId))
+    .forEach((userId) => rejudgePostRoomsInProcess((access) => evictFormerCommunityMember(access, userId)));
   const communityIds = [...new Set(changes.map((change) => change.communityId))];
   const counts = await Promise.all(
     communityIds.map((communityId) =>

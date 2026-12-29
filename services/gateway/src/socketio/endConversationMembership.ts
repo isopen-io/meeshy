@@ -80,6 +80,7 @@
 
 import { ROOMS } from '@meeshy/shared/types/socketio-events';
 import { expireConversationRooms } from './conversationRooms';
+import { evictFormerDirectContacts, rejudgePostRoomsInProcess } from './postRoomAccess';
 import { cutTogetherWhere } from '../services/together/togetherDeps';
 
 /** Un socket, réduit au seul verbe dont cette unité a besoin. */
@@ -176,4 +177,7 @@ export async function endConversationMembership(
   // Le cache d'appartenance (5 min) laisserait sinon le partant écrire dans le
   // fil pendant toute sa fenêtre.
   manager?.invalidateParticipantCache?.(userId, conversationId);
+
+  // Un tête-à-tête quitté fermait aussi des publications (#20576) : leurs salles se rejugent.
+  rejudgePostRoomsInProcess((deps) => evictFormerDirectContacts(deps, conversationId));
 }
