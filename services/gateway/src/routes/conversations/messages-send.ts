@@ -571,7 +571,7 @@ export function registerSendMessageRoute(
             ? loadHistoryFloor(prisma, senderJoin)
             : loadReaderHistoryFloor(prisma, { conversationId, reader: { kind: 'anonymous', participantId } }))
         : result.data;
-      const served = await withQuoteServedToReader(prisma, quotable, result.data?.senderId ?? undefined);
+      const served = await withQuoteServedToReader(prisma, quotable, result.data ? senderParticipantIdOf(result.data) : undefined);
       // #17058 — SECOND transport du même défaut, que l'issue ne nommait pas.
       // La réponse rend la LIGNE, donc son `clientMessageId` : sur un hit de
       // déduplication par contenu la ligne est celle du PREMIER message, et la
@@ -588,6 +588,16 @@ export function registerSendMessageRoute(
   });
 }
 
+type SentMessageAuthor = { readonly senderId?: string | null; readonly senderParticipantId?: string | null };
+
+/**
+ * Le PARTICIPANT de l'expéditeur. `MessagingService` pose le COMPTE dans
+ * `senderId` (les clients s'y comparent) et le participant à côté : une adresse
+ * signée pour le compte n'ouvre aucun fichier.
+ */
+const senderParticipantIdOf = (message: SentMessageAuthor): string | undefined =>
+  message.senderParticipantId ?? message.senderId ?? undefined;
+
 /**
  * #13100 — la réponse d'envoi rend à l'expéditeur ses pièces sous l'adresse
  * que la route signée lui servira : une pièce scellée au repos (ou protégée)
@@ -595,20 +605,21 @@ export function registerSendMessageRoute(
  * la protection se lit sur la ligne citée BRUTE (`quoted`, relue avant que la
  * citation soit servie à l'expéditeur). Les autres pièces passent telles quelles.
  */
-function withAttachmentsSignedForSender<M extends { readonly senderId?: string | null; readonly attachments?: unknown; readonly replyTo?: unknown }>(
+function withAttachmentsSignedForSender<M extends SentMessageAuthor & { readonly attachments?: unknown; readonly replyTo?: unknown }>(
   message: M,
   quoted: QuotedMessageRow | null
 ): M {
-  if (!message.senderId) return message;
+  const participantId = senderParticipantIdOf(message);
+  if (!participantId) return message;
   const signer = readerFileUrlSignerFromEnv(new Date());
   const reply = message.replyTo;
   const withQuote = quoted && typeof reply === 'object' && reply !== null
-    ? { ...message, replyTo: signedQuotedReply(reply, { quoted, participantId: message.senderId, signer }) }
+    ? { ...message, replyTo: signedQuotedReply(reply, { quoted, participantId, signer }) }
     : message;
   if (!Array.isArray(message.attachments)) return withQuote;
   const attachments = signReaderAttachmentsIn(message.attachments as SignableAttachment[], {
     message: protectionOfFullMessageRow(message),
-    readerParticipantId: message.senderId,
+    readerParticipantId: participantId,
     signer,
   });
   return { ...withQuote, attachments };
