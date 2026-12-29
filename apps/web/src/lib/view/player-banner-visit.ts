@@ -26,6 +26,7 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 export const PLAYER_BANNER_HOLD_MS = 30_000;
 /** La sortie, lente et douce : environ une seconde. */
 export const PLAYER_BANNER_EXIT_MS = 1_000;
+export const PLAYER_BANNER_EXIT_CURVE = 'cubic-bezier(0.45, 0, 0.55, 1)';
 /** Sous `prefers-reduced-motion` : un simple fondu, plus court. */
 export const PLAYER_BANNER_EXIT_REDUCED_MS = 400;
 /** En deçà, c'est un onglet ou une notification, pas une ouverture. */

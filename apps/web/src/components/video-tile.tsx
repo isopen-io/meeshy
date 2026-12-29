@@ -326,7 +326,7 @@ export function VideoTile({
           <button
             type="button"
             onClick={toggle}
-            className="text-mini text-on-media underline"
+            className="btn-press text-mini text-on-media underline"
             style={{ minHeight: 44 }}
           >
             {translate(language, 'media.playback.failed')}

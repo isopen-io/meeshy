@@ -83,7 +83,7 @@ export function QuoteOpenZone({
         data-quote-open={media.kind}
         aria-label={label ?? translate(currentInterfaceLanguage(), 'media.viewer.open_fullscreen')}
         onClick={() => setOpen(true)}
-        className={className}
+        className={`btn-press ${className}`}
         style={style}
       >
         {children}

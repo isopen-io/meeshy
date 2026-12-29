@@ -13,10 +13,10 @@ import { carryAudio, dropCarriedAudio } from '@/lib/view/audio-carry';
 import { closeConversationPreview, openConversationPreview } from '@/lib/notifications/conversation-preview';
 import { gamePrefs } from '@/lib/game/preferences';
 import { loadGameCatalog } from '@/lib/i18n-game-catalog';
-import { playerBannerVisitStore } from '@/lib/view/player-banner-visit';
+import { PLAYER_BANNER_EXIT_MS, playerBannerVisitStore } from '@/lib/view/player-banner-visit';
 import { isRecallingPlayerBanner, recallPlayerBanner } from '@/lib/view/player-banner-recall';
 import { BannerRecallMount } from '@/lib/view/use-banner-recall';
-import { reportCallResumeShown } from '@/lib/view/top-band';
+import { BANNER_EXIT_MS, reportCallResumeShown } from '@/lib/view/top-band';
 import { createActMounter } from '@/test-support/act-mount';
 import { createManualClock } from '@/test-support/manual-clock';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
@@ -414,9 +414,20 @@ describe('la bannière n’est là qu’à l’ouverture de l’application', ()
     appQueryClient.removeQueries({ queryKey: MY_PROFILE_QUERY_KEY });
   });
 
+  test('les sorties de la bannière durent ce que leurs minuteurs attendent (#18325)', async () => {
+    const host = await mount(<TopBand routeKey="list" signedIn />);
+    const style = host.querySelector<HTMLElement>('[data-top-band]')!.style;
+    expect(style.getPropertyValue('--player-banner-expire-ms')).toBe(`${PLAYER_BANNER_EXIT_MS}ms`);
+    expect(style.getPropertyValue('--player-banner-leave-ms')).toBe(`${BANNER_EXIT_MS}ms`);
+    expect(style.getPropertyValue('--player-banner-expire-curve')).toContain('cubic-bezier');
+    unmountAll();
+    const css = readFileSync(new URL('../styles/player-banner.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(css).not.toMatch(/\d+ms\b|cubic-bezier\(/);
+  });
+
   test('la sortie dure ce que dit le porteur : une seconde, courbe douce, remontée hors de l’écran', () => {
     const css = readFileSync(new URL('../styles/player-banner.css', import.meta.url), 'utf8');
-    expect(css).toMatch(/\.player-banner-slot-expiring \{[^}]*animation: player-banner-expire 1000ms cubic-bezier/);
+    expect(css).toMatch(/\.player-banner-slot-expiring \{[^}]*animation: player-banner-expire var\(--player-banner-expire-ms\) var\(--player-banner-expire-curve\)/);
     expect(css).toMatch(/@keyframes player-banner-expire[\s\S]*translateY\(calc\(-100%/);
     expect(css).toMatch(/prefers-reduced-motion[\s\S]*\.player-banner-slot-expiring \{\s*animation: player-banner-fade/);
   });

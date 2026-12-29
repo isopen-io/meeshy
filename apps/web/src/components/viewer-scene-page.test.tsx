@@ -153,17 +153,24 @@ describe('l’ouverture depuis la carte (#8598)', () => {
     expect(scrub(body)!.getAttribute('aria-valuenow')).toBe('50');
   });
 
-  test('la boîte de la scène GRANDIT depuis le cadre de la carte, et le fond noir se lève avec elle', async () => {
+  test('la boîte de la scène GRANDIT depuis le cadre de la carte, et le fond noir se lève avec elle en fondu, jamais en couleur (#18325)', async () => {
     handOffSceneOpening({ itemId: 'scene:post-scene-decorated#0', seconds: 0, origin: { left: 16, top: 300, width: 195, height: 346.5, radius: 12 } });
     await open(POST_SCENE_DECORATED);
     const box = animateCalls.find((call) => call.element.hasAttribute('data-scene-viewer-box'));
     expect(box).toBeDefined();
     expect(String(box!.keyframes[0]!.transform)).toContain('scale(');
     expect(String(box!.keyframes[0]!.clipPath)).toContain('inset(');
-    const layer = animateCalls.find((call) => call.element.hasAttribute('data-media-viewer'));
-    expect(layer).toBeDefined();
-    expect(layer!.keyframes[0]!.backgroundColor).toBe('color-mix(in srgb, var(--color-media-backdrop) 0%, transparent)');
-    expect(layer!.keyframes[1]!.backgroundColor).toBe('var(--color-media-backdrop)');
+    expect(animateCalls.some((call) => call.keyframes.some((frame) => 'backgroundColor' in frame))).toBe(false);
+    const dialog = document.body.querySelector('[data-media-viewer]')!;
+    const backdrop = animateCalls.find(
+      (call) =>
+        call.element !== dialog &&
+        dialog.contains(call.element) &&
+        call.element.closest('[data-viewer-top-bar], [data-viewer-bottom-bar], [data-scene-viewer-controls]') === null &&
+        call.keyframes.every((frame) => 'opacity' in frame),
+    );
+    expect(backdrop).toBeDefined();
+    expect(backdrop!.keyframes).toEqual([{ opacity: 0 }, { opacity: 1 }]);
   });
 
   test('sous `prefers-reduced-motion`, rien ne s’anime : la scène est là, à sa place', async () => {

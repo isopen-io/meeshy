@@ -133,7 +133,7 @@ export function ImageTile({
           data-media-download-ask
           onClick={ask.accept}
           aria-label={mediaAskLabel(attachment, described.text)}
-          className="absolute inset-0 block size-full cursor-pointer appearance-none border-0 bg-transparent p-0"
+          className="btn-press absolute inset-0 block size-full cursor-pointer appearance-none border-0 bg-transparent p-0"
         >
           <MediaDownloadPill attachment={attachment} />
         </button>
@@ -143,7 +143,7 @@ export function ImageTile({
           data-media-tile
           onClick={onOpen}
           aria-label={translate(currentInterfaceLanguage(), 'media.tile.open', { name: described.text })}
-          className="absolute inset-0 block size-full cursor-pointer appearance-none border-0 bg-transparent p-0"
+          className="btn-press absolute inset-0 block size-full cursor-pointer appearance-none border-0 bg-transparent p-0"
         >
           {img}
         </button>
@@ -403,7 +403,7 @@ function OverflowVeil({
       data-overflow={count}
       onClick={() => onOpen(index)}
       aria-label={translate(currentInterfaceLanguage(), 'media.tile.openOverflow', { index: String(index + 1), total: String(total), count: String(count) })}
-      className="absolute inset-0 grid cursor-pointer appearance-none place-items-center border-0 font-bold text-on-media"
+      className="btn-press absolute inset-0 grid cursor-pointer appearance-none place-items-center border-0 font-bold text-on-media"
       style={{ backgroundColor: `color-mix(in srgb, var(--color-media-backdrop) ${OVERFLOW_VEIL_OPACITY * 100}%, transparent)`, fontSize: OVERFLOW_LABEL_SIZE }}
     >
       +{count}
@@ -464,7 +464,7 @@ function GridCellImage({
       data-attachment={attachment.id}
       onClick={asking ? ask.accept : onOpen}
       aria-label={asking ? mediaAskLabel(attachment, described.text) : translate(currentInterfaceLanguage(), 'media.tile.open', { name: described.text })}
-      className="relative block size-full cursor-pointer appearance-none border-0 bg-transparent p-0"
+      className="btn-press relative block size-full cursor-pointer appearance-none border-0 bg-transparent p-0"
       style={{
         backgroundColor: placeholder !== undefined ? undefined : 'color-mix(in srgb, var(--accent) 12%, transparent)',
         ...(placeholder !== undefined ? { backgroundImage: `url("${placeholder}")`, backgroundSize: 'cover' } : {}),
