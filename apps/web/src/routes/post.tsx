@@ -220,8 +220,8 @@ export default function PostDetailScreen() {
   return (
     <div className="relative flex h-dvh flex-col overflow-hidden pt-safe">
       <PostDetailHeader
-        {...(model !== undefined && !visitor && !model.isReel
-          ? { trailing: <ModelPostMenu model={model} isDetail tone="card" menu={menu} onShare={onShare} onGesture={onGesture} shareInRail bookmarkInRail imagerInRail={publicationImageable(model)} /> }
+        {...(model !== undefined && !model.isReel
+          ? { trailing: <ModelPostMenu model={model} isDetail tone="card" menu={menu} onShare={visitor ? ask : onShare} onGesture={visitor ? ask : onGesture} shareInRail bookmarkInRail imagerInRail={publicationImageable(model)} /> }
           : {})}
       />
       <div ref={setNoticeSlot} className="relative flex min-h-0 flex-1 flex-col">
@@ -246,8 +246,8 @@ export default function PostDetailScreen() {
               onShare={visitor ? ask : onShare}
               onComment={visitor ? ask : onComment}
               onRepost={visitor ? ask : onRepost}
-              {...(visitor ? {} : { menu })}
-              menuHosted={!model.isReel && !visitor}
+              menu={menu}
+              menuHosted={!model.isReel}
               preferredLanguages={displayLanguages}
               onOpenScene={sceneGallery.onOpenScene}
               registerScene={registerScene}

@@ -63,6 +63,28 @@ const SOURCES = handWrittenSources().map((path) => ({ path, source: readFileSync
 
 const MOUNTS_CARD = /<FeedPostCard\b/;
 
+/** L'ouverture d'une balise auto-fermante, du `<Nom` au premier `/>` inclus.
+ *  Sans `/>` délimitant, on prend le reste du fichier : le jeton se jugera
+ *  sur lui, et une ouverture mal fermée ne masque pas son absence. */
+function openingsOf(source: string, component: string): readonly string[] {
+  const pattern = new RegExp(`<${component}\\b`, 'g');
+  return [...source.matchAll(pattern)].map((match) => {
+    const start = match.index ?? 0;
+    const end = source.indexOf('/>', start);
+    return end === -1 ? source.slice(start) : source.slice(start, end + 2);
+  });
+}
+
+/** `menu` comme prop de l'ouverture : `menu={…}`, `menu={gestures.menu}` ou
+ *  shorthand dans un spread (`{...(visitor ? {} : { menu })}`, `menu:` dans
+ *  un objet étalé). La borne de mot exclut `menuHosted` : seul le jeton
+ *  compte, pas le nom qui le contient. */
+const PASSES_MENU = /\bmenu(?:\s*=|\s*:|\s*[,}])/;
+
+function passesMenu(opening: string): boolean {
+  return PASSES_MENU.test(opening);
+}
+
 describe('le compteur de commentaires est offert partout où la carte est montée', () => {
   test('chaque hôte de `FeedPostCard` câble `onComment` — aucun chiffre inerte', () => {
     const manquants = SOURCES.filter(({ source }) => MOUNTS_CARD.test(source) && !source.includes('onComment'))
@@ -82,12 +104,15 @@ describe('le compteur de commentaires est offert partout où la carte est monté
       .map(({ path }) => path.slice(SRC.length + 1))
       .sort();
 
-    expect(hotes.length).toBeGreaterThanOrEqual(5);
-    expect(hotes).toContain('routes/bookmarks.tsx');
-    expect(hotes).toContain('routes/feed.tsx');
-    expect(hotes).toContain('routes/hashtag.tsx');
-    expect(hotes).toContain('routes/post.tsx');
-    expect(hotes).toContain('routes/user-profile-posts.tsx');
+    expect(hotes).toEqual([
+      'components/publication-detail-sheet.tsx',
+      'routes/bookmarks.tsx',
+      'routes/community-posts.tsx',
+      'routes/feed.tsx',
+      'routes/hashtag.tsx',
+      'routes/post.tsx',
+      'routes/user-profile-posts.tsx',
+    ]);
   });
 });
 
@@ -103,6 +128,121 @@ describe('le bouton de repartage est offert partout où la carte est montée', (
       .map(({ path }) => path.slice(SRC.length + 1));
 
     expect(manquants).toEqual([]);
+  });
+});
+
+/**
+ * **TOUT ÉCRAN QUI MONTE LA CARTE LUI PASSE LE MENU « ⋯ »** (#7868, suivi de
+ * #7534 § 9 Q6) — même motif que `onComment` et `onRepost` ci-dessus : sans
+ * `menu`, `CardMenu` rend `null` (loi 4), et l'oubli ne rougissait nulle part.
+ *
+ * La fiche `routes/post.tsx` l'a porté de #7533 à #7534 alors que les quatre
+ * autres hôtes le passaient — aucun témoin ne l'a vu. Cette garde mesure le
+ * JETON dans l'ouverture de chaque `<FeedPostCard … />`, pas la valeur
+ * câblée (déjà gardée par `use-post-gesture`) : `source.includes('menu')`
+ * serait trop faible, car `ModelPostMenu`, les commentaires et `menuHosted`
+ * de `post.tsx` la rendraient verte sans `menu` de prop.
+ *
+ * **LE VISITEUR COMPTÉ** : le jeton dans un spread conditionnel
+ * (`{...(visitor ? {} : { menu })}`) ne suffit pas — à l'exécution, le
+ * visiteur n'a AUCUN « ⋯ » sur la fiche, alors que les Réels lui passent
+ * `menu` (`ReelsMoreMenu`, avec les gestes remplacés par `ask`) et que
+ * `postMenuEntries` lui offre des entrées sûres (`open`, `copyText`,
+ * `share`). La fiche passe donc `menu` sans condition, comme les Réels.
+ *
+ * **LA SEULE EXCEPTION TRANCHÉE** : `routes/reels.tsx` monte `<ReelPage>`
+ * sans `menu` — le rail n'offre pas le « ⋯ » par décision #6484, et le menu
+ * y est porté par la frame (`ReelsMoreMenu`, `menu={menu}`) ; #7535 doit
+ * l'y poser. Toute autre ouverture sans `menu` rougit, et la liste des
+ * exceptions ne grandit pas sans être nommée ici.
+ */
+describe('le menu « ⋯ » est offert partout où la carte est montée', () => {
+  test('chaque ouverture de `FeedPostCard` porte `menu` — aucune carte sans « ⋯ »', () => {
+    const manquants = SOURCES.flatMap(({ path, source }) =>
+      openingsOf(source, 'FeedPostCard')
+        .map((opening, index) => ({ opening, index }))
+        .filter(({ opening }) => !passesMenu(opening))
+        .map(({ index }) => `${path.slice(SRC.length + 1)} #${index + 1}`),
+    );
+
+    expect(manquants).toEqual([]);
+  });
+
+  test('la fiche passe `menu` sans condition — le visiteur a aussi son « ⋯ »', () => {
+    const fiche = readFileSync(join(SRC, 'routes/post.tsx'), 'utf8');
+    const ouvertures = openingsOf(fiche, 'FeedPostCard');
+
+    expect(ouvertures).toHaveLength(1);
+    // `menu={menu}` inconditionnel : un spread conditionné par `visitor`
+    // laisserait le visiteur sans « ⋯ », contrairement aux Réels.
+    expect(ouvertures[0]).toContain('menu={menu}');
+  });
+
+  test('seul le rail des réels monte `ReelPage` sans `menu` — la frame porte le « ⋯ »', () => {
+    const sansMenu = SOURCES.flatMap(({ path, source }) =>
+      openingsOf(source, 'ReelPage')
+        .filter((opening) => !passesMenu(opening))
+        .map(() => path.slice(SRC.length + 1)),
+    );
+
+    expect(sansMenu).toEqual(['routes/reels.tsx']);
+
+    // La compensation est exigée sur CHAQUE frame montée, pas sur l'une
+    // d'elles : une seconde `ReelsMoreMenu` sans `menu` rougirait ici.
+    const frames = SOURCES.flatMap(({ source }) => openingsOf(source, 'ReelsMoreMenu'));
+    expect(frames.length).toBeGreaterThanOrEqual(1);
+    expect(frames.filter((opening) => !passesMenu(opening))).toEqual([]);
+  });
+
+  /**
+   * LA FRAME JUSQU'AU « ⋯ » : `ReelsMoreMenu` et l'en-tête de la fiche ne
+   * rendent le « ⋯ » que via `ModelPostMenu`. Garder `menu` sur l'ouverture
+   * de `ReelsMoreMenu` ne suffit pas — retirer `menu` de son
+   * `ModelPostMenu` intérieur ferait disparaître le « ⋯ » sans rougir.
+   * Chaque `ModelPostMenu` monté en production reçoit donc `menu`, et
+   * l'inventaire exact des trois montages prouve que la garde les voit.
+   */
+  test('chaque `ModelPostMenu` monté reçoit `menu` — la frame et la fiche jusque dans le « ⋯ »', () => {
+    const manquants = SOURCES.flatMap(({ path, source }) =>
+      openingsOf(source, 'ModelPostMenu')
+        .map((opening, index) => ({ opening, index }))
+        .filter(({ opening }) => !passesMenu(opening))
+        .map(({ index }) => `${path.slice(SRC.length + 1)} #${index + 1}`),
+    );
+
+    expect(manquants).toEqual([]);
+
+    const ouvertures = SOURCES.flatMap(({ path, source }) =>
+      openingsOf(source, 'ModelPostMenu').map(() => path.slice(SRC.length + 1)),
+    ).sort();
+
+    expect(ouvertures).toEqual([
+      'components/feed-post-card.tsx',
+      'routes/post.tsx',
+      'routes/reels.tsx',
+    ]);
+  });
+
+  /**
+   * LA CONTRE-ÉPREUVE, au niveau des OUVER-TURES : le test d'en-haut
+   * (`manquants` vide) passerait aussi si `openingsOf` ne trouvait plus
+   * rien. On exige donc que l'extraction voie encore exactement les
+   * sept ouvertures, une par hôte.
+   */
+  test('l’inventaire des ouvertures VOIT les sept cartes — une extraction morte ne garde rien', () => {
+    const ouvertures = SOURCES.flatMap(({ path, source }) =>
+      openingsOf(source, 'FeedPostCard').map(() => path.slice(SRC.length + 1)),
+    ).sort();
+
+    expect(ouvertures).toEqual([
+      'components/publication-detail-sheet.tsx',
+      'routes/bookmarks.tsx',
+      'routes/community-posts.tsx',
+      'routes/feed.tsx',
+      'routes/hashtag.tsx',
+      'routes/post.tsx',
+      'routes/user-profile-posts.tsx',
+    ]);
   });
 });
 
