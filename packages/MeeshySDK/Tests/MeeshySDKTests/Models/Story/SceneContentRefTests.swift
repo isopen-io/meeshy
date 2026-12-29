@@ -68,7 +68,8 @@ struct SceneNextStyleTests {
         var effects = scene()
         var forms: [String] = []
         for _ in SceneLinkStyle.ordered {
-            #expect(effects.applyNextStyle(id: "link"))
+            let changed = effects.applyNextStyle(id: "link")
+            #expect(changed)
             forms.append(try #require(effects.stickerObjects?.first).templateId)
         }
         #expect(Set(forms) == Set(SceneLinkStyle.ordered))
@@ -80,7 +81,8 @@ struct SceneNextStyleTests {
         var effects = scene()
         var variants: [String] = []
         for _ in SceneMentionVariant.ordered {
-            #expect(effects.applyNextStyle(id: "mention"))
+            let changed = effects.applyNextStyle(id: "mention")
+            #expect(changed)
             let badge = try #require(effects.textObjects.first)
             variants.append(try #require(SceneMentionVariant.of(badge.mentionLook)).id)
             #expect(badge.referenceUserId == "u-amani")
@@ -93,7 +95,8 @@ struct SceneNextStyleTests {
         for id in ["emoji", "phrase", "absent"] {
             var effects = scene()
             #expect(!effects.hasStyles(id: id))
-            #expect(!effects.applyNextStyle(id: id))
+            let changed = effects.applyNextStyle(id: id)
+            #expect(!changed)
             #expect(effects == scene())
         }
     }
@@ -101,6 +104,7 @@ struct SceneNextStyleTests {
     @Test func aLockedBadge_neverChanges() {
         var effects = scene()
         effects.textObjects[0].isLocked = true
-        #expect(!effects.applyNextStyle(id: "mention"))
+        let changed = effects.applyNextStyle(id: "mention")
+        #expect(!changed)
     }
 }
