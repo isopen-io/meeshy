@@ -65,6 +65,11 @@ const mount = (members: readonly CallMember[]) => {
 const row = (host: HTMLElement, userId: string) => host.querySelector<HTMLElement>(`[data-call-person="${userId}"]`);
 
 describe('la liste des participants d’un appel — avatar', () => {
+  test('la feuille est peinte au jeton de surface d’appel (#8935)', () => {
+    const host = mount([]);
+    expect(host.querySelector<HTMLElement>('[role="dialog"]')?.style.getPropertyValue('background')).toBe('var(--call-surface)');
+  });
+
   test('une CLÉ de stockage se résout en route de flux : une <img> utilisable, jamais le chemin de la page', () => {
     const host = mount([member('u-nadia', 'Nadia Diop', '2026/09/u-nadia/photo.png')]);
     const img = row(host, 'u-nadia')?.querySelector('img');

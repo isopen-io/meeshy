@@ -103,6 +103,12 @@ const expandedScreen = (overrides: Partial<ActiveCall> = {}, canShare = false) =
 const liveVideo = { getVideoTracks: () => [{ readyState: 'live' }], getTracks: () => [] } as unknown as MediaStream;
 
 describe('CallScreen', () => {
+  test('le dégradé de fond démarre au jeton de surface d’appel (#8935)', () => {
+    const html = screen({ phase: { kind: 'incoming' }, media: 'video', direction: 'incoming', callerName: 'Amina Diallo' });
+    expect(html).toContain('background:linear-gradient(180deg, var(--call-surface) 0%');
+    expect(html).not.toContain('var(--ios-indigo-950) 0%');
+  });
+
   test('un appel vidéo entrant propose Refuser, Répondre sans vidéo, Répondre (P17)', () => {
     const html = screen({ phase: { kind: 'incoming' }, media: 'video', direction: 'incoming', callerName: 'Amina Diallo' });
     expect(html).toContain('data-call-screen="incoming"');

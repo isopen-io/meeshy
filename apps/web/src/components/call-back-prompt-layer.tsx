@@ -26,7 +26,8 @@ import { useBackDismiss } from '@/lib/view/use-back-dismiss';
  * se terminerait au premier départ.
  */
 
-const ANSWER = 'var(--ios-success)';
+/** Le vert de « Répondre » et son encre sombre, ceux du disque Accepter du kit : le blanc n'y tenait que 1,9:1 (#8935). */
+const ANSWER = { background: 'var(--ios-success)', color: 'var(--ios-indigo-950)' };
 
 export type CallBackPromptPanelProps = {
   readonly request: StartCallRequest;
@@ -59,7 +60,7 @@ export function CallBackPromptPanel({ request, language, onCall, onCancel, leavi
         type="button"
         onClick={onCall}
         className="call-button-press min-h-11 rounded-full px-3 text-body font-semibold"
-        style={{ background: ANSWER }}
+        style={ANSWER}
         data-call-back-prompt-action="call"
       >
         {translate(language, 'callBackPrompt.call')}

@@ -21,7 +21,7 @@ import { useBackDismiss } from '@/lib/view/use-back-dismiss';
  * lecteur d'écran, comme l'`accessibilityValue` d'iOS.
  */
 
-const PANEL = 'color-mix(in srgb, var(--color-media-backdrop) 92%, transparent)';
+const PANEL = 'var(--call-surface-veil)';
 
 const measure = (language: InterfaceLanguage, value: number, options: Intl.NumberFormatOptions): string => new Intl.NumberFormat(language, { maximumFractionDigits: 0, ...options }).format(value);
 

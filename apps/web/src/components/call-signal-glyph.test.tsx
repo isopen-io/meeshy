@@ -8,6 +8,7 @@ import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 
 import { CallEdgePillFace } from './call-edge-pill';
 import { CallQualityChip } from './call-quality';
+import { CallSignalGlyph } from './call-signal-glyph';
 
 /**
  * **UN SEUL GLYPHE RÉSEAU** (#24348 ; `CallSignalGlyph.swift` d'iOS sert l'en-tête ET la pilule de bord) — la capsule
@@ -71,5 +72,37 @@ describe('le glyphe réseau', () => {
   test('la pilule dit aussi la coupure et la négociation : aucune barre allumée pour un lien perdu', () => {
     expect((pill('lost').match(/data-bar="on"/g) ?? []).length).toBe(0);
     expect((pill('connecting').match(/data-bar="on"/g) ?? []).length).toBe(2);
+  });
+});
+
+describe('le glyphe réseau peint par style, jamais par attribut (#8935)', () => {
+  const EXPECTED: Readonly<Record<PillSignal, { readonly bars: number; readonly token: string }>> = {
+    excellent: { bars: 4, token: 'var(--ios-success)' },
+    good: { bars: 3, token: 'var(--ios-success)' },
+    fair: { bars: 2, token: 'var(--ios-warning)' },
+    poor: { bars: 1, token: 'var(--ios-error)' },
+    lost: { bars: 0, token: 'var(--ios-error)' },
+    connecting: { bars: 2, token: 'var(--ios-indigo-400)' },
+  };
+
+  const rects = (signal: PillSignal): readonly string[] => renderToStaticMarkup(<CallSignalGlyph signal={signal} />).match(/<rect[^>]*>/g) ?? [];
+
+  test('chaque verdict allume ses barres à la teinte attendue, par style.fill', () => {
+    for (const [signal, expected] of Object.entries(EXPECTED) as readonly (readonly [PillSignal, { readonly bars: number; readonly token: string }])[]) {
+      const bars = rects(signal);
+      expect(bars).toHaveLength(4);
+      const lit = bars.filter((rect) => rect.includes('data-bar="on"'));
+      const off = bars.filter((rect) => rect.includes('data-bar="off"'));
+      expect(lit).toHaveLength(expected.bars);
+      expect(off).toHaveLength(4 - expected.bars);
+      for (const rect of lit) expect(rect).toContain(`style="fill:${expected.token}"`);
+      for (const rect of off) expect(rect).toContain('style="fill:var(--color-media-hairline)"');
+    }
+  });
+
+  test('aucune barre ne porte var() dans l’attribut fill', () => {
+    for (const signal of Object.keys(EXPECTED) as PillSignal[]) {
+      for (const rect of rects(signal)) expect(rect).not.toMatch(/\sfill="/);
+    }
   });
 });

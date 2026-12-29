@@ -186,6 +186,12 @@ describe('l’indicateur de qualité (#8047), dans la capsule de l’en-tête (#
     expect(en).toContain('1.2%');
   });
 
+  test('le panneau du détail est peint au voile de surface d’appel à 92 % (#8935)', () => {
+    const html = renderToStaticMarkup(<CallQualityDetail quality={quality()} language="fr" onClose={() => undefined} />);
+    expect(html).toContain('background:var(--call-surface-veil)');
+    expect(html).not.toContain('color-mix(in srgb, var(--color-media-backdrop) 92%');
+  });
+
   test('chaque mesure du détail porte le niveau d’iOS, vu ET dit : gigue 30/50 ms, perte 3/5 %, latence 300/450 ms (#8209)', () => {
     const html = renderToStaticMarkup(<CallQualityDetail quality={quality({ packetLoss: 4, rtt: 120, jitter: 55 })} language="fr" onClose={() => undefined} />);
     expect(html).toMatch(/data-call-quality-row="call.quality.loss"[^>]*data-call-quality-grade="medium"/);

@@ -76,6 +76,11 @@ const buttonNamed = (name: string): HTMLButtonElement => {
 };
 
 describe('CallDeclineSheet', () => {
+  test('la feuille est peinte au jeton de surface d’appel (#8935)', () => {
+    mount();
+    expect(container.querySelector<HTMLElement>('[role="dialog"]')?.style.getPropertyValue('background')).toBe('var(--call-surface)');
+  });
+
   test('propose les réponses rapides dans la langue du lecteur', () => {
     mount();
     const replies = Array.from(container.querySelectorAll('[data-call-decline-reply]')).map((node) => node.textContent?.trim());
@@ -188,7 +193,7 @@ describe('la feuille de refus partage la coque CallSheet (#17572)', () => {
     expect(panel?.getAttribute('role')).toBe('dialog');
     expect(panel?.getAttribute('aria-modal')).toBe('true');
     expect(panel?.getAttribute('aria-labelledby')).toBe('call-decline-title');
-    expect(panel?.style.background).toBe('var(--ios-indigo-950)');
+    expect(panel?.style.background).toBe('var(--call-surface)');
     expect(panel?.style.color).toBe('var(--color-on-media)');
     for (const token of ['relative', 'flex', 'max-h-[85vh]', 'w-full', 'max-w-md', 'flex-col', 'gap-3', 'overflow-y-auto', 'rounded-t-card', 'p-4', 'pb-safe', 'sm:rounded-card']) expect(panel?.className.split(' ') ?? []).toContain(token);
     expect(container.querySelectorAll('[data-layer-motion]').length).toBe(0);

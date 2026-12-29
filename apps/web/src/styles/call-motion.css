@@ -337,7 +337,7 @@
 
 .glass-call[data-glass-fading]::before,
 .glass-call-prominent[data-glass-fading]::before {
-  background-color: var(--ios-indigo-950);
+  background-color: var(--call-surface);
   opacity: 0;
 }
 

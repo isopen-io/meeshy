@@ -54,7 +54,7 @@ export function CallSheet({ leaving, close, scrimLabel, children, panelClassName
         aria-label={ariaLabel}
         aria-labelledby={ariaLabelledBy}
         className={`relative flex max-h-[85vh] w-full max-w-md flex-col rounded-t-card pb-safe sm:rounded-card ${panelClassName}`}
-        style={{ background: 'var(--ios-indigo-950)', color: 'var(--color-on-media)' }}
+        style={{ background: 'var(--call-surface)', color: 'var(--color-on-media)' }}
         data-call-sheet-panel=""
         {...panelData}
       >

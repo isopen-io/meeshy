@@ -126,7 +126,7 @@ function CallPipView({ call }: { readonly call: ActiveCall }) {
   return (
     <div className="relative flex h-screen flex-col" style={{ background: 'var(--color-media-backdrop)', color: 'var(--color-on-media)' }} data-call-pip-window="">
       <PipStage call={call} />
-      <div className="flex items-center justify-center gap-3 py-1" style={{ background: 'color-mix(in srgb, var(--color-media-backdrop) 92%, transparent)' }}>
+      <div className="flex items-center justify-center gap-3 py-1" style={{ background: 'var(--call-surface-veil)' }}>
         <button type="button" onClick={callActions.toggleMic} aria-pressed={call.micMuted} aria-label={translate(language, call.micMuted ? 'call.mic.unmute' : 'call.mic.mute')} className="call-button-press grid size-11 place-items-center rounded-full">
           {call.micMuted ? <GlyphSvg glyph={CALL_SCREEN_GLYPHS.microphoneSlash} size={20} /> : <Glyph name="microphone" size={20} />}
         </button>

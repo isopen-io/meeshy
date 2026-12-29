@@ -377,6 +377,13 @@
   --call-frame-edge: 0 4px 16px rgb(0 0 0 / 0.3);
 }
 
+/* #8935 — les surfaces d'un appel, sombres dans les deux schémas : la feuille et le haut du fond, puis le voile d'un
+   panneau. Elles attendent leur jumeau dans `MeeshyColors.swift` ; d'ici là, c'est leur seul site. */
+:root {
+  --call-surface: var(--ios-indigo-950);
+  --call-surface-veil: color-mix(in srgb, var(--ios-media-backdrop) 92%, transparent);
+}
+
 @utility call-frame-edge {
   box-shadow: var(--call-frame-edge);
 }

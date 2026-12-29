@@ -107,7 +107,7 @@ import '@/styles/call-motion.css';
 
 const INK = 'var(--color-on-media)';
 const INK_2 = 'var(--color-on-media-3)';
-const BACKDROP = 'linear-gradient(180deg, var(--ios-indigo-950) 0%, var(--color-media-backdrop) 100%)';
+const BACKDROP = 'linear-gradient(180deg, var(--call-surface) 0%, var(--color-media-backdrop) 100%)';
 
 /**
  * LA RÉPONSE À UN APPEL ENTRANT, CHARGÉE À PART (#17650, P17) — l'appelant et
