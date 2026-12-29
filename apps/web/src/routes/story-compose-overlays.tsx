@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef } from 'react';
+import { lazy, Suspense, useEffect, useRef, type CSSProperties } from 'react';
 
 import { GlyphSvg } from '@/components/glyph';
 import { GLYPHS } from '@/components/glyphs';
@@ -9,8 +9,12 @@ import type { SceneCarrier } from '@/lib/canvas/carrier';
 import type { CanvasDocument } from '@/lib/canvas/document';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { layerMotion } from '@/lib/view/dialog-exit';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 import { STUDIO_PLATE } from '@/routes/story-compose-chrome';
+
+/** Le cadre redescend de ce dont il est monté (`studioPlaqueRise`). */
+const FRAME_SINK = { '--layer-shift': '0 24px', '--layer-scale': '1' } as CSSProperties;
 
 const ScenePlayer = lazy(() => import('@/components/scene-player'));
 
@@ -69,22 +73,24 @@ export function StudioPreviewSheet({
  * 2026-09-28, miroir `ComposerSceneDescriptionEditor.swift`) — le même verre
  * que les légendes et le socle, posé à la place de la rangée du socle, sur la
  * scène : jamais une feuille opaque qui coupe l'écran. L'entrée glisse du bas
- * (coupée par `prefers-reduced-motion`).
+ * (coupée par `prefers-reduced-motion`), et la sortie y redescend (`leaving`).
  */
 export function StudioPostTextFrame({
   lang,
   value,
   onChange,
   onClose,
+  leaving = false,
 }: {
   readonly lang: InterfaceLanguage;
   readonly value: string;
   readonly onChange: (value: string) => void;
   readonly onClose: () => void;
+  readonly leaving?: boolean;
 }) {
   const fieldRef = useRef<HTMLTextAreaElement | null>(null);
   const label = translate(lang, 'story.studio.postText');
-  useBackDismiss(onClose, { escape: true });
+  useBackDismiss(onClose, { escape: true, active: !leaving });
 
   useEffect(() => {
     fieldRef.current?.focus();
@@ -96,6 +102,7 @@ export function StudioPostTextFrame({
       data-story-post-text-frame
       role="group"
       aria-label={label}
+      {...(leaving ? layerMotion(true, FRAME_SINK) : {})}
       className={`${STUDIO_PLATE} studio-plaque-rise field-box flex items-end gap-2 rounded-[22px] px-3 py-2.5`}
     >
       <textarea

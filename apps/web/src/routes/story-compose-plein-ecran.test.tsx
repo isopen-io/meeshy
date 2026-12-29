@@ -2,7 +2,7 @@ import { act } from 'react';
 import { describe, expect, test } from 'bun:test';
 
 import { createStudioDraftStore } from '@/lib/stories/studio-draft-store';
-import { VIEWER_ID, flush, harness, image, mount, onePageSnapshot, publishButton, registerStudioBench, selectFile, typeText } from '@/test-support/story-studio-bench';
+import { VIEWER_ID, flush, harness, image, mount, offered, onePageSnapshot, publishButton, registerStudioBench, selectFile, typeText } from '@/test-support/story-studio-bench';
 
 /**
  * LE COMPOSER PLEIN ÉCRAN, PARITÉ iOS (#8413) ET LE PANNEAU CADRE (#8414) —
@@ -107,6 +107,7 @@ describe('le texte du POST, au socle, à côté de Publier', () => {
       field.dispatchEvent(new Event('input', { bubbles: true }));
     });
     click(document.querySelector('[data-story-post-text-done]'));
+    await flush(() => el.querySelector('[data-story-post-text]') !== null);
     expect(el.querySelector('[data-story-post-text]')?.getAttribute('data-story-post-text')).toBe('written');
     click(publishButton(el));
     await flush(() => bench.posts.length === 1);
@@ -538,7 +539,7 @@ describe('lot 7 — le post se rédige au format armé, dans un cadre de verre',
     expect(frame.querySelector('#story-studio-post-text')).not.toBeNull();
     expect(document.querySelector('[role="dialog"]')).toBeNull();
     click(el.querySelector('[data-story-post-text-done]'));
-    expect(el.querySelector('[data-story-post-text-frame]')).toBeNull();
+    expect(offered(el, '[data-story-post-text-frame]')).toHaveLength(0);
   });
 });
 

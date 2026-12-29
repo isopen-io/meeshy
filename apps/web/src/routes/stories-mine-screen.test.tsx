@@ -233,6 +233,11 @@ describe('StoriesMineView — supprimer, optimiste', () => {
     const host = await mountScreen(remove);
 
     await confirmDeleteOf(host, 'st-mienne');
+    /* Elle part tout de suite, inerte, en fondu (#18335) ; la réponse n'est toujours pas venue. */
+    expect(host.querySelectorAll('li[data-my-story="st-mienne"]:not([inert])')).toHaveLength(0);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    });
     expect(rows(host)).toEqual([]);
     expect(host.querySelectorAll('[data-my-stories-empty]').length).toBe(1);
 
@@ -252,6 +257,51 @@ describe('StoriesMineView — supprimer, optimiste', () => {
     expect(document.activeElement?.tagName).toBe('H1');
     expect(document.activeElement?.textContent).toBe('Mes stories');
     await gateway.answer('done');
+  });
+});
+
+describe('StoriesMineView — la carte supprimée sort gardée montée (#18335)', () => {
+  test('suppression confirmée : la carte reste montée, inerte, puis quitte la grille', async () => {
+    const { transport } = scriptedTransport({});
+    let answer: () => void = () => undefined;
+    transport.request = <T,>() =>
+      new Promise<ApiResult<T>>((resolve) => {
+        answer = () => resolve({ ok: true, data: null as T });
+      });
+    const remove: RemoveStory = (postId) => deletePost({ postId, deps: { source: 'gateway', transport, queryClient: appQueryClient } });
+    const host = await mountScreen(remove);
+
+    await menuOf(host, 'st-mienne');
+    await mounter.click(deleteEntryOf(host, 'st-mienne'));
+    act(() => host.querySelector<HTMLButtonElement>('[data-confirm-dialog="my-story-delete"] [data-confirm="confirm"]')!.click());
+    const leaving = host.querySelector<HTMLLIElement>('li[data-my-story="st-mienne"]');
+    expect(leaving).not.toBeNull();
+    expect(leaving?.hasAttribute('data-row-exiting')).toBe(true);
+    expect(leaving?.hasAttribute('inert')).toBe(true);
+
+    await act(async () => {
+      answer();
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    });
+    await mounter.settle();
+    expect(rows(host)).toEqual([]);
+  });
+
+  test('refus de la passerelle : la carte est rendue, sans sortie', async () => {
+    const { transport } = scriptedTransport({
+      'DELETE /api/v1/posts/st-mienne': { ok: false, status: 500, error: 'INTERNAL_ERROR' },
+      'GET /api/v1/posts/st-mienne': { ok: true, data: { id: 'st-mienne', type: 'STORY' } },
+    });
+    const remove: RemoveStory = (postId) => deletePost({ postId, deps: { source: 'gateway', transport, queryClient: appQueryClient } });
+    const host = await mountScreen(remove);
+
+    await confirmDeleteOf(host, 'st-mienne');
+    await mounter.settle();
+    await mounter.settle();
+    const card = host.querySelector<HTMLLIElement>('li[data-my-story="st-mienne"]');
+    expect(card).not.toBeNull();
+    expect(card?.hasAttribute('data-row-exiting')).toBe(false);
+    expect(card?.hasAttribute('inert')).toBe(false);
   });
 });
 

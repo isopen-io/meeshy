@@ -8,7 +8,7 @@ import {
   flush,
   harness,
   image,
-  mount,
+  mount, offered,
   publishButton,
   registerStudioBench,
   selectFile,
@@ -308,7 +308,7 @@ describe('StoryComposeScreen — PLUSIEURS PAGES DE MÉDIAS, ET LEUR AGENCEMENT 
     await flush(() => pageTiles(el).length === 2);
 
     expect(bench.posts).toHaveLength(2);
-    expect(Array.from(pageTiles(el)).map((tile) => tile.getAttribute('data-story-studio-page'))).toEqual(['page-2', 'page-3']);
+    expect(offered(el, '[data-story-studio-page-tile]').map((tile) => tile.getAttribute('data-story-studio-page'))).toEqual(['page-2', 'page-3']);
     expect(drafts.get(VIEWER_ID)?.pages.map((p) => p.id)).toEqual(['page-2', 'page-3']);
     const outcome = el.querySelector('[data-publish-outcome="partial"]');
     expect(outcome).not.toBeNull();
@@ -357,7 +357,7 @@ describe('StoryComposeScreen — PLUSIEURS PAGES DE MÉDIAS, ET LEUR AGENCEMENT 
     bench.releasePost();
     await flush(() => bench.posts.length === 2);
     expect(publishButton(el)?.textContent).toBe('Publication 2/3…');
-    expect(Array.from(pageTiles(el)).map((tile) => tile.getAttribute('data-story-studio-page'))).toEqual(['page-2', 'page-3']);
+    expect(offered(el, '[data-story-studio-page-tile]').map((tile) => tile.getAttribute('data-story-studio-page'))).toEqual(['page-2', 'page-3']);
     expect(drafts.get(VIEWER_ID)?.pages.map((p) => p.id)).toEqual(['page-2', 'page-3']);
 
     bench.releasePost();
@@ -551,6 +551,32 @@ describe('StoryComposeScreen — PLUSIEURS PAGES DE MÉDIAS, ET LEUR AGENCEMENT 
     const el = mount(harness({ drafts: store }).deps, 'POST');
     expect(pageRail(el)).toBeNull();
     expect(textField(el)?.value).toBe('Écrit avant les pages');
+  });
+
+  test('supprimer la scène courante : sa vignette reste montée, inerte, pendant sa sortie, puis le rail se referme', async () => {
+    const el = await threeTypedPages(harness({}), 'POST');
+    act(() => pageTiles(el)[1]!.click());
+    await flush(() => pageTiles(el)[1]?.getAttribute('aria-current') === 'true');
+    act(() => pageDelete(el)!.click());
+    act(() => document.querySelector<HTMLButtonElement>('dialog[data-confirm-dialog="studio-page-delete"] [data-confirm="confirm"]')!.click());
+    const leaving = el.querySelector<HTMLButtonElement>('[data-story-studio-page="page-2"]');
+    expect(leaving).not.toBeNull();
+    expect(leaving?.hasAttribute('data-row-exiting')).toBe(true);
+    expect(leaving?.hasAttribute('inert')).toBe(true);
+    await flush(() => pageTiles(el).length === 2);
+    expect(Array.from(pageTiles(el)).map((tile) => tile.getAttribute('data-story-studio-page'))).toEqual(['page-1', 'page-3']);
+  });
+
+  test('suppression REFUSÉE : la vignette revient sans fantôme ni sortie', async () => {
+    const el = await threeTypedPages(harness({}), 'POST');
+    act(() => pageTiles(el)[1]!.click());
+    await flush(() => pageTiles(el)[1]?.getAttribute('aria-current') === 'true');
+    act(() => pageDelete(el)!.click());
+    act(() => document.querySelector<HTMLButtonElement>('dialog[data-confirm-dialog="studio-page-delete"] [data-confirm="cancel"]')!.click());
+    await flush();
+    expect(pageTiles(el)).toHaveLength(3);
+    expect(el.querySelector('[data-row-exiting]')).toBeNull();
+    expect(pageTiles(el)[1]?.getAttribute('aria-current')).toBe('true');
   });
 
   test('en ALLEMAND, le geste de page et le titre des agencements viennent du catalogue — jamais un libellé en dur', async () => {

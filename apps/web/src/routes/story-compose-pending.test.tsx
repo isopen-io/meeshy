@@ -2,7 +2,10 @@ import { act } from 'react';
 import { describe, expect, test } from 'bun:test';
 
 import { appQueryClient } from '@/lib/api/query-client';
-import { flush, harness, mount, publishButton, registerStudioBench, typeText } from '@/test-support/story-studio-bench';
+import { memoryDeviceRecords } from '@/lib/send/send-queue';
+import { createStudioDraftStore } from '@/lib/stories/studio-draft-store';
+import { createStudioOutbox } from '@/lib/stories/studio-outbox';
+import { VIEWER_ID, flush, harness, image, mount, publishButton, registerStudioBench, selectFile, typeText, unmountAll } from '@/test-support/story-studio-bench';
 
 /**
  * **LA PUBLICATION EN ATTENTE SE RETIRE** (#10316) — composée hors ligne, elle
@@ -170,5 +173,47 @@ describe('le bandeau d’attente vit au socle et ne redit pas la capsule (#25401
     expect(publishButton(el)?.textContent).toBe('En attente…');
     expect(el.querySelector('[data-publish-split] [aria-busy="true"], [data-publish-split][aria-busy="true"]')).not.toBeNull();
     goOnline();
+  });
+});
+
+describe('le bandeau du socle sort en fondu gardé, et bascule sans trou (#18335)', () => {
+  test('le réseau revenu : le bandeau hors ligne reste monté, en sortie, puis disparaît', async () => {
+    goOffline();
+    const el = mount(harness({}).deps);
+    await flush(() => el.querySelector('[data-studio-offline]') !== null);
+    act(() => goOnline());
+    const leaving = el.querySelector('[data-studio-offline]');
+    expect(leaving).not.toBeNull();
+    expect(leaving?.closest('[data-row-exiting]')).not.toBeNull();
+    await flush(() => el.querySelector('[data-studio-offline]') === null);
+    expect(el.querySelector('[data-studio-offline]')).toBeNull();
+  });
+
+  test('non envoyée HORS LIGNE puis en ligne : la bascule ne laisse pas un instant sans bandeau', async () => {
+    const stores = { drafts: createStudioDraftStore(null), outbox: createStudioOutbox(memoryDeviceRecords()) };
+    const before = harness({ ...stores, postsStatus: () => 500 });
+    const first = mount(before.deps, 'POST');
+    selectFile(first, 'visual', image());
+    await flush(() => publishButton(first)?.disabled === false);
+    act(() => publishButton(first)!.click());
+    await flush(() => before.posts.length === 1);
+    await flush();
+    unmountAll();
+
+    goOffline();
+    const after = harness(stores);
+    const el = mount(after.deps, 'POST');
+    await flush(() => el.querySelector('[data-studio-unsent]') !== null);
+    expect(el.querySelector('[data-studio-unsent]')?.hasAttribute('data-studio-offline')).toBe(true);
+
+    act(() => goOnline());
+    const bands = el.querySelectorAll('[data-studio-unsent]');
+    expect(bands.length).toBeGreaterThanOrEqual(1);
+    expect([...bands].some((band) => band.closest('[data-row-exiting]') !== null)).toBe(true);
+    expect([...bands].some((band) => !band.hasAttribute('data-studio-offline'))).toBe(true);
+    await flush(() => el.querySelectorAll('[data-studio-unsent]').length === 1);
+    expect(el.querySelector('[data-studio-unsent]')?.hasAttribute('data-studio-offline')).toBe(false);
+    expect(el.querySelector('[data-studio-unsent]')?.closest('[data-row-exiting]')).toBeNull();
+    expect(stores.drafts.get(VIEWER_ID)).not.toBeNull();
   });
 });

@@ -234,7 +234,10 @@ export function fakeRect(box: { readonly top: number; readonly left: number; rea
   return { top, left, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) } as DOMRect;
 }
 
-export const publishButton = (host: ParentNode) => host.querySelector<HTMLButtonElement>('[data-story-publish]');
+/** Ce qui est OFFERT : un calque qui sort reste monté le temps de son fondu, inerte (#18335). */
+export const offered = <E extends Element = HTMLElement>(host: ParentNode, selector: string): readonly E[] =>
+  [...host.querySelectorAll<E>(selector)].filter((element) => element.closest('[data-leaving], [data-row-exiting]') === null);
+export const publishButton = (host: ParentNode): HTMLButtonElement | null => offered<HTMLButtonElement>(host, '[data-story-publish]')[0] ?? null;
 export const removeButton = (host: ParentNode, label: string) => host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
 
 export type Harness = {

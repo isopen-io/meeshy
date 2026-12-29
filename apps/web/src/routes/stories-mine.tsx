@@ -17,6 +17,10 @@ import { sessionStore } from '@/lib/api/session';
 import type { StoryTrayPost } from '@/lib/api/stories';
 import { resolveViewer } from '@/lib/api/viewer';
 import { translate } from '@/lib/i18n-catalog';
+import { useFlip } from '@/lib/use-flip';
+import { ExitPresence, useExitMotion } from '@/lib/view/exit-presence';
+import { useLayerPresence } from '@/lib/view/layer-presence';
+import { REORDER_FLIP_DURATION_MS, REORDER_FLIP_EASING } from '@/lib/view/list-reorder-flip';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
 import * as storySaveStore from '@/lib/stories/save-store';
@@ -144,8 +148,11 @@ export function MyStoryCard({
   deleteDisabled,
   reactionCount,
   commentCount,
+  order = null,
 }: {
   readonly story: StoryTrayPost;
+  /** L'ordre de la grille : la carte glisse vers sa nouvelle place quand il change (#18335). */
+  readonly order?: string | null;
   /** Les comptes de la story, lus du flux (`useStoryFeed`) : le plateau ne sert que les vues. */
   readonly reactionCount?: number | undefined;
   readonly commentCount?: number | undefined;
@@ -158,6 +165,9 @@ export function MyStoryCard({
   readonly onRequestDelete: (postId: string) => void;
   readonly deleteDisabled: boolean;
 }) {
+  const card = useRef<HTMLLIElement | null>(null);
+  const leaving = useExitMotion(card, 'lift');
+  useFlip(card, { key: leaving ? null : order, duration: REORDER_FLIP_DURATION_MS, easing: REORDER_FLIP_EASING });
   const saving = useSyncExternalStore(storySaveStore.subscribe, () => storySaveStore.getState(story.id), () => null);
   const cancelSave = useCallback(() => storySaveStore.cancel(story.id), [story.id]);
   const thumbnail = myStoryThumbnail(story.media);
@@ -173,7 +183,7 @@ export function MyStoryCard({
      rogne la vignette — jamais une vignette arrondie seule, avec une bande et
      une date posées à côté, sur le fond de la page. */
   return (
-    <li data-my-story={story.id} className="flex flex-col rounded-card" style={{ backgroundColor: 'var(--color-ios-card)' }}>
+    <li ref={card} data-my-story={story.id} className="flex flex-col rounded-card" style={{ backgroundColor: 'var(--color-ios-card)' }}>
       <div className="relative">
         <Link
           to="story"
@@ -299,27 +309,31 @@ export function MyStoriesList({
   readonly onRequestDelete: (postId: string) => void;
   readonly deleteDisabled: boolean;
 }) {
+  const order = stories.map((story) => story.id).join('\n');
   return (
     <ul
-      className="grid gap-3 py-2 pb-6"
+      className="relative grid gap-3 py-2 pb-6"
       style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))' }}
       data-my-stories-list
     >
-      {stories.map((story) => (
-        <MyStoryCard
-          key={story.id}
-          story={story}
-          language={language}
-          now={now}
-          onOpenViews={onOpenViews}
-          onOpenComments={onOpenComments}
-          onSend={onSend}
-          onSave={saveOf?.(story.id)}
-          {...countsOf?.(story.id)}
-          onRequestDelete={onRequestDelete}
-          deleteDisabled={deleteDisabled}
-        />
-      ))}
+      <ExitPresence scope="my-stories">
+        {stories.map((story) => (
+          <MyStoryCard
+            key={story.id}
+            order={order}
+            story={story}
+            language={language}
+            now={now}
+            onOpenViews={onOpenViews}
+            onOpenComments={onOpenComments}
+            onSend={onSend}
+            onSave={saveOf?.(story.id)}
+            {...countsOf?.(story.id)}
+            onRequestDelete={onRequestDelete}
+            deleteDisabled={deleteDisabled}
+          />
+        ))}
+      </ExitPresence>
     </ul>
   );
 }
@@ -392,6 +406,8 @@ export function StoriesMineView({ remove = deletePostAction }: { readonly remove
     });
   }, [pendingDeleteId, online, remove, announce, language]);
 
+  /* La dernière carte supprimée sort AVANT que l'état vide paraisse (#18335). */
+  const list = useLayerPresence(mine.length === 0 ? null : true, REORDER_FLIP_DURATION_MS);
   const chargement = stories === undefined && !feed.isError;
   const openViewCount = mine.find((story) => story.id === viewsHost.postId)?.viewCount ?? null;
 
@@ -415,7 +431,7 @@ export function StoriesMineView({ remove = deletePostAction }: { readonly remove
           <StoriesLoading language={language} />
         ) : feed.isError && stories === undefined ? (
           <StoriesLoadError language={language} onRetry={() => void feed.refetch()} retrying={feed.isFetching} />
-        ) : mine.length === 0 ? (
+        ) : list.value === null ? (
           <MyStoriesEmpty language={language} />
         ) : (
           <MyStoriesList

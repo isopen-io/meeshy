@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CAPTURED_VIDEO_MAX_MS } from '@meeshy/shared/types/capture-limits';
 import { playPattern, success, warning } from '@/lib/view/haptics';
-import { useLayerPresence } from '@/lib/view/dialog-exit';
+import { INFORM_FADE, layerMotion, useLayerPresence } from '@/lib/view/layer-presence';
 import { useStore } from 'zustand';
 
 import type { ConversationsDeps } from '@/lib/api/conversations';
@@ -821,7 +821,10 @@ function StoryStudio({
   const objectLayer = useLayerPresence(objectMenu);
   useArrivalRebound(stageRef, page.id, studioTracks(page).map((track) => track.id));
   useArrivalRebound(stageRef, page.id, soundSrc ? ['sound'] : [], () => '[data-story-studio-sound-toggle]');
-  useCapsuleArrival(!isStudioDraftEmpty(draft) || publishing);
+  const capsuleOffered = !isStudioDraftEmpty(draft) || publishing;
+  useCapsuleArrival(capsuleOffered);
+  const capsule = useLayerPresence(capsuleOffered ? true : null);
+  const postText = useLayerPresence(postTextOpen && kind === 'POST' ? true : null);
   const animatedToggle = <StudioAnimatedToggle lang={lang} active={animated} onToggle={toggleAnimated} rebound={boltRebound} disabled={publishing} />;
   /** La tuile Cadre : les outils du fond, le Cadre déjà déplié (#8849). */
   const openFrame = () => {
@@ -1076,10 +1079,10 @@ function StoryStudio({
           <div className="pb-3">
             <StudioAddPanel lang={lang} onAdd={add} onCamera={cameraToAdd} onClose={() => setAddOpen(false)} scene={pieces.sources} />
           </div>
-        ) : postTextOpen && kind === 'POST' ? (
+        ) : postText.value !== null ? (
           <div className="pb-3">
             <Suspense fallback={null}>
-              <StudioPostTextFrame lang={lang} value={draft.postText} onChange={(value) => setDraft((current) => withPostText(current, value))} onClose={() => setPostTextOpen(false)} />
+              <StudioPostTextFrame lang={lang} value={draft.postText} onChange={(value) => setDraft((current) => withPostText(current, value))} onClose={() => setPostTextOpen(false)} leaving={postText.leaving} />
             </Suspense>
           </div>
         ) : columns.carousel !== null ? (
@@ -1094,29 +1097,31 @@ function StoryStudio({
             ) : null}
             {/* PAS de capsule tant qu'il n'y a rien à publier (lot 6) : ni
                 bouton grisé, ni phrase ; elle paraît dès le premier objet. */}
-            {!isStudioDraftEmpty(draft) || publishing ? (
-            <PublishSplitButton
-              language={lang}
-              kind={kind}
-              label={capsuleLabel}
-              disabled={!canPublish || publishing || kindRefusal !== null}
-              menuDisabled={!canPublish || publishing || reopened !== undefined}
-              busy={publishing || pending.awaitingNetwork}
-              refusalOf={(candidate) => {
-                const refusal = studioPublishRefusal(draft, candidate);
-                return refusal === null ? null : publicationRefusalText(lang, refusal);
-              }}
-              {...(audienceSource === 'default' ? { audienceLabelOf: (candidate: PublicationKind) => translate(lang, audienceLabelKey(audienceOf(candidate))) } : {})}
-              layoutsServedFor={(candidate) => layoutIsServed({ publishablePageCount, kind: candidate })}
-              checkedKinds={publishedKinds(armed)}
-              toggleOf={(candidate) => toggledPublishChoice(candidate, armed, companionOffered)}
-              onPrimary={requestPublish}
-              onChoose={(chosen) => {
-                reelAuto.authorChose();
-                reelOffer.choose(chosen);
-              }}
-            />
-            ) : null}
+            {capsule.value === null ? null : (
+              <div {...layerMotion(capsule.leaving, INFORM_FADE)}>
+                <PublishSplitButton
+                  language={lang}
+                  kind={kind}
+                  label={capsuleLabel}
+                  disabled={!canPublish || publishing || kindRefusal !== null}
+                  menuDisabled={!canPublish || publishing || reopened !== undefined}
+                  busy={publishing || pending.awaitingNetwork}
+                  refusalOf={(candidate) => {
+                    const refusal = studioPublishRefusal(draft, candidate);
+                    return refusal === null ? null : publicationRefusalText(lang, refusal);
+                  }}
+                  {...(audienceSource === 'default' ? { audienceLabelOf: (candidate: PublicationKind) => translate(lang, audienceLabelKey(audienceOf(candidate))) } : {})}
+                  layoutsServedFor={(candidate) => layoutIsServed({ publishablePageCount, kind: candidate })}
+                  checkedKinds={publishedKinds(armed)}
+                  toggleOf={(candidate) => toggledPublishChoice(candidate, armed, companionOffered)}
+                  onPrimary={requestPublish}
+                  onChoose={(chosen) => {
+                    reelAuto.authorChose();
+                    reelOffer.choose(chosen);
+                  }}
+                />
+              </div>
+            )}
           </div>
         )}
       </footer>

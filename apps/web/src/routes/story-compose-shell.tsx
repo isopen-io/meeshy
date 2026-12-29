@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Glyph } from '@/components/glyph';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
+import { currentHistory, reelsExitOf } from '@/lib/reels/exit';
 import type { PublicationKind, StudioOrigin } from '@/lib/stories/publication-kind';
 import { MeeshyGlassButton } from '@/components/kit/meeshy-glass-button';
 import { chromeFade, STUDIO_ROUND_HOST, STUDIO_ROUND_HOST_STYLE, StudioRoundFace } from '@/routes/story-compose-chrome';
@@ -72,7 +73,14 @@ export function StudioShell({
             data={{ 'data-story-retouch-cancel': '' }}
           />
         ) : (
+          /* ✕ REFERME (#18335) : retour à l'écran d'où le studio s'est ouvert ; arrivé par l'adresse, il la remplace. */
           <Link
+            replace
+            onClick={(event) => {
+              if (reelsExitOf(currentHistory()) !== 'back') return;
+              event.preventDefault();
+              window.history.back();
+            }}
             to={origin === 'onboarding' ? 'onboarding' : kind === 'STORY' ? 'list' : 'feed'}
             aria-label={translate(lang, 'story.studio.cancel')}
             className={STUDIO_ROUND_HOST}
