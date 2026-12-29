@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
+import type { Announcer } from './use-live-announcer';
 import { useLoadedAnnouncement } from './use-loaded-announcement';
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -27,9 +28,9 @@ afterEach(() => {
 
 type Step = { readonly loading: boolean; readonly message: string | null };
 
-const said = (steps: readonly Step[]): readonly string[][] => {
-  const calls: string[][] = [];
-  const announce = (...args: string[]) => void calls.push(args);
+const said = (steps: readonly Step[]): readonly Parameters<Announcer['announce']>[] => {
+  const calls: Parameters<Announcer['announce']>[] = [];
+  const announce: Announcer['announce'] = (...args) => void calls.push(args);
   function Probe(step: Step) {
     useLoadedAnnouncement({ ...step, announce });
     return null;

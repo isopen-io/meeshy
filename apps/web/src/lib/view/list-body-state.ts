@@ -12,5 +12,5 @@ export function listBodyState(list: { readonly data: unknown; readonly isError: 
 /** Ce que la liste chargée dit au lecteur d'écran (#5791) : son compte, ou qu'il n'y a rien. */
 export function loadedListLabel(count: number, language: InterfaceLanguage): string {
   if (count === 0) return translate(language, 'list.empty');
-  return translate(language, count === 1 ? 'community.conversations.one' : 'community.conversations.other', { count });
+  return translate(language, count === 1 ? 'community.conversations.one' : 'community.conversations.other', { count: String(count) });
 }

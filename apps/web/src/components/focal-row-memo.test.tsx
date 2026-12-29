@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
+import type { EphemeralDeadline } from '@meeshy/shared/utils/ephemeral-deadline';
+
 import type { PlacedMessage } from '@/lib/grouping';
 import { messagesOf } from '@/lib/api/fixtures';
 import { sameFocalRowProps, type FocalRowProps } from './focal-row';
@@ -23,15 +25,18 @@ const BASE: FocalRowProps = {
 };
 
 describe('sameFocalRowProps', () => {
-  test.each([
+  const cases: readonly (readonly [EphemeralDeadline, EphemeralDeadline, boolean])[] = [
     [{ state: 'none' }, { state: 'none' }, true],
     [{ state: 'scheduled', expiresAtMs: 10 }, { state: 'scheduled', expiresAtMs: 10 }, true],
     [{ state: 'scheduled', expiresAtMs: 10 }, { state: 'scheduled', expiresAtMs: 20 }, false],
     [{ state: 'awaiting-reception', durationSeconds: 30 }, { state: 'scheduled', expiresAtMs: 30 }, false],
     [{ state: 'awaiting-reception', durationSeconds: 30 }, { state: 'awaiting-reception', durationSeconds: 30 }, true],
     [{ state: 'none' }, { state: 'scheduled', expiresAtMs: 10 }, false],
-  ] as const)('l’échéance %o puis %o : rangée gardée = %p', (before, after, kept) => {
-    expect(sameFocalRowProps({ ...BASE, ephemeralDeadline: before }, { ...BASE, ephemeralDeadline: after })).toBe(kept);
+  ];
+  cases.forEach(([before, after, kept]) => {
+    test(`l’échéance ${JSON.stringify(before)} puis ${JSON.stringify(after)} : rangée ${kept ? 'gardée' : 'rendue'}`, () => {
+      expect(sameFocalRowProps({ ...BASE, ephemeralDeadline: before }, { ...BASE, ephemeralDeadline: after })).toBe(kept);
+    });
   });
 
   test('toute autre prop se compare par référence, y compris une prop qui apparaît ou disparaît', () => {
