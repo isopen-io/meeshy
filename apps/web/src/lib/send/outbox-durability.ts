@@ -289,8 +289,11 @@ export function createOutboxDurability(params: {
   const start = async (): Promise<void> => {
     if (threads !== undefined) following ??= followServedThreads(outbox, threads);
     const viewer = activeViewer();
-    if (viewer === null || viewer === restoredFor) return flush();
+    if (viewer !== null && viewer === restoredFor) return flush();
+    /* Personne de connecté : la mémoire vient d'être vidée, la file rangée ne l'est pas. Garder `restoredFor` ferait
+       écraser celle du compte par une file vide à son retour (#8682). */
     restoredFor = null;
+    if (viewer === null) return;
     const stored = await records.load(outboxRecordKey(viewer)).catch(() => undefined);
     if (activeViewer() !== viewer) return;
     restoredFor = viewer;

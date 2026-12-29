@@ -71,6 +71,9 @@ export function currentDeviceLocale(): string | null {
  * sont pas (le client TUS, `post-media-upload.ts`). */
 export const currentCredential = (): Credential | null => credentialFromSession(sessionStore.getState().session);
 
+/** Le compte (ou l'invité) dont `currentCredential` rend le jeton — ce qu'un transport hors du client commun compare. */
+export const currentIdentity = (): string | null => sessionIdentityKey(sessionStore.getState().session);
+
 /**
  * LE JETON DU PROPRIÉTAIRE D'UNE ATTENTE (#9743, `owner-session.ts`) — la
  * session lue en UN instantané, ou, sur fixtures (ni session ni réseau : ce
@@ -140,7 +143,7 @@ export const sessionRenewal: HttpRenewal = {
 const bareTransport: HttpTransport = createHttpTransport({
   base: apiConfig.base,
   credential: currentCredential,
-  identity: () => sessionIdentityKey(sessionStore.getState().session),
+  identity: currentIdentity,
   deviceLocale: currentDeviceLocale,
   onUnauthorized: () => endRevokedSession(sessionStore),
   onAccountDeleted: retireDeletedAccountLater,

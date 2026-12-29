@@ -92,6 +92,26 @@ describe('idbTusCheckpointStore — le checkpoint survit à la page', () => {
   });
 });
 
+describe('#8682 — l’empreinte TUS porte l’identité qui a ouvert la session', () => {
+  const paramsFor = (owner: string) => ({ ...identity, file: file('scene.png'), identity: owner });
+
+  test('le même fichier sous A et sous B donne deux empreintes ; sous le même compte, la même', () => {
+    expect(tusFingerprint(paramsFor('u:a'))).not.toBe(tusFingerprint(paramsFor('u:b')));
+    expect(tusFingerprint(paramsFor('u:a'))).toBe(tusFingerprint(paramsFor('u:a')));
+  });
+
+  test('le bail d’A ne bloque pas l’envoi du même fichier par B', () => {
+    const leaseA = claimTusLease(tusFingerprint(paramsFor('u:a')));
+    const leaseB = claimTusLease(tusFingerprint(paramsFor('u:b')));
+    const secondA = claimTusLease(tusFingerprint(paramsFor('u:a')));
+    expect(leaseA).not.toBeNull();
+    expect(leaseB).not.toBeNull();
+    expect(secondA).toBeNull();
+    leaseA?.();
+    leaseB?.();
+  });
+});
+
 describe('claimTusLease — une session TUS n’a qu’un envoi à la fois', () => {
   test('le premier la tient, le second est refusé jusqu’à la libération', () => {
     const first = claimTusLease('lease-fp');

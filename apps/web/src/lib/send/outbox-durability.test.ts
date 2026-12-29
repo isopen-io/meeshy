@@ -347,3 +347,151 @@ describe('#20223 — la file part dans l’ordre de COMPOSITION, et un refus loc
     expect(queuedSendsInOrder(outbox.getState()).map((queued) => queued.entry.message.content)).toEqual(['A', 'B']);
   });
 });
+
+/**
+ * #8682 — un envoi en échec de A (5xx compris) survit à la bascule vers B et
+ * n’apparaît jamais sous B. Au retour de A, ce qui n’avait pas atteint le
+ * serveur repart ; un refus ou une erreur du serveur garde sa bulle
+ * « Réessayer », sous A seul (la règle de la file, inchangée).
+ */
+describe('#8682 — la bascule de compte ne perd pas l’envoi en échec de A', () => {
+  /** Premier POST de message : 500 ; les suivants : accusé. */
+  function fiveHundredFirstFetch() {
+    const calls: { readonly url: string; readonly body: unknown }[] = [];
+    let seen = 0;
+    let counter = 0;
+    const impl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      const body = typeof init?.body === 'string' ? JSON.parse(init.body) : init?.body;
+      if (!url.includes('/messages')) return new Response('{}', { status: 200 });
+      calls.push({ url, body });
+      seen += 1;
+      if (seen === 1) return new Response(JSON.stringify({ success: false, error: 'panne' }), { status: 500 });
+      counter += 1;
+      const sent = body as { readonly clientMessageId: string };
+      return new Response(
+        JSON.stringify({ success: true, data: { id: `srv-${counter}`, clientMessageId: sent.clientMessageId, conversationId: 'c-a', senderId: 'u-a', createdAt: '2026-11-28T10:00:00.000Z' } }),
+        { status: 200 },
+      );
+    }) as typeof fetch;
+    return { impl, calls };
+  }
+
+  const contenusDes = (calls: readonly { readonly body: unknown }[]) => calls.map((call) => (call.body as { readonly content?: string }).content);
+
+  test('A en 5xx puis hors ligne → B → A : rien sous B ; sous A, la coupure est rejouée et l’erreur serveur garde « Réessayer »', async () => {
+    const { impl, calls } = fiveHundredFirstFetch();
+    const records = memoryDeviceRecords();
+    const outbox = createOutboxStore();
+    let viewer = 'u-a';
+    const durability = createOutboxDurability({ outbox, records, activeViewer: () => viewer, deps: () => depsOf(impl, outbox, true) });
+    await durability.start();
+
+    await performSend({ conversationId: 'c-a', draft: { content: 'cinq-cent', originalLanguage: 'fr' }, viewerId: 'u-a', deps: { ...depsOf(impl, outbox, true), now: () => 1 } });
+    await performSend({ conversationId: 'c-b', draft: { content: 'après', originalLanguage: 'fr' }, viewerId: 'u-a', deps: { ...depsOf(impl, outbox, false), now: () => 2 } });
+    expect(entriesOf(outbox.getState(), 'c-a')[0]?.lastError?.status).toBe(500);
+    await durability.settled();
+
+    viewer = 'u-b';
+    outbox.setState({ entries: {}, confirmed: {} });
+    await durability.start();
+    await durability.settled();
+    expect(calls).toHaveLength(1);
+    expect(outbox.getState().entries).toEqual({});
+    const storedA = (await records.load(outboxRecordKey('u-a'))) as Record<string, readonly unknown[]> | undefined;
+    expect(Object.keys(storedA ?? {}).sort()).toEqual(['c-a', 'c-b']);
+
+    viewer = 'u-a';
+    await durability.start();
+    await durability.settled();
+    expect(contenusDes(calls)).toEqual(['cinq-cent', 'après']);
+    expect(entriesOf(outbox.getState(), 'c-a')[0]).toMatchObject({ delivery: 'failed', lastError: { status: 500 } });
+    expect(entriesOf(outbox.getState(), 'c-b')).toHaveLength(0);
+  });
+
+  test('A se déconnecte puis se reconnecte sur le même appareil : sa file revient au lieu d’être écrasée', async () => {
+    const { impl } = gatedFetch();
+    const records = memoryDeviceRecords();
+    const outbox = createOutboxStore();
+    let viewer: string | null = 'u-a';
+    const durability = createOutboxDurability({ outbox, records, activeViewer: () => viewer, deps: () => depsOf(impl, outbox, false) });
+    await durability.start();
+    await performSend({ conversationId: 'c-a', draft: { content: 'de A', originalLanguage: 'fr' }, viewerId: 'u-a', deps: depsOf(impl, outbox, false) });
+    await durability.settled();
+
+    viewer = null;
+    outbox.setState({ entries: {}, confirmed: {} });
+    await durability.start();
+    viewer = 'u-a';
+    await durability.start();
+
+    expect(entriesOf(outbox.getState(), 'c-a').map((entry) => entry.message.content)).toEqual(['de A']);
+  });
+
+  test('un refus tranché (403) et un refus local ne se rejouent sous aucun compte, et reviennent sous A', async () => {
+    const { impl, calls } = gatedFetch();
+    const records = memoryDeviceRecords();
+    const outbox = createOutboxStore();
+    let viewer = 'u-a';
+    const durability = createOutboxDurability({ outbox, records, activeViewer: () => viewer, deps: () => depsOf(impl, outbox, true) });
+    await durability.start();
+    await performSend({ conversationId: 'c-a', draft: { content: 'refusé', originalLanguage: 'fr' }, viewerId: 'u-a', deps: depsOf(impl, outbox, false) });
+    await performSend({ conversationId: 'c-b', draft: { content: 'scellé', originalLanguage: 'fr' }, viewerId: 'u-a', deps: depsOf(impl, outbox, false) });
+    outbox.getState().markFailed('c-a', entriesOf(outbox.getState(), 'c-a')[0]!.message.clientMessageId, { ok: false, status: 403, error: 'interdit' });
+    outbox.getState().markFailed('c-b', entriesOf(outbox.getState(), 'c-b')[0]!.message.clientMessageId, {
+      ok: false,
+      status: 0,
+      error: 'Cette conversation est chiffrée de bout en bout : rien n’y part en clair',
+      code: E2EE_PLAINTEXT_WITHHELD,
+    });
+    await durability.settled();
+
+    viewer = 'u-b';
+    outbox.setState({ entries: {}, confirmed: {} });
+    await durability.start();
+    expect(calls).toHaveLength(0);
+    expect(outbox.getState().entries).toEqual({});
+
+    viewer = 'u-a';
+    await durability.start();
+    expect(calls).toHaveLength(0);
+    expect(entriesOf(outbox.getState(), 'c-a')[0]?.delivery).toBe('failed');
+    expect(entriesOf(outbox.getState(), 'c-a')[0]?.lastError?.status).toBe(403);
+    expect(entriesOf(outbox.getState(), 'c-b')[0]?.delivery).toBe('failed');
+  });
+
+  test('double bascule rapide A → B → A pendant le chargement de B : la file restaurée est celle de A', async () => {
+    const { impl, calls } = gatedFetch();
+    const base = memoryDeviceRecords();
+    let releaseB: () => void = () => undefined;
+    const gateB = new Promise<void>((resolve) => {
+      releaseB = resolve;
+    });
+    const records = {
+      load: async (key: string) => {
+        if (key === outboxRecordKey('u-b')) await gateB;
+        return base.load(key);
+      },
+      save: (key: string, value: unknown) => base.save(key, value),
+    };
+    const outbox = createOutboxStore();
+    let viewer = 'u-a';
+    const durability = createOutboxDurability({ outbox, records, activeViewer: () => viewer, deps: () => depsOf(impl, outbox, false) });
+    await durability.start();
+    await performSend({ conversationId: 'c-a', draft: { content: 'de A', originalLanguage: 'fr' }, viewerId: 'u-a', deps: depsOf(impl, outbox, false) });
+    await durability.settled();
+    const idA = entriesOf(outbox.getState(), 'c-a')[0]!.message.clientMessageId;
+
+    viewer = 'u-b';
+    outbox.setState({ entries: {}, confirmed: {} });
+    const startingB = durability.start();
+    viewer = 'u-a';
+    await durability.start();
+
+    expect(entriesOf(outbox.getState(), 'c-a').map((entry) => entry.message.clientMessageId)).toEqual([idA]);
+    releaseB();
+    await startingB;
+    expect(entriesOf(outbox.getState(), 'c-a').map((entry) => entry.message.clientMessageId)).toEqual([idA]);
+    expect(calls).toHaveLength(0);
+  });
+});

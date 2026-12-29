@@ -45,9 +45,12 @@ export function tusFingerprint(params: {
   readonly base: string;
   readonly uploadContext: string;
   readonly thumbHash?: string;
+  /** Le compte qui envoie : le même fichier envoyé par deux comptes fait deux sessions (#8682). */
+  readonly identity?: string | null;
 }): string {
-  const { file, base, uploadContext, thumbHash } = params;
-  return JSON.stringify([base, uploadContext, thumbHash ?? '', file.name, file.size, file.lastModified, file.type]);
+  const { file, base, uploadContext, thumbHash, identity } = params;
+  const owner = identity === undefined || identity === null ? [] : [identity];
+  return JSON.stringify([base, uploadContext, thumbHash ?? '', file.name, file.size, file.lastModified, file.type, ...owner]);
 }
 
 const isCheckpoint = (value: unknown): value is TusCheckpoint => {

@@ -2,6 +2,7 @@ import * as uploadsEndpoints from '@meeshy/shared/api/endpoints/uploads';
 import type { AudioKind, DeclarableOrigin } from '@meeshy/shared/types/content-origin';
 
 import { anySignal, timeoutSignal } from './abort';
+import { currentIdentity } from './client';
 import type { DataSource } from './config';
 import { credentialHeaders, type ApiFailure, type ApiResult, type Credential } from './http';
 import { TUS_CHECKPOINT_MAX_AGE_MS, claimTusLease, idbTusCheckpointStore, tusFingerprint, type TusCheckpointStore } from './tus-checkpoint';
@@ -49,6 +50,8 @@ export type PostMediaUploadDeps = {
   readonly source: DataSource;
   readonly base: string;
   readonly credential: () => Credential | null;
+  /** Le compte à qui appartient l'envoi ; celui de la session par défaut (#8682). */
+  readonly identity?: () => string | null;
   readonly fetchImpl?: typeof fetch;
 };
 
@@ -284,12 +287,30 @@ export async function uploadMessageAttachment(params: MessageAttachmentUploadPar
   return result.ok ? { ok: true, data: { attachmentId: result.data.postMediaId } } : result;
 }
 
-async function resumableUpload(params: TusParams, credential: Credential): Promise<ApiResult<PostMediaUploadResult>> {
+/**
+ * L'ENVOI APPARTIENT AU COMPTE QUI L'A OUVERT (#8682) — TUS ne passe pas par le
+ * transport commun, donc sa garde d'identité non plus. Dès que le compte change
+ * une fois, même s'il revient, le jeton cesse d'être lu : aucune tranche d'Ada
+ * ne part sous le jeton de Bob, et le checkpoint d'Ada reste pour sa reprise.
+ */
+function heldBy(params: TusParams): { readonly identity: string | null; readonly params: TusParams } {
+  const read = params.identity ?? currentIdentity;
+  const identity = read();
+  const state = { lost: false };
+  const credential = (): Credential | null => {
+    if (read() !== identity) state.lost = true;
+    return state.lost ? null : params.credential();
+  };
+  return { identity, params: { ...params, credential } };
+}
+
+async function resumableUpload(given: TusParams, credential: Credential): Promise<ApiResult<PostMediaUploadResult>> {
+  const { identity, params } = heldBy(given);
   const store = params.checkpoints === undefined ? idbTusCheckpointStore() : params.checkpoints;
   /* Une pièce jointe et un média de publication du MÊME fichier ne se reprennent jamais l'un l'autre :
      la session TUS a créé une ligne de l'une OU de l'autre table. */
   const declared = [params.origin, params.audioKind, params.voicemailCallId].filter((part) => part !== undefined);
-  const fingerprint = tusFingerprint({ ...params, uploadContext: [params.uploadContext ?? 'message', ...declared].join(':') });
+  const fingerprint = tusFingerprint({ ...params, identity, uploadContext: [params.uploadContext ?? 'message', ...declared].join(':') });
   const release = store === null ? null : claimTusLease(fingerprint);
   const checkpoints = release === null ? null : store;
   try {
