@@ -7,6 +7,7 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   useSyncExternalStore,
   type AnchorHTMLAttributes,
   type ComponentType,
@@ -14,6 +15,7 @@ import {
 } from 'react';
 
 import { onLayerEntry } from '@/lib/view/layer-entry';
+import { createScrollPositionMemory } from '@/lib/view/scroll-position-memory';
 
 /**
  * LE ROUTEUR.
@@ -454,14 +456,14 @@ export function createRouter<T extends RouteTable>(table: T, notFound: Component
      * se recharge, donc c'est a nous. On remonte en haut a chaque nouvelle
      * adresse, et on rend sa position a un retour arriere.
      */
-    const positions = useRef(new Map<string, number>());
+    const [positions] = useState(createScrollPositionMemory);
     const previous = useRef<string | null>(null);
     useEffect(() => {
       const currentHref = location.path + location.search;
-      if (previous.current !== null) positions.current.set(previous.current, window.scrollY);
+      if (previous.current !== null) positions.set(previous.current, window.scrollY);
       previous.current = currentHref;
-      window.scrollTo(0, positions.current.get(currentHref) ?? 0);
-    }, [location.path, location.search]);
+      window.scrollTo(0, positions.get(currentHref) ?? 0);
+    }, [location.path, location.search, positions]);
 
     useEffect(() => {
       const surPop = () => notify();

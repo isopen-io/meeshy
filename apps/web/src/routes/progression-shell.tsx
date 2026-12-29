@@ -9,6 +9,7 @@ import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { currentHistory, reelsExitOf } from '@/lib/reels/exit';
 import { gameText } from '@/lib/view/game-copy';
+import { createScrollPositionMemory } from '@/lib/view/scroll-position-memory';
 import { useOptionalRoute } from '@/lib/router';
 import { Link, href, navigate } from '@/routes/route-table';
 
@@ -95,17 +96,9 @@ function buildChain(screen: GameScreen): void {
 }
 
 /** Les positions de défilement, par entrée d'historique (clé de l'API Navigation, sinon l'adresse). Bornées. */
-const positions = new Map<string, number>();
-const MAX_POSITIONS = 40;
+const positions = createScrollPositionMemory();
 
 const entryKey = (): string => navigationApi()?.currentEntry?.key ?? `${window.location.pathname}${window.location.search}`;
-
-function remember(key: string, top: number): void {
-  positions.delete(key);
-  positions.set(key, top);
-  const oldest = positions.keys().next().value;
-  if (positions.size > MAX_POSITIONS && oldest !== undefined) positions.delete(oldest);
-}
 
 const BACK = `${PRESS} grid size-11 shrink-0 place-items-center`;
 const BRAND = 'var(--color-ios-brand)';
@@ -160,7 +153,7 @@ export function ProgressionShell({
     const key = entryKey();
     const saved = positions.get(key);
     if (saved !== undefined) scroller.scrollTop = saved;
-    const save = (): void => remember(key, scroller.scrollTop);
+    const save = (): void => positions.set(key, scroller.scrollTop);
     scroller.addEventListener('scroll', save, { passive: true });
     return () => scroller.removeEventListener('scroll', save);
     // L'écran se lit par son identité : un objet neuf à chaque rendu ne refait rien.
