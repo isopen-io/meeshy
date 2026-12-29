@@ -110,7 +110,7 @@ const mountElected = (options: { readonly message?: Message; readonly selected?:
         elected
         {...(options.displayLanguage === undefined ? {} : { displayLanguage: options.displayLanguage })}
         myReactions={['👍']}
-        onReact={(emoji) => journal.reacted.push(emoji)}
+        onReact={(_messageId, emoji) => journal.reacted.push(emoji)}
         onOpenDetail={(id) => journal.opened.push(id)}
         {...(options.selected === undefined ? {} : { selected: options.selected, onToggleSelect: () => {} })}
       />

@@ -472,7 +472,7 @@ describe('FocalRow — retirer une réaction en tapant sa capsule (#5865)', () =
     reactionSummary: { '👍': 1, '❤️': 2 },
   };
 
-  const mount = (onReact: (emoji: string) => void): HTMLDivElement => {
+  const mount = (onReact: (messageId: string, emoji: string) => void): HTMLDivElement => {
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -495,24 +495,24 @@ describe('FocalRow — retirer une réaction en tapant sa capsule (#5865)', () =
 
   test('tap sur SA capsule 👍 ⇒ onReact("👍"), sans passer par le menu long-appui', () => {
     const seen: string[] = [];
-    const el = mount((emoji) => seen.push(emoji));
+    const el = mount((messageId, emoji) => seen.push(`${messageId} ${emoji}`));
     const mine = el.querySelector('button[aria-label="Retirer votre réaction 👍"]') as HTMLButtonElement;
     expect(mine).not.toBeNull();
     act(() => {
       mine.click();
     });
-    expect(seen).toEqual(['👍']);
+    expect(seen).toEqual(['m-reactions 👍']);
   });
 
   test('tap sur la capsule ❤️ d’AUTRUI ⇒ onReact("❤️") : on pose la même réaction d’un geste (#10583)', () => {
     const seen: string[] = [];
-    const el = mount((emoji) => seen.push(emoji));
+    const el = mount((messageId, emoji) => seen.push(`${messageId} ${emoji}`));
     const theirs = el.querySelector('button[aria-label="Réagir avec ❤️"]') as HTMLButtonElement;
     expect(theirs).not.toBeNull();
     act(() => {
       theirs.click();
     });
-    expect(seen).toEqual(['❤️']);
+    expect(seen).toEqual(['m-reactions ❤️']);
   });
 
   test('clic droit sur une capsule ⇒ la liste de qui a réagi, pour CE message (#10583)', () => {

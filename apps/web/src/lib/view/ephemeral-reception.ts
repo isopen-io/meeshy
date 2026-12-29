@@ -293,6 +293,13 @@ export function peekEphemeralDeadline(input: {
   });
 }
 
+/** Deux échéances disent-elles la MÊME chose ? Elles se recalculent à chaque rendu : leur référence ne dit rien (#5789). */
+export function sameDeadline(a: EphemeralDeadline, b: EphemeralDeadline): boolean {
+  if (a.state === 'scheduled') return b.state === 'scheduled' && a.expiresAtMs === b.expiresAtMs;
+  if (a.state === 'awaiting-reception') return b.state === 'awaiting-reception' && a.durationSeconds === b.durationSeconds;
+  return b.state === 'none';
+}
+
 /**
  * `deadlineReached` A ÉTÉ RETIRÉE AU LOT #7468 — elle répondait « la rangée se
  * peint-elle encore ? » par OUI ou NON, et il y a désormais TROIS réponses :

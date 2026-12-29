@@ -80,6 +80,7 @@ import { chromeStyleVars, sceneStyleVars } from '@/lib/reading-mode/metrics';
 import { backdropStyleVars } from '@/lib/view/thread-backdrop';
 import { useThreadChromeSignals } from '@/lib/view/use-thread-chrome-signals';
 import { useThreadInsets } from '@/lib/view/use-thread-insets';
+import { countIdentity, countRender } from '@/lib/view/render-counts';
 import { useThreadVirtualizer } from '@/lib/view/use-thread-virtualizer';
 import { useOlderMessages } from '@/lib/view/use-older-messages';
 import { useNewerMessages } from '@/lib/view/use-newer-messages';
@@ -326,6 +327,8 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
      ce même `messages`. La rangée qui brûle reste le temps de l'effet. */
   const isMine = useCallback((message: Message) => isMineOf(message, viewer.id ?? ''), [viewer.id]);
   const messages = useLivingMessages({ messages: timeline, isMine, destroyingIds, expiredIds });
+  countRender('ThreadScreen');
+  countIdentity('messages', messages);
   const conversationEncryptionMode = conversation?.encryptionMode ?? null;
   useDeviceTranslation({ messages: threadData.messages, readerLanguages: displayLanguages, viewerId: viewer.id ?? '', conversationEncryptionMode });
   useSharedTranslations({ conversationId, messages: threadData.messages, readerLanguages, viewerId: viewer.id ?? '', conversationEncryptionMode });

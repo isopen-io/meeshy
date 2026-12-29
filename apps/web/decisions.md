@@ -6923,3 +6923,18 @@ Un appel GSM déjà en cours livre une piste micro muette dès son acquisition :
 **Ce que ce lot ne couvre pas.** L'export d'une scène en image ou en vidéo (`lib/export/scene/scene-export-paint.ts`) peint encore 🔗 à la place des formes et de la carte : les formes viendront avec leur propre lot.
 
 **Gardes.** `components/scene-links.test.tsx`, `components/scene-links-hosts.test.tsx`, `lib/canvas/link-face.test.ts`, `lib/canvas/scene-mention.test.ts`, `lib/feed/scene-content-face.test.ts`, `lib/stories/studio-pieces.test.ts`, `routes/story-compose-pieces.test.tsx`, `lib/i18n-scene-object-catalog.test.ts` ; budget `interface_catalogs_scene_object`.
+
+## D-290 — Une rangée du fil ne rend qu'à son entrée dans la fenêtre, et le Résumé ne rend rien au défilement (2026-12-30, #5789, #5783)
+
+Mesuré par `check-thread-render-counts.mjs` : construction de banc en source `gateway`, bouchon HTTP de 50 messages à dates ISO, lecture Script, 40 pas de défilement d'un bout à l'autre.
+
+| | avant | après |
+|---|---|---|
+| rendus de rangée, en remontant | 1 048 | 37 (une par rangée entrée) |
+| rendus de rangée, en redescendant | 764 | 36 |
+| changements d'identité de `messages` | 0 | 0 |
+| rendus de l'écran en Résumé | 6 | 0 |
+
+- **La cause n'était pas la liste, mais deux props de `FocalRow`** : `onReact`, une fonction neuve par rangée et par rendu, et `ephemeralDeadline`, un objet recalculé qui disait la même chose. `onReact` reçoit désormais l'id du message (une référence pour toutes les rangées) et `sameFocalRowProps` compare l'échéance par sa valeur.
+- **Les compteurs ne voyagent pas** : `lib/view/render-counts.ts` est un corps vide hors de la construction de banc (`__BENCH__`).
+- **Ce qui reste** : `ThreadScreen` lui-même rend environ une fois par pas, parce que le virtualiseur y vit ; et la peau `Bubble` n'est pas mémoïsée.

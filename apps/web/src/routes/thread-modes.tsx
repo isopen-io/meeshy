@@ -908,7 +908,7 @@ export function ThreadModes({
                           {...(rowDisplayLanguage === undefined ? {} : { displayLanguage: rowDisplayLanguage })}
                           {...(rowMyReactions === undefined ? {} : { myReactions: rowMyReactions })}
                           {...(rowStoryRing === undefined ? {} : { senderStoryRing: rowStoryRing })}
-                          {...(rowReact === undefined ? {} : { onReact: (emoji: string) => rowReact(p.message.id, emoji) })}
+                          {...(rowReact === undefined ? {} : { onReact: rowReact })}
                           {...(rowSelected === undefined || onRowTap === undefined
                             ? {}
                             : { selected: rowSelected, onToggleSelect: onRowTap })}

@@ -1766,6 +1766,14 @@ jobs:
           cd apps/web
           node scripts/check-gateway-build.mjs
 
+      # #5789 — les rangées du fil se re-rendaient TOUTES à chaque image d'un
+      # défilement, sans qu'aucun témoin ne le dise : seul un compte le voit.
+      - name: Gate rendus du fil pendant un défilement (source gateway)
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
+        run: |
+          cd apps/web
+          node scripts/check-thread-render-counts.mjs
+
       # #6936 — LE PARCOURS DE MISE À JOUR, de bout en bout : deux versions
       # servies successivement sur la MÊME origine, la bannière qui s'annonce au
       # retour au premier plan, le clic qui purge les caches de l'ancienne,
