@@ -108,14 +108,19 @@ export function ProfileTabs<T extends ProfileTabId>({
                 {badge.text}
               </span>
             )}
-            <span
-              aria-hidden="true"
-              className="absolute inset-x-2 bottom-0 h-0.5 rounded-chip"
-              style={{ backgroundColor: selected ? accent : 'transparent' }}
-            />
           </button>
         );
       })}
+      {/* UN SEUL FILET, qui glisse vers l'onglet choisi (#18331) ; la piste se retourne en arabe. */}
+      <span aria-hidden="true" className="pointer-events-none absolute inset-x-4 bottom-0 h-0.5 rtl:-scale-x-100">
+        <span
+          data-profile-tab-indicator
+          className="block h-full px-2 transition-transform duration-200 motion-reduce:transition-none"
+          style={{ width: `${100 / tabs.length}%`, transform: `translateX(${Math.max(0, tabs.indexOf(active)) * 100}%)` }}
+        >
+          <span className="block h-full rounded-chip" style={{ backgroundColor: accent }} />
+        </span>
+      </span>
     </div>
   );
 }

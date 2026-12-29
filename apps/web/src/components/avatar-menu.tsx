@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import type { AvatarMenuEntry } from '@/lib/view/avatar-menu';
+import { LAYER_MOTION_MS, layerMotion } from '@/lib/view/layer-presence';
 import { isContextMenuKey, useLongPress } from '@/lib/view/long-press';
 import { peekProfile } from '@/lib/view/profile-peek';
 import { placePopoverVertical } from '@/lib/view/popover';
@@ -77,19 +78,19 @@ export function AvatarMenu({
     onScroll: onClose,
     onResize: onClose,
     initialOpen: true,
+    exitMs: LAYER_MOTION_MS,
   });
 
-  /* Monté DÉJÀ ouvert : l'hôte se referme quand `useRovingMenu` bascule
-     `open` à faux (Échap, appui hors du menu) — même mécanique que le menu du
-     message (`message-menu.tsx`). */
-  const wasOpen = useRef(false);
+  /* Monté DÉJÀ ouvert : l'hôte le retire une fois sa sortie jouée (#18331) —
+     Échap, retour matériel, appui hors du menu ou choix fait. */
+  const wasMounted = useRef(false);
   useEffect(() => {
-    if (roving.open) {
-      wasOpen.current = true;
+    if (roving.mounted) {
+      wasMounted.current = true;
       return;
     }
-    if (wasOpen.current) onClose();
-  }, [roving.open, onClose]);
+    if (wasMounted.current) onClose();
+  }, [roving.mounted, onClose]);
 
   const rect = boxOf(anchor);
   const viewportWidth = typeof window === 'undefined' ? MENU_WIDTH : window.innerWidth;
@@ -164,7 +165,7 @@ export function AvatarMenu({
     roving.onMenuKeyDown(event);
   };
 
-  if (!roving.open || typeof document === 'undefined') return null;
+  if (!roving.mounted || typeof document === 'undefined') return null;
 
   /* DANS le `<dialog>` qui porte l'avatar, s'il y en a un : une feuille
      modale (`sheet.tsx`, `showModal()`) rend INERTE tout ce qui vit hors
@@ -189,7 +190,7 @@ export function AvatarMenu({
         event.stopPropagation();
       }}
       className="fixed z-40 overflow-hidden rounded-card py-1 shadow-cast"
-      style={{ top, left, width, backgroundColor: 'var(--color-ios-card)', border: '1px solid var(--color-edge)' }}
+      {...layerMotion(roving.leaving, { top, left, width, backgroundColor: 'var(--color-ios-card)', border: '1px solid var(--color-edge)' })}
     >
       {entries.map((entry, index) => (
         <button
@@ -204,6 +205,7 @@ export function AvatarMenu({
           onClick={(event) => {
             event.preventDefault();
             event.stopPropagation();
+            if (roving.leaving) return;
             roving.closeAndFocusButton();
             run(entry);
           }}

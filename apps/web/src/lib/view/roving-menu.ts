@@ -225,7 +225,11 @@ export function useRovingMenu(options: RovingMenuOptions): RovingMenu {
   /** LE COIN DE L'ANCRE tel que le menu l'a placé — voir `cornerOf`. */
   const placedAt = useRef<Corner | null>(null);
 
+  /** L'entrée du focus, encore en attente d'image : fermé avant elle, le menu ne reprend pas le focus rendu (#18331). */
+  const focusEntry = useRef(0);
+
   const closeAndFocusButton = () => {
+    cancelAnimationFrame(focusEntry.current);
     setOpen(false);
     (returnFocusTo?.() ?? buttonRef.current)?.focus();
   };
@@ -325,8 +329,8 @@ export function useRovingMenu(options: RovingMenuOptions): RovingMenu {
     if (!open) return;
     const start = computeInitialIndex ? computeInitialIndex() : findFocusableIndex(itemCount, -1, 1, isDisabledAt);
     setActiveIndex(start);
-    const raf = requestAnimationFrame(() => itemRefs.current[start]?.focus());
-    return () => cancelAnimationFrame(raf);
+    focusEntry.current = requestAnimationFrame(() => itemRefs.current[start]?.focus());
+    return () => cancelAnimationFrame(focusEntry.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
