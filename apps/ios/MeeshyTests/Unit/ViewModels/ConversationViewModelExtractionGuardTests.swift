@@ -23,18 +23,15 @@ import XCTest
 ///
 /// ## Ce que l'hôte GARDE, et pourquoi ce n'est pas un découpage inachevé
 ///
-/// Deux responsabilités entières restent chez l'hôte alors qu'elles auraient leur
-/// place dans une extension : **la lecture audio de la conversation** et **le
-/// suivi de lecture (mark-as-read)**. Elles y restent parce que trois gardes de
-/// source du dépôt épinglent leur code À CE FICHIER par son chemin :
-/// `PermissionGateSourceGuardTests` (`requestPermissionsThenStartCall`),
-/// `FocalMatrixWiringGuardTests` (piste audio effective, `syncActiveTrack`,
-/// `trackUrlResolver`) et `ConversationCatchUpLawTests`
-/// (`ConversationCatchUpLaw.caughtUpId`). Les déplacer aurait rendu ces trois
-/// gardes muettes sur un câblage qu'elles protègent réellement — un coût bien
-/// supérieur à celui de deux blocs restés à la maison. Les assertions du bas
-/// vérifient donc que ces ancres sont TOUJOURS dans l'hôte : c'est ce qui rend le
-/// compromis relisible au lieu de le laisser deviner.
+/// **La synchronisation de la lecture audio** (`syncActiveTrack`) reste chez
+/// l'hôte alors qu'elle aurait sa place dans une extension :
+/// `FocalMatrixWiringGuardTests` l'y épingle. Les autres blocs épinglés par une
+/// garde tierce ont rejoint leur extension — l'appel
+/// (`PermissionGateSourceGuardTests`), la piste audio effective
+/// (`FocalMatrixWiringGuardTests`) et le suivi de lecture
+/// (`ConversationCatchUpLawTests`). Les assertions du bas disent dans quel
+/// fichier vit chaque ancre : un déplacement qui rendrait une de ces gardes
+/// muette sur le câblage qu'elle protège les fait rougir.
 final class ConversationViewModelExtractionGuardTests: XCTestCase {
 
     /// Le plafond DUR de la directive 2026-09-02, mesuré comme
@@ -258,6 +255,10 @@ final class ConversationViewModelExtractionGuardTests: XCTestCase {
     /// `ConversationViewModel+AudioQueue.swift` avec l'îlot dynamique (#9783) ;
     /// `FocalMatrixWiringGuardTests` a élargi son corpus à ce fichier dans le même
     /// lot : ces deux ancres s'y lisent désormais, là où la garde tierce les cherche.
+    ///
+    /// Le suivi de lecture a rejoint `ConversationViewModel+MarkAsRead.swift` :
+    /// `ConversationCatchUpLawTests` lit l'hôte ET ses extensions
+    /// (`AppSourceGuard.unit`), donc elle voit toujours ce câblage.
     func test_host_keepsWhatThreeOtherSourceGuardsPinToIt() throws {
         let audioQueue = "ConversationViewModel+AudioQueue.swift"
         let anchors: [(file: String, anchor: String, guardName: String)] = [
@@ -265,7 +266,7 @@ final class ConversationViewModelExtractionGuardTests: XCTestCase {
             (audioQueue, "fileUrl: served.url", "FocalMatrixWiringGuardTests"),
             (Self.host, "audioCoordinator.syncActiveTrack(", "FocalMatrixWiringGuardTests"),
             (audioQueue, "trackUrlResolver:", "FocalMatrixWiringGuardTests"),
-            (Self.host, "ConversationCatchUpLaw.caughtUpId(", "ConversationCatchUpLawTests"),
+            ("ConversationViewModel+MarkAsRead.swift", "ConversationCatchUpLaw.caughtUpId(", "ConversationCatchUpLawTests"),
         ]
         for entry in anchors {
             XCTAssertTrue(
