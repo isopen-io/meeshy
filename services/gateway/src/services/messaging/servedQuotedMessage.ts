@@ -1,4 +1,6 @@
 import { maskedAttachment, protectedPreview } from '../notifications/notification-preview';
+import { makeLanguageFilter } from '@meeshy/shared/utils/language-normalize';
+import { servedAttachmentTranslations } from '../attachments/servedAttachmentTranslations';
 import { mediaSideContentMayTravel } from '../attachments/mediaSideContent';
 import { MESSAGE_EFFECT_FLAGS } from '@meeshy/shared/types/message-effect-flags';
 import {
@@ -165,12 +167,11 @@ export const quotedMessageIsProtected = (quoted: QuotedMessageRow | null | undef
  * `fast-json-stringify` LÈVE sur une requise absente, et retirer la clé rendait
  * la liste REST et `/sync` en 500 (#20015).
  *
- * **Ce blocage n'existe pas sur ce chemin-ci, et c'est mesuré** :
+ * **Ce blocage n'existe pas sur ce chemin-ci** :
  * `messageSchema.replyTo.attachments.items`
- * (`packages/shared/types/api-schemas/message.ts`) déclare douze champs et
- * **ni `transcription` ni `translations`**. REST les supprime donc déjà — il n'y
- * a aucune clé requise à violer — et le seul canal qui les transportait est le
- * socket, qui n'a pas de sérialiseur du tout. La LOI reste unique
+ * (`packages/shared/types/api-schemas/message.ts`) déclare `transcription` et
+ * `translations` depuis #6122, dans une forme réduite SANS clé requise : les
+ * retirer ne fait lever aucun sérialiseur, et le socket n'en a pas. La LOI reste unique
  * (`mediaSideContentMayTravel`) ; ce qui diffère est ce que chaque contrat
  * permet de retirer, et le dire ici est ce qui empêche de lire cet écart comme
  * une jumelle divergente.
@@ -192,7 +193,7 @@ export const quotedMessageIsProtected = (quoted: QuotedMessageRow | null | undef
  * #9899 l'a signalé, à juste titre.
  *
  * `undefined` dit « absente de la charge » : la clé disparaît à la
- * sérialisation du socket, et le schéma REST ne la déclare de toute façon pas.
+ * sérialisation, socket comme REST.
  */
 const QUOTED_SIDE_CONTENT_WITHHELD = {
   transcription: undefined,
@@ -317,7 +318,7 @@ export function servedQuotedMessage(
       : undefined;
 
   if (Array.isArray(quoted.attachments)) {
-    served['attachments'] = servedQuotedAttachments(quoted, quoted.attachments);
+    served['attachments'] = servedQuotedAttachments(quoted, quoted.attachments, options?.languages);
   }
 
   // #9915 — Toujours POSÉES : un message protégé ne dit pas combien de pièces
@@ -468,9 +469,11 @@ export function withSealedQuote<T extends object>(payload: T, sealedAt: Date): T
  */
 export function servedQuotedAttachments(
   quoted: QuotedMessageRow | null | undefined,
-  attachments: readonly unknown[]
+  attachments: readonly unknown[],
+  languages?: readonly string[]
 ): unknown[] {
   const isProtected = quotedMessageIsProtected(quoted);
+  const matchesLanguage = makeLanguageFilter(languages);
   return attachments.map((att) => {
     const row = (att ?? {}) as Record<string, unknown>;
     const protection = {
@@ -484,8 +487,14 @@ export function servedQuotedAttachments(
       isEncrypted: row['isEncrypted'] as boolean | null | undefined,
       encryptionMode: row['encryptionMode'] as string | null | undefined,
     };
-    return mediaSideContentMayTravel(pieceProtection, quoted ?? null)
-      ? att
-      : { ...row, ...QUOTED_SIDE_CONTENT_WITHHELD };
+    if (!mediaSideContentMayTravel(pieceProtection, quoted ?? null)) return { ...row, ...QUOTED_SIDE_CONTENT_WITHHELD };
+    return row['translations'] ? { ...row, translations: quotedTracks(row['translations'], matchesLanguage) } : att;
   });
+}
+
+/** Les pistes citées, dans les langues demandées et sans chemin disque (#19672) : la même forme que celles d'une pièce du fil. */
+function quotedTracks(tracks: unknown, matchesLanguage: ReturnType<typeof makeLanguageFilter>): unknown {
+  const served = servedAttachmentTranslations(tracks);
+  if (!matchesLanguage || typeof served !== 'object' || served === null) return served;
+  return Object.fromEntries(Object.entries(served).filter(([language]) => matchesLanguage(language)));
 }
