@@ -246,7 +246,7 @@ final class ConversationViewModelElapsedEphemeralTests: XCTestCase {
         let url = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().appendingPathComponent("Meeshy/Features/Main/Stores/MessageStore.swift")
-        let source = try String(contentsOf: url, encoding: .utf8)
+        let source = try AppSourceGuard.slimmedText(at: url)
         // #17938 — la loi « vivant » passe par `keepingBurning`, qui garde ce qui brûle ; c'est toujours elle qui tranche.
         XCTAssertTrue(source.contains("keptThroughBurning(Self.collapsingDuplicateServerIds(next))"),
                       "le fil rend `MessageStore.messages` : c'est là qu'un mort — et la réponse d'un mort (#10433) — doit partir")

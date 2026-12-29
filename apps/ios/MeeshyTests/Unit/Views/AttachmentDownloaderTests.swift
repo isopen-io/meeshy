@@ -233,7 +233,7 @@ final class MediaAutoDownloadDecisionTests: XCTestCase {
             "Bubble/BubbleCarouselView.swift": "byteSize: attachment.fileSize",
         ]
         for (file, needle) in expectations {
-            let code = AppSourceGuard.stripComments(try String(contentsOf: root.appendingPathComponent(file), encoding: .utf8))
+            let code = AppSourceGuard.stripComments(try AppSourceGuard.slimmedText(at: root.appendingPathComponent(file)))
             XCTAssertTrue(code.contains(needle), file)
         }
     }

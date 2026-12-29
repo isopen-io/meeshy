@@ -235,6 +235,7 @@ enum AppSourceGuard {
     static let splitUnits: Set<String> = [
         "AudioFullscreenPage.swift",
         "AudioPostComposerView.swift",
+        "BubbleStandardLayout+Media.swift",
         "BubbleStandardLayout.swift",
         "ComposerMoodSurface.swift",
         "ComposerObjectEditorView.swift",
@@ -246,12 +247,14 @@ enum AppSourceGuard {
         "ConversationListViewModel.swift",
         "ConversationMediaGalleryView.swift",
         "ConversationView.swift",
+        "ConversationViewModel.swift",
         "FeedCommentsSheet.swift",
         "FeedView.swift",
         "FeedViewModel.swift",
         "FocalRow.swift",
         "LoginView.swift",
         "MessageListViewController.swift",
+        "MessageStore.swift",
         "P2PWebRTCClient.swift",
         "PostDetailView.swift",
         "PostDetailViewModel.swift",
@@ -274,13 +277,16 @@ enum AppSourceGuard {
             .joined(separator: "\n")
     }
 
-    /// Les six types passés sous 800 lignes (#26750).
+    /// Les types passés sous 800 lignes (#26750, #26799).
     private static let slimmedUnits: Set<String> = [
         "AudioFullscreenPage.swift",
+        "BubbleStandardLayout+Media.swift",
         "ComposerObjectEditorView.swift",
+        "ConversationViewModel.swift",
         "FeedView.swift",
         "FocalRow.swift",
         "LoginView.swift",
+        "MessageStore.swift",
         "Router.swift",
     ]
 

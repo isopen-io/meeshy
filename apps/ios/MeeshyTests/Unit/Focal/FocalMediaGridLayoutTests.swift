@@ -348,9 +348,8 @@ extension FocalMediaGridLayoutTests {
         let iosRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
-        let bubble = AppSourceGuard.stripComments(try String(
-            contentsOf: iosRoot.appendingPathComponent("Meeshy/Features/Main/Views/Bubble/BubbleStandardLayout+Media.swift"),
-            encoding: .utf8))
+        let bubble = AppSourceGuard.stripComments(try AppSourceGuard.slimmedText(
+            at: iosRoot.appendingPathComponent("Meeshy/Features/Main/Views/Bubble/BubbleStandardLayout+Media.swift")))
         let focal = AppSourceGuard.stripComments(try String(
             contentsOf: iosRoot.appendingPathComponent("Meeshy/Features/Focal/Row/FocalAttachmentBlock.swift"),
             encoding: .utf8))
@@ -378,8 +377,8 @@ extension FocalMediaGridLayoutTests {
         let iosRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
-        return AppSourceGuard.stripComments(try String(
-            contentsOf: iosRoot.appendingPathComponent(relativePath), encoding: .utf8))
+        return AppSourceGuard.stripComments(try AppSourceGuard.slimmedText(
+            at: iosRoot.appendingPathComponent(relativePath)))
     }
 
     func test_bothSurfaces_readTheSharedGridLaw_andKeepNoFixedGridHeight() throws {
