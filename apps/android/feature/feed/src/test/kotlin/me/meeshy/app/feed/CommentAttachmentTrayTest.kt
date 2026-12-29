@@ -3,6 +3,7 @@ package me.meeshy.app.feed
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.media.MediaUploadItem
 import me.meeshy.sdk.model.UploadedMedia
+import me.meeshy.ui.component.composer.ComposerPickedMedia
 import org.junit.Test
 
 /** Le bandeau des pièces d'un commentaire (#12972) — miroir de `CommentAttachmentsTray` (iOS). */
@@ -46,5 +47,18 @@ class CommentAttachmentTrayTest {
         val full = (1..CommentAttachmentTray.MAX_PIECES).fold(CommentAttachmentTray()) { tray, i -> tray.adding("p$i", photo()) }
         assertThat(full.isFull).isTrue()
         assertThat(full.adding("extra", photo()).pieces).hasSize(CommentAttachmentTray.MAX_PIECES)
+    }
+
+    @Test
+    fun `une piece choisie paraît sans octet, se decrit, puis sa copie prend sa place`() {
+        val arriving = CommentAttachmentTray().arriving("p1", "content://media/1", ComposerPickedMedia.Description("", ""))
+        assertThat(arriving.pieces.single().isArriving).isTrue()
+        assertThat(arriving.isUploading).isTrue()
+        val described = arriving.described("p1", ComposerPickedMedia.Description("clip.mp4", "video/mp4"))
+        assertThat(described.pieces.single().isVideo).isTrue()
+        val landed = described.landed("p1", photo())
+        assertThat(landed.pieces.single().isArriving).isFalse()
+        assertThat(landed.pieces.single().origin).isEqualTo("content://media/1")
+        assertThat(landed.described("p1", ComposerPickedMedia.Description("tard.mp4", "video/mp4")).pieces.single().item.fileName).isEqualTo("a.jpg")
     }
 }

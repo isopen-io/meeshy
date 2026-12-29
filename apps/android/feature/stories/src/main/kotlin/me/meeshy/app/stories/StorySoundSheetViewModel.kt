@@ -64,6 +64,8 @@ data class StorySoundSheetState(
     /** `null` : le rôle automatique (le fond s'il manque, sinon la scène). */
     val chosenRole: ComposerAudioRole? = null,
     val failure: SoundSheetFailure? = null,
+    /** Un fichier choisi se copie : la feuille montre son anneau à la place des sources (#26812). */
+    val importing: Boolean = false,
 )
 
 /**
@@ -114,7 +116,18 @@ class StorySoundSheetViewModel internal constructor(
         transcribe()
     }
 
-    fun onImportFailed() = _state.update { it.copy(failure = SoundSheetFailure.IMPORT) }
+    /** Un son choisi dans les fichiers, que [read] copie : l'attente se dit dès le choix, un fichier illisible ou qui n'est pas un son aussi. */
+    suspend fun onImport(read: suspend () -> MediaUploadItem?) {
+        _state.update { it.copy(importing = true, failure = null) }
+        try {
+            val item = read()
+            if (item != null && item.mimeType.startsWith("audio/")) return onTake(item, item.durationMs?.let { it / 1000f })
+            item?.let(MediaIntake::release)
+            _state.update { it.copy(failure = SoundSheetFailure.IMPORT) }
+        } finally {
+            _state.update { it.copy(importing = false) }
+        }
+    }
 
     fun onLanguage(code: String) {
         val language = SoundLanguageChoices.normalized(code) ?: return

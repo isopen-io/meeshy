@@ -4,6 +4,7 @@ import me.meeshy.sdk.model.navigation.PresentedSurfaceKind
 import me.meeshy.ui.component.surface.DeclarePresentedSurface
 import me.meeshy.sdk.model.composer.edit.ComposerBackgroundSource
 import me.meeshy.sdk.media.readMediaUploadItem
+import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -272,12 +273,7 @@ private fun rememberStoryMediaPickers(mode: StoryMediaPickMode, viewModel: Story
     fun dispatchPicked(uris: List<Uri>, asBackground: Boolean = false) {
         val replaced = replacing.takeIf { asBackground }
         replacing = null
-        if (uris.isEmpty()) return
-        val app = context.applicationContext
-        val hints = uris.map { uri -> IncomingMediaHint.of(uri, app.contentResolver.getType(uri)) }
-        viewModel.onMediaChosen(uris.size, asBackground = asBackground, replacing = replaced, hints = hints) {
-            withContext(Dispatchers.IO) { uris.mapNotNull { app.readMediaUploadItem(it) } }
-        }
+        viewModel.onMediaChosen(uris.map(context.applicationContext::pickedChoice), asBackground = asBackground, replacing = replaced)
     }
     val pickSingle = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia(),
@@ -318,5 +314,11 @@ private fun rememberStoryMediaPickers(mode: StoryMediaPickMode, viewModel: Story
         },
     )
 }
+
+/** Un média du sélecteur : son type se demande au fournisseur hors du fil principal, sa vignette se lit à la source, sa copie suit. */
+private fun Context.pickedChoice(uri: Uri): StoryMediaChoice = StoryMediaChoice(
+    describe = { withContext(Dispatchers.IO) { IncomingMediaHint.of(uri, contentResolver.getType(uri)) } },
+    prepare = { withContext(Dispatchers.IO) { readMediaUploadItem(uri) } },
+)
 
 private val MEDIA_FILE_TYPES = arrayOf("image/*", "video/*")

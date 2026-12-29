@@ -39,6 +39,14 @@
         {
           "androidName": "story_composer_incoming_waiting",
           "status": "android-only"
+        },
+        {
+          "androidName": "story_composer_incoming_busy",
+          "status": "android-only"
+        },
+        {
+          "androidName": "story_composer_incoming_some_lost",
+          "status": "android-only"
         }
       ]
     }

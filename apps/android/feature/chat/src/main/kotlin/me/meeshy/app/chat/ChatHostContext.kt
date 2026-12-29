@@ -392,8 +392,8 @@ internal class ChatHostActions(
     val joinFile: (File, String, String?, String) -> Unit = { file, _, _, _ -> file.delete() },
     /** #24444 — une pièce choisie dans le Kernel s'annonce, puis arrive en mémoire. */
     val receiveKernelPiece: me.meeshy.ui.component.composer.ComposerKernelDelivery = {},
-    /** #21177 — un fichier collé dans le champ rejoint le plateau en pièce `pasted`. */
-    val pickPastedFile: (File, String, String?) -> Unit = { file, _, _ -> file.delete() },
+    /** #21177 — des médias collés dans le champ rejoignent le plateau en pièces `pasted`, avec le type annoncé. */
+    val pickPastedUris: (List<Uri>, String?) -> Unit = { _, _ -> },
     /** #21177 — un texte collé fait passer le brouillon à `pasted`. */
     val notePastedText: () -> Unit = {},
     val stageCapturedUris: suspend (List<Uri>) -> Unit = {},
@@ -495,9 +495,7 @@ internal fun ChatViewModel.hostActions(): ChatHostActions = ChatHostActions(
     },
     joinFile = { file, name, mime, key -> controllers.find<ComposerTrayController>()?.stageFile(file, mime, name, sourceKey = key) ?: file.delete() },
     receiveKernelPiece = { event -> controllers.find<ComposerTrayController>()?.receive(event) },
-    pickPastedFile = { file, name, mime ->
-        controllers.find<ComposerTrayController>()?.stageFile(file, mime, name, UploadProvenance(ContentOrigin.PASTED))
-    },
+    pickPastedUris = { uris, mime -> controllers.find<ComposerTrayController>()?.stagePasted(uris, mime) },
     notePastedText = composerTextHolder::pasted,
     stageCapturedUris = { uris -> controllers.find<ComposerTrayController>()?.stageUrisAndWait(uris) },
     replacePendingAttachment = { id, bytes, name, mime -> controllers.find<ComposerTrayController>()?.replace(id, bytes, name, mime) },

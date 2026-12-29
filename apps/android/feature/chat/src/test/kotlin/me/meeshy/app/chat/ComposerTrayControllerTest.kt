@@ -16,6 +16,7 @@ import me.meeshy.sdk.composer.AttachmentIngesting
 import me.meeshy.sdk.composer.AttachmentSourceInfo
 import me.meeshy.sdk.composer.IngestedFile
 import me.meeshy.sdk.conversation.LocalMessage
+import me.meeshy.sdk.model.ContentOrigin
 import me.meeshy.sdk.model.composer.ComposerAttachmentLimits
 import me.meeshy.sdk.model.composer.PendingAttachmentPhase
 import me.meeshy.sdk.model.composer.PendingAttachmentType
@@ -40,11 +41,13 @@ class ComposerTrayControllerTest {
         val ingested = mutableListOf<String>()
         val copiedSizes = mutableMapOf<String, Long>()
         val progress = mutableMapOf<String, Float>()
+        val started = mutableListOf<String>()
 
         override suspend fun describe(uri: Uri): AttachmentSourceInfo =
             infos[uri.toString()] ?: AttachmentSourceInfo(null, "application/octet-stream", 0L)
 
         override suspend fun ingest(uri: Uri, id: String, info: AttachmentSourceInfo): IngestedFile? {
+            started += uri.toString()
             gates[uri.toString()]?.await()
             if (uri.toString() in failing) return null
             ingested += uri.toString()
@@ -498,5 +501,67 @@ class ComposerTrayControllerTest {
         assertThat(item.sourceUri).isEqualTo("content://a")
         assertThat(item.progress).isWithin(0.001f).of(0.6f)
         r.ingestor.gates.getValue("content://a").complete(Unit)
+    }
+
+    @Test
+    fun `a video says where its picture is read while it is copied, a document does not`() = runTest {
+        val r = rig()
+        val video = r.source("content://v", "v.mp4", "video/mp4")
+        val document = r.source("content://d", "d.pdf", "application/pdf")
+        r.ingestor.gates["content://v"] = CompletableDeferred()
+        r.ingestor.gates["content://d"] = CompletableDeferred()
+
+        r.tray.stageUris(listOf(video, document))
+        advanceUntilIdle()
+
+        assertThat(r.tray.state.value.items.map { it.sourceUri }).containsExactly("content://v", null).inOrder()
+        r.ingestor.gates.values.forEach { it.complete(Unit) }
+    }
+
+    @Test
+    fun `every tile appears at once and three copies run at a time`() = runTest {
+        val r = rig()
+        val uris = (1..5).map { r.source("content://$it", "$it.jpg", "image/jpeg") }
+        (1..5).forEach { r.ingestor.gates["content://$it"] = CompletableDeferred() }
+
+        r.tray.stageUris(uris)
+        advanceUntilIdle()
+        assertThat(r.tray.state.value.items).hasSize(5)
+        assertThat(r.ingestor.started).containsExactly("content://1", "content://2", "content://3")
+
+        r.ingestor.gates.getValue("content://1").complete(Unit)
+        advanceUntilIdle()
+        assertThat(r.ingestor.started).contains("content://4")
+        assertThat(r.ingestor.started).doesNotContain("content://5")
+        r.ingestor.gates.values.forEach { it.complete(Unit) }
+    }
+
+    @Test
+    fun `a pasted media shows its tile before its copy, is born pasted, and takes the announced type when its provider says none`() = runTest {
+        val r = rig()
+        val gif = r.source("content://keyboard/1", "1", "application/octet-stream")
+        r.ingestor.gates["content://keyboard/1"] = CompletableDeferred()
+
+        r.tray.stagePasted(listOf(gif), "image/gif")
+        advanceUntilIdle()
+
+        val item = r.tray.state.value.items.single()
+        assertThat(item.phase).isEqualTo(PendingAttachmentPhase.Preparing)
+        assertThat(item.origin).isEqualTo(ContentOrigin.PASTED)
+        assertThat(item.mimeType).isEqualTo("image/gif")
+        r.ingestor.gates.values.forEach { it.complete(Unit) }
+    }
+
+    @Test
+    fun `a pasted media above the ceiling is refused by its name before any copy, and the others arrive`() = runTest {
+        val r = rig()
+        r.ingestor.infos["content://long"] = AttachmentSourceInfo("long.mp4", "video/mp4", ComposerAttachmentLimits.MAX_UPLOAD_BYTES + 1)
+
+        r.tray.stagePasted(listOf(Uri.parse("content://long"), r.source("content://a", "a.jpg", "image/jpeg")), "video/mp4")
+        advanceUntilIdle()
+
+        assertThat(r.ingestor.ingested).containsExactly("content://a")
+        assertThat(r.tray.state.value.items.map { it.fileName }).containsExactly("a.jpg")
+        assertThat(r.host.errors.single()).contains("long.mp4")
     }
 }
