@@ -352463,6 +352463,53 @@
         }
       }
     },
+    "window.detached.kernel": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "محادثة في الـ Kernel. افتحها في النافذة الرئيسية."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unterhaltung im Kernel. Öffne sie im Hauptfenster."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conversation in the Kernel. Open it in the main window."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conversación en el Kernel. Ábrela en la ventana principal."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conversation rangée dans le Kernel. Ouvrez-la dans la fenêtre principale."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conversazione nel Kernel. Aprila nella finestra principale."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conversa no Kernel. Abra na janela principal."
+          }
+        }
+      }
+    },
     "window.detached.signed_out": {
       "extractionState": "manual",
       "localizations": {

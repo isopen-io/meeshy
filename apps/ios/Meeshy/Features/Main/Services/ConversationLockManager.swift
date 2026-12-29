@@ -90,6 +90,7 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
         ),
         purgeDeliveredBanners: { conversationId in
             NotificationActionHandler.removeDeliveredBanners(forThreadOf: .conversation(id: conversationId))
+            DetachedWindowOpener.refreshBackgroundSnapshots()
         }
     )
 
