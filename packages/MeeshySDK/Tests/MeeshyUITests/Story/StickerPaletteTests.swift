@@ -24,7 +24,7 @@ final class StickerPaletteTests: XCTestCase {
     /// lisible.
     func test_threeTabs_neverDependOnAProvider() {
         let nu = StickerPaletteTab.offered(hasLibrary: false, hasNearbyPlaces: false)
-        XCTAssertEqual(nu, StickerPaletteTab.canonicalOrder.filter { $0 != .library && $0 != .link })
+        XCTAssertEqual(nu, StickerPaletteTab.canonicalOrder.filter { ![.library, .link, .mention].contains($0) })
         XCTAssertTrue(nu.contains(.emoji) && nu.contains(.text) && nu.contains(.love) && nu.contains(.time))
         XCTAssertTrue(nu.contains(.place), "les styles de lieu ne dépendent pas du GPS")
     }
@@ -71,7 +71,8 @@ final class StickerPaletteTests: XCTestCase {
     /// L'ordre est celui que les doigts apprennent : il vient de la liste
     /// canonique, jamais de l'ordre de déclaration de l'enum.
     func test_offeredTabs_keepTheCanonicalOrder() {
-        let tous = StickerPaletteTab.offered(hasLibrary: true, hasNearbyPlaces: true, hasSceneLinks: true)
+        let tous = StickerPaletteTab.offered(hasLibrary: true, hasNearbyPlaces: true, hasSceneLinks: true,
+                                             hasSceneMentions: true)
         XCTAssertEqual(tous, StickerPaletteTab.canonicalOrder)
         XCTAssertEqual(tous.first, .emoji, "l'emoji ouvre la marche")
         XCTAssertEqual(tous.last, .library, "« Mes stickers » ferme la marche")
@@ -297,8 +298,8 @@ final class StickerPaletteTests: XCTestCase {
 
     func test_placeChip_namedPlace_showsItsName() {
         XCTAssertEqual(
-            StickerPlaceChips.title(of: 
-                SharedPlace(latitude: 1, longitude: 1, name: "Le Marais", address: "Paris")),
+            StickerPlaceChips.title(
+                of: SharedPlace(latitude: 1, longitude: 1, name: "Le Marais", address: "Paris")),
             "Le Marais")
     }
 
@@ -306,11 +307,11 @@ final class StickerPaletteTests: XCTestCase {
     /// capsule lisible : une capsule vide serait intappable au doigt.
     func test_placeChip_namelessPlace_neverShowsAnEmptyChip() {
         XCTAssertFalse(
-            StickerPlaceChips.title(of: 
-                SharedPlace(latitude: 1, longitude: 1, name: nil, address: nil)).isEmpty)
+            StickerPlaceChips.title(
+                of: SharedPlace(latitude: 1, longitude: 1, name: nil, address: nil)).isEmpty)
         XCTAssertEqual(
-            StickerPlaceChips.title(of: 
-                SharedPlace(latitude: 1, longitude: 1, name: nil, address: "12 rue de Rivoli")),
+            StickerPlaceChips.title(
+                of: SharedPlace(latitude: 1, longitude: 1, name: nil, address: "12 rue de Rivoli")),
             "12 rue de Rivoli")
     }
 }
