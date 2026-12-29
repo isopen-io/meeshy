@@ -103,12 +103,12 @@ export type DeletionGuideDocumentInput = {
   readonly schemeScript: string;
   readonly version: string;
   /** Le numéro de build de la coque (#6263) ; absent sur le web. */
-  readonly buildNumber?: number | null;
+  readonly buildNumber?: number | null | undefined;
   readonly ogImagePath: string;
   readonly ogImageAlt: string;
 };
 
-export function deletionGuideBody(language: LandingLanguage, version: string, buildNumber?: number | null): string {
+export function deletionGuideBody(language: LandingLanguage, version: string, buildNumber?: number | null | undefined): string {
   return renderToStaticMarkup(
     <DeletionGuide
       language={language}

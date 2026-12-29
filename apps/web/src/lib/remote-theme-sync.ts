@@ -50,7 +50,11 @@ const accountOf = (session: SessionState): string | null => (session.status === 
 /** Rend la fonction de désinscription. `pushTheme` dit si la passerelle a retenu le thème. */
 export function syncRemoteTheme(params: {
   readonly sessionStore: SessionSource;
-  readonly page: Pick<Document, 'addEventListener' | 'removeEventListener' | 'visibilityState'>;
+  readonly page: {
+    readonly visibilityState: DocumentVisibilityState;
+    addEventListener(type: 'visibilitychange', listener: () => void): void;
+    removeEventListener(type: 'visibilitychange', listener: () => void): void;
+  };
   readonly fetchTheme: () => Promise<ThemeMode | null>;
   readonly pushTheme: (theme: ThemeMode) => Promise<boolean>;
 }): () => void {

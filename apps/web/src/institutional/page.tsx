@@ -255,7 +255,7 @@ function HelpCard({ run }: { run: ContentPage['run'] }) {
   );
 }
 
-export function InstitutionalPage({ page, route, version, buildNumber }: { page: ContentPage; route: SitePage; version: string; buildNumber?: number | null }) {
+export function InstitutionalPage({ page, route, version, buildNumber }: { page: ContentPage; route: SitePage; version: string; buildNumber?: number | null | undefined }) {
   const themed = isQuestionPage(page);
   const tocSections = themed ? page.sections.filter(isQuestionSection) : page.sections;
   const toc = tocSections.length >= TOC_MIN_SECTIONS;

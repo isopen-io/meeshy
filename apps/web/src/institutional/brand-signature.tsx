@@ -54,7 +54,7 @@ import type { InterfaceLanguage } from '../lib/interface-language';
  * mène — le pendant de l'`accessibilityHint` d'iOS. Seul le glyphe, décoratif,
  * est masqué.
  */
-export function BrandSignature({ version, language, buildNumber }: { version: string; language: InterfaceLanguage; buildNumber?: number | null }) {
+export function BrandSignature({ version, language, buildNumber }: { version: string; language: InterfaceLanguage; buildNumber?: number | null | undefined }) {
   return (
     <div className="mt-6 flex flex-col items-center gap-1 text-center text-sm">
       <p style={{ color: 'var(--color-ios-ink-2)' }}>{brandVersionLine(version, buildNumber)}</p>
