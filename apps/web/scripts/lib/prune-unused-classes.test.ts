@@ -2,8 +2,8 @@ import { describe, expect, test } from 'bun:test';
 
 import { pruneUnusedClassRules } from './prune-unused-classes.mjs';
 
-const page = (css, body = '<p class="lu md:grand">x</p>') => `<head><style>${css}</style><script>classList.add('dark')</script></head><body>${body}</body>`;
-const sheet = (css, body) => /<style>([\s\S]*?)<\/style>/.exec(pruneUnusedClassRules(page(css, body)))[1];
+const page = (css: string): string => `<head><style>${css}</style><script>classList.add('dark')</script></head><body><p class="lu md:grand">x</p></body>`;
+const sheet = (css: string): string | undefined => /<style>([\s\S]*?)<\/style>/.exec(pruneUnusedClassRules(page(css)))?.[1];
 
 describe('une règle dont la classe est absente du document ne voyage pas', () => {
   test('la règle lue reste, la règle orpheline part', () => {
