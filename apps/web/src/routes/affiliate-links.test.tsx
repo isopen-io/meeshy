@@ -52,8 +52,8 @@ async function mountAffiliateList(): Promise<HTMLDivElement> {
 
 async function openDeleteConfirmation(host: HTMLDivElement, rowId: string): Promise<void> {
   const row = host.querySelector<HTMLElement>(`[data-family-row="${rowId}"]`);
-  await mounter.click(row?.querySelector<HTMLButtonElement>('[data-row-action="more"]'));
-  await mounter.click(row?.querySelector<HTMLButtonElement>('[data-row-action="delete"]'));
+  await mounter.click(row?.querySelector<HTMLButtonElement>('[data-row-action="more"]') ?? null);
+  await mounter.click(row?.querySelector<HTMLButtonElement>('[data-row-action="delete"]') ?? null);
   for (let attempt = 0; attempt < 10 && host.querySelector('[data-confirm-dialog="deleteAffiliateToken"]') === null; attempt += 1) await mounter.settle();
 }
 

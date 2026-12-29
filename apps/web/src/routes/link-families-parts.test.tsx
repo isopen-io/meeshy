@@ -44,7 +44,7 @@ const exitPlayed = () =>
     await new Promise((resolve) => setTimeout(resolve, LAYER_MOTION_MS + 60));
   });
 
-const expanded = (host: HTMLDivElement): string | null => host.querySelector<HTMLButtonElement>('[data-row-action="more"]')?.getAttribute('aria-expanded');
+const expanded = (host: HTMLDivElement): string | null => host.querySelector<HTMLButtonElement>('[data-row-action="more"]')?.getAttribute('aria-expanded') ?? null;
 
 describe('RowMore — le retour ferme le menu d’abord', () => {
   test('popstate (retour matériel) ferme le menu, sans quitter la page', async () => {

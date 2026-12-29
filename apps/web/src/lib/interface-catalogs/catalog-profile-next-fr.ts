@@ -9,6 +9,14 @@ const frProfileNext = {
   'profileNext.how.question': '{title} : comment ?',
   'profileNext.opens': 'Ouvre : {list}',
   'profileNext.BLOOD.opens': 'Ouvre : la position en direct, son historique et la proximité',
+  'profileReach.addresses.title': 'Ses adresses',
+  'profileReach.communities.title': 'Ses communautés ouvertes',
+  'profileReach.communities.member': 'Tu en fais partie',
+  'profileReach.communities.join': 'Rejoindre',
+  'profileReach.communities.requested': 'Demande envoyée',
+  'profileReach.leave.title': 'Tu quittes Meeshy',
+  'profileReach.leave.body': '{host} n’est pas géré par Meeshy. Il s’ouvre dans ton navigateur.',
+  'profileReach.leave.continue': 'Continuer',
 } as const;
 
 export default frProfileNext;

@@ -11,6 +11,14 @@ const arProfileNext = {
   'profileNext.how.question': '{title}: كيف؟',
   'profileNext.opens': 'يفتح: {list}',
   'profileNext.BLOOD.opens': 'يفتح: الموقع المباشر وسجلّه والقرب',
+  'profileReach.addresses.title': 'عناوين هذا الشخص',
+  'profileReach.communities.title': 'المجتمعات المفتوحة لهذا الشخص',
+  'profileReach.communities.member': 'أنت عضو فيه',
+  'profileReach.communities.join': 'انضمام',
+  'profileReach.communities.requested': 'تم إرسال الطلب',
+  'profileReach.leave.title': 'أنت تغادر Meeshy',
+  'profileReach.leave.body': 'لا تدير Meeshy موقع {host}. سيُفتح في متصفحك.',
+  'profileReach.leave.continue': 'متابعة',
 } satisfies ProfileNextCatalog;
 
 export default arProfileNext;

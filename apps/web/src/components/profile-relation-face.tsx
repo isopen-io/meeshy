@@ -30,7 +30,7 @@ const ACT_LABEL: Readonly<Record<RelationActionId, InterfaceCatalogKey>> = {
   unreachable: 'userProfile.relation.act.unreachable',
 };
 
-function useProfileNextCatalog(language: InterfaceLanguage): ProfileNextCatalog | null {
+export function useProfileNextCatalog(language: InterfaceLanguage): ProfileNextCatalog | null {
   const [catalog, setCatalog] = useState(() => loadedProfileNextCatalog(language));
   useEffect(() => {
     let live = true;

@@ -25,7 +25,9 @@ import { ACCESS_RULES, ConversationChoice, LimitsFields, RulesSection } from './
  * un lecteur d'écran, et les contrôles qu'elle ne dessine PAS.
  */
 
-beforeAll(() => loadLinkFamiliesCatalog('fr'));
+beforeAll(async () => {
+  await loadLinkFamiliesCatalog('fr');
+});
 
 const noop = () => undefined;
 const plain = (html: string) => html.replace(/\s/gu, ' ');

@@ -11,6 +11,14 @@ const ptProfileNext = {
   'profileNext.how.question': '{title}: como?',
   'profileNext.opens': 'Desbloqueia: {list}',
   'profileNext.BLOOD.opens': 'Desbloqueia: a localização ao vivo, o histórico e a proximidade',
+  'profileReach.addresses.title': 'Endereços desta pessoa',
+  'profileReach.communities.title': 'Comunidades abertas desta pessoa',
+  'profileReach.communities.member': 'Você faz parte',
+  'profileReach.communities.join': 'Participar',
+  'profileReach.communities.requested': 'Pedido enviado',
+  'profileReach.leave.title': 'Você está saindo do Meeshy',
+  'profileReach.leave.body': '{host} não é gerido pelo Meeshy. Abre no seu navegador.',
+  'profileReach.leave.continue': 'Prosseguir',
 } satisfies ProfileNextCatalog;
 
 export default ptProfileNext;
