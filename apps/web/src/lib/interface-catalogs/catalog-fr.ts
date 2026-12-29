@@ -390,6 +390,7 @@ const fr = {
   'profile.save.error': "Erreur lors de l'enregistrement",
   'profile.save.offline': 'Hors ligne — la modification n’est pas partie.',
   'profile.save.invalid': 'Vérifiez le champ « {field} ».',
+  'profile.name.noEmoji': 'Pas d’emoji dans ce champ.',
   'profile.loading': 'Chargement du profil',
   'profile.error.title': 'Impossible de charger votre profil',
   'profile.error.body': 'Réessayez dans un instant.',

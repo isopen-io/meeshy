@@ -309,6 +309,12 @@ describe('le plancher des noms (#13825)', () => {
     });
   }
 
+  test('un emoji dans le prénom se DIT sous le champ, dans la langue du lecteur (#6331)', () => {
+    const html = edit({ firstName: 'Awa 🌍', lastName: 'Lovelace', displayName: 'Ada 🌍' });
+    expect(html.match(/role="alert"/gu)).toHaveLength(1);
+    expect(html).toContain('Pas d’emoji dans ce champ.');
+  });
+
   test('« Al » passe : aucun refus', () => {
     const html = edit({ firstName: 'Al', lastName: 'Li', displayName: 'Ly', });
     expect(html).not.toContain('role="alert"');

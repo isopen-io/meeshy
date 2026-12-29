@@ -396,6 +396,7 @@ const it = {
   'profile.save.error': 'Errore durante il salvataggio',
   'profile.save.offline': 'Offline — la modifica non è stata inviata.',
   'profile.save.invalid': 'Controlla il campo «{field}».',
+  'profile.name.noEmoji': 'Niente emoji in questo campo.',
   'profile.loading': 'Caricamento del profilo',
   'profile.error.title': 'Impossibile caricare il tuo profilo',
   'profile.error.body': 'Riprova tra un momento.',

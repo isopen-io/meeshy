@@ -400,6 +400,7 @@ const pt = {
   'profile.save.error': 'Erro ao salvar',
   'profile.save.offline': 'Sem conexão — a alteração não foi enviada.',
   'profile.save.invalid': 'Confira o campo “{field}”.',
+  'profile.name.noEmoji': 'Sem emojis neste campo.',
   'profile.loading': 'Carregando o perfil',
   'profile.error.title': 'Não foi possível carregar seu perfil',
   'profile.error.body': 'Tente de novo em instantes.',

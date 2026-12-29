@@ -1,5 +1,6 @@
 import * as z from 'zod/mini';
 
+import { containsEmoji } from '@meeshy/shared/utils/emoji-detection';
 import { isSupportedLanguage } from '@meeshy/shared/utils/languages';
 import { isProfileImageReference } from '@meeshy/shared/utils/profile-image-reference';
 import * as meEndpoints from '@meeshy/shared/api/endpoints/me';
@@ -205,10 +206,14 @@ const customCode = z.string().check(z.minLength(2), z.maxLength(6));
  * n'envoie jamais un champ vide (`ProfileView.swift:850-852`). */
 const filledText = z.string().check(z.refine((value) => value.trim().length > 0));
 
+/** `noEmoji` (`packages/shared/utils/validation-user.ts`) : la passerelle refuse un
+ * emoji dans le prénom et le nom, jamais dans le nom affiché. */
+const properName = filledText.check(z.refine((value) => !containsEmoji(value)));
+
 const ProfilePatchSchema = z.strictObject({
   displayName: z.optional(filledText),
-  firstName: z.optional(filledText),
-  lastName: z.optional(filledText),
+  firstName: z.optional(properName),
+  lastName: z.optional(properName),
   bio: z.optional(z.string().check(z.maxLength(500))),
   systemLanguage: z.optional(supportedCode),
   regionalLanguage: z.optional(z.union([z.literal(''), supportedCode])),

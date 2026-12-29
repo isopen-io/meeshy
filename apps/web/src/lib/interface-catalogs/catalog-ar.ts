@@ -395,6 +395,7 @@ const ar = {
   'profile.save.error': 'خطأ أثناء الحفظ',
   'profile.save.offline': 'غير متصل — لم يُرسَل التعديل.',
   'profile.save.invalid': 'تحقّق من الحقل «{field}».',
+  'profile.name.noEmoji': 'لا رموز تعبيرية في هذا الحقل.',
   'profile.loading': 'جارٍ تحميل الملف الشخصي',
   'profile.error.title': 'تعذّر تحميل ملفك الشخصي',
   'profile.error.body': 'أعد المحاولة بعد قليل.',

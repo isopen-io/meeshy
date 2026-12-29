@@ -32,7 +32,7 @@ import { NO_DESIGNS, type DecorDesigns } from '@/lib/profile-decor/use-decor-des
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { initialsOf } from '@/lib/view/conversation';
 import { NAME_MIN_LENGTH } from '@/lib/identity-bounds';
-import { draftIssues, type ProfileDraft } from '@/lib/view/profile-draft';
+import { draftIssues, type DraftIssue, type ProfileDraft } from '@/lib/view/profile-draft';
 import { Link } from '@/routes/route-table';
 import { MeeshyFigure, MeeshyFigureBand } from '@/components/kit/meeshy-figures';
 import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
@@ -421,6 +421,11 @@ const TEXT_FIELDS = [
   { key: 'displayName', label: 'profile.display_name', autoComplete: 'nickname' },
 ] as const satisfies ReadonlyArray<{ readonly key: TextKey; readonly label: InterfaceCatalogKey; readonly autoComplete: string }>;
 
+function issueText(language: InterfaceLanguage, issue: DraftIssue | undefined): string | undefined {
+  if (issue === undefined) return undefined;
+  return issue === 'emoji' ? translate(language, 'profile.name.noEmoji') : translate(language, 'signup.username.tooShort', { min: String(NAME_MIN_LENGTH) });
+}
+
 export function IdentitySection({
   language,
   profile,
@@ -454,7 +459,7 @@ export function IdentitySection({
               icon="user"
               tint={FIELD_TINT}
               focused={focused === key}
-              error={issues[key] === undefined ? undefined : translate(language, 'signup.username.tooShort', { min: String(NAME_MIN_LENGTH) })}
+              error={issueText(language, issues[key])}
             >
               {({ id, describedBy }) => (
                 <input

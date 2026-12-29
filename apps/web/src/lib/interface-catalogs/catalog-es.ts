@@ -396,6 +396,7 @@ const es = {
   'profile.save.error': 'Error al guardar',
   'profile.save.offline': 'Sin conexión — el cambio no se envió.',
   'profile.save.invalid': 'Revisa el campo «{field}».',
+  'profile.name.noEmoji': 'Sin emojis en este campo.',
   'profile.loading': 'Cargando el perfil',
   'profile.error.title': 'No se pudo cargar tu perfil',
   'profile.error.body': 'Vuelve a intentarlo en un momento.',

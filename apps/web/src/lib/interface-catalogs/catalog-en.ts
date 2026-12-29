@@ -396,6 +396,7 @@ const en = {
   'profile.save.error': 'Error while saving',
   'profile.save.offline': 'Offline — the change was not sent.',
   'profile.save.invalid': 'Check the “{field}” field.',
+  'profile.name.noEmoji': 'No emoji in this field.',
   'profile.loading': 'Loading profile',
   'profile.error.title': "Couldn't load your profile",
   'profile.error.body': 'Try again in a moment.',
