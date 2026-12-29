@@ -19,6 +19,7 @@ import { useSpeaksAsGuest } from '@/lib/view/guest-focus';
 import { LensPaginationFooter } from '@/components/lens-pagination-footer';
 import { carriedRowCount, LensVirtualSections } from '@/components/lens-virtual-sections';
 import { LensSkeletonRows } from '@/components/lens-skeleton';
+import { SECTION_TOGGLE_MIN_HEIGHT } from '@/components/lens-sticker';
 import { ListError, ListFilterEmpty } from '@/components/list-states';
 import { listBodyState } from '@/lib/view/list-body-state';
 import { PullIndicator } from '@/components/pull-indicator';
@@ -571,10 +572,10 @@ export default function ConversationsScreen() {
            transition, retour animé — voir son doc-comment.
 
            `scrollPaddingTop` (#24573) : une rangée que le focus ou une ancre
-           ramènent en vue se pose SOUS la bande révélée, jamais derrière elle
-           (WCAG 2.4.11). Ce n'est PAS le `padding-top` proscrit plus haut : il
-           ne déplace ni le contenu ni le repère de `position: sticky`. */
-        style={{ paddingBottom: searchBarHeight, scrollPaddingTop: PINNED_BAND_INSET, ...pullTransform(pull.phase, pull.offsetPx) }}
+           ramènent en vue se pose SOUS la bande révélée ET sous l'en-tête de
+           section collant (#5781), jamais derrière eux (WCAG 2.4.11).
+           Ce n'est PAS le `padding-top` proscrit plus haut : il ne déplace ni le contenu ni le repère de `position: sticky`. */
+        style={{ paddingBottom: searchBarHeight, scrollPaddingTop: `calc(${PINNED_BAND_INSET} + ${SECTION_TOGGLE_MIN_HEIGHT}px)`, ...pullTransform(pull.phase, pull.offsetPx) }}
         {...(loading ? { 'aria-busy': true, 'aria-label': translate(interfaceLanguage, 'list.loading') } : {})}
         /* LE TOTAL QUE LA LISTE PORTE (#11228) — virtualisée, elle n'en monte qu'une fenêtre : les gardes lisent ce compte, jamais des nœuds `[data-row]`. */
         data-row-count={shownRows}
