@@ -63,7 +63,7 @@ const filesOf = (form) => {
     total += value.size;
     kept.push(value);
   }
-  const lost = shared.filter((value) => !kept.includes(value) && value.name !== '').map((value) => value.name);
+  const lost = shared.filter((value) => !kept.includes(value) && value.name).map((value) => value.name);
   return { files: kept, lost };
 };
 
