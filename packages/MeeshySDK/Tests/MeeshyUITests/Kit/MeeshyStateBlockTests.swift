@@ -1,6 +1,7 @@
 import Testing
 import Foundation
 import SwiftUI
+import UIKit
 @testable import MeeshyUI
 
 /// K38 — le bloc d'état : une erreur a toujours une sortie, un vide plein écran
@@ -61,6 +62,16 @@ struct MeeshyStateBlockTests {
         #expect(try !#require(Self.recipe(size: .compact, hasPrimary: false)).showsHalo)
         #expect(try !#require(Self.recipe(isDark: false)).showsHalo)
         #expect(try !#require(Self.recipe(reduceTransparency: true)).showsHalo)
+    }
+
+    @Test("le halo ne prend aucune place : le bloc a la même hauteur en clair et en sombre")
+    @MainActor func halo_takesNoRoom() {
+        func height(_ scheme: ColorScheme) -> CGFloat {
+            let block = MeeshyStateBlock(kind: .empty, title: "Rien ici", primary: MeeshyStateBlockAction(title: "Chercher") {}, art: .none)
+            return UIHostingController(rootView: block.fixedSize(horizontal: false, vertical: true).environment(\.colorScheme, scheme))
+                .sizeThatFits(in: CGSize(width: 402, height: CGFloat.greatestFiniteMagnitude)).height
+        }
+        #expect(height(.dark) == height(.light))
     }
 
     @Test("posée sur un contenu estompé, l'erreur perd son fantôme et garde sa sortie")

@@ -10,7 +10,7 @@ import UIKit
 /// hérite pas. Une absence expire, pour qu'un serveur mis à jour depuis soit revu ; tant qu'on ne sait pas, l'entrée
 /// « garder un message » est ABSENTE.
 nonisolated final class KernelKeptAvailability: Sendable {
-    static let shared = KernelKeptAvailability()
+    static let shared = KernelKeptAvailability(defaults: sharedDefaults(environment: ProcessInfo.processInfo.environment))
     static let absenceLifetime: TimeInterval = 6 * 3600
     private static let storageKey = "meeshy.kernel.keptFolder.v1"
 
@@ -32,6 +32,13 @@ nonisolated final class KernelKeptAvailability: Sendable {
             .flatMap { try? JSONDecoder().decode([String: Entry].self, from: $0) } ?? [:]
         store = OSAllocatedUnfairLock(uncheckedState: Store(defaults: defaults, entries: entries))
         self.now = now
+    }
+
+    /// Une suite de tests vit dans l'app installée : l'état sans dossier d'un de ses doubles y restait six heures, et
+    /// « Ajouter au Kernel » d'un message disparaissait de l'app à la main. Ses lectures vont à part.
+    static func sharedDefaults(environment: [String: String]) -> UserDefaults {
+        guard AppDatabase.runsUnderTestHarness(environment: environment) else { return .standard }
+        return UserDefaults(suiteName: "meeshy.kernel.keptFolder.tests") ?? .standard
     }
 
     func verdict(origin: String = GatewayCapabilityMemory.currentOrigin) -> GatewayCapabilityVerdict {

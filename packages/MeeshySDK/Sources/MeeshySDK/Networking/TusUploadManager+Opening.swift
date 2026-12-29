@@ -59,6 +59,9 @@ extension TusUploadManager {
     static func opening(from body: Data, _ response: URLResponse) throws -> TusUploadOpening {
         guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
         if let refusal = TusFinalRefusal(statusCode: http.statusCode, body: body) { throw refusal.error }
+        // #26629 — ouvrir une session ne cherche rien : un 404 ou un 503 en texte
+        // dit que la passerelle est absente, et ne compte aucun essai.
+        if APIGatewayAbsence.isAnswered(statusCode: http.statusCode, data: body) { throw MeeshyError.network(.serverUnreachable) }
         if http.statusCode == 200 {
             guard let attachment = finishedAttachment(in: body) else { throw URLError(.cannotParseResponse) }
             return .finished(attachment)

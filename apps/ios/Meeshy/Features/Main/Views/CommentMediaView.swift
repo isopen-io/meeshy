@@ -105,13 +105,8 @@ private struct CommentAttachmentTile: View {
                 )
             }
         } preview: {
-            if attachment.type == .image || attachment.type == .video {
-                AttachmentQuickLookPreview(
-                    kind: attachment.type == .video ? .video : .image,
-                    fileURL: fileURL,
-                    thumbnail: thumbnail ?? attachment.preview
-                )
-            }
+            PendingAttachmentPreview(kind: AttachmentQuickLookPreview.Kind(attachment.type), fileURL: fileURL, thumbnail: thumbnail ?? attachment.preview,
+                                     facts: AttachmentCardFacts(attachment), accentColor: attachment.thumbnailColor)
         }
         .task(id: fileURL) {
             thumbnail = await CommentAttachmentThumbnail.load(type: attachment.type, url: fileURL)

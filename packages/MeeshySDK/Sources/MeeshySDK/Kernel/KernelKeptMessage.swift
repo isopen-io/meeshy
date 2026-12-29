@@ -39,6 +39,17 @@ public struct KernelKeptMessage: Equatable, Sendable, Encodable, KernelKeptPriva
     }
 }
 
+extension KernelKeptMessage {
+    /// Le texte entier, les fichiers par leur nom, leur légende et leur transcription, le lieu, le sondage et le sticker, tels que
+    /// le lecteur les lit.
+    func searchText(preferredLanguages: [String]) -> String {
+        let captions = pieces.flatMap { [$0.caption, $0.transcript, $0.alt] }.map { $0?.served(preferredLanguages: preferredLanguages) }
+        let texts = [text?.served(preferredLanguages: preferredLanguages)] + pieces.flatMap { [$0.name, $0.title] } + captions
+            + [place?.name, place?.address, poll?.question] + (poll?.options.map(\.text) ?? []) + [sticker?.emoji, sticker?.alt]
+        return texts.compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "\n")
+    }
+}
+
 /// Un type dont la description ne dit que son nom : ni un journal ni un rapport de panne ne porte un message gardé.
 public protocol KernelKeptPrivate: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {}
 

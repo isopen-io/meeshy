@@ -25,6 +25,19 @@ extension EnvironmentValues {
     }
 }
 
+private struct MessageHasSeveralPiecesKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// Le message de cette rangée porte plusieurs pièces (`MessagePieceTarget.hasSeveralPieces`), de quelque nature
+    /// qu'elles soient : la photo seule de sa grille ne l'est plus quand un document l'accompagne.
+    var messageHasSeveralPieces: Bool {
+        get { self[MessageHasSeveralPiecesKey.self] }
+        set { self[MessageHasSeveralPiecesKey.self] = newValue }
+    }
+}
+
 /// **L'appui long d'une tuile.** Il passe avant celui de la bulle — qui, lui,
 /// ouvre l'aperçu du message entier — seulement quand `enabled` : une pièce
 /// seule ou protégée laisse la pression à son hôte.
@@ -40,10 +53,14 @@ extension EnvironmentValues {
 struct MessagePieceLongPress: ViewModifier {
     let attachmentId: String
     let enabled: Bool
+    /// La pièce est seule de son genre à l'écran (photo seule de sa grille, document) : elle ne se vise que si le
+    /// message en porte d'autres.
+    var alone: Bool = false
+    @Environment(\.messageHasSeveralPieces) private var hasSeveralPieces
     @Environment(\.messagePieceLongPress) private var open
 
     func body(content: Content) -> some View {
-        if enabled, let open {
+        if enabled, !alone || hasSeveralPieces, let open {
             content
                 .simultaneousGesture(
                     LongPressGesture(minimumDuration: MessagePressClaim.pieceMinimumDuration).onEnded { _ in
