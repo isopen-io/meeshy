@@ -40,6 +40,7 @@ import { conversationStore } from '@/lib/conversation-store';
 import { isGroup, titleOf, unreadOf } from '@/lib/view/conversation';
 import { useOptionalRoute } from '@/lib/router';
 import { mergeTimeline } from '@/lib/grouping';
+import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useThreadDisplayLanguages } from '@/lib/view/use-conversation-display-languages';
 import { MessageTranslationContext } from '@/lib/view/message-translation';
@@ -54,6 +55,7 @@ import { useMessageMenu } from '@/lib/view/use-message-menu';
 import { webRepliesToMessage } from '@/lib/view/message-action-scope';
 import { useActionScope } from '@/lib/view/use-action-scope';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
+import { useLoadedAnnouncement } from '@/lib/view/use-loaded-announcement';
 import { useOnline } from '@/lib/net/online';
 import { useThreadTyping } from '@/lib/view/use-thread-typing';
 import {
@@ -636,6 +638,12 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
     followTail: threadData.around.target === null, nearBottom: chrome.nearBottom, viewerId: viewer.id ?? '',
   });
 
+  useLoadedAnnouncement({
+    loading: threadData.status === 'pending',
+    message: threadData.status === 'success' && conversation !== undefined ? translate(interfaceLanguage, 'thread.state.loaded') : null,
+    announce: announcer.announce,
+  });
+
   /**
    * LES TROIS ÉTATS AVANT LE RENDU RÉEL (#5650, F5/F8/§5 étape 10) — TOUS les
    * HOOKS ci-dessus se sont déjà exécutés (règle des Hooks : jamais un hook
@@ -854,7 +862,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
 
       <ThreadReturnToBottom chrome={chrome} windowLoading={threadData.windowLoading} newerState={threadData.newerState} typists={typing.typists} typistAvatarOf={typistAvatarOf} />
 
-      <NoticePill text={announcer.text} />
+      <NoticePill text={announcer.quiet ? '' : announcer.text} />
 
       {/*
         LE COMPOSEUR NE SE MONTE JAMAIS EN RÉSUMÉ (revue-correction #5813,

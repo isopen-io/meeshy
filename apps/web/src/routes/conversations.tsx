@@ -21,7 +21,7 @@ import { carriedRowCount, LensVirtualSections } from '@/components/lens-virtual-
 import { LensSkeletonRows } from '@/components/lens-skeleton';
 import { SECTION_TOGGLE_MIN_HEIGHT } from '@/components/lens-sticker';
 import { ListError, ListFilterEmpty } from '@/components/list-states';
-import { listBodyState } from '@/lib/view/list-body-state';
+import { listBodyState, loadedListLabel } from '@/lib/view/list-body-state';
 import { PullIndicator } from '@/components/pull-indicator';
 import { useListReorderFlip, useScene } from '@/lib/lens/scene';
 import { useListDepartures } from '@/lib/view/list-departures';
@@ -59,6 +59,7 @@ import { resolveLensSections } from '@/lib/lens/sections';
 import { useSectionFolds } from '@/lib/view/use-section-folds';
 import { pinWorldWide } from '@/lib/lens/world-pin';
 import { useOnline } from '@/lib/net/online';
+import { useLoadedAnnouncement } from '@/lib/view/use-loaded-announcement';
 import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
 import { useScrollportMemory } from '@/lib/view/use-scrollport-memory';
 import { searchBarHidden, searchCommunitiesShown, useSearchBarScrolledAway } from '@/lib/view/search-bar-reveal';
@@ -218,6 +219,7 @@ export default function ConversationsScreen() {
    * un lecteur d'écran, qui n'annonce pas le contenu d'une région occupée. */
   const bodyState = listBodyState(list);
   const loading = bodyState === 'loading';
+  useLoadedAnnouncement({ loading, message: list.data === undefined ? null : loadedListLabel(list.data.length, interfaceLanguage), announce: rowNotice.announce });
   /**
    * L'HEURE ET LES POINTS DES RANGÉES NE PARAISSENT QU'AU DÉFILEMENT (#9570) —
    * la loi de la pilule de jour du fil, projetée sur `data-row-meta` de CE
@@ -811,7 +813,7 @@ export default function ConversationsScreen() {
           passerelle refuse et que la rangée revient en arrière. Posée AU-DESSUS
           de la barre de recherche, jamais dessous. */}
       <div className="pointer-events-none absolute inset-x-0 z-20 h-0" style={{ bottom: searchBarHeight }}>
-        <LiveAnnouncement text={rowNotice.text} tone={rowNotice.tone} marker="conversationRows" />
+        <LiveAnnouncement text={rowNotice.text} tone={rowNotice.tone} quiet={rowNotice.quiet} marker="conversationRows" />
       </div>
 
       {/*

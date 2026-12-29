@@ -65,6 +65,7 @@ const HOOK_NAMES = [
   'useConversationsSnapshot',
   'useReaderLanguages',
   'useLiveAnnouncer',
+  'useLoadedAnnouncement',
   'useSend',
   'useHeaderMemory',
   'useThreadData',

@@ -90,6 +90,9 @@ export function unreadBadgeText(count: number): string {
  * phrase d'iOS (« 5 messages non lus », « plus de 99 messages non lus ») — un
  * lecteur d'écran lisait un chiffre nu. Là où l'hôte nomme déjà le compte
  * (bouton retour du fil, pliage de section), son `aria-label` prime.
+ *
+ * L'encre est celle des aplats d'état, jamais le blanc fixe (#5791) : sur le
+ * rouge du schéma sombre, le blanc ne tenait que 2,77:1.
  */
 export function UnreadBadge({
   count,
@@ -108,12 +111,13 @@ export function UnreadBadge({
       data-unread={count}
       role="img"
       aria-label={unreadMessagesLabel(count, language)}
-      className="grid shrink-0 place-items-center rounded-chip text-check font-bold text-ios-on-brand tabular-nums"
+      className="grid shrink-0 place-items-center rounded-chip text-check font-bold tabular-nums"
       style={{
         minWidth: UNREAD_BADGE_FLOW.minimumSize,
         minHeight: UNREAD_BADGE_FLOW.minimumSize,
         paddingInline: UNREAD_BADGE_FLOW.horizontalPadding,
         paddingBlock: UNREAD_BADGE_FLOW.verticalPadding,
+        color: 'var(--color-on-status)',
         backgroundColor: 'var(--color-error)',
         boxShadow: `0 0 ${UNREAD_BADGE_FLOW.shadowRadius}px color-mix(in srgb, var(--color-error) ${UNREAD_BADGE_FLOW.shadowOpacity * 100}%, transparent)`,
         ...(opacity === undefined ? {} : { opacity }),

@@ -22,6 +22,7 @@ const enShellLabels = {
   'thread.state.backToList': 'Back to conversations',
   'thread.state.error.title': 'Couldn’t load the conversation',
   'thread.state.loading': 'Loading conversation',
+  'thread.state.loaded': 'Conversation loaded',
   'thread.empty.title': 'No messages yet',
   'thread.empty.body': 'Write the first one — it will be translated into everyone’s language.',
   'thread.select.message': 'Select this message',

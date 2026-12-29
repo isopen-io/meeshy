@@ -45,6 +45,7 @@ import { pathToFileURL } from 'node:url';
 
 import { launchChromium } from './lib/browser.mjs';
 import { auRepos } from './lib/reach-at-rest.mjs';
+import { checkNetworkStates } from './lib/check-network-states.mjs';
 import { checkVisitor } from './lib/check-visitor.mjs';
 import { readChunkManifest } from './lib/chunk-manifest.mjs';
 import { allFiles } from './lib/files.mjs';
@@ -965,6 +966,9 @@ async function main() {
 
   // --- 7. LE VISITEUR SANS COMPTE (#9172) : réseau lent, `/reels` nu -------
   await checkVisitor({ browser, base, check });
+
+  // --- 8. LES ÉTATS DU RÉSEAU (#5791) : contraste AA et annonce ------------
+  await checkNetworkStates({ browser, base, check });
 
   await browser.close();
   server.close();
