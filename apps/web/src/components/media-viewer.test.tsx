@@ -1,5 +1,6 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { viewerLeaves } from '@/test-support/viewer-leave';
@@ -24,6 +25,7 @@ import type { MediaCarrier } from '@/lib/view/media';
 import { modalLayersOpen } from '@/lib/view/modal-layers';
 
 import MediaViewer, { preloadViewerScenePage } from './media-viewer';
+import { ViewerBackdropPage } from './viewer-image-page';
 
 /**
  * P0 — LA VISIONNEUSE PLEIN ÉCRAN (#6169, #6221) : le POC livrait
@@ -81,9 +83,14 @@ afterEach(() => {
 
 /** La page COURANTE (`distance === 0`, `translateX(0%)`) — DISTINCTE des pages voisines préchargées, qui portent aussi `data-full-pixels="true"`. */
 function currentPage(body: HTMLElement): HTMLElement {
+  return pageAtDistance(body, 0);
+}
+
+/** La page à `distance` de la courante (`translateX(distance * 100%)`, LTR) — une voisine préchargée, pas la courante. */
+function pageAtDistance(body: HTMLElement, distance: number): HTMLElement {
   const pages = Array.from(body.querySelectorAll<HTMLElement>('[data-viewer-page]'));
-  const found = pages.find((p) => p.style.transform === 'translateX(0%)');
-  if (found === undefined) throw new Error('page courante introuvable');
+  const found = pages.find((p) => p.style.transform === `translateX(${distance * 100}%)`);
+  if (found === undefined) throw new Error(`page à distance ${distance} introuvable`);
   return found;
 }
 
@@ -769,6 +776,72 @@ describe('MediaViewer — la pièce MASQUÉE reste masquée dans la visionneuse 
     expect(activePage.querySelector('img') !== null).toBe(true);
     const filmstripItems = Array.from(body.querySelectorAll('[data-filmstrip-item]'));
     expect(filmstripItems[1]!.querySelector('img') !== null).toBe(true);
+  });
+
+  /* #7091 — la voisine masquée n’est pas la courante : depuis l’index 1, la
+     pièce masquée (index 2) est à distance +1, dans la fenêtre ±1. Elle doit
+     rendre la page PROTÉGÉE, jamais un ThumbHash peint en fond ni un média. */
+  test('voisine masquée à distance +1 (media-14, index 2 depuis 1) : marque protégée, aucun ThumbHash ni <img>/<video>', () => {
+    const items = attachmentsOf(MEDIA_GRID_OVERFLOW_WITNESS_ID);
+    expect(items[2]!.isBlurred).toBe(true);
+    expect(items[2]!.thumbHash).toBeTruthy();
+    const body = mount({ items, startIndex: 1, onClose: () => {} });
+    const neighbour = pageAtDistance(body, 1);
+    expect(neighbour.getAttribute('data-full-pixels')).toBe('true');
+    expect(neighbour.querySelector('[data-protected-attachment="hidden"]') !== null).toBe(true);
+    expect(neighbour.querySelector('img, video') === null).toBe(true);
+    for (const element of [neighbour, ...Array.from(neighbour.querySelectorAll<HTMLElement>('*'))]) {
+      expect(element.style.backgroundImage).not.toContain('data:image/svg+xml');
+    }
+  });
+
+  test('voisine masquée à distance -1 (media-14, index 2 depuis 3) : même garde, aucun ThumbHash ni <img>/<video>', () => {
+    const items = attachmentsOf(MEDIA_GRID_OVERFLOW_WITNESS_ID);
+    expect(items[2]!.isBlurred).toBe(true);
+    expect(items[2]!.thumbHash).toBeTruthy();
+    const body = mount({ items, startIndex: 3, onClose: () => {} });
+    const neighbour = pageAtDistance(body, -1);
+    expect(neighbour.getAttribute('data-full-pixels')).toBe('true');
+    expect(neighbour.querySelector('[data-protected-attachment="hidden"]') !== null).toBe(true);
+    expect(neighbour.querySelector('img, video') === null).toBe(true);
+    for (const element of [neighbour, ...Array.from(neighbour.querySelectorAll<HTMLElement>('*'))]) {
+      expect(element.style.backgroundImage).not.toContain('data:image/svg+xml');
+    }
+  });
+
+  test('CONTRE-ÉPREUVE #7091 : une voisine CLAIRE à distance +1 (index 1 depuis 0) rend bien son <img>', () => {
+    const items = attachmentsOf(MEDIA_GRID_OVERFLOW_WITNESS_ID);
+    const body = mount({ items, startIndex: 0, onClose: () => {} });
+    const neighbour = pageAtDistance(body, 1);
+    expect(neighbour.querySelector('img') !== null).toBe(true);
+  });
+
+  test('la fenêtre de rendu reste ±1 (#7091, pas d’élargissement) : depuis l’index 1 sur 6 pièces, seules 3 pages sont montées', () => {
+    const items = attachmentsOf(MEDIA_GRID_OVERFLOW_WITNESS_ID);
+    expect(items.length).toBe(6);
+    const body = mount({ items, startIndex: 1, onClose: () => {} });
+    const pages = Array.from(body.querySelectorAll<HTMLElement>('[data-viewer-page]'));
+    expect(pages.length).toBe(3);
+    expect(pages.map((page) => page.style.transform)).toEqual(['translateX(-100%)', 'translateX(0%)', 'translateX(100%)']);
+  });
+});
+
+/**
+ * #7091 — le fond d'attente d'une page (le ThumbHash, le temps que son écran
+ * arrive) est le seul usage de `ViewerBackdropPage` : il ne peint jamais
+ * l'empreinte d'une pièce masquée.
+ */
+describe('ViewerBackdropPage — le fond d’attente respecte le masque (#7091)', () => {
+  const backdropOf = (index: number): string =>
+    renderToStaticMarkup(<ViewerBackdropPage attachment={attachmentsOf(MEDIA_GRID_OVERFLOW_WITNESS_ID)[index]!} />);
+
+  test('pièce masquée ⇒ fond neutre, aucune empreinte', () => {
+    expect(attachmentsOf(MEDIA_GRID_OVERFLOW_WITNESS_ID)[2]!.thumbHash).toBeTruthy();
+    expect(backdropOf(2)).not.toContain('data:image/');
+  });
+
+  test('pièce claire ⇒ son empreinte', () => {
+    expect(backdropOf(0)).toContain('data:image/');
   });
 });
 

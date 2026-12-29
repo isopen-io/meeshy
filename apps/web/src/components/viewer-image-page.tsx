@@ -1,5 +1,7 @@
 import { useRef, useState } from 'react';
 
+import { maskedAttachment } from '@meeshy/shared/utils/attachment-protection';
+
 import type { Attachment } from '@/lib/api/types';
 import { attachmentSrc } from '@/lib/api/media-url';
 import type { ConversationsDeps } from '@/lib/api/conversations';
@@ -104,9 +106,9 @@ export function ViewerImagePage({
   );
 }
 
-/** Une page HORS de la fenêtre de rendu — le fond ThumbHash seul, aucun octet de média chargé. */
+/** Le fond d'une page dont l'écran arrive encore — le ThumbHash, sauf d'une pièce masquée (#7091). */
 export function ViewerBackdropPage({ attachment }: { readonly attachment: Attachment }) {
-  const placeholder = thumbHashPlaceholder(attachment.thumbHash);
+  const placeholder = maskedAttachment(attachment) ? undefined : thumbHashPlaceholder(attachment.thumbHash);
   return (
     <div
       className="size-full bg-media-backdrop"

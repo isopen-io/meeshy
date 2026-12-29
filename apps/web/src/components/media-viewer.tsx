@@ -740,22 +740,19 @@ export default function MediaViewer({
         >
           {items.map((attachment, i) => {
             const distance = i - index;
-            if (Math.abs(distance) > 1 && i !== index) return null; // hors fenêtre ET hors page courante : pas monté du tout
-            const fullPixels = rendersFullPixels(distance);
+            if (!rendersFullPixels(distance)) return null;
             const isMasked = maskedAttachment(attachment);
             const sceneEntry = scenes?.get(attachment.id);
             return (
               <div
                 key={attachment.id === '' ? String(i) : attachment.id}
                 data-viewer-page
-                data-full-pixels={fullPixels}
+                data-full-pixels="true"
                 className="media-viewer-page absolute inset-0"
-                style={{ transform: `translateX(${(rtl ? -distance : distance) * 100}%)`, display: Math.abs(distance) > 1 ? 'none' : 'block' }}
+                style={{ transform: `translateX(${(rtl ? -distance : distance) * 100}%)` }}
                 {...(distance === 0 ? {} : { inert: true, 'aria-hidden': true })}
               >
-                {!fullPixels ? (
-                  <ViewerBackdropPage attachment={attachment} />
-                ) : sceneEntry !== undefined ? (
+                {sceneEntry !== undefined ? (
                   /* UNE PAGE SCÈNE PREND LE VIEWPORT ENTIER, SANS QUITTER LE FLUX
                      (revue-correction #6902) — c'est `fullStageBox`
                      (`lib/view/media-stage.ts`) qui décale sa boîte de `topInset`
