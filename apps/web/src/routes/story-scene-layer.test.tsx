@@ -450,9 +450,9 @@ describe('StorySceneLayer — le son de fond de BIBLIOTHÈQUE (#6924)', () => {
 
   test('pendant le chargement, aucune balise `<audio>` ; le bouton muet est déjà annoncé', async () => {
     const heard: boolean[] = [];
-    let resolveSound: ((result: ApiResult<unknown>) => void) | null = null;
+    const asked: { resolve?: ((result: ApiResult<unknown>) => void) } = {};
     const pending = new Promise<ApiResult<unknown>>((resolve) => {
-      resolveSound = resolve;
+      asked.resolve = resolve;
     });
     const transport = (async () => ({ ok: false, status: 0, error: 'jamais appelé' })) as unknown as HttpTransport;
     transport.request = (async () => pending) as HttpTransport['request'];
@@ -466,8 +466,8 @@ describe('StorySceneLayer — le son de fond de BIBLIOTHÈQUE (#6924)', () => {
     );
     expect(el.querySelector('audio')).toBeNull();
     expect(heard).toContain(true);
-    if (resolveSound === null) throw new Error('transport jamais consulté');
-    const resolve = resolveSound;
+    const resolve = asked.resolve;
+    if (resolve === undefined) throw new Error('transport jamais consulté');
     await act(async () => {
       resolve({ ok: true, status: 200, data: { id: 'lib-1', fileUrl: '/api/v1/static/x.m4a' } });
     });

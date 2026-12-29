@@ -34,7 +34,7 @@ const photo = (id: string): Attachment =>
     createdAt: '2026-09-20T10:00:00.000Z',
   }) as unknown as Attachment;
 
-type Played = { readonly target: Element; readonly keyframes: readonly Keyframe[]; readonly options?: KeyframeAnimationOptions };
+type Played = { readonly target: Element; readonly keyframes: readonly Keyframe[]; readonly options?: KeyframeAnimationOptions | undefined };
 type Animating = { animate?: (keyframes: Keyframe[], options?: KeyframeAnimationOptions) => Animation };
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };

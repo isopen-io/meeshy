@@ -34,8 +34,9 @@ afterAll(async () => {
   await releaseHappyDomIfRegistered();
 });
 
-const stubNavigation = (canGoBack: boolean): void =>
+const stubNavigation = (canGoBack: boolean): void => {
   Object.defineProperty(window, 'navigation', { value: { canGoBack }, configurable: true });
+};
 
 const backSpy = () => {
   const calls: number[] = [];
