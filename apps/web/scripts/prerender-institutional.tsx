@@ -44,6 +44,7 @@ import { LANDING_LANGUAGES } from '../src/landing/landing-languages';
 import { ACCOUNT_DELETION_GUIDE_KEYS, translateAccountDeletionGuide } from '../src/lib/i18n-account-deletion-guide';
 import { accountDeletionDocumentFile, deletionGuideDocument } from '../src/institutional/deletion-guide-document';
 import { pruneUnusedCustomProperties } from './lib/prune-custom-properties.mjs';
+import { pruneUnusedClassRules } from './lib/prune-unused-classes.mjs';
 import { readChunkManifest } from './lib/chunk-manifest.mjs';
 import { resolveDistDir } from './lib/resolve-dist-dir.mjs';
 
@@ -132,8 +133,10 @@ function document(route: SitePage, page: ContentPage, sheet: string): string {
      est le premier signe qu'un gabarit a été appliqué sans être lu. */
   const title = page.title.includes('Meeshy') ? page.title : `${page.title} · Meeshy`;
   /* La table des jetons arrive entière dans la feuille inlinée ; seules les
-     propriétés que le document LIT voyagent, comme sur la landing (#21170). */
-  return pruneUnusedCustomProperties(`<!doctype html>
+     propriétés que le document LIT voyagent, comme sur la landing (#21170). De
+     même pour les règles : la feuille est commune aux neuf pages, chacune
+     n'emporte que celles que ses classes atteignent. */
+  return pruneUnusedCustomProperties(pruneUnusedClassRules(`<!doctype html>
 <html lang="fr" class="dark">
 <head>
 <meta charset="utf-8">
@@ -165,7 +168,7 @@ function document(route: SitePage, page: ContentPage, sheet: string): string {
 </head>
 <body>${body}</body>
 </html>
-`);
+`));
 }
 
 /**

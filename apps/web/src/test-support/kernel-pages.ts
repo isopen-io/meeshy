@@ -1,3 +1,5 @@
+import * as meEndpoints from '@meeshy/shared/api/endpoints/me';
+
 import { createKernelService } from '@/lib/kernel/kernel-service';
 import type { KernelTransport } from '@/lib/kernel/kernel-transport';
 import { createKernelVault, type KernelVault } from '@/lib/kernel/kernel-vault';
@@ -6,14 +8,13 @@ import { opaqueEngine } from '@/lib/kernel/opaque-engine';
 import type { FakeKernelGateway } from './fake-kernel-gateway';
 import { CODE } from './kernel-bench';
 
-const ITEMS = '/api/v1/me/kernel/items';
 const NOW = Date.parse('2026-12-24T10:00:00Z');
 
 /** Une passerelle qui sert les dossiers page par page ; `broken` : la page qui ne vient pas. */
 export const paged = (gateway: FakeKernelGateway, size: number, broken?: number): KernelTransport => async (request) => {
   const reply = await gateway.transport(request);
   const url = new URL(request.path, 'https://kernel.test');
-  if (request.method !== 'GET' || url.pathname !== ITEMS || reply.status !== 200) return reply;
+  if (request.method !== 'GET' || url.pathname !== meEndpoints.kernelItems || reply.status !== 200) return reply;
   const page = Number(url.searchParams.get('cursor') ?? 0);
   if (page === broken) return gateway.refuse(500, 'INTERNAL_ERROR');
   const { data } = JSON.parse(new TextDecoder().decode(reply.body)) as { readonly data: readonly unknown[] };
