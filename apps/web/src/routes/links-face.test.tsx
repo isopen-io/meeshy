@@ -22,7 +22,7 @@ describe('le billet du lien de profil', () => {
 
   test('il dit mon adresse canonique et porte son QR', () => {
     const html = render();
-    expect(html).toContain('meeshy.me/u/aissa');
+    expect(html).toContain('meeshy.me/@aissa');
     expect(html).toContain('data-kit-code-plate');
     expect(html).toMatch(/aria-label="[^"]*QR[^"]*"/);
   });

@@ -1468,9 +1468,9 @@
       "pattern": "^assets/catalog-profile-next-(fr|en|es|pt|de|it|ar)-[A-Za-z0-9_-]+\\.js$",
       "dynamic_only": true,
       "kb": {
-        "value": 4,
+        "value": 5,
         "status": "CIBLE -- MESUREE PAR #21806, NON ARBITREE",
-        "source": "Mesure du 2026-12-05 (`bun run build` puis `node scripts/measure-weight.mjs`) : 2,33 Ko pour les SEPT catalogues de la carte « Pour aller plus loin » de la face Actions d'une fiche (titre, les trois cercles a gagner, ce qu'il faut pour chacun, ce qu'ils ouvrent), charges avec la fiche et jamais au demarrage : le catalogue d'interface est a son plafond (231,63 Ko apres ce lot). Arrondi au Ko SUPERIEUR (3) + 1 Ko de marge."
+        "source": "Mesure du 2026-12-05 (`bun run build` puis `node scripts/measure-weight.mjs`) : 2,33 Ko pour les SEPT catalogues de la carte « Pour aller plus loin » de la face Actions d'une fiche (titre, les trois cercles a gagner, ce qu'il faut pour chacun, ce qu'ils ouvrent), charges avec la fiche et jamais au demarrage : le catalogue d'interface est a son plafond (231,63 Ko apres ce lot). Arrondi au Ko SUPERIEUR (3) + 1 Ko de marge. Remesure du 2026-12-30 (minifie par bun puis gzip -9, hors build vite) : 3,67 Ko avec les huit cles `profileReach.*` (ses adresses, ses communautes ouvertes, la feuille « Tu quittes Meeshy », #19177 et #19340)."
       }
     },
     "interface_catalogs_my_friends": {

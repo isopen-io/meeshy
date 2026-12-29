@@ -100,8 +100,8 @@ async function serveAddresses(handle: string): Promise<void> {
       lockedAddresses: SERVED_LOCKED,
     });
   });
-  await settle();
-  await settle();
+  /* La section est un morceau chargé à la demande : on l'attend, elle ou son absence. */
+  for (let attempt = 0; attempt < 20 && document.querySelector('[data-profile-addresses]') === null; attempt += 1) await settle();
 }
 
 describe('la Vitrine d’un autre porte ses adresses servies', () => {

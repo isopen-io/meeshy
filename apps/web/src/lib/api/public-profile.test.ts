@@ -403,3 +403,22 @@ describe('decodePublicProfileView — ce qui est fermé (#19177, loi 4 #19674)',
     expect(view?.addresses).toBeUndefined();
   });
 });
+
+describe('decodePublicProfileView — les communautés ouvertes (#19340)', () => {
+  const PHOTO = { id: 'c1', identifier: 'mshy_1', name: 'Photographes', avatar: null, memberCount: 42, isMember: true } as const;
+
+  test('elles entrent dans l’ordre servi, effectif et appartenance compris', () => {
+    const music = { id: 'c2', identifier: 'mshy_2', name: 'Musiciens', avatar: 'media:avatar', memberCount: 7, isMember: false } as const;
+    expect(decodePublicProfileView({ ...WIRE_THIRD_PARTY, openCommunities: [PHOTO, music] })?.openCommunities).toEqual([PHOTO, music]);
+  });
+
+  test('une ligne illisible est écartée ; seul un `true` servi vaut membre', () => {
+    const view = decodePublicProfileView({ ...WIRE_THIRD_PARTY, openCommunities: [{ ...PHOTO, isMember: 'oui' }, { identifier: 'mshy_2', name: 'Sans id' }, null] });
+    expect(view?.openCommunities).toEqual([{ ...PHOTO, isMember: false }]);
+  });
+
+  test('champ absent (ancien serveur) ou vide ⇒ `undefined`', () => {
+    expect(decodePublicProfileView(WIRE_THIRD_PARTY)?.openCommunities).toBeUndefined();
+    expect(decodePublicProfileView({ ...WIRE_THIRD_PARTY, openCommunities: [] })?.openCommunities).toBeUndefined();
+  });
+});

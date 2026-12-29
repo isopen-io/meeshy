@@ -65,8 +65,8 @@ import { ProfileBodySkeleton, ProfileFailureNotice, ProfileOfflineBanner, Profil
 /* LA FICHE D'UN COLLÈGUE DE L'ÉQUIPE (#16864) : son propre chunk, chargé à la demande — la fiche d'un utilisateur ordinaire n'en paie rien. */
 const ProfileTeamShares = lazy(() => import('@/routes/profile-team-shares').then((m) => ({ default: m.ProfileTeamShares })));
 
-/* SES ADRESSES (#19177) : à la demande, quand la fiche en sert au moins une. */
-const ProfileAddressesSection = lazy(() => import('@/routes/user-profile-addresses').then((m) => ({ default: m.ProfileAddressesSection })));
+/* SES ADRESSES (#19177) ET SES COMMUNAUTÉS OUVERTES (#19340) : à la demande, quand la fiche en sert. */
+const ProfileReachSection = lazy(() => import('@/routes/user-profile-reach').then((m) => ({ default: m.ProfileReachSection })));
 
 /**
  * **LE PROFIL PUBLIC DE QUELQU'UN** (#7032, complété par #7083) — `/u/$username`,
@@ -362,9 +362,15 @@ export function UserProfileView({ username }: { readonly username: string }) {
                           ) : null}
                         </ProfileInCommonSection>
                       )}
-                      {isSelf || view.data?.addresses === undefined ? null : (
+                      {isSelf || (view.data?.addresses === undefined && view.data?.openCommunities === undefined) ? null : (
                         <Suspense fallback={null}>
-                          <ProfileAddressesSection language={language} addresses={view.data.addresses} />
+                          <ProfileReachSection
+                            language={language}
+                            addresses={view.data.addresses}
+                            openCommunities={view.data.openCommunities}
+                            onAnnounce={announce}
+                            {...(signedIn ? {} : { join: null })}
+                          />
                         </Suspense>
                       )}
                       <section data-profile-posts-section="" className="grid min-w-0 gap-3">

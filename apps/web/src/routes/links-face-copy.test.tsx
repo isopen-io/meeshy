@@ -47,7 +47,7 @@ describe('copier mon lien de profil depuis la face Liens', () => {
       button?.click();
       for (let turn = 0; turn < 10; turn += 1) await Promise.resolve();
     });
-    expect(copied.at(-1)).toBe('https://meeshy.me/u/aissa');
+    expect(copied.at(-1)).toBe('https://meeshy.me/@aissa');
     expect(announcement(host)).toBe('Lien copié');
     act(() => jest.advanceTimersByTime(LINK_ANNOUNCE_MS + 50));
     act(() => jest.advanceTimersByTime(ANNOUNCE_EXIT_WAIT_MS));
@@ -57,7 +57,7 @@ describe('copier mon lien de profil depuis la face Liens', () => {
 
 describe('la feuille du QR agrandi', () => {
   test('c’est la feuille du kit : une seule fermeture, la croix, et le titre nomme le code', async () => {
-    await mount(<LinksCodeSheet language="fr" url="https://meeshy.me/u/aissa" onClose={() => undefined} />);
+    await mount(<LinksCodeSheet language="fr" url="https://meeshy.me/@aissa" onClose={() => undefined} />);
     const sheet = document.querySelector('dialog[data-links-code-sheet]');
     expect(sheet).not.toBeNull();
     expect(sheet?.querySelectorAll('button').length).toBe(1);

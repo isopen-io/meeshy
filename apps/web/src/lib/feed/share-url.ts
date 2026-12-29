@@ -22,6 +22,14 @@ export function profileShareUrl(username: string): string {
 }
 
 /**
+ * L'adresse COURTE d'un profil, `meeshy.me/@pseudo` (#19340) — celle qu'on lit, copie et scanne sur un billet, comme
+ * iOS (`ProfileCardQR.swift`). La même vitrine que `/u/<pseudo>` (#18878), qui reste celle des liens envoyés.
+ */
+export function profileShortUrl(username: string): string {
+  return `${CANONICAL_ORIGIN}/@${encodeURIComponent(username)}`;
+}
+
+/**
  * L'adresse canonique d'un CONTENU, par nature (#22422) : `/post`, `/reel`,
  * `/story`, `/mood` — la table de `contentWebUrl`, celle que la passerelle et
  * les trois clients relisent. Une nature inconnue (`null`) garde `/post/<id>` :

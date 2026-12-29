@@ -10,7 +10,7 @@ import { myAddressesQueryOptions } from '@/lib/api/my-addresses';
 import { trackingLinksSummaryQueryOptions } from '@/lib/api/my-tracking-links';
 import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore } from '@/lib/api/session';
-import { profileShareUrl } from '@/lib/feed/share-url';
+import { profileShortUrl } from '@/lib/feed/share-url';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { hubFigure, hubFigureCaption, type CountedFamily } from '@/lib/links/hub-face';
@@ -76,7 +76,7 @@ export default function LinksScreen() {
             <LinksProfileTicket
               language={language}
               username={user.username}
-              onCopy={() => sharing.copy('profile', profileShareUrl(user.username))}
+              onCopy={() => sharing.copy('profile', profileShortUrl(user.username))}
               onOpenCode={() => setCodeOpen(true)}
               onSend={() => openSendSheet(profileSendRequest({ id: user.id, username: user.username, name: user.displayName ?? user.username, avatar: user.avatar ?? null }))}
             />
@@ -87,7 +87,7 @@ export default function LinksScreen() {
           ))}
         </div>
       </main>
-      {user !== null && codeOpen ? <LinksCodeSheet language={language} url={profileShareUrl(user.username)} onClose={closeCode} /> : null}
+      {user !== null && codeOpen ? <LinksCodeSheet language={language} url={profileShortUrl(user.username)} onClose={closeCode} /> : null}
       <LiveAnnouncement text={sharing.announcer.text} tone={sharing.announcer.tone} marker="links" />
     </div>
   );

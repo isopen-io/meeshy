@@ -3,7 +3,7 @@ import { LINKS_GLYPHS } from '@/components/glyphs-links';
 import { MeeshyCodePlate } from '@/components/kit/meeshy-code-card';
 import { MeeshyLabeledAction } from '@/components/kit/meeshy-labeled-action';
 import { MeeshyTicket } from '@/components/kit/meeshy-ticket';
-import { profileShareUrl } from '@/lib/feed/share-url';
+import { profileShortUrl } from '@/lib/feed/share-url';
 import { translateLinkFamilies, type PlainLinkFamiliesKey } from '@/lib/i18n-link-families-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { addressHost } from '@/lib/links/hub-face';
@@ -42,7 +42,7 @@ export function LinksProfileTicket({
   readonly onOpenCode: () => void;
   readonly onSend: (() => void) | undefined;
 }) {
-  const url = profileShareUrl(username);
+  const url = profileShortUrl(username);
   const t = (key: PlainLinkFamiliesKey) => translateLinkFamilies(language, key);
   return (
     <section data-links-profile="" aria-label={t('links.face.profile.tag')} lang={language}>
