@@ -7,6 +7,8 @@ import type { CallModeration } from '@/lib/calls/call-moderation';
 import type { CallMember } from '@/lib/calls/call-store';
 import { translateCallControls as t } from '@/lib/i18n-call-controls-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
+import { INFORM_FADE } from '@/lib/view/layer-presence';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 
 /**
@@ -27,14 +29,9 @@ import { useBackDismiss } from '@/lib/view/use-back-dismiss';
  * (`backdrop-filter`) ou une liste qui défile les couperaient sinon.
  *
  * Le retour matériel de la coque Android les referme aussi (#8504) : chacun est
- * une couche modale, déclarée par `BackLayer`. Passer du menu à l'alerte se
- * fait dans un seul commit, et l'alerte reprend l'entrée d'historique du menu.
+ * une couche de la pile (`useBackDismiss`), Échap compris. Passer du menu à
+ * l'alerte garde la même couche. Ils entrent et repartent en fondu (#18314).
  */
-
-function BackLayer({ onClose }: { readonly onClose: () => void }): null {
-  useBackDismiss(onClose, { held: true });
-  return null;
-}
 
 const MENU_HEIGHT = 112;
 const MENU_WIDTH = 224;
@@ -102,12 +99,10 @@ export function CallModerationMenu({
     setConfirming(false);
     trigger()?.focus();
   };
+  useBackDismiss(close, { held: true, escape: true, active: open || confirming });
+  const menuLayer = useLayerPresence(open ? true : null);
+  const alertLayer = useLayerPresence(confirming ? true : null);
   const onMenuKey = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'Escape') {
-      event.stopPropagation();
-      close();
-      return;
-    }
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
     event.preventDefault();
     const items = [...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
@@ -133,7 +128,7 @@ export function CallModerationMenu({
       >
         <MeeshyGlassButtonFace glyph={glyphs.more} size={44} tone={prominent ? 'onLight' : 'deep'} />
       </button>
-      {open && typeof document !== 'undefined' ? createPortal(
+      {menuLayer.value !== null && typeof document !== 'undefined' ? createPortal(
         <div
           ref={menu}
           id={menuId}
@@ -141,7 +136,7 @@ export function CallModerationMenu({
           aria-label={t(language, 'callControls.moderate.menu', { name: member.name })}
           onKeyDown={onMenuKey}
           className="glass-call-prominent fixed z-[225] flex w-56 flex-col gap-0.5 rounded-hero p-1.5 text-on-media"
-          style={placement}
+          {...layerMotion(menuLayer.leaving, { '--layer-shift': '0 -4px', ...placement } as CSSProperties)}
           data-call-moderation-menu={member.userId}
         >
           {member.micMuted ? (
@@ -182,21 +177,15 @@ export function CallModerationMenu({
         </div>,
         layer(),
       ) : null}
-      {open ? <BackLayer key="menu" onClose={close} /> : null}
-      {confirming ? <BackLayer key="confirm" onClose={close} /> : null}
-      {confirming && typeof document !== 'undefined' ? createPortal(
-        <div className="fixed inset-0 z-[230] grid place-items-center p-4" data-call-remove-confirm={member.userId}>
-          <button type="button" aria-label={t(language, 'callControls.cancel')} tabIndex={-1} onClick={close} className="absolute inset-0" style={{ background: 'var(--color-scrim)' }} />
+      {alertLayer.value !== null && typeof document !== 'undefined' ? createPortal(
+        <div className="fixed inset-0 z-[230] grid place-items-center p-4" inert={alertLayer.leaving} data-call-remove-confirm={member.userId}>
+          <button type="button" aria-label={t(language, 'callControls.cancel')} tabIndex={-1} onClick={close} className="absolute inset-0" {...layerMotion(alertLayer.leaving, { ...INFORM_FADE, background: 'var(--color-scrim)' })} />
           <div
             ref={dialog}
             role="alertdialog"
             aria-modal="true"
             aria-labelledby={titleId}
-            onKeyDown={(event) => {
-              if (event.key !== 'Escape') return;
-              event.stopPropagation();
-              close();
-            }}
+            {...layerMotion(alertLayer.leaving)}
             className="glass-call-prominent relative flex w-full max-w-sm flex-col gap-3 rounded-sheet p-5 text-on-media"
           >
             <h2 id={titleId} className="text-body font-semibold">
@@ -206,7 +195,7 @@ export function CallModerationMenu({
               {t(language, 'callControls.remove.detail', { name: member.name })}
             </p>
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={close} className="min-h-11 rounded-full px-4 text-body font-semibold" style={{ background: 'var(--color-media-fill)' }} data-call-remove-cancel="">
+              <button type="button" onClick={close} className="call-button-press min-h-11 rounded-full px-4 text-body font-semibold" style={{ background: 'var(--color-media-fill)' }} data-call-remove-cancel="">
                 {t(language, 'callControls.cancel')}
               </button>
               <button
@@ -215,7 +204,7 @@ export function CallModerationMenu({
                   moderation.remove(member.userId);
                   close();
                 }}
-                className="min-h-11 rounded-full px-4 text-body font-semibold"
+                className="call-button-press min-h-11 rounded-full px-4 text-body font-semibold"
                 style={{ background: 'var(--ios-error-strong)' }}
                 data-call-remove-confirm-do=""
               >

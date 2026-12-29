@@ -98,3 +98,51 @@ describe('la liste des participants d’un appel — avatar', () => {
     expect(row(host, 'u-nadia')?.querySelectorAll('img')).toHaveLength(1);
   });
 });
+
+describe('le retour matériel referme la feuille des personnes (#18314)', () => {
+  const mountClosing = () => {
+    let closed = 0;
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    act(() =>
+      root.render(
+        <CallPeopleSheet Button={CallButton} id="people-return" closeGlyph="x" language="fr" members={[]} onClose={() => (closed += 1)} renderModeration={() => null} />,
+      ),
+    );
+    cleanup = () => {
+      act(() => root.unmount());
+      host.remove();
+    };
+    return { host, closed: () => closed };
+  };
+
+  test('popstate ⇒ la feuille repart en sortie animée avant de rendre la fermeture', async () => {
+    const { host, closed } = mountClosing();
+    expect(host.querySelector('[data-call-sheet]')).not.toBeNull();
+    expect(typeof (window.history.state as { backDismiss?: unknown } | null)?.backDismiss).toBe('string');
+    act(() => {
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(host.querySelector('[data-call-sheet][data-leaving]')).not.toBeNull();
+    expect(closed()).toBe(0);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 260));
+    });
+    expect(closed()).toBe(1);
+  });
+
+  test('Échap ⇒ la feuille repart en sortie animée avant de rendre la fermeture', async () => {
+    const { host, closed } = mountClosing();
+    expect(host.querySelector('[data-call-sheet]')).not.toBeNull();
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    });
+    expect(host.querySelector('[data-call-sheet][data-leaving]')).not.toBeNull();
+    expect(closed()).toBe(0);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 260));
+    });
+    expect(closed()).toBe(1);
+  });
+});

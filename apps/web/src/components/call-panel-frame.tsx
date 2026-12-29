@@ -122,7 +122,8 @@ export function CallPanelFrame(props: FrameProps) {
     first?.focus();
   }, []);
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== 'Escape') return;
+    /* Un menu posé hors du panneau (portail) remonte ici par React : sa touche est à lui, pas au panneau. */
+    if (event.key !== 'Escape' || !(event.target instanceof Node) || panel.current?.contains(event.target) !== true) return;
     event.stopPropagation();
     onClose();
   };

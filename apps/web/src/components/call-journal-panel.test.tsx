@@ -317,7 +317,7 @@ describe('CallJournalPanel', () => {
     const live = view.find('[data-call-journal-live]') as HTMLElement;
     expect(live.textContent).toBe('Revenir au direct');
     act(() => live.click());
-    expect(view.find('[data-call-journal-live]')).toBeNull();
+    expect(view.find('[data-call-journal-live]:not([data-leaving])')).toBeNull();
     view.done();
   });
 
@@ -368,6 +368,46 @@ describe('CallJournalPanel', () => {
     act(() => view.find('[data-call-journal-panel]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
     act(() => (view.find('[data-call-journal-toggle]') as HTMLElement).click());
     expect(view.events).toEqual(['close', 'close']);
+    view.done();
+  });
+
+  test('« Revenir au direct » défile en smooth, en auto sous « Réduire les animations » (#18314)', () => {
+    const savedMedia = Object.getOwnPropertyDescriptor(window, 'matchMedia');
+    const scrolls: ScrollBehavior[] = [];
+    const realScrollTo = HTMLElement.prototype.scrollTo;
+    HTMLElement.prototype.scrollTo = function (this: HTMLElement, options?: ScrollToOptions) {
+      if (options !== undefined && typeof options === 'object') scrolls.push(options.behavior ?? 'auto');
+    };
+    const withReduced = (reduced: boolean) => {
+      Object.defineProperty(window, 'matchMedia', { configurable: true, value: () => ({ matches: reduced }) });
+      const view = mount(lines(3));
+      const list = view.find('[data-call-journal]') as HTMLElement;
+      scrollBox(list, { top: 100, height: 1000, client: 400 });
+      act(() => list.dispatchEvent(new Event('scroll')));
+      act(() => (view.find('[data-call-journal-live]') as HTMLElement).click());
+      view.done();
+    };
+    try {
+      withReduced(false);
+      withReduced(true);
+      expect(scrolls).toEqual(['smooth', 'auto']);
+    } finally {
+      HTMLElement.prototype.scrollTo = realScrollTo;
+      if (savedMedia === undefined) Reflect.deleteProperty(window, 'matchMedia');
+      else Object.defineProperty(window, 'matchMedia', savedMedia);
+    }
+  });
+
+  test('le bouton « En direct » entre et repart en mouvement (#18314)', () => {
+    const view = mount(lines(3));
+    const list = view.find('[data-call-journal]') as HTMLElement;
+    const live = () => view.find('[data-call-journal-live]') as HTMLElement;
+    scrollBox(list, { top: 100, height: 1000, client: 400 });
+    act(() => list.dispatchEvent(new Event('scroll')));
+    expect(live().hasAttribute('data-layer-motion')).toBe(true);
+    expect(live().hasAttribute('data-leaving')).toBe(false);
+    act(() => live().click());
+    expect(live().hasAttribute('data-leaving')).toBe(true);
     view.done();
   });
 });

@@ -996,6 +996,37 @@ describe('CallScreen — les gestes de la vue « C adapté » (#8391)', () => {
     view.done();
   });
 
+  test('le retour matériel sur l’écran plein réduit l’appel en capsule, sans naviguer (#18314)', () => {
+    const spy = spyMinimize();
+    const view = mount({ members: { 'u-peer': member() } });
+    expect(typeof (window.history.state as { backDismiss?: unknown } | null)?.backDismiss).toBe('string');
+    act(() => {
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(spy.minimized).toHaveLength(1);
+    spy.restore();
+    view.done();
+  });
+
+  test('la feuille « Sortie » ouverte par-dessus prend Échap et le retour ; l’appel ne se réduit pas (#18314)', async () => {
+    const spy = spyMinimize();
+    const view = mount({ members: { 'u-peer': member() } });
+    view.press('[data-call-devices-open]');
+    await act(async () => {
+      await import('./call-devices-sheet');
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    const sheet = () => document.querySelector('[data-call-devices]');
+    expect(sheet() === null).toBe(false);
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    });
+    expect(sheet()?.hasAttribute('data-leaving')).toBe(true);
+    expect(spy.minimized).toHaveLength(0);
+    spy.restore();
+    view.done();
+  });
+
   test('un panneau REMPLACE les rangées : ‹ revient au menu, ✕ ferme tout (#8578)', async () => {
     const view = mount({ members: { 'u-peer': member() } });
     view.press('[data-call-more]');

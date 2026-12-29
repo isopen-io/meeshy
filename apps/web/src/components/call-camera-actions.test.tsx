@@ -139,8 +139,44 @@ describe('choisir sa caméra sur un ordinateur à plusieurs webcams (#9094)', ()
     await view.press('[role="menuitemradio"][data-call-camera-option="cam-2"]');
     callActions.selectCamera = original;
     expect(selected).toEqual(['cam-2']);
-    expect(document.querySelector('[role="menu"]')).toBeNull();
+    expect(document.querySelectorAll('[data-call-camera-picker] [role="dialog"]:not([data-leaving])')).toHaveLength(0);
     view.done();
+  });
+
+  test('le retour matériel ferme la liste des caméras (#18314)', async () => {
+    withDevices(webcams);
+    const view = await mount({ media: 'video', cameraOn: true, localStream: videoOf('cam-1') });
+    try {
+      await view.press('[data-call-control="camera-picker"]');
+      expect(document.querySelector('[data-call-camera-picker]')).not.toBeNull();
+      expect(typeof (window.history.state as { backDismiss?: unknown } | null)?.backDismiss).toBe('string');
+      act(() => {
+        window.dispatchEvent(new PopStateEvent('popstate'));
+      });
+      expect(document.querySelector('[data-call-camera-picker] [role="dialog"]')?.hasAttribute('data-leaving')).toBe(true);
+    } finally {
+      view.done();
+    }
+  });
+
+  test('la liste entre et repart en mouvement, gardée montée le temps de son départ (#18314)', async () => {
+    withDevices(webcams);
+    const view = await mount({ media: 'video', cameraOn: true, localStream: videoOf('cam-1') });
+    try {
+      await view.press('[data-call-control="camera-picker"]');
+      const panel = () => document.querySelector('[data-call-camera-picker] [role="dialog"]');
+      expect(panel()?.hasAttribute('data-layer-motion')).toBe(true);
+      act(() => {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      });
+      expect(panel()?.hasAttribute('data-leaving')).toBe(true);
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 260));
+      });
+      expect(panel() === null).toBe(true);
+    } finally {
+      view.done();
+    }
   });
 
   test('un téléphone (caméra arrière) garde « Retourner »', async () => {

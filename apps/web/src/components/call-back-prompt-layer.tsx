@@ -1,3 +1,5 @@
+import '@/styles/call-button-press.css';
+import type { CSSProperties } from 'react';
 import { useStore } from 'zustand/react';
 
 import { MeeshyGlass } from '@/components/kit/meeshy-glass-tone';
@@ -8,6 +10,8 @@ import { callIdentityStore, type CallIdentity } from '@/lib/calls/call-notice';
 import type { StartCallRequest } from '@/lib/calls/engine';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
+import { layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
+import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 
 /**
  * **« APPELER » DANS UN ONGLET OUVERT À FROID** (#8199) — chunk à part, monté
@@ -29,9 +33,10 @@ export type CallBackPromptPanelProps = {
   readonly language: InterfaceLanguage;
   readonly onCall: () => void;
   readonly onCancel: () => void;
+  readonly leaving?: boolean;
 };
 
-export function CallBackPromptPanel({ request, language, onCall, onCancel }: CallBackPromptPanelProps) {
+export function CallBackPromptPanel({ request, language, onCall, onCancel, leaving = false }: CallBackPromptPanelProps) {
   const video = request.media === 'video';
   const question =
     request.title === ''
@@ -43,17 +48,17 @@ export function CallBackPromptPanel({ request, language, onCall, onCancel }: Cal
       aria-label={question}
       density="dense"
       className="fixed inset-x-3 z-[210] mx-auto flex max-w-md items-center gap-3 rounded-card p-3"
-      style={{ color: 'var(--color-on-media)', top: 'calc(env(safe-area-inset-top) + 3.75rem)' }}
+      {...layerMotion(leaving, { '--layer-shift': '0 -8px', color: 'var(--color-on-media)', top: 'calc(env(safe-area-inset-top) + 3.75rem)' } as CSSProperties)}
       data-call-back-prompt={request.media}
     >
       <p className="min-w-0 flex-1 truncate text-body font-semibold">{question}</p>
-      <button type="button" onClick={onCancel} className="min-h-11 rounded-full px-3 text-body font-semibold" data-call-back-prompt-action="cancel">
+      <button type="button" onClick={onCancel} className="call-button-press min-h-11 rounded-full px-3 text-body font-semibold" data-call-back-prompt-action="cancel">
         {translate(language, 'callBackPrompt.cancel')}
       </button>
       <button
         type="button"
         onClick={onCall}
-        className="min-h-11 rounded-full px-3 text-body font-semibold"
+        className="call-button-press min-h-11 rounded-full px-3 text-body font-semibold"
         style={{ background: ANSWER }}
         data-call-back-prompt-action="call"
       >
@@ -68,17 +73,20 @@ const NO_IDENTITY: CallIdentity = { title: '', avatar: null, isGroup: false };
 export default function CallBackPromptLayer() {
   const request = useStore(callBackPromptStore, (state) => state.request);
   const known = useStore(callIdentityStore, (state) => (request === null ? undefined : state.byConversation[request.conversationId]));
-  if (request === null) return null;
-  const identified = identifyCallBack(request, known ?? NO_IDENTITY);
-  if (identified.title === '') return null;
+  const identified = request === null ? null : identifyCallBack(request, known ?? NO_IDENTITY);
+  const asked = identified === null || identified.title === '' ? null : identified;
+  const { value: shown, leaving } = useLayerPresence(asked);
   const forget = () => callBackPromptStore.setState({ request: null });
+  useBackDismiss(forget, { held: true, escape: true, active: asked !== null });
+  if (shown === null) return null;
   return (
     <CallBackPromptPanel
-      request={identified}
+      request={shown}
+      leaving={leaving}
       language={currentInterfaceLanguage()}
       onCall={() => {
         forget();
-        callActions.start(identified);
+        callActions.start(shown);
       }}
       onCancel={forget}
     />

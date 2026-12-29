@@ -6,6 +6,7 @@ import { colorForName } from '@meeshy/shared/utils/conversation-colors';
 
 import { CONVERSATIONS_QUERY_KEY } from '@/lib/api/conversations';
 import { appQueryClient } from '@/lib/api/query-client';
+import { takeForm } from '@/lib/calls/call-bubble-handoff';
 import { callActions } from '@/lib/calls/call-actions';
 import { speakerColor } from '@/lib/calls/call-speaker-color';
 import type { ActiveCall } from '@/lib/calls/call-store';
@@ -92,6 +93,31 @@ const swipeThenRelease = async (active: ActiveCall) => {
     callActions.expand = original.expand;
   }
 };
+
+describe('« Réduire en bulle » laisse le cadre de la capsule à la bulle (#18314)', () => {
+  test('le bouton : la bulle part de la capsule, elle ne paraît pas ailleurs d’un coup', async () => {
+    takeForm('bubble');
+    const original = callActions.collapse;
+    let collapsed = 0;
+    callActions.collapse = () => void (collapsed += 1);
+    const host = document.createElement('div');
+    document.body.append(host);
+    const root: Root = createRoot(host);
+    try {
+      await act(async () => root.render(<CallPillBar call={call()} away={false} />));
+      const bar = host.querySelector<HTMLElement>('[data-call-pill-bar]');
+      if (bar === null) throw new Error('capsule absente');
+      bar.getBoundingClientRect = () => new DOMRect(60, 12, 240, 52);
+      act(() => host.querySelector<HTMLButtonElement>('[data-call-pill-collapse]')?.click());
+      expect(collapsed).toBe(1);
+      expect(takeForm('bubble')).toMatchObject({ left: 60, top: 12, width: 240, height: 52 });
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+      callActions.collapse = original;
+    }
+  });
+});
 
 describe('le glissé de la capsule (P18.10)', () => {
   test('hors partage, il replie la capsule en bulle, sans rouvrir l’appel', async () => {
@@ -240,6 +266,17 @@ const knowConversation = (customName: string) =>
     pages: [{ conversations: [{ id: 'c-1', type: 'direct', title: 'Amina Diallo', userPreferences: [{ customName }] }] }],
   });
 const established = (seconds: number): Partial<ActiveCall> => ({ phase: { kind: 'connected' }, connectedAt: Date.now() - seconds * 1000 });
+
+describe('les boutons ronds de la capsule s’enfoncent sous le doigt (#18314)', () => {
+  test('micro, replier et raccrocher portent `call-button-press`', () => {
+    const html = pill(call());
+    const mic = html.match(/<button[^>]*aria-label="Couper le micro"[^>]*>/)?.[0] ?? '';
+    expect(mic).toContain('call-button-press');
+    expect(tagOf(html, 'data-call-pill-collapse')).toContain('call-button-press');
+    const hangup = html.match(/<button[^>]*aria-label="Raccrocher"[^>]*>/)?.[0] ?? '';
+    expect(hangup).toContain('call-button-press');
+  });
+});
 
 describe('le verre du kit (loi 18.1)', () => {
   test('la capsule ordinaire est le verre partagé du kit, jamais une teinte opaque posée à la main', () => {

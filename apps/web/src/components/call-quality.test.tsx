@@ -1,10 +1,13 @@
-import { beforeAll, describe, expect, test } from 'bun:test';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import type { CallHeaderCapsule } from '@/lib/calls/call-header';
 import type { ActiveCall, CallMember, CallQuality } from '@/lib/calls/call-store';
 import { loadCallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { CallQualityChip } from './call-quality';
 import { CallQualityDetail } from './call-quality-detail';
@@ -362,5 +365,79 @@ describe('les alertes d’un pair (#8047)', () => {
     expect(renderToStaticMarkup(<CallScreen call={call()} canShare={false} />)).not.toContain('data-call-hold=');
     expect(renderToStaticMarkup(<CallScreen call={call({ onHold: false })} canShare={false} />)).not.toContain('data-call-hold=');
     expect(renderToStaticMarkup(<CallScreen call={call({ onHold: true, media: 'audio', cameraOn: false })} canShare={false} />)).toContain('data-call-hold=""');
+  });
+});
+
+describe('le détail de la qualité est une couche du dessus (#18314)', () => {
+  const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+  let root: Root | null = null;
+  let host: HTMLDivElement | null = null;
+
+  beforeAll(async () => {
+    await loadInterfaceCatalog('fr');
+    ensureHappyDomRegistered();
+    globals.IS_REACT_ACT_ENVIRONMENT = true;
+  });
+
+  afterAll(async () => {
+    await act(async () => {});
+    delete globals.IS_REACT_ACT_ENVIRONMENT;
+    await releaseHappyDomIfRegistered();
+  });
+
+  const openDetail = async () => {
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    root = createRoot(host);
+    const capsule: CallHeaderCapsule = { title: 'Awa', participantCount: null, duration: true, network: true };
+    await act(async () => {
+      root?.render(<CallQualityChip capsule={capsule} clock="1:23" reconnecting={false} quality={quality()} language="fr" prominent={false} />);
+    });
+    await act(async () => {
+      host?.querySelector<HTMLButtonElement>('[data-call-chip]')?.click();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    return host;
+  };
+
+  const close = async () => {
+    await act(async () => {
+      root?.unmount();
+    });
+    host?.remove();
+    host = null;
+    root = null;
+  };
+
+  test('Échap ferme le détail, le retour aussi', async () => {
+    const opened = await openDetail();
+    expect(opened.querySelector('[data-call-quality-detail]')).not.toBeNull();
+    expect(typeof (window.history.state as { backDismiss?: unknown } | null)?.backDismiss).toBe('string');
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    });
+    expect(opened.querySelector('[data-call-quality-detail]')?.hasAttribute('data-leaving')).toBe(true);
+    await close();
+
+    const reopened = await openDetail();
+    expect(reopened.querySelector('[data-call-quality-detail]')).not.toBeNull();
+    act(() => {
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(reopened.querySelector('[data-call-quality-detail]')?.hasAttribute('data-leaving')).toBe(true);
+    await close();
+  });
+
+  test('le détail entre et repart en mouvement, gardé monté le temps de son départ', async () => {
+    const opened = await openDetail();
+    const detail = () => opened.querySelector('[data-call-quality-detail]');
+    expect(detail()?.hasAttribute('data-layer-motion')).toBe(true);
+    act(() => opened.querySelector<HTMLButtonElement>('[data-call-quality-close]')?.click());
+    expect(detail()?.hasAttribute('data-leaving')).toBe(true);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 260));
+    });
+    expect(detail() === null).toBe(true);
+    await close();
   });
 });

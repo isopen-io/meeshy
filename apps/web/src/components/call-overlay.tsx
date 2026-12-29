@@ -1,4 +1,4 @@
-import { lazy } from 'react';
+import { lazy, useRef } from 'react';
 import { useStore } from 'zustand/react';
 
 import { OptionalChunk } from '@/components/optional-chunk';
@@ -94,10 +94,13 @@ export function CallOverlay() {
   const call = useStore(callStore, (state) => state.call);
   const waiting = useStore(callStore, (state) => state.waiting);
   const notice = useStore(callStore, (state) => state.notice);
+  /* Une fois venu, le second appel reste monté : son bandeau et le refus repartent en fondu (#18314). */
+  const second = useRef(false);
+  if (waiting !== null || notice !== null) second.current = true;
   return (
     <>
       {call === null ? null : <ActiveCallView call={call} />}
-      {waiting === null && notice === null ? null : (
+      {!second.current ? null : (
         <OptionalChunk>
           <SecondCallLayer waiting={waiting} busy={notice !== null} />
         </OptionalChunk>
