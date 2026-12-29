@@ -38,16 +38,9 @@ struct WidgetPreviewView: View {
 
     private var recentConversations: [Conversation] { Self.recent(conversationListViewModel.conversations, scope: scope) }
 
-    /// Les trois plus récentes que le widget publie : un chat rangé dans le Kernel n'en est pas (#26777).
+    /// Les trois plus récentes que le widget publie : ni un chat protégé (#26791), ni un chat du Kernel (#26777).
     static func recent(_ conversations: [Conversation], scope: ConversationListScope) -> [Conversation] {
-        Array(scope.nameable(conversations).filter(\.isActive).sorted { $0.lastMessageAt > $1.lastMessageAt }.prefix(3))
-    }
-
-    /// La ligne sous le nom : un chat protégé dit son cadenas, jamais son dernier message (#11387).
-    static func previewLine(of conversation: Conversation, scope: ConversationListScope, preferredLanguages: [String]) -> String? {
-        scope.isPutAway(conversation.id)
-            ? ConversationLockedPreviewLine.label
-            : OutsidePreview.lastMessage(of: conversation, preferredLanguages: preferredLanguages)
+        Array(conversations.filter { $0.isActive && !scope.isPutAway($0.id) }.sorted { $0.lastMessageAt > $1.lastMessageAt }.prefix(3))
     }
 
     // MARK: - Body
@@ -258,7 +251,7 @@ struct WidgetPreviewView: View {
                     // `WidgetDataManager.publishConversations` publie dans
                     // l'App Group, donc la même résolution de langue.
                     // Un message qui disparaît n'y laisse que son libellé (#9622).
-                    if let preview = Self.previewLine(of: conv, scope: scope, preferredLanguages: preferredContentLanguages), !preview.isEmpty {
+                    if let preview = OutsidePreview.lastMessage(of: conv, preferredLanguages: preferredContentLanguages), !preview.isEmpty {
                         Text(preview)
                             .font(MeeshyFont.relative(MeeshyFont.smallSize))
                             .foregroundStyle(theme.textMuted)

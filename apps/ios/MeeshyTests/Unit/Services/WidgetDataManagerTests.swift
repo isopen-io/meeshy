@@ -607,7 +607,7 @@ final class WidgetDataManagerTests: XCTestCase {
         )
     }
 
-    // MARK: - #11387 — une conversation verrouillée ne sort pas son contenu
+    // MARK: - #11387, #26791 — une conversation verrouillée ne sort ni son contenu ni son nom
 
     @MainActor
     private final class LockedIds {
@@ -639,14 +639,50 @@ final class WidgetDataManagerTests: XCTestCase {
         )
     }
 
-    func test_publishConversations_lockedConversation_publishesTheLockLabel_neverItsLastMessage() throws {
+    /// L'écran d'accueil se voit sans ouvrir l'app : un chat protégé n'y paraît pas, pas même par son nom.
+    func test_publishConversations_lockedConversation_isNotOnTheWidget() throws {
         let locked = LockedIds()
         locked.ids = ["conv-1"]
         let (sut, defaults) = try makeLockSUT(locked: locked)
 
         sut.publishConversations([makeSecretConversation()])
 
-        XCTAssertEqual(try publishedPreviews(from: defaults), [ConversationLockedPreviewLine.label])
+        XCTAssertEqual(try publishedPreviews(from: defaults), [])
+    }
+
+    /// Le partage, lui, le propose encore : on lui envoie une photo sans le sortir de sa protection.
+    func test_publishConversations_lockedConversation_isStillAShareDestination() async throws {
+        let locked = LockedIds()
+        locked.ids = ["conv-1"]
+        let (sut, defaults) = try makeLockSUT(locked: locked)
+
+        sut.publishConversations([makeSecretConversation()])
+
+        let deadline = Date().addingTimeInterval(10)
+        while defaults.data(forKey: ShareDirectorySnapshot.defaultsKey) == nil, Date() < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let snapshot = ShareDirectorySnapshot.decoded(from: defaults.data(forKey: ShareDirectorySnapshot.defaultsKey))
+        XCTAssertEqual(snapshot?.conversations.map(\.id), ["conv:conv-1"])
+    }
+
+    /// Les favoris nourrissent leur widget et les suggestions de Siri : un contact épinglé puis protégé en sort aussitôt.
+    func test_publishFavoriteContacts_leavesTheProtectedOnesOut_andFollowsTheLocks() throws {
+        let locked = LockedIds()
+        let (sut, defaults) = try makeLockSUT(locked: locked)
+        let conversations = [makeDirectConversation(id: "conv-1", title: "Alice"), makeDirectConversation(id: "conv-2", title: "Bob")]
+        func favorites() throws -> [String] {
+            let data = try XCTUnwrap(defaults.data(forKey: "favorite_contacts"))
+            return try JSONDecoder().decode([WidgetFavoriteContact].self, from: data).map(\.name)
+        }
+        sut.publishConversations(conversations)
+        sut.publishFavoriteContacts(conversations)
+        XCTAssertEqual(try favorites(), ["Alice", "Bob"])
+
+        locked.ids = ["conv-1"]
+        sut.republishForContentLocks()
+
+        XCTAssertEqual(try favorites(), ["Bob"])
     }
 
     /// Rangé dans le Kernel (#26777), le chat quitte l'écran d'accueil et la feuille de partage : même son nom n'en sort plus.
@@ -685,7 +721,7 @@ final class WidgetDataManagerTests: XCTestCase {
 
         locked.ids = ["conv-1"]
         sut.republishForContentLocks()
-        XCTAssertEqual(try publishedPreviews(from: defaults), [ConversationLockedPreviewLine.label])
+        XCTAssertEqual(try publishedPreviews(from: defaults), [])
 
         locked.ids = []
         sut.republishForContentLocks()

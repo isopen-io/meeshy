@@ -276,14 +276,13 @@ final class ConversationShelvesTests: XCTestCase {
         XCTAssertEqual(code.components(separatedBy: "ShareRecipient(conversation:").count - 1, 1)
     }
 
-    /// L'aperçu du widget dit d'un chat protégé son cadenas, jamais son dernier message, et ignore un chat du Kernel.
-    func test_widgetPreview_neverShowsAProtectedMessage_norAKernelChat() {
+    /// L'aperçu montre ce que le widget publie : ni un chat protégé, pas même son nom, ni un chat du Kernel.
+    func test_widgetPreview_showsNeitherAProtectedChat_norAKernelChat() {
         let secret = Conversation(id: "code", identifier: "code", type: .group, title: "code", lastMessagePreview: "Mot de passe : 1234")
         let scope = ConversationListScope(protected: ["code"], inKernel: ["coffre"])
 
-        XCTAssertEqual(WidgetPreviewView.recent([makeConversation("coffre"), secret], scope: scope).map(\.id), ["code"])
-        XCTAssertEqual(WidgetPreviewView.previewLine(of: secret, scope: scope, preferredLanguages: []), ConversationLockedPreviewLine.label)
-        XCTAssertEqual(WidgetPreviewView.previewLine(of: secret, scope: ConversationListScope(), preferredLanguages: []), "Mot de passe : 1234")
+        XCTAssertEqual(WidgetPreviewView.recent([makeConversation("coffre"), secret, makeConversation("libre")], scope: scope).map(\.id), ["libre"])
+        XCTAssertEqual(WidgetPreviewView.recent([secret], scope: ConversationListScope()).map(\.id), ["code"])
     }
 
     // MARK: - Ce que disent les entrées
