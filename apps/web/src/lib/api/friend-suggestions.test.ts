@@ -33,7 +33,7 @@ const wire = (overrides: Readonly<Record<string, unknown>> = {}) => ({
   suggestions: [
     {
       id: 'u-lea',
-      username: 'lea.martin',
+      username: 'lea_martin',
       displayName: 'Léa Martin',
       avatarUrl: null,
       reasons: [
@@ -69,7 +69,7 @@ describe('le décodeur du web lit ce que le contrat partagé accepte', () => {
       suggestions: [
         {
           id: 'u-lea',
-          username: 'lea.martin',
+          username: 'lea_martin',
           displayName: 'Léa Martin',
           avatarUrl: 'https://cdn.meeshy.me/a.jpg',
           reasons: [{ kind: 'mutual-friends', count: 3 }],

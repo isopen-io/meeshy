@@ -225,7 +225,7 @@ describe('la feuille montre la personne, ses gestes, et la porte vers la page', 
 
   test('sur un compte bloqué, la feuille montre le même état que la page : « Débloquer », « Signaler aussi », « Ce qui reste » (#21806)', async () => {
     appQueryClient.setQueryData(sharedConversationsQueryKey('u-yann'), []);
-    const el = await mount(<ProfilePeekSheet username="yann.legoff" onClose={() => {}} />);
+    const el = await mount(<ProfilePeekSheet username="yann_legoff" onClose={() => {}} />);
     for (let round = 0; round < 10 && el.querySelector('[data-profile-blocked]') === null; round += 1) await settleRound();
     const block = el.querySelector('[data-profile-blocked] [data-kit-state-block]');
     expect(block?.getAttribute('data-kind')).toBe('denied');
@@ -236,7 +236,7 @@ describe('la feuille montre la personne, ses gestes, et la porte vers la page', 
   test('sur un compte bloqué, la feuille porte aussi la rangée « conversations en commun » de la page (#21915)', async () => {
     const shared = sharedConversationsWith('u-kwame');
     appQueryClient.setQueryData(sharedConversationsQueryKey('u-yann'), shared);
-    const el = await mount(<ProfilePeekSheet username="yann.legoff" onClose={() => {}} />);
+    const el = await mount(<ProfilePeekSheet username="yann_legoff" onClose={() => {}} />);
     for (let round = 0; round < 10 && el.querySelector('[data-profile-blocked-shared]') === null; round += 1) await settleRound();
     const row = el.querySelector('[data-profile-blocked-remains] [data-profile-blocked-shared]');
     expect(row?.getAttribute('data-profile-blocked-shared')).toBe(String(shared.length));

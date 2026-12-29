@@ -33,15 +33,15 @@ const person = (id: string, username: string, displayName: string, avatar: strin
 });
 
 export const FIXTURE_PEOPLE = {
-  amina: person('u-amina', 'amina.diallo', 'Amina Diallo'),
-  kwame: person('u-kwame', 'kwame.mensah', 'Kwame Mensah'),
-  fatou: person('u-fatou', 'fatou.ba', 'Fatou Bâ'),
-  chloe: person('u-chloe', 'chloe.dubois', 'Chloé Dubois'),
-  bruno: person('u-bruno', 'bruno.laurent', 'Bruno Laurent'),
-  yann: person('u-yann', 'yann.legoff', 'Yann Le Goff'),
-  lea: person('u-lea', 'lea.martin', 'Léa Martin'),
+  amina: person('u-amina', 'amina_diallo', 'Amina Diallo'),
+  kwame: person('u-kwame', 'kwame_mensah', 'Kwame Mensah'),
+  fatou: person('u-fatou', 'fatou_ba', 'Fatou Bâ'),
+  chloe: person('u-chloe', 'chloe_dubois', 'Chloé Dubois'),
+  bruno: person('u-bruno', 'bruno_laurent', 'Bruno Laurent'),
+  yann: person('u-yann', 'yann_legoff', 'Yann Le Goff'),
+  lea: person('u-lea', 'lea_martin', 'Léa Martin'),
   /** LE CONTRE-TÉMOIN : un compte SANS photo — la surface doit y rendre ses initiales. */
-  idris: person('u-idris', 'idris.sow', 'Idris Sow', null),
+  idris: person('u-idris', 'idris_sow', 'Idris Sow', null),
 } as const;
 
 const VIEWER_PARTY = person(VIEWER_ID, 'vous', 'Vous');

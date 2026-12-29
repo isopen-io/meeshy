@@ -29,7 +29,7 @@ const BARE = { languages: [], countryCode: null, bannerUrl: null, accentColor: n
 const lea: FriendSuggestion = {
   ...BARE,
   id: 'u-lea',
-  username: 'lea.martin',
+  username: 'lea_martin',
   displayName: 'Léa Martin',
   avatarUrl: null,
   reasons: [
@@ -73,7 +73,7 @@ describe('la bande', () => {
   test('une carte : la personne ouvre son profil, dit sa raison la PLUS FORTE, et aucune présence', () => {
     const html = strip([{ suggestion: lea, relationship: { kind: 'none' } }]);
     const profile = html.match(/<a [^>]*data-suggestion-profile[^>]*>/)?.[0] ?? '';
-    expect(profile).toContain('href="/u/lea.martin"');
+    expect(profile).toContain('href="/u/lea_martin"');
     expect(html).toContain('Léa Martin');
     expect(html).toContain('data-suggestion-reason="mutual-friends"');
     expect(html).toContain('3 amis en commun');

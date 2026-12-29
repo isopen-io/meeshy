@@ -248,9 +248,9 @@ describe('mentionner une personne', () => {
 
   test('chercher, choisir : « @pseudo » est posé ; le double toucher change sa variante ; publier la déclare PINNED', async () => {
     const { host, drafts, bench } = studio();
-    await choose(host, 'Bruno', 'bruno.laurent');
+    await choose(host, 'Bruno', 'bruno_laurent');
     const [badge] = layers(drafts);
-    expect(badge).toMatchObject({ text: '@bruno.laurent', mention: { username: 'bruno.laurent' } });
+    expect(badge).toMatchObject({ text: '@bruno_laurent', mention: { username: 'bruno_laurent' } });
     await doubleTap(host, badge!.id);
     expect(layers(drafts)[0]).toMatchObject({ color: '4338CA', background: 'FFFFFF' });
     click(publishButton(host));

@@ -140,7 +140,7 @@ const LIVE_TRANSCRIPTION_ES = {
 
 const liveTyping = (userId: 'u-kwame' | 'u-fatou', isTyping: boolean) => ({
   userId,
-  username: userId === 'u-kwame' ? 'kwame.mensah' : 'fatou.ba',
+  username: userId === 'u-kwame' ? 'kwame_mensah' : 'fatou_ba',
   ...(isTyping ? { displayName: userId === 'u-kwame' ? 'Kwame Mensah' : 'Fatou Bâ' } : {}),
   conversationId: LIVE_CONVERSATION_ID,
   isTyping,
@@ -172,7 +172,7 @@ const liveMediaArrival = (params: {
       id: params.id,
       conversationId: LIVE_CONVERSATION_ID,
       senderId: 'u-kwame',
-      sender: { id: 'u-kwame', username: 'kwame.mensah', displayName: 'Kwame Mensah' },
+      sender: { id: 'u-kwame', username: 'kwame_mensah', displayName: 'Kwame Mensah' },
       content: '',
       originalLanguage: 'fr',
       messageType: 'image',
@@ -247,7 +247,7 @@ const PILL_CALL_AT_MS = 121_000;
 
 const pillCreatedAt = (atMs: number): string => new Date(Date.parse(LIVE_3_CREATED_AT) + atMs).toISOString();
 
-const KWAME_SENDER = { id: 'u-kwame', username: 'kwame.mensah', displayName: 'Kwame Mensah' } as const;
+const KWAME_SENDER = { id: 'u-kwame', username: 'kwame_mensah', displayName: 'Kwame Mensah' } as const;
 
 const pillArrival = (params: { readonly id: string; readonly atMs: number; readonly body: Record<string, unknown> }): ScheduledFixtureEvent => ({
   kind: 'once',
@@ -528,7 +528,7 @@ const SCHEDULE: readonly ScheduledFixtureEvent[] = [
     event: SERVER_EVENTS.TYPING_START,
     payload: {
       userId: 'u-amina',
-      username: 'amina.diallo',
+      username: 'amina_diallo',
       displayName: 'Amina Diallo',
       conversationId: CONVERSATION_ID,
       isTyping: true,

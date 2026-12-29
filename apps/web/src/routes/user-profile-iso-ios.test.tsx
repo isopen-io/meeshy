@@ -110,7 +110,7 @@ describe('le sélecteur des faces vit en bas, en verre, hors du défilement (iOS
   });
 
   test('sur une fiche bloquée, aucune barre', async () => {
-    const el = await mount('yann.legoff');
+    const el = await mount('yann_legoff');
     expect(el.querySelector('[data-profile-faces-bar]')).toBeNull();
   });
 });

@@ -116,7 +116,7 @@ describe('le profil public depuis Découvrir (#6396)', () => {
     });
     await attendre(() => container.querySelector('[data-person="u-amina"] [data-person-open]') !== null);
     await taper(container.querySelector('[data-person="u-amina"] [data-person-open]'));
-    await feuillePour('amina.diallo');
+    await feuillePour('amina_diallo');
     expect(window.location.pathname).toBe('/discover');
   });
 
@@ -146,7 +146,7 @@ describe('le profil public depuis Découvrir (#6396)', () => {
     await taper(container.querySelector('[data-friends-chip="all"]'));
     await attendre(() => container.querySelector('[data-request="fx-fr-amina"] a.avatar-profile-link') !== null);
     await taper(container.querySelector('[data-request="fx-fr-amina"] a.avatar-profile-link'));
-    await feuillePour('amina.diallo');
+    await feuillePour('amina_diallo');
     expect(window.location.pathname).toBe('/discover');
     await fermerFeuille();
     expect(container.querySelector('[data-request="fx-fr-amina"]')).not.toBeNull();
@@ -158,7 +158,7 @@ describe('le profil public depuis Découvrir (#6396)', () => {
     await taper(container.querySelector('[data-friends-chip="all"]'));
     await attendre(() => container.querySelector('[data-request="fx-fr-chloe"] a.avatar-profile-link') !== null);
     await taper(container.querySelector('[data-request="fx-fr-chloe"] a.avatar-profile-link'));
-    await feuillePour('chloe.dubois');
+    await feuillePour('chloe_dubois');
     expect(window.location.pathname).toBe('/discover');
   });
 
@@ -166,7 +166,7 @@ describe('le profil public depuis Découvrir (#6396)', () => {
     await ouvrirDiscover('/discover?onglet=blocked');
     await attendre(() => container.querySelector('[data-blocked="u-yann"] a.avatar-profile-link') !== null);
     await taper(container.querySelector('[data-blocked="u-yann"] a.avatar-profile-link'));
-    await feuillePour('yann.legoff');
+    await feuillePour('yann_legoff');
     expect(window.location.pathname).toBe('/discover');
     expect(window.location.search).toBe('?onglet=blocked');
     await fermerFeuille();
@@ -174,16 +174,16 @@ describe('le profil public depuis Découvrir (#6396)', () => {
   });
 
   test('l’adresse publique /u/$username rend la fiche', async () => {
-    await ouvrirAdresse('/u/$username', () => import('./user-profile'), '/u/amina.diallo');
+    await ouvrirAdresse('/u/$username', () => import('./user-profile'), '/u/amina_diallo');
     await attendre(() => container.textContent?.includes('Amina Diallo') ?? false);
     expect(container.textContent).toContain('Amina Diallo');
-    expect(window.location.pathname).toBe('/u/amina.diallo');
+    expect(window.location.pathname).toBe('/u/amina_diallo');
   });
 
   test('l’adresse courte /@$username rend la même fiche', async () => {
-    await ouvrirAdresse('/@$username', () => import('./user-profile-shortcut'), '/@amina.diallo');
+    await ouvrirAdresse('/@$username', () => import('./user-profile-shortcut'), '/@amina_diallo');
     await attendre(() => container.textContent?.includes('Amina Diallo') ?? false);
     expect(container.textContent).toContain('Amina Diallo');
-    expect(window.location.pathname).toBe('/@amina.diallo');
+    expect(window.location.pathname).toBe('/@amina_diallo');
   });
 });
