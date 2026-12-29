@@ -132,7 +132,7 @@ export function ConversationPreviewSheet({
   const disc = 'grid size-11 shrink-0 place-items-center rounded-full focus-visible:outline-2';
   const discStyle: CSSProperties = { color: 'var(--color-ios-on-brand)', outlineColor: 'var(--color-ios-brand)' };
   const discFace = (child: ReactNode) => (
-    <span className="glass grid size-8 place-items-center rounded-full" style={{ color: 'var(--color-ios-ink)' }}>
+    <span className="glass glass-touch grid size-8 place-items-center rounded-full" style={{ color: 'var(--color-ios-ink)' }}>
       {child}
     </span>
   );

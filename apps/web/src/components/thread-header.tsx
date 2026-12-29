@@ -42,6 +42,7 @@ import { Link } from '@/routes/route-table';
 import { useAuthorMood, useAuthorMoodPostId } from '@/lib/view/use-author-moods';
 import { useIsHere, useIsHereActive, useIsHereFocused } from '@/lib/view/use-conversation-viewing';
 import { useConversationEngagement } from '@/lib/view/use-conversation-engagement';
+import { returnToOrigin } from '@/lib/view/header-back';
 import { headerFlameShown } from '@/lib/view/header-memory';
 import { isWide, subscribeWide } from '@/lib/view/split-query';
 import { useGuestFocus, useSpeaksAsGuest } from '@/lib/view/guest-focus';
@@ -380,6 +381,8 @@ export function ThreadHeader({
         {preview || focus ? null : (
           <Link
             to="list"
+            replace
+            onClick={wide ? undefined : returnToOrigin}
             data-thread-back=""
             className="flex h-11 min-w-11 shrink-0 items-center gap-1 rounded-chip pe-1"
             style={{ color: 'var(--accent)' }}

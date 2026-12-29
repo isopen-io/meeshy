@@ -283,7 +283,7 @@ export function ThreadMessageSheets({
                 onReport: messageMenu.reportOf(detailFor),
               }}
               create={{
-                onCompose: composable === undefined || composable === null ? null : () => void composeWithAttachment(composable, announce),
+                onCompose: composable === undefined || composable === null ? null : (stillWanted) => composeWithAttachment(composable, announce, stillWanted),
                 onImage: imageable ? () => messageMenu.setExportFor({ messageId: detailFor, quick: false }) : null,
               }}
               onClose={() => messageMenu.setDetailFor(null)}
@@ -377,10 +377,12 @@ export function ThreadMessageSheets({
  * (`viewer-media-actions.tsx`, #6303) : la pièce en fichier, posée en graine
  * du studio, puis le studio. Un échec se dit, jamais un bouton muet.
  */
-async function composeWithAttachment(attachment: Attachment, announce: (message: string) => void): Promise<void> {
+async function composeWithAttachment(attachment: Attachment, announce: (message: string) => void, stillWanted: () => boolean): Promise<void> {
   const language = currentInterfaceLanguage();
   const { fetchCardMediaBlob } = await import('@/lib/export/message-card-fetch');
   const blob = await fetchCardMediaBlob(attachment.fileUrl, attachment.id).catch(() => null);
+  /* Feuille refermée pendant l'attente (#18317) : le lecteur est resté dans le fil, on ne l'en sort pas. */
+  if (!stillWanted()) return;
   if (blob === null) {
     announce(translate(language, 'media.viewer.compose_failed'));
     return;
