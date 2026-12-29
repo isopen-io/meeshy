@@ -32,6 +32,9 @@ import Combine
 /// de l'application, et le flux invité (aucune liste de conversations) se dit
 /// `nil` sans cas particulier — les entrées de frappe disparaissent, le reste
 /// de la pastille fonctionne à l'identique.
+///
+/// `hides` : une conversation protégée (code, Kernel) ne s'annonce jamais dans
+/// l'app (#26802) — qui y écrit non plus. La bannière lui remet le verrou.
 @MainActor
 final class TypingEntriesSource: ObservableObject {
     // iOS 26.1 : deinit synthétisée ISOLÉE (SE-0466, isolation MainActor par
@@ -45,7 +48,7 @@ final class TypingEntriesSource: ObservableObject {
 
     private var cancellable: AnyCancellable?
 
-    init(publisher: AnyPublisher<[String: String], Never>?) {
+    init(publisher: AnyPublisher<[String: String], Never>?, hides: @escaping @MainActor (_ conversationId: String) -> Bool = { _ in false }) {
         guard let publisher else { return }
         // `receive(on:)` volontairement ABSENT : l'amont est déjà `@MainActor`
         // (`ConversationListViewModel`), et un saut de file retarderait d'un
@@ -54,7 +57,7 @@ final class TypingEntriesSource: ObservableObject {
         // courante à la souscription — c'est ce qui affiche la frappe DÉJÀ en
         // cours au moment où la bannière se monte.
         cancellable = publisher.sink { [weak self] users in
-            self?.typingUsers = users
+            self?.typingUsers = users.filter { !hides($0.key) }
         }
     }
 }

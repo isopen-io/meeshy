@@ -36,8 +36,8 @@ final class Router: ObservableObject {
     /// Le verrou PIN des conversations, interrogé à la porte (#11386).
     private let locks: ConversationLockGating
 
-    /// Mène aux chats rangés dans le Kernel, derrière son code (#26777).
-    private let showsKernelChats: @MainActor () -> Void
+    /// Ouvre le Kernel, derrière son code, pour le chat rangé qu'on demande : ouvert, il remet la demande (#26777, #26802).
+    private let opensInKernel: @MainActor (KernelConversationRequest) -> Void
 
     /// L'ouverture retenue par le verrou, que la racine présente avec la
     /// feuille du PIN (`ConversationLockGateLayer`). `nil` : aucune.
@@ -51,12 +51,12 @@ final class Router: ObservableObject {
     init(refusesProfiles: Bool = false,
          surfaces: PresentedSurfaceRegistryProviding = PresentedSurfaceRegistry.shared,
          locks: ConversationLockGating = ConversationLockManager.shared,
-         showsKernelChats: @escaping @MainActor () -> Void = { KernelOpenPresenter.shared.open(on: .chats) },
+         opensInKernel: @escaping @MainActor (KernelConversationRequest) -> Void = { KernelOpenPresenter.shared.open(on: .chats, for: $0) },
          surfaceHandoff: Duration = .milliseconds(400)) {
         self.refusesProfiles = refusesProfiles
         self.surfaces = surfaces
         self.locks = locks
-        self.showsKernelChats = showsKernelChats
+        self.opensInKernel = opensInKernel
         self.surfaceHandoff = surfaceHandoff
     }
 
@@ -175,13 +175,7 @@ final class Router: ObservableObject {
         }
         clearPresentedSurfaces { [weak self] beneathClosingSurface in
             self?.admitConversation(conversation) { [weak self] in
-                guard beneathClosingSurface else {
-                    self?.place(route)
-                    return
-                }
-                var transaction = Transaction()
-                transaction.disablesAnimations = true
-                withTransaction(transaction) { self?.place(route) }
+                Self.pose(beneathClosingSurface: beneathClosingSurface) { self?.place(route) }
             }
         }
     }
@@ -516,19 +510,65 @@ final class Router: ObservableObject {
     /// Une conversation déjà dans la pile, ou déjà à l'écran (`alreadyShowing`,
     /// la colonne de détail de l'iPad), a déjà passé la porte : un saut vers
     /// elle ne redemande rien. Sinon le verrou répond ; retenue, l'ouverture
-    /// attend le PIN dans `pendingLockedOpening`. Rangée dans le Kernel, elle ne
-    /// s'ouvre que de là : on y mène, et l'ouverture demandée s'abandonne (#26777).
+    /// attend son code (`withhold`).
     func admitConversation(_ conversation: Conversation,
                            alreadyShowing: Bool = false,
                            then open: @escaping @MainActor () -> Void) {
         guard alreadyShowing || isStacked(conversation.id) || locks.admitsOpening(conversation.id) else {
-            pendingLockedOpening = LockedConversationOpening(conversation: conversation, open: open)
-            guard locks.opensThroughKernel(conversation.id) else { return }
-            abandonLockedOpening()
-            showsKernelChats()
-            return
+            return withhold(conversation, then: open)
         }
         open()
+    }
+
+    /// Le code se demande une fois l'écran libéré : posé sur une surface qui part, il partirait avec elle, et la
+    /// notification touchée ne mènerait nulle part (#26802).
+    private func withhold(_ conversation: Conversation, then open: @escaping @MainActor () -> Void) {
+        let intent = setIntentAside(for: conversation.id)
+        presentationAwaitingSurfaces = { [weak self] in self?.askCode(for: conversation, resuming: intent, then: open) }
+        runPresentationAwaitingSurfaces()
+    }
+
+    /// Protégée : la feuille de son code. Rangée dans le Kernel : le code du Kernel, qui remet la demande une fois ouvert.
+    /// Elle repasse alors par la porte — le Kernel l'a admise ; ou il n'existe plus, et elle redemande son propre code.
+    private func askCode(for conversation: Conversation, resuming intent: WithheldConversationIntent,
+                         then open: @escaping @MainActor () -> Void) {
+        guard locks.opensThroughKernel(conversation.id) else {
+            pendingLockedOpening = LockedConversationOpening(conversation: conversation) { [weak self] in
+                self?.resume(intent)
+                open()
+            }
+            return
+        }
+        opensInKernel(KernelConversationRequest(conversationId: conversation.id) { [weak self] in
+            self?.clearPresentedSurfaces { [weak self] beneathKernel in
+                self?.resume(intent)
+                self?.admitConversation(conversation) { Self.pose(beneathClosingSurface: beneathKernel, open) }
+            }
+        })
+    }
+
+    private func setIntentAside(for conversationId: String) -> WithheldConversationIntent {
+        var intent = WithheldConversationIntent(reply: pendingReplyContext, filePicker: pendingFilePicker)
+        pendingReplyContext = nil
+        pendingFilePicker = nil
+        intent.composerDoor = consumePendingComposerDoor(for: conversationId)
+            .map { ConversationComposerDoorRequest(conversationId: conversationId, door: $0) }
+        if landsOnMessage(in: conversationId), let messageId = pendingHighlightMessageId {
+            intent.highlight = (messageId, pendingHighlightConversationId)
+            pendingHighlightMessageId = nil
+            pendingHighlightConversationId = nil
+        }
+        return intent
+    }
+
+    private func resume(_ intent: WithheldConversationIntent) {
+        if let reply = intent.reply { pendingReplyContext = reply }
+        if let filePicker = intent.filePicker { pendingFilePicker = filePicker }
+        if let composerDoor = intent.composerDoor { pendingComposerDoor = composerDoor }
+        if let highlight = intent.highlight {
+            pendingHighlightMessageId = highlight.messageId
+            pendingHighlightConversationId = highlight.conversationId
+        }
     }
 
     /// Le PIN est donné : l'ouverture retenue reprend — à condition que le
@@ -541,17 +581,10 @@ final class Router: ObservableObject {
     }
 
     /// PIN abandonné : l'ouverture part, et avec elle ce que l'appelant avait
-    /// déjà armé pour elle — réponse à une story, cible d'un saut — pour que
-    /// rien ne s'applique à la prochaine conversation ouverte.
+    /// armé pour elle (`WithheldConversationIntent`).
     func abandonLockedOpening() {
-        guard let opening = pendingLockedOpening else { return }
+        guard pendingLockedOpening != nil else { return }
         pendingLockedOpening = nil
-        pendingReplyContext = nil
-        pendingFilePicker = nil
-        _ = consumePendingComposerDoor(for: opening.conversation.id)
-        guard landsOnMessage(in: opening.conversation.id) else { return }
-        pendingHighlightMessageId = nil
-        pendingHighlightConversationId = nil
     }
 
     func isStacked(_ conversationId: String) -> Bool {
@@ -585,13 +618,15 @@ final class Router: ObservableObject {
         // mutations rapprochees → "NavigationRequestObserver tried to update
         // multiple times per frame". `NavigationStack(path:)` recoit
         // desormais une transition atomique.
-        guard beneathClosingSurface else {
-            path = [.conversation(conversation)]
-            return
-        }
+        Self.pose(beneathClosingSurface: beneathClosingSurface) { path = [.conversation(conversation)] }
+    }
+
+    /// Sous une surface qui part, la cible se pose sans animation : c'est la fermeture qui la révèle.
+    private static func pose(beneathClosingSurface: Bool, _ open: @MainActor () -> Void) {
+        guard beneathClosingSurface else { return open() }
         var transaction = Transaction()
         transaction.disablesAnimations = true
-        withTransaction(transaction) { path = [.conversation(conversation)] }
+        withTransaction(transaction) { open() }
     }
 
     /// Replaces the whole nav stack with a single route. On iPhone this is ONE

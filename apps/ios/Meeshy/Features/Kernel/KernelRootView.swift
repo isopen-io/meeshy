@@ -24,6 +24,8 @@ struct KernelRootView: View {
     var hostOwnsExit = false
     @State private var destroying = false
     @Environment(\.scenePhase) private var scenePhase
+    /// Le chat pour lequel on ouvre ce Kernel (#26802).
+    @Environment(\.kernelConversationRequest) private var asked
 
     var body: some View {
         content
@@ -39,8 +41,17 @@ struct KernelRootView: View {
             .environment(\.kernelHoldsKept, model.servesMessages)
             // Sans Kernel, ce qu'il rangeait serait introuvable : les chats redeviennent protégés, avec leur code (#26777).
             .adaptiveOnChange(of: KernelChatsShelf.isGone(model.phase), initial: true) { _, gone in
-                if gone { ConversationLockManager.shared.releaseKernelConversations() }
+                guard gone else { return }
+                ConversationLockManager.shared.releaseKernelConversations()
+                openAskedChat()
             }
+            .adaptiveOnChange(of: model.isOpen, initial: true) { _, isOpen in if isOpen { openAskedChat() } }
+    }
+
+    /// Ouvert, le Kernel remet aussitôt le chat qu'une notification demandait. Disparu, il le remet aussi : ce chat-là
+    /// redemande alors son propre code.
+    private func openAskedChat() {
+        KernelChatOpening(leaving: model, closeHost: onGoToChats ?? onLeave).serve(asked)
     }
 
     @ViewBuilder private var content: some View {
@@ -68,7 +79,7 @@ struct KernelRootView: View {
     @ViewBuilder private var phaseContent: some View {
         switch model.phase {
         case .loading:
-            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            KernelHandOffView()
         case .unavailable:
             KernelUnavailableView()
         case .failed(let message):
@@ -81,10 +92,18 @@ struct KernelRootView: View {
             KernelLockoutView(until: until, failures: failures, isInterrupted: interrupted, onElapsed: { Task { await model.pauseElapsed() } }) { destroying = true }
         case .destroyed(let at, let cause):
             KernelDestroyedView(at: at, cause: cause) { model.setupInProgress = true }
+        case .open where asked?.isPending == true:
+            // Le fil arrive : l'accueil du Kernel ne passe pas devant lui.
+            KernelHandOffView()
         case .open:
             KernelHomeView(model: model, mode: mode, showsExit: !hostOwnsExit, onExit: onLeave)
         }
     }
+}
+
+/// L'instant où le Kernel n'a rien à montrer : son état se lit, ou le chat demandé arrive.
+private struct KernelHandOffView: View {
+    var body: some View { ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity) }
 }
 
 struct KernelUnavailableView: View {

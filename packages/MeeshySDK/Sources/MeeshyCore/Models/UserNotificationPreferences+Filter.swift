@@ -109,9 +109,10 @@ public extension UserNotificationPreferences {
     /// respecter à l'intérieur de l'app. Les retirer aussi ferait de ces
     /// bascules des contrôles sans effet.
     ///
-    /// L'appelant garde une exception, qu'aucune préférence ne porte : la
+    /// L'appelant garde deux exceptions, qu'aucune préférence ne porte : la
     /// conversation OUVERTE ne se signale jamais — son contenu est déjà à
-    /// l'écran (`NotificationToastManager.handleNewNotification`).
+    /// l'écran — et la conversation PROTÉGÉE (code, Kernel) non plus, directe
+    /// ou de groupe (#26802, `NotificationToastManager.handleNewNotification`).
     func allowsInAppBanner(type: MeeshyNotificationType) -> Bool {
         isTypeEnabled(type)
     }

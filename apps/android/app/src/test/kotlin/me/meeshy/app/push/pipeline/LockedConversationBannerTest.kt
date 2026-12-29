@@ -70,12 +70,12 @@ class LockedConversationBannerTest {
         ids.forEach { store.setLock(it, "1234") }
     }
 
-    private fun pipeline(locks: ConversationLockStore) = PushNotificationPipeline(
+    private fun pipeline(locks: ConversationLockStore, appInForeground: Boolean = false) = PushNotificationPipeline(
         context = context,
         preferencesStore = InMemoryNotificationPreferencesStore(),
         activeConversationStore = ActiveConversationStore(),
         environment = object : PushEnvironment {
-            override fun isAppInForeground() = false
+            override fun isAppInForeground() = appInForeground
             override fun isSocketConnected() = false
             override fun interruptionFilter() = 1
             override suspend fun localUnreadConversations(): Int? = null
@@ -152,6 +152,17 @@ class LockedConversationBannerTest {
         assertThat(banner.extras.containsKey(NotificationCompat.EXTRA_PICTURE)).isFalse()
         assertThat(banner.getLargeIcon()).isNull()
         coVerify(exactly = 0) { fetcher.fetch(any(), any(), any(), any(), any()) }
+    }
+
+    /** App ouverte, une conversation à code ne se signale pas, même par son libellé muet (#26802). */
+    @Test
+    fun `app ouverte une conversation verrouillee ne poste aucune banniere`() = runTest {
+        val pipeline = pipeline(lockedStore("c1"), appInForeground = true)
+
+        assertThat(pipeline.renderNow(message("c1", "n1"))).isFalse()
+        assertThat(manager.activeNotifications).isEmpty()
+
+        assertThat(pipeline.renderNow(message("c2", "n2"))).isTrue()
     }
 
     @Test

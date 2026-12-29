@@ -123,12 +123,10 @@ struct KernelChatsShelf: View {
             .accessibilityActions { Button(KernelShelfCopy.takeOut) { takeOut(row) } }
     }
 
-    /// Le Kernel se referme (ou reste tenu le temps réglé) AVANT que le chat ne s'ouvre.
     private func open(_ id: String) {
-        locks.admitFromKernel(id)
-        KernelLingering.shared.leave(model, stay: .stored(for: model.account()))
-        hostLeave?()
-        NotificationCenter.default.post(name: .meeshyNavigateToConversation, object: id)
+        KernelChatOpening(leaving: model, closeHost: { hostLeave?() }).open(id) {
+            NotificationCenter.default.post(name: .meeshyNavigateToConversation, object: id)
+        }
     }
 
     private func takeOut(_ row: KernelChatRow) {

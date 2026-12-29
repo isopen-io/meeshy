@@ -197,7 +197,7 @@ final class KernelOpenFromToastTests: XCTestCase {
 
     private func presenter() -> (KernelOpenPresenter, SheetCount) {
         let sheets = SheetCount()
-        return (KernelOpenPresenter(presentsSheet: { sheets.value += 1 }), sheets)
+        return (KernelOpenPresenter(presentsSheet: { _ in sheets.value += 1 }), sheets)
     }
 
     func test_open_withThePanelOnScreen_switchesItsTab_withoutASheet() {

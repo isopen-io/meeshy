@@ -88,32 +88,26 @@ final class ConversationLockGateTests: XCTestCase {
         XCTAssertEqual(router.pendingLockedOpening?.conversation.id, lockedId)
     }
 
-    // MARK: - Rangé dans le Kernel (#26777)
-
-    /// Notification, recherche, widget : un chat du Kernel ne se demande pas son propre code, on mène au Kernel.
-    func test_navigateToConversation_conversationKeptInTheKernel_leadsToTheKernel_notToItsOwnCode() {
-        let gate = StubConversationLockGate(locked: [lockedId], inKernel: [lockedId])
-        var shown = 0
-        let router = Router(surfaces: PresentedSurfaceRegistry(), locks: gate, showsKernelChats: { shown += 1 })
+    /// Une feuille est ouverte quand la notification est touchée : le code ne se demande qu'une fois la feuille partie. Posé
+    /// sur elle, il partirait avec elle, et la notification ne mènerait nulle part (#26802).
+    func test_navigateToConversation_lockedUnderASheet_asksForTheCodeOnceTheSheetHasLeft() async throws {
+        let registry = PresentedSurfaceRegistry()
+        let router = Router(surfaces: registry, locks: StubConversationLockGate(locked: [lockedId]), surfaceHandoff: .milliseconds(40))
+        var closed = 0
+        let sheet = registry.declare(.sheet, answer: { .closes }, close: { closed += 1 })
 
         router.navigateToConversation(makeConversation(id: lockedId))
 
-        XCTAssertEqual(shown, 1)
-        XCTAssertNil(openedConversationId(router))
-        XCTAssertNil(router.pendingLockedOpening, "la feuille du code du chat ne se pose pas sous le Kernel")
+        XCTAssertEqual(closed, 1)
+        XCTAssertNil(router.pendingLockedOpening, "la feuille du code se pose sur celle qui part")
+
+        registry.retire(sheet)
+        try await wait { router.pendingLockedOpening != nil }
+        XCTAssertEqual(router.pendingLockedOpening?.conversation.id, lockedId)
     }
 
-    /// Ouvert depuis le Kernel, il porte son laissez-passer : il s'ouvre, et une seule fois.
-    func test_navigateToConversation_admittedByTheKernel_opens() {
-        let gate = StubConversationLockGate(locked: [lockedId], inKernel: [lockedId])
-        gate.grant(lockedId)
-        var shown = 0
-        let router = Router(surfaces: PresentedSurfaceRegistry(), locks: gate, showsKernelChats: { shown += 1 })
-
-        router.navigateToConversation(makeConversation(id: lockedId))
-
-        XCTAssertEqual(openedConversationId(router), lockedId)
-        XCTAssertEqual(shown, 0)
+    private func wait(until done: () -> Bool) async throws {
+        for _ in 0..<100 where !done() { try await Task.sleep(for: .milliseconds(20)) }
     }
 
     /// iPad deux colonnes : la route n'atteint jamais la colonne de détail.
@@ -180,6 +174,19 @@ final class ConversationLockGateTests: XCTestCase {
 
         XCTAssertNil(openedConversationId(router))
         XCTAssertNil(router.pendingLockedOpening)
+    }
+
+    /// Répondre à une story dont la conversation est à code : la réponse attend le code, et arrive avec le fil.
+    func test_resume_afterThePin_keepsTheReplyThatOpenedTheConversation() {
+        let (router, gate) = makeRouter(locked: [lockedId])
+        router.pendingReplyContext = .status(statusId: "s1", authorId: "u1", authorName: "Lina", emoji: "🌊", content: nil)
+
+        router.navigateToConversation(makeConversation(id: lockedId))
+        XCTAssertNil(router.pendingReplyContext, "armée pendant que le code se demande, elle irait à une autre conversation")
+
+        gate.grant(lockedId)
+        router.resumeLockedOpening()
+        XCTAssertEqual(router.pendingReplyContext?.authorId, "u1")
     }
 
     /// PIN abandonné : ni l'ouverture, ni la cible qu'elle portait ne
@@ -313,15 +320,11 @@ final class StubConversationLockGate: ConversationLockGating {
     nonisolated deinit {}
 
     private let locked: Set<String>
-    private let inKernel: Set<String>
     private var passes: Set<String> = []
 
-    init(locked: Set<String>, inKernel: Set<String> = []) {
+    init(locked: Set<String>) {
         self.locked = locked
-        self.inKernel = inKernel
     }
-
-    func opensThroughKernel(_ conversationId: String) -> Bool { inKernel.contains(conversationId) }
 
     func grant(_ conversationId: String) {
         passes.insert(conversationId)

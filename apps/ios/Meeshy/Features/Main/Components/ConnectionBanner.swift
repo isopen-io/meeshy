@@ -173,7 +173,8 @@ struct ConnectionBanner: View {
         // construction reste la bonne pour toute la durée de vie.
         _typingSource = StateObject(
             wrappedValue: TypingEntriesSource(
-                publisher: conversationListViewModel?.$typingUsers.eraseToAnyPublisher()
+                publisher: conversationListViewModel?.$typingUsers.eraseToAnyPublisher(),
+                hides: { ConversationLockManager.shared.mayBeLocked($0) }
             )
         )
     }

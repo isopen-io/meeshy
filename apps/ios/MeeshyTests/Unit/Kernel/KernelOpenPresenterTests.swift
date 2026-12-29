@@ -433,6 +433,25 @@ final class KernelOpenPresenterTests: XCTestCase {
         XCTAssertFalse(interruption.isActive)
     }
 
+    /// Notification touchée depuis l'écran verrouillé : la fenêtre n'est pas encore devant. Le Kernel l'attend (#26802).
+    func test_open_beforeAnyWindowIsInFront_showsTheKernelOnceThereIsOne() async throws {
+        let root = UIViewController(), interruption = PlaybackInterruption()
+        let window = try window(root)
+        defer { window.isHidden = true }
+        var isInFront = false
+        let sut = KernelOpenPresenter(interruption: interruption, top: { isInFront ? root : nil })
+
+        sut.open { Text(verbatim: "Kernel") }
+        try await Task.sleep(for: .milliseconds(120))
+        XCTAssertNil(root.presentedViewController)
+        isInFront = true
+        try await wait { isShown(on: root) }
+
+        XCTAssertNotNil(root.presentedViewController)
+        sut.close()
+        try await wait { root.presentedViewController == nil }
+    }
+
     /// Le compte sort pendant que le Kernel attend sa place : il ne paraît plus.
     func test_close_whileTheKernelWaitsForTheScreen_showsNothing() async throws {
         let root = UIViewController(), other = UIViewController(), interruption = PlaybackInterruption()

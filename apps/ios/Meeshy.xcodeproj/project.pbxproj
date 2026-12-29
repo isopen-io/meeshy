@@ -228,6 +228,7 @@
 		0B22F9C6F3BB8577A66373B5 /* ConfirmedReadReceiptsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A4C64C4DED8C8FB19C00B4E4 /* ConfirmedReadReceiptsTests.swift */; };
 		1CB6560FBC730959FE124209 /* AudioFullscreenAutoplay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FE81A0B8D157A6ECB4CA793 /* AudioFullscreenAutoplay.swift */; };
 		260A02E55871605EBE86A2AA /* KernelChatsShelf.swift in Sources */ = {isa = PBXBuildFile; fileRef = EECED94974EE95B4D16F2FA2 /* KernelChatsShelf.swift */; };
+		341706E3217F394652678F5A /* KernelConversationRequest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9D1398BB251C9CB96094DA24 /* KernelConversationRequest.swift */; };
 		42AFF3E254435AD293622706 /* AttachmentMediaSaveResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71D412BE7AF0C2A3D217D03C /* AttachmentMediaSaveResolver.swift */; };
 		493F5A20AF6234C535552AB9 /* ConversationShelves.swift in Sources */ = {isa = PBXBuildFile; fileRef = F439CFA6BEABEE69066ECE09 /* ConversationShelves.swift */; };
 		4F21BFE3E35ADCAF61DE73B2 /* ProtectedChatsCodeSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08C6F9233CDB95081278A62F /* ProtectedChatsCodeSheet.swift */; };
@@ -238,6 +239,7 @@
 		6FD2E4B36B1A95FC5B73DA5C /* KernelChatsShelfTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C92A9616C9F54B40BC13555 /* KernelChatsShelfTests.swift */; };
 		7BD5FC6DA56710EE15822AB6 /* ProtectedChatsCodeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD712A5D71AEA6BF4C0D806B /* ProtectedChatsCodeTests.swift */; };
 		7CEB4BA1556238726142AE67 /* ProtectedChatsCode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 706C469164F93A943E210ADA /* ProtectedChatsCode.swift */; };
+		850B8ED0A83DD657A464D20F /* KernelConversationRequestTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D48F963AB767CE5E461C0108 /* KernelConversationRequestTests.swift */; };
 		8578DCAAAAFC0424EBC106D0 /* MediaSaveSeams.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6709ABD244F77EC96DE83E45 /* MediaSaveSeams.swift */; };
 		8816447DEFD14516393F19D5 /* MediaSaveRequest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37F2DC79DD40CC624904C357 /* MediaSaveRequest.swift */; };
 		9E35045B61FE3E332C20E092 /* AudioFullscreenAutoplayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8699091525BCD0B7F38FD328 /* AudioFullscreenAutoplayTests.swift */; };
@@ -6903,9 +6905,11 @@
 		974FA65C64063939DD60EA4C /* ConversationShelvesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationShelvesTests.swift; sourceTree = "<group>"; };
 		9BA815646ECA785A265B99B4 /* ConversationProtectionSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationProtectionSheet.swift; sourceTree = "<group>"; };
 		9C92A9616C9F54B40BC13555 /* KernelChatsShelfTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KernelChatsShelfTests.swift; sourceTree = "<group>"; };
+		9D1398BB251C9CB96094DA24 /* KernelConversationRequest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KernelConversationRequest.swift; sourceTree = "<group>"; };
 		A15F7DD056FBCF023795FFFC /* ConversationKernelMove.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationKernelMove.swift; sourceTree = "<group>"; };
 		AD712A5D71AEA6BF4C0D806B /* ProtectedChatsCodeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProtectedChatsCodeTests.swift; sourceTree = "<group>"; };
 		CA032B519B663518BDBAABEC /* VoiceTranslationMark.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceTranslationMark.swift; sourceTree = "<group>"; };
+		D48F963AB767CE5E461C0108 /* KernelConversationRequestTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KernelConversationRequestTests.swift; sourceTree = "<group>"; };
 		E10FBE6032E276EF89158EE5 /* ComposerObjectEditorView+Options.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ComposerObjectEditorView+Options.swift"; sourceTree = "<group>"; };
 		1D55F20FBBFD1A836037B942 /* KernelCodeModeTapeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KernelCodeModeTapeTests.swift; sourceTree = "<group>"; };
 		1D569695225B2757C1CAA97C /* FeedPostCardScenePlayerGuardTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedPostCardScenePlayerGuardTests.swift; sourceTree = "<group>"; };
@@ -16004,6 +16008,7 @@
 				7DAAE34C496FDDECE76B6679 /* KernelChatsDoor.swift */,
 				EECED94974EE95B4D16F2FA2 /* KernelChatsShelf.swift */,
 				A009A076B625223EF2B064A0 /* KernelCommunityMark.swift */,
+				9D1398BB251C9CB96094DA24 /* KernelConversationRequest.swift */,
 				28BD44BD86B8624C037C4EC4 /* KernelDepositor.swift */,
 				166A134D0B6D959EC0C75817 /* KernelDepositRing.swift */,
 				F5B9546A1C52D3B49C5FBDDF /* KernelDepositViews.swift */,
@@ -17621,6 +17626,7 @@
 				B9E43926B2404FD1C5C65DE8 /* GameDeepLinkTests.swift */,
 				46AF26D0BEE6F192CE0A9653 /* InAppLinksTests.swift */,
 				DF884B853F2C8EACEE262BE4 /* InteractivePopEnablerTests.swift */,
+				D48F963AB767CE5E461C0108 /* KernelConversationRequestTests.swift */,
 				B7004C70FBBAA647FCD6E445 /* LastScreenKeeperTests.swift */,
 				D053DE2925EEB52AA5C5A980 /* LastScreenRootPhotoTests.swift */,
 				9D21BFF72B285F9388CF9A4A /* LeadingEdgeBackSwipeTests.swift */,
@@ -20704,6 +20710,7 @@
 				A7CE9BCFD5DB100FFAF2CF8A /* ConversationShelfEntries.swift in Sources */,
 				493F5A20AF6234C535552AB9 /* ConversationShelves.swift in Sources */,
 				260A02E55871605EBE86A2AA /* KernelChatsShelf.swift in Sources */,
+				341706E3217F394652678F5A /* KernelConversationRequest.swift in Sources */,
 				8816447DEFD14516393F19D5 /* MediaSaveRequest.swift in Sources */,
 				8578DCAAAAFC0424EBC106D0 /* MediaSaveSeams.swift in Sources */,
 				F58AEF720B4600402AAFE400 /* MessageCardExportRequest.swift in Sources */,
@@ -24040,6 +24047,7 @@
 				6306CBE9250677855919018A /* ConversationSearchTextModelTests.swift in Sources */,
 				FAF9EC34D7FDC65C7BF9A2A4 /* ConversationShelvesTests.swift in Sources */,
 				6FD2E4B36B1A95FC5B73DA5C /* KernelChatsShelfTests.swift in Sources */,
+				850B8ED0A83DD657A464D20F /* KernelConversationRequestTests.swift in Sources */,
 				7BD5FC6DA56710EE15822AB6 /* ProtectedChatsCodeTests.swift in Sources */,
 				1AABAB54C7714C108B9C03CE /* VoiceOriginCaptionTests.swift in Sources */,
 				31220A5257269E1DD9A57BD7 /* AudioQueueBuilderTests.swift in Sources */,

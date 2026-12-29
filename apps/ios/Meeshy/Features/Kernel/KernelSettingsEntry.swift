@@ -100,10 +100,10 @@ final class KernelOpenPresenter {
     /// L'ouverture qui attend qu'un autre écran ait fini de paraître ou de se fermer.
     private var opening: Task<Void, Never>?
     private let inlineHosts = NSHashTable<AnyObject>.weakObjects()
-    private let presentsSheet: (@MainActor () -> Void)?
+    private let presentsSheet: (@MainActor (KernelConversationRequest?) -> Void)?
 
     /// `presentsSheet` : ce qui remplace la feuille UIKit (témoins).
-    init(presentsSheet: (@MainActor () -> Void)? = nil,
+    init(presentsSheet: (@MainActor (KernelConversationRequest?) -> Void)? = nil,
          interruption: PlaybackInterruption = .shared,
          top: @escaping @MainActor () -> UIViewController? = { KernelOpenPresenter.topViewController() }) {
         self.presentsSheet = presentsSheet
@@ -118,31 +118,40 @@ final class KernelOpenPresenter {
 
     /// `chip` : ce que le Kernel ouvert montre d'abord. Un panneau d'ajout choisit des pièces, il ne montre pas les chats
     /// rangés : eux s'ouvrent toujours en feuille (#26777).
-    func open(on chip: KernelHomeChip = .home) {
+    ///
+    /// `request` : le chat rangé qu'on veut atteindre. Le Kernel ouvert y mène aussitôt (#26802).
+    func open(on chip: KernelHomeChip = .home, for request: KernelConversationRequest? = nil) {
         let inline = inlineHosts.allObjects.compactMap { $0 as? any KernelInlineHost }.first { $0.isOnScreen }
         if let inline, chip != .chats { return inline.openKernel() }
         guard let presentsSheet else {
             let exit = KernelScreenCloser()
             return open(closedBy: exit) {
-                KernelHostedScenePhase { KernelSettingsSheet(onClose: { exit.close() }) }.environment(\.kernelOpensOn, chip)
+                KernelHostedScenePhase { KernelSettingsSheet(onClose: { exit.close() }) }
+                    .environment(\.kernelOpensOn, chip)
+                    .environment(\.kernelConversationRequest, request)
             }
         }
-        presentsSheet()
+        presentsSheet(request)
     }
 
     func open(closedBy exit: KernelScreenCloser = KernelScreenCloser(), @ViewBuilder _ sheet: () -> some View) {
-        guard opening == nil, closer?.isInPlace != true, let host = top() else { return }
+        guard opening == nil, closer?.isInPlace != true else { return }
         let controller = KernelOpenController(rootView: sheet())
         controller.onShown = { [interruption] in interruption.begin(by: Self.holder) }
         controller.onGone = { [interruption] in interruption.end(by: Self.holder) }
         exit.screen = controller
         closer = exit
-        if host.isCaughtInTransition { showOnceFree(controller) } else { show(controller, on: host) }
+        guard let host = top(), !host.isCaughtInTransition else { return showOnceFree(controller) }
+        show(controller, on: host)
     }
 
     private func showOnceFree(_ controller: UIViewController) {
         opening = Task {
             defer { opening = nil }
+            // Touchée depuis l'écran verrouillé, une notification arrive avant que la fenêtre soit devant (#26802).
+            for _ in 0..<40 where top() == nil {
+                guard await cancellableSleep(for: .milliseconds(50)) else { return }
+            }
             await UIViewController.untilNoneMoves(above: top)
             guard !Task.isCancelled, let host = top() else { return }
             show(controller, on: host)

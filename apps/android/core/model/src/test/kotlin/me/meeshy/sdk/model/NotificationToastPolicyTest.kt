@@ -26,7 +26,14 @@ class NotificationToastPolicyTest {
         openConversationIds: Set<String> = emptySet(),
         isDuplicateDelivery: Boolean = false,
         preferences: UserNotificationPreferences = UserNotificationPreferences(),
-    ) = NotificationToastPolicy.decide(notification, openConversationIds, isDuplicateDelivery, preferences)
+        isConversationProtected: Boolean = false,
+    ) = NotificationToastPolicy.decide(
+        notification,
+        openConversationIds,
+        isDuplicateDelivery,
+        preferences,
+        isConversationProtected,
+    )
 
     @Test
     fun `une notification ordinaire s'affiche`() {
@@ -48,6 +55,14 @@ class NotificationToastPolicyTest {
     @Test
     fun `une autre conversation ouverte ne supprime pas`() {
         assertThat(decide(openConversationIds = setOf("c2"))).isInstanceOf(NotificationToastDecision.Show::class.java)
+    }
+
+    @Test
+    fun `une conversation protegee par un code ne se signale jamais, quel que soit le type`() {
+        listOf("new_message", "message_reply", "user_mentioned", "message_reaction", "member_joined").forEach { type ->
+            assertThat(decide(notification = notification(type = type), isConversationProtected = true))
+                .isEqualTo(NotificationToastDecision.SuppressedProtectedConversation)
+        }
     }
 
     @Test

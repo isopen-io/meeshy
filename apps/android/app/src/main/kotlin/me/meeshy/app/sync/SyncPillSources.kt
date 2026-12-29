@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import me.meeshy.sdk.conversation.ConversationRepository
+import me.meeshy.sdk.lock.ConversationLockStore
+import me.meeshy.sdk.lock.sealsContentOf
 import me.meeshy.sdk.model.TypingEvent
 import me.meeshy.sdk.notification.ActiveConversationStore
 import me.meeshy.sdk.outbox.OfflineQueuePillProviding
@@ -38,6 +40,9 @@ interface SyncPillTypingSource {
 
     /** Le type de chaque conversation en cache (`direct`, `group`, `community`…) : OÙ l'on écrit (#25340). */
     val conversationTypes: Flow<Map<String, String>> get() = flowOf(emptyMap())
+
+    /** Une conversation protégée par un code ne se signale pas app ouverte : sa frappe se tait aussi (#26802). */
+    fun isProtected(conversationId: String): Boolean = false
 }
 
 @Singleton
@@ -46,6 +51,7 @@ class SocketSyncPillTypingSource @Inject constructor(
     private val session: SessionRepository,
     private val active: ActiveConversationStore,
     private val conversations: ConversationRepository,
+    private val locks: ConversationLockStore,
 ) : SyncPillTypingSource {
     override val started: Flow<TypingEvent> = sockets.typingStarted
     override val stopped: Flow<TypingEvent> = sockets.typingStopped
@@ -56,6 +62,8 @@ class SocketSyncPillTypingSource @Inject constructor(
     override val openConversationId: Flow<String?> = active.conversationId
     override val conversationTypes: Flow<Map<String, String>> =
         conversations.cachedConversations().map { list -> list.associate { it.id to it.type } }.distinctUntilChanged()
+
+    override fun isProtected(conversationId: String): Boolean = locks.sealsContentOf(conversationId)
 }
 
 @Singleton
