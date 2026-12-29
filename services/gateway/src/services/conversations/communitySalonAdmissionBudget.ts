@@ -26,18 +26,8 @@ const settled = (verdict: CommunityAdditionVerdict): UndoableCommunityAddition =
  * actif — puis débite le seau de chacun, sans entamer celui des cibles quand
  * l'acteur est déjà refusé. Refusé par une cible, le geste ne coûte à l'acteur
  * qu'une unité, comme tout geste refusé.
- */
-export async function spendCommunitySalonAdmission(
-  fastify: FastifyInstance,
-  actorId: string,
-  admission: CommunityAdmission
-): Promise<CommunityAdditionVerdict> {
-  return (await spendCommunitySalonAdmissionUndoable(fastify, actorId, admission)).verdict;
-}
-
-/**
- * `spendCommunitySalonAdmission`, dont le débit accepté se REND quand
- * l'écriture n'a pas lieu (#20740). Une tentative vers un compte non ajoutable
+ *
+ * Le débit accepté se REND quand l'écriture n'a pas lieu (#20740). Une tentative vers un compte non ajoutable
  * ne se rend jamais : c'est elle que le seau de l'acteur doit compter, sans
  * quoi la porte redeviendrait un sondage gratuit des comptes ajoutables.
  */

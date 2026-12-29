@@ -193,6 +193,21 @@ describe('POST /communities/:id/conversations/:conversationId — le rattachemen
     expect((await attach(app)).statusCode).toBe(429);
   });
 
+  it('#20705 — une écriture qui échoue REND le débit : la rejouer ne ferme pas la porte aux mêmes entrants', async () => {
+    const entrants = [personne(600), personne(601)];
+    const prisma = prismaDouble({ isPrivate: true, participants: entrants });
+    const app = await build(prisma);
+
+    for (let i = 0; i < COMMUNITY_ADDITION_BUDGET.pairPerDay; i += 1) {
+      prisma.communityMember.createMany.mockRejectedValueOnce(new Error('panne'));
+      expect((await attach(app)).statusCode).toBe(500);
+      expect(prisma.conversation.update).not.toHaveBeenCalled();
+    }
+
+    expect((await attach(app)).statusCode).toBe(200);
+    expect(prisma.conversation.update).toHaveBeenCalledTimes(1);
+  });
+
   it('une communauté PUBLIQUE ne fait entrer personne : rien n’est débité', async () => {
     const prisma = prismaDouble({ isPrivate: false, participants: range(0, COMMUNITY_ADDITION_BUDGET.actorPerDay + 50) });
     const app = await build(prisma);
