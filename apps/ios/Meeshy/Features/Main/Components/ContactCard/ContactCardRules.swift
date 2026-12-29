@@ -7,7 +7,7 @@ import MeeshySDK
 /// l'un des alias vCard, ou — un fichier `.vcf` déposé depuis Fichiers arrive
 /// souvent en `application/octet-stream` — quand son nom finit en `.vcf` /
 /// `.vcard`. Miroir de `isContactCardAttachment` (`packages/shared/utils/vcard.ts`).
-enum ContactCardMime {
+nonisolated enum ContactCardMime {
     static let mimeType = ContactCardFile.mimeType
     static let fileExtension = ContactCardFile.fileExtension
 
@@ -35,7 +35,7 @@ extension MessageAttachment {
             ?? String(localized: "contact-card.shared", defaultValue: "Contact partagé", bundle: .main)
     }
 
-    var isContactCard: Bool {
+    nonisolated var isContactCard: Bool {
         ContactCardMime.isContactCard(mimeType: mimeType, fileName: originalName.isEmpty ? fileName : originalName)
     }
 }
