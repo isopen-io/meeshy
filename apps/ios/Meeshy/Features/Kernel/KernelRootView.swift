@@ -50,7 +50,7 @@ struct KernelRootView: View {
     }
 
     private func openAskedChat() {
-        KernelChatOpening(leaving: model, closeHost: onGoToChats ?? onLeave).serve(asked)
+        KernelChatOpening(leaving: model, closeHost: { (onGoToChats ?? onLeave)() }).serve(asked)
     }
 
     private var handsOverAskedChat: Bool {
