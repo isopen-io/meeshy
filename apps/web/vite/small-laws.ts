@@ -40,7 +40,6 @@ export const SMALL_LAWS: readonly string[] = [
   'onboarding/landing-waiver',
   'reading-mode/scope',
   'shared-locations/share-origin',
-  'storage-quota',
   'store-links',
   'stories/studio-seed',
   'view/announcement-tone',
