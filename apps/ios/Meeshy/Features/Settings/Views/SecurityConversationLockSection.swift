@@ -8,7 +8,6 @@ struct SecurityConversationLockSection: View {
     let onChange: () -> Void
     let onUnlockAll: () -> Void
     let onRemove: () -> Void
-    let onRemoveSearchCode: () -> Void
 
     private var theme: ThemeManager { ThemeManager.shared }
 
@@ -36,9 +35,8 @@ struct SecurityConversationLockSection: View {
             .accessibilityElement(children: .contain)
             .modifier(LockRareActions(isOn: hasMasterPIN, lockedCount: lockedCount,
                                       offersRemoval: lockManager.offersMasterPinRemoval,
-                                      offersSearchCodeRemoval: lockManager.asksProtectedCode,
                                       unlockAllTitle: unlockAllTitle, removeTitle: removeTitle,
-                                      onUnlockAll: onUnlockAll, onRemove: onRemove, onRemoveSearchCode: onRemoveSearchCode))
+                                      onUnlockAll: onUnlockAll, onRemove: onRemove))
         }
     }
 
@@ -56,8 +54,7 @@ struct SecurityConversationLockSection: View {
                              systemImage: "pencil.circle.fill", kind: .tinted, size: .s36, tint: MeeshyColors.error,
                              action: onChange)
                 Spacer(minLength: 0)
-                if Self.offersMore(lockedCount: lockedCount, offersRemoval: lockManager.offersMasterPinRemoval,
-                                   offersSearchCodeRemoval: lockManager.asksProtectedCode) {
+                if Self.offersMore(lockedCount: lockedCount, offersRemoval: lockManager.offersMasterPinRemoval) {
                     SettingsMoreMenu(label: SettingsMoreMenu<EmptyView>.defaultLabel, tint: MeeshyColors.error) {
                         rareActions(lockedCount: lockedCount)
                     }
@@ -68,8 +65,8 @@ struct SecurityConversationLockSection: View {
     }
 
     /// Le ⋯ n'existe que s'il a quelque chose à offrir.
-    static func offersMore(lockedCount: Int, offersRemoval: Bool, offersSearchCodeRemoval: Bool = false) -> Bool {
-        lockedCount > 0 || offersRemoval || offersSearchCodeRemoval
+    static func offersMore(lockedCount: Int, offersRemoval: Bool) -> Bool {
+        lockedCount > 0 || offersRemoval
     }
 
     @ViewBuilder
@@ -77,11 +74,6 @@ struct SecurityConversationLockSection: View {
         if lockedCount > 0 {
             Button(action: onUnlockAll) {
                 Label(unlockAllTitle, systemImage: "lock.open.fill")
-            }
-        }
-        if lockManager.asksProtectedCode {
-            Button(action: onRemoveSearchCode) {
-                Label(SecurityLockWords.removeSearchCode, systemImage: "magnifyingglass")
             }
         }
         if lockManager.offersMasterPinRemoval {
@@ -136,20 +128,15 @@ private struct LockRareActions: ViewModifier {
     let isOn: Bool
     let lockedCount: Int
     let offersRemoval: Bool
-    let offersSearchCodeRemoval: Bool
     let unlockAllTitle: String
     let removeTitle: String
     let onUnlockAll: () -> Void
     let onRemove: () -> Void
-    let onRemoveSearchCode: () -> Void
 
     func body(content: Content) -> some View {
         content.accessibilityActions {
             if isOn && lockedCount > 0 {
                 Button(unlockAllTitle, action: onUnlockAll)
-            }
-            if isOn && offersSearchCodeRemoval {
-                Button(SecurityLockWords.removeSearchCode, action: onRemoveSearchCode)
             }
             if isOn && offersRemoval {
                 Button(removeTitle, role: .destructive, action: onRemove)

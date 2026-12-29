@@ -144,7 +144,13 @@ enum ProtectedChatsCodeCopy {
     static var confirm: String { String(localized: "common.confirm", defaultValue: "Confirmer", bundle: .main) }
     static var forgotten: String {
         String(localized: "conversation.protected.code.forgotten",
-               defaultValue: "Code oublié ? Réglages, Sécurité : ton code PIN principal le retire.", bundle: .main)
+               defaultValue: "Code oublié ? Réglages, Sécurité, « Modifier », puis ton code PIN principal.", bundle: .main)
+    }
+    static var remove: String {
+        String(localized: "conversation.protected.code.remove", defaultValue: "Retirer le code des chats protégés", bundle: .main)
+    }
+    static var removed: String {
+        String(localized: "conversation.protected.code.removed", defaultValue: "Code retiré : tire la liste deux fois pour voir ces chats", bundle: .main)
     }
     static var done: String {
         String(localized: "conversation.protected.code.done", defaultValue: "Code activé : tape-le dans la recherche des chats", bundle: .main)

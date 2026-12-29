@@ -12,7 +12,6 @@ struct ConversationLockSheet: View {
         case openConversation         // Tap: entrer 4ch → onSuccess()
         case unlockAll                // Settings: vérifier master 6ch → removeLocksOutsideKernel
         case enableBiometricUnlock    // Settings: vérifier master 6ch → enableBiometricUnlock
-        case removeProtectedCode      // Settings: vérifier master 6ch → removeProtectedCode (#26798)
     }
 
     let mode: Mode
@@ -37,7 +36,7 @@ struct ConversationLockSheet: View {
 
     private var pinLength: Int {
         switch mode {
-        case .setupMasterPin, .removeMasterPin, .unlockAll, .changeMasterPin, .enableBiometricUnlock, .removeProtectedCode:
+        case .setupMasterPin, .removeMasterPin, .unlockAll, .changeMasterPin, .enableBiometricUnlock:
             return 6
         case .lockConversation:
             return step == 0 ? 6 : 4
@@ -61,6 +60,10 @@ struct ConversationLockSheet: View {
                     .meeshyPopTransition(scale: 0.9)
             }
             numpad
+            if offersSearchCodeRemoval {
+                MeeshyButton(ProtectedChatsCodeCopy.remove, kind: .text, size: .s36, action: removeSearchCode)
+                    .accessibilityIdentifier("conversation.protected.code.remove")
+            }
             Spacer()
         }
         .overlay(alignment: .topTrailing) {
@@ -74,7 +77,7 @@ struct ConversationLockSheet: View {
             }
             .padding(MeeshySpacing.lg)
         }
-        .presentationDetents([.height(500)])
+        .presentationDetents([.height(offersSearchCodeRemoval ? 570 : 500)])
         .presentationDragIndicator(.visible)
         .animation(.spring(response: 0.3, dampingFraction: 0.8), value: waitMessage)
         .animation(.spring(response: 0.3, dampingFraction: 0.8), value: step)
@@ -226,7 +229,7 @@ struct ConversationLockSheet: View {
             return step == 2 ? "lock.shield.fill" : "lock.fill"
         case .changeMasterPin:
             return step == 0 ? "lock.fill" : (step == 2 ? "lock.shield.fill" : "lock.rotation")
-        case .removeMasterPin, .unlockConversation, .unlockAll, .removeProtectedCode:
+        case .removeMasterPin, .unlockConversation, .unlockAll:
             return "lock.open.fill"
         case .openConversation:
             return "lock.fill"
@@ -259,8 +262,6 @@ struct ConversationLockSheet: View {
             return String(localized: "conversation.lock.title.unlockAll", defaultValue: "Déverrouiller tout", bundle: .main)
         case .enableBiometricUnlock:
             return String(localized: "conversation.lock.title.enableBiometric", defaultValue: "Déverrouillage biométrique", bundle: .main)
-        case .removeProtectedCode:
-            return SecurityLockWords.removeSearchCode
         }
     }
 
@@ -286,7 +287,9 @@ struct ConversationLockSheet: View {
             return String(format: String(localized: "conversation.lock.subtitle.enterCodeToUnlock", defaultValue: "Saisissez le code de %@ pour le déverrouiller", bundle: .main), conversationName)
         case .openConversation:
             return String(format: String(localized: "conversation.lock.subtitle.enterCodeToOpen", defaultValue: "Saisissez le code pour accéder à %@", bundle: .main), conversationName)
-        case .unlockAll, .enableBiometricUnlock, .removeProtectedCode:
+        case .unlockAll:
+            return String(localized: "conversation.lock.subtitle.enterMasterPin", defaultValue: "Saisissez votre code PIN principal", bundle: .main)
+        case .enableBiometricUnlock:
             return String(localized: "conversation.lock.subtitle.enterMasterPin", defaultValue: "Saisissez votre code PIN principal", bundle: .main)
         }
     }
@@ -418,12 +421,23 @@ struct ConversationLockSheet: View {
             let outcome = lockManager.enableBiometricUnlock(authorizedBy: pin)
             guard outcome == .granted else { return shakeAndReset(refusal(outcome, incorrect: errMasterPinIncorrect)) }
             succeed()
-
-        case .removeProtectedCode:
-            if let message = masterPinRefusal() { return shakeAndReset(message) }
-            lockManager.removeProtectedCode()
-            succeed()
         }
+    }
+
+    /// Le code de recherche des chats protégés, oublié (#26798). Il se retire dans « Modifier », une fois le code PIN principal
+    /// juste saisi : avant, rien dans les Réglages ne dit qu'il existe.
+    static func offersSearchCodeRemoval(in mode: Mode, step: Int, asksCode: Bool) -> Bool {
+        mode == .changeMasterPin && step == 1 && asksCode
+    }
+
+    private var offersSearchCodeRemoval: Bool {
+        Self.offersSearchCodeRemoval(in: mode, step: step, asksCode: lockManager.asksProtectedCode)
+    }
+
+    private func removeSearchCode() {
+        lockManager.removeProtectedCode()
+        succeed()
+        FeedbackToastManager.shared.showSuccess(ProtectedChatsCodeCopy.removed)
     }
 
     private func succeed() {

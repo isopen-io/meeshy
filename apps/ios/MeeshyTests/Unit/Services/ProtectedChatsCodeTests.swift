@@ -137,6 +137,29 @@ final class ProtectedChatsCodeTests: XCTestCase {
         XCTAssertTrue(sut.isLocked(chat))
     }
 
+    // MARK: - Le code oublié
+
+    /// Le retirer s'offre une fois le code PIN principal juste saisi, dans « Modifier », et seulement si un code existe.
+    func test_removingAForgottenCode_isOfferedOnlyPastTheMasterPin() {
+        XCTAssertTrue(ConversationLockSheet.offersSearchCodeRemoval(in: .changeMasterPin, step: 1, asksCode: true))
+
+        XCTAssertFalse(ConversationLockSheet.offersSearchCodeRemoval(in: .changeMasterPin, step: 0, asksCode: true), "rien n'est encore prouvé")
+        XCTAssertFalse(ConversationLockSheet.offersSearchCodeRemoval(in: .changeMasterPin, step: 2, asksCode: true))
+        XCTAssertFalse(ConversationLockSheet.offersSearchCodeRemoval(in: .changeMasterPin, step: 1, asksCode: false))
+        XCTAssertFalse(ConversationLockSheet.offersSearchCodeRemoval(in: .lockConversation, step: 1, asksCode: true))
+        XCTAssertFalse(ConversationLockSheet.offersSearchCodeRemoval(in: .setupMasterPin, step: 1, asksCode: true))
+    }
+
+    /// Qui ouvre Réglages, Sécurité n'y lit pas qu'un code de recherche existe : l'écran est le même avec ou sans.
+    func test_theSecurityScreen_neverSaysThatACodeExists() throws {
+        for path in ["SecurityView.swift", "SecurityConversationLockSection.swift", "SecurityLockWords.swift"] {
+            let code = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Settings/Views/" + path))
+            for trace in ["asksProtectedCode", "ProtectedChats", "protectedCode", "SearchCode"] {
+                XCTAssertFalse(code.contains(trace), "\(path) : \(trace)")
+            }
+        }
+    }
+
     // MARK: - La feuille
 
     func test_theSheet_closesBySwipe_andKeepsItsCodeFromTheKeychainSuggestions() throws {

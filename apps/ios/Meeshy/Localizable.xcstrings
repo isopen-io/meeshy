@@ -444486,43 +444486,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "نسيت الرمز؟ الإعدادات، الأمان: رمز PIN الرئيسي يزيله."
+            "value": "نسيت الرمز؟ الإعدادات، الأمان، «تعديل»، ثم رمز PIN الرئيسي."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Code vergessen? Einstellungen, Sicherheit: Deine Master-PIN entfernt ihn."
+            "value": "Code vergessen? Einstellungen, Sicherheit, „Bearbeiten“, dann deine Master-PIN."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Forgot the code? Settings, Security: your master PIN removes it."
+            "value": "Forgot the code? Settings, Security, “Edit”, then your master PIN."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "¿Olvidaste el código? Ajustes, Seguridad: tu PIN maestro lo quita."
+            "value": "¿Olvidaste el código? Ajustes, Seguridad, «Editar» y luego tu PIN maestro."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Code oublié ? Réglages, Sécurité : ton code PIN principal le retire."
+            "value": "Code oublié ? Réglages, Sécurité, « Modifier », puis ton code PIN principal."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Codice dimenticato? Impostazioni, Sicurezza: il PIN principale lo rimuove."
+            "value": "Codice dimenticato? Impostazioni, Sicurezza, «Modifica», poi il PIN principale."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Esqueceu o código? Configurações, Segurança: seu PIN mestre o remove."
+            "value": "Esqueceu o código? Configurações, Segurança, “Editar” e seu PIN mestre."
           }
         }
       }
@@ -444574,7 +444574,7 @@
         }
       }
     },
-    "settings.security.protectedCode.remove": {
+    "conversation.protected.code.remove": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
@@ -444617,6 +444617,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "Remover o código das conversas protegidas"
+          }
+        }
+      }
+    },
+    "conversation.protected.code.removed": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تمت إزالة الرمز: اسحب القائمة مرتين لرؤية هذه المحادثات"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code entfernt: Zieh die Liste zweimal, um diese Chats zu sehen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code removed: pull the list twice to see these chats"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Código quitado: desliza la lista dos veces para ver estos chats"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code retiré : tire la liste deux fois pour voir ces chats"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Codice rimosso: tira la lista due volte per vedere queste chat"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Código removido: puxe a lista duas vezes para ver essas conversas"
           }
         }
       }
