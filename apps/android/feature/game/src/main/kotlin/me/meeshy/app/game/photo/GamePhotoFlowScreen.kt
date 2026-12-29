@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -308,11 +307,13 @@ private fun CameraStep(session: GamePhotoSession, phase: PhotoCameraPhase, onGal
             ) {
                 when (phase) {
                     PhotoCameraPhase.Live -> session.camera.Preview(Modifier.fillMaxSize())
-                    PhotoCameraPhase.Opening -> CircularProgressIndicator(Modifier.align(Alignment.Center), color = Color.White)
+                    PhotoCameraPhase.Opening -> if (!session.openingGallery) OpeningRing(stringResource(me.meeshy.ui.R.string.kit_progress_ring_busy), Modifier.align(Alignment.Center))
                     is PhotoCameraPhase.Failed -> Unit
                 }
                 ScaledPhotoCanvas(session.moment, session.text, PhotoFormat.Story, PhotoBackground.Clear, Modifier.fillMaxSize())
-                if (session.openingGallery) GalleryOpening(Modifier.align(Alignment.Center))
+                if (session.openingGallery) {
+                    OpeningRing(stringResource(me.meeshy.ui.R.string.media_preparing), Modifier.align(Alignment.Center).testTag(PHOTO_GALLERY_OPENING_TAG))
+                }
             }
         }
         if (session.galleryUnreadable) CameraNote(stringResource(me.meeshy.ui.R.string.media_unreadable), PHOTO_GALLERY_FAILURE_TAG)
@@ -389,13 +390,13 @@ private fun CameraNote(text: String, tag: String) {
     )
 }
 
-/** La photo choisie se copie et se décode : le cadre le dit au lieu de rester sur la caméra. */
+/** La caméra s'ouvre, ou la photo choisie se copie et se décode : le cadre le dit au lieu de rester vide. */
 @Composable
-private fun GalleryOpening(modifier: Modifier) {
+private fun OpeningRing(label: String, modifier: Modifier) {
     MeeshyProgressRing(
         progress = null,
-        label = stringResource(me.meeshy.ui.R.string.media_preparing),
-        modifier = modifier.testTag(PHOTO_GALLERY_OPENING_TAG),
+        label = label,
+        modifier = modifier,
         diameter = 64.dp,
         scrim = true,
         tone = MeeshyGlassTone.Plain,

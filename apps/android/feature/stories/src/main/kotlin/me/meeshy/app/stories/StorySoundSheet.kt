@@ -41,17 +41,15 @@ import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.io.File
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import me.meeshy.feature.stories.R
 import me.meeshy.sdk.model.composer.ComposerFormatLabel
 import me.meeshy.sdk.audio.ComposerVoiceCapture
 import me.meeshy.sdk.audio.MediaRecorderEngine
 import me.meeshy.sdk.model.waveform.VoiceEncodingProfile
 import me.meeshy.sdk.media.MediaUploadItem
-import me.meeshy.sdk.media.readMediaUploadItem
+import me.meeshy.sdk.media.takeMediaUploadItem
 import me.meeshy.sdk.model.composer.sound.ComposerAudioRole
 import me.meeshy.sdk.model.composer.sound.ComposerSoundRoles
 import me.meeshy.ui.component.kit.MeeshyProgressRing
@@ -288,7 +286,7 @@ private fun rememberStorySoundImport(onImport: suspend (read: suspend () -> Medi
     val receive by rememberUpdatedState(onImport)
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri ?: return@rememberLauncherForActivityResult
-        scope.launch { receive { withContext(Dispatchers.IO) { context.readMediaUploadItem(uri) } } }
+        scope.launch { receive { context.takeMediaUploadItem(uri) } }
     }
     return { picker.launch(arrayOf("audio/*")) }
 }

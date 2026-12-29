@@ -72,7 +72,7 @@ class CameraXGamePhotoCamera(private val context: Context, lifecycleOwner: Lifec
         val saved = withTimeoutOrNull(CAPTURE_TIMEOUT_MILLIS) { waiting.await() } ?: return null
         return withContext(Dispatchers.IO) {
             try {
-                RetouchSourceDecoder.decode(saved.readBytes(), SOURCE_LONG_SIDE)
+                RetouchSourceDecoder.decode(SOURCE_LONG_SIDE) { saved.inputStream() }
             } finally {
                 saved.delete()
             }

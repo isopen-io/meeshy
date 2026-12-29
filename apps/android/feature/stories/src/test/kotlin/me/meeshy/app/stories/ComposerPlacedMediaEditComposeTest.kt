@@ -14,11 +14,15 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -44,6 +48,7 @@ import coil.request.ImageResult
 import com.google.common.truth.Truth.assertThat
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -123,7 +128,7 @@ class ComposerPlacedMediaEditComposeTest {
     private fun show(vm: StoryComposerViewModel) {
         compose.setContent {
             MeeshyTheme {
-                CompositionLocalProvider(LocalReduceMotion provides true, LocalStickerLift provides StickerLiftSource { _, _ -> { lifted += 1 } }) {
+                CompositionLocalProvider(LocalReduceMotion provides true, LocalStickerLift provides StickerLiftSource { _, _ -> { lifted += 1; lifting?.await() } }) {
                     Box(Modifier.size(width = 360.dp, height = 692.dp)) {
                         val state by vm.state.collectAsState()
                         var sheet by remember { mutableStateOf<StoryComposerSheet?>(null) }
@@ -164,6 +169,7 @@ class ComposerPlacedMediaEditComposeTest {
     private lateinit var vm: StoryComposerViewModel
 
     private var lifted = 0
+    private var lifting: CompletableDeferred<Unit>? = null
 
     private fun modify(mime: String = "image/jpeg", durationMs: Long? = null) {
         vm = viewModel()
@@ -231,6 +237,36 @@ class ComposerPlacedMediaEditComposeTest {
         tapRail("Make a sticker")
 
         assertThat(lifted).isEqualTo(1)
+    }
+
+    /** #26814 — le détourage prend une à plusieurs secondes : son bouton le dit, ne se relance pas, et redevient libre après. */
+    @Test
+    fun `Make a sticker turns while the subject is lifted, takes no second touch, and is free again after`() {
+        val gate = CompletableDeferred<Unit>().also { lifting = it }
+        modify()
+
+        tapRail("Make a sticker")
+        compose.onNodeWithText("Make a sticker").assert(hasStateDescription("In progress")).assertIsNotEnabled().performTouchInput { click() }
+        assertThat(lifted).isEqualTo(1)
+
+        gate.complete(Unit)
+        compose.waitForIdle()
+        compose.onNodeWithText("Make a sticker").assertIsEnabled()
+        tapRail("Make a sticker")
+        assertThat(lifted).isEqualTo(2)
+    }
+
+    @Test
+    fun `the ring of a lift stays with its image when the selection leaves and comes back`() {
+        lifting = CompletableDeferred()
+        modify()
+
+        tapRail("Make a sticker")
+        compose.runOnIdle { vm.onSceneReduce(StoryComposerSelectionReducer::cleared) }
+        compose.onNodeWithText("Make a sticker").assertDoesNotExist()
+        compose.runOnIdle { vm.onSceneReduce { StoryComposerSelectionReducer.mediaSelected(it, "m1") } }
+
+        compose.onNodeWithText("Make a sticker").assertIsNotEnabled()
     }
 
     @Test

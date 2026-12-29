@@ -48,7 +48,7 @@ internal class ComposerCapture(
     /** La prise que le viseur remet ; la main n'est rendue qu'une fois [uri] lue, car le viseur l'efface ensuite. */
     suspend fun receive(uri: Uri, isVideo: Boolean) = whileOpening { wanted ->
         val shot = if (isVideo) ChatVideoRetouchPending.of(context, uri, System.currentTimeMillis()) else null
-        val picked = if (isVideo) null else withContext(Dispatchers.IO) { readPickedAttachment(context, uri) }
+        val picked = if (isVideo) null else takePickedAttachment(context, uri)
         val shown = show(shot, picked?.let { decode(it) }, wanted())
         if (!shown && wanted()) return@whileOpening sendAsIs(uri, picked)
         withContext(Dispatchers.IO) { picked?.file?.delete() }
@@ -58,7 +58,7 @@ internal class ComposerCapture(
     fun join(uris: List<Uri>) {
         scope.launch {
             uris.forEach { uri ->
-                val picked = withContext(Dispatchers.IO) { readPickedAttachment(context, uri) }
+                val picked = takePickedAttachment(context, uri)
                 if (picked == null) sayUnreadable() else pick(picked.file, picked.fileName, picked.mimeType)
             }
         }
@@ -114,7 +114,7 @@ internal class ComposerCapture(
             withContext(Dispatchers.IO) { picked?.file?.delete() }
             return toTray(listOf(uri))
         }
-        val file = picked ?: withContext(Dispatchers.IO) { readPickedAttachment(context, uri) } ?: return sayUnreadable()
+        val file = picked ?: takePickedAttachment(context, uri) ?: return sayUnreadable()
         pick(file.file, file.fileName, file.mimeType)
     }
 
@@ -130,7 +130,7 @@ internal class ComposerCapture(
         if (toTray != null) {
             toTray(listOf(context.captureUri(file)))
         } else {
-            val item = withContext(Dispatchers.IO) { MediaIntake.adopt(file, context.cacheDir, file.name, ChatRetouchDelivery.VIDEO_MIME) }
+            val item = MediaIntake.whileWanted(MediaIntake::release) { MediaIntake.adopt(file, context.cacheDir, file.name, ChatRetouchDelivery.VIDEO_MIME) }
             val copy = (item?.source as? MediaUploadSource.OnDisk)?.file
             if (copy == null) sayUnreadable() else pick(copy, file.name, ChatRetouchDelivery.VIDEO_MIME)
         }

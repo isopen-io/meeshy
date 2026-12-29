@@ -2,4 +2,5 @@
 <resources>
     <string name="media_preparing">جارٍ تحضير الوسائط…</string>
     <string name="media_unreadable">تعذّر فتح هذه الوسائط. اختر غيرها.</string>
+    <string name="media_sending">جارٍ إرسال الصورة…</string>
 </resources>

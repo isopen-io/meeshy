@@ -11,6 +11,10 @@
         {
           "androidName": "media_unreadable",
           "status": "android-only"
+        },
+        {
+          "androidName": "media_sending",
+          "status": "android-only"
         }
       ]
     }
