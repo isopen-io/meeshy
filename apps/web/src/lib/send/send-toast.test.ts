@@ -6,9 +6,9 @@ import { sendToastOf } from './send-toast';
 
 /** D5 — après l'envoi : un toast, « Ouvrir » vers la seule conversation, jamais de navigation imposée. */
 const queuedOf = (statuses: Record<string, TargetStatus>, phase: SendRunState['phase'] = 'done'): QueuedSend => {
-  const state: SendRunState = { phase, order: Object.keys(statuses), statuses };
+  const state: SendRunState = { phase, order: Object.keys(statuses), statuses, withdrawn: [], arrived: [] };
   const run = { getState: () => state } as unknown as SendRun;
-  return { id: 'j', viewerId: 'me', run, labels: { 'conversation:c1': 'Ana', 'contact:u2': 'Léa', 'publish:STORY': 'Ma story' } };
+  return { id: 'j', viewerId: 'me', entries: [], payload: { kind: 'text', text: '' }, run, labels: { 'conversation:c1': 'Ana', 'contact:u2': 'Léa', 'publish:STORY': 'Ma story' } };
 };
 
 describe('sendToastOf', () => {

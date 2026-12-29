@@ -252,8 +252,12 @@ describe('#26814 — un très gros partage : la page s’ouvre avant que ses fic
     const { answer, kept } = send(store, share.body, { locks });
     const id = idIn((await answer) ?? null);
     const taking = inboxOf(store, locks, leaving.signal)(id);
+    const given = taking.then(
+      () => 'lu',
+      () => 'laissé',
+    );
     leaving.abort();
-    await expect(taking).rejects.toBeDefined();
+    expect(await given).toBe('laissé');
     share.arrive(formOf({ media: photoNamed('film.mp4') }));
     await kept;
     expect(namesOf(await inboxOf(store, locks)(id))).toEqual(['film.mp4']);

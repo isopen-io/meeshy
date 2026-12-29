@@ -19,6 +19,7 @@ import type { ReadyMedia, SendSheetPorts } from './send-sheet-run';
 import { sharedPieceId } from './shared-piece-id';
 import { DIRECT_UPLOAD_LIMITS, type UploadBatchLimits } from './upload-batches';
 import { uploadAsReady, type UploadedFiles, type UploadRoutes } from './upload-as-ready';
+import { UPLOAD_ABORTED } from './upload-pending';
 
 /**
  * LES VRAIS PORTS DU MOTEUR D'ENVOI (#8884) — le branchement de
@@ -76,20 +77,22 @@ async function tracked<T>(progress: StoreApi<SendProgressState>, work: (shareId:
  * (`SHARE_LIMITS`), qu'aucune requête unique de la passerelle n'accepte. Chaque
  * tuile de la feuille montre sa progression (#26812).
  */
-const uploadFiles = (routes: UploadRoutes, files: readonly File[]): Promise<UploadedFiles> =>
-  tracked(routes.progress, (shareId) => uploadAsReady({ routes, files, shareId }));
+const uploadFiles = (routes: UploadRoutes, files: readonly File[], signals: readonly AbortSignal[] | undefined): Promise<UploadedFiles> =>
+  tracked(routes.progress, (shareId) => uploadAsReady({ routes, files, shareId, ...(signals === undefined ? {} : { signals }) }));
 
 /** Le média d'une publication : la même tuile, le même cercle, par la reprise. */
-function uploadMedia(routes: Pick<UploadRoutes, 'media' | 'prepare' | 'progress'>, file: File): Promise<ApiResult<ReadyMedia>> {
+function uploadMedia(routes: Pick<UploadRoutes, 'media' | 'prepare' | 'progress'>, file: File, signal: AbortSignal | undefined): Promise<ApiResult<ReadyMedia>> {
   return tracked(routes.progress, async (shareId) => {
     const localId = sharedPieceId(file);
     const onPrepared = trackPreparation(routes.progress, shareId, [{ file, localId }]);
     const [{ uploadPostMedia }, prepared] = await Promise.all([import('@/lib/api/post-media-upload'), routes.prepare.prepare(file)]);
+    if (signal?.aborted === true) return UPLOAD_ABORTED;
     onPrepared({ file: prepared, localId });
     return uploadPostMedia({
       ...routes.media,
       file: prepared,
       uploadContext: 'story',
+      ...(signal === undefined ? {} : { signal }),
       onProgress: (fraction) => routes.progress.getState().reportPiece(shareId, localId, fraction * prepared.size, prepared.size),
     });
   });
@@ -129,7 +132,7 @@ export function createSendSheetPorts(params: SendSheetPortsParams): SendSheetPor
     },
     forward: (forward) => forwardMessages({ ...deps, ...forward }),
     sendMessage: (message) => sendMessage({ ...deps, ...message }),
-    uploadFiles: (files) =>
+    uploadFiles: (files, signals) =>
       uploadFiles({
         deps,
         media: mediaDeps,
@@ -138,9 +141,9 @@ export function createSendSheetPorts(params: SendSheetPortsParams): SendSheetPor
         progress,
         limits: params.uploadLimits ?? DIRECT_UPLOAD_LIMITS,
         ...(params.resumableCheckpoints === undefined ? {} : { checkpoints: params.resumableCheckpoints }),
-      }, files),
+      }, files, signals),
     fetchFile: (media) => downloadFile(fetchImpl, media),
-    uploadMedia: (file) => uploadMedia({ media: mediaDeps, prepare, progress }, file),
+    uploadMedia: (file, signal) => uploadMedia({ media: mediaDeps, prepare, progress }, file, signal),
     publishMedia: async ({ format, media, caption }) => {
       const [{ buildStoryCanvasEffects, studioMediaKindOf }, { publishStory }, { storyMediaCaptionPayload }] = await Promise.all([
         import('@/lib/stories/story-document'),
