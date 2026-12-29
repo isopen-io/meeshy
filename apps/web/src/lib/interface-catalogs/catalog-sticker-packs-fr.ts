@@ -32,6 +32,7 @@ const frStickerPacks = {
   'stickerPacks.submit.description': 'Description',
   'stickerPacks.submit.author': 'Signature',
   'stickerPacks.submit.add': 'Ajouter des images',
+  'stickerPacks.submit.setAside': 'Aucune image lisible dans : {files}',
   'stickerPacks.submit.itemTitle': 'Titre',
   'stickerPacks.submit.emoji': 'Emoji',
   'stickerPacks.submit.instant': 'Instant',

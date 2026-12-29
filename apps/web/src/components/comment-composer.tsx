@@ -8,6 +8,8 @@ import type { PickedSticker } from '@/components/composer-sticker-sheet';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { FEED_GLYPHS } from '@/components/glyphs-feed';
 import { MentionFieldPanel } from '@/components/mention-suggestions';
+import { PendingTilesOpening, warmComposerTray } from '@/components/pending-tiles-opening';
+import { StudioOpening } from '@/components/studio-opening';
 import { dailyGestureLimitText, type DailyGestureLimit } from '@/lib/api/daily-gesture-limit';
 import { COMMENT_MAX_LENGTH } from '@/lib/api/publication-comments';
 import { MAX_POST_MEDIA } from '@meeshy/shared/types/attachment';
@@ -18,6 +20,7 @@ import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { releasePreviewUrl } from '@/lib/send/attachment-preview-url';
 import { removePendingAttachment, replacePendingAttachment, type PendingAttachment } from '@/lib/send/attachments';
+import { pastedContentOf } from '@/lib/send/paste-route';
 import { withReplyMention, type CommentReplyTarget } from '@/lib/view/comment-reply-target';
 import { enterKeyIntent } from '@/lib/view/ime-enter';
 import { layerMotion, useLayerPresence } from '@/lib/view/layer-presence';
@@ -32,6 +35,7 @@ import { useComposeLanguage } from '@/lib/view/use-compose-language';
 import { useComposeLanguageQuestion } from '@/lib/view/use-compose-language-question';
 import { useMentionField } from '@/lib/view/use-mention-field';
 import { useSendScalePress } from '@/lib/view/use-send-scale-press';
+import { carriesFiles } from '@/lib/view/use-window-file-drop';
 import { recordingSupported, useRecorder, type RecorderEngine, type RecorderStatus } from '@/lib/view/use-recorder';
 
 /**
@@ -120,8 +124,8 @@ const noticeTextOf = (language: InterfaceLanguage, message: InterfaceCatalogKey,
 type ComposerNotice = { readonly text: string; readonly issue: 'refused' | 'unconfirmed' };
 
 /** LA MONTÉE D'UNE PIÈCE (#9736) — l'hôte qui téléverse la rapporte par
- * `localId`, de 0 à 1 ; la vignette du plateau la montre. */
-export type CommentUploadReport = (localId: string, fraction: number) => void;
+ * `localId`, de 0 à 1, ou `null` tant qu'elle se prépare ; la vignette du plateau la montre. */
+export type CommentUploadReport = (localId: string, fraction: number | null) => void;
 
 /** UN FICHIER ÉCARTÉ SE DIT (#9736) — jamais une sélection qui ne produit rien. */
 function refusalText(language: InterfaceLanguage, refusal: CommentFilesRefusal): string {
@@ -238,7 +242,7 @@ export function CommentComposer({
   const pickerRef = useRef<HTMLInputElement | null>(null);
   const [sending, setSending] = useState(false);
   /* LA MONTÉE DES PIÈCES EN VOL (#9736) — `null` hors téléversement. */
-  const [uploading, setUploading] = useState<ReadonlyMap<string, number> | null>(null);
+  const [uploading, setUploading] = useState<ReadonlyMap<string, number | null> | null>(null);
   const [notice, setNotice] = useState<ComposerNotice | null>(null);
   const fieldRef = useRef<HTMLTextAreaElement | null>(null);
   const fieldId = useId();
@@ -334,7 +338,7 @@ export function CommentComposer({
     const result = await onSend(
       content,
       pieces,
-      (localId, fraction) => setUploading((current) => (current === null ? current : new Map(current).set(localId, Math.min(1, Math.max(0, fraction))))),
+      (localId, fraction) => setUploading((current) => (current === null ? current : new Map(current).set(localId, fraction === null ? null : Math.min(1, Math.max(0, fraction))))),
       { textScaleStep, language: spoken },
     );
     setUploading(null);
@@ -342,7 +346,8 @@ export function CommentComposer({
       noteSent();
       setSentCount((count) => count + 1);
       setText((current) => (pieces.length > 0 && current === text ? '' : current));
-      setPending((current) => (current === base ? [] : current));
+      /* Une pièce ajoutée pendant l'envoi reste ; celles qui sont parties s'en vont. */
+      setPending((current) => current.filter((piece) => !base.includes(piece)));
       /* Parties : la rangée du fil lit l'adresse du serveur, l'aperçu local ne sert plus. */
       pieces.forEach((piece) => releasePreviewUrl(piece.localId));
     }
@@ -439,6 +444,11 @@ export function CommentComposer({
     setNotice(accepted.refusal === undefined ? null : { text: refusalText(language, accepted.refusal), issue: 'refused' });
   };
 
+  const takeFiles = (files: readonly File[]): boolean => {
+    if (files.length > 0) addFiles(files);
+    return files.length > 0;
+  };
+
   /* LE GESTE D'ENVOYER (#23153, iOS `ComposerSendButton` en `mode: .comment`) — le même que celui du fil : toucher
      envoie, appui bref puis glissé vertical règle la taille, lâcher envoie. */
   const sendPress = useSendScalePress({
@@ -470,6 +480,16 @@ export function CommentComposer({
       onSubmit={(e) => {
         e.preventDefault();
         submit();
+      }}
+      onDragOver={(e) => {
+        if (!carriesFiles(e.dataTransfer)) return;
+        e.preventDefault();
+        warmComposerTray();
+      }}
+      onDrop={(e) => {
+        if (!carriesFiles(e.dataTransfer)) return;
+        e.preventDefault();
+        takeFiles(Array.from(e.dataTransfer.files));
       }}
     >
       {/* REPLIÉE (#9122), la barre n'est plus qu'une icône de commentaire ; le
@@ -541,7 +561,7 @@ export function CommentComposer({
           className={sending ? 'pointer-events-none' : undefined}
           style={{ ['--accent' as string]: 'var(--color-ios-brand)' }}
         >
-          <Suspense fallback={null}>
+          <Suspense fallback={<PendingTilesOpening pending={pending} />}>
             <ComposerTray
               variant="above"
               pending={pending}
@@ -588,7 +608,7 @@ export function CommentComposer({
         onChange={(e) => {
           const files = Array.from(e.currentTarget.files ?? []);
           e.currentTarget.value = '';
-          if (files.length > 0) addFiles(files);
+          takeFiles(files);
         }}
       />
       <label className="sr-only" htmlFor={fieldId}>
@@ -616,10 +636,15 @@ export function CommentComposer({
           setText(e.currentTarget.value);
           mention.syncCaret(e.currentTarget);
         }}
-        onFocus={mention.onFocus}
+        onFocus={() => {
+          warmComposerTray();
+          mention.onFocus();
+        }}
         onBlur={mention.onBlur}
         onPaste={(e) => {
-          if (pasteSticker(e.clipboardData.getData('text/plain'))) e.preventDefault();
+          const pasted = pastedContentOf(e.clipboardData);
+          const taken = pasteSticker(pasted.text) || takeFiles(pasted.files);
+          if (taken) e.preventDefault();
         }}
         onClick={(e) => mention.syncCaret(e.currentTarget)}
         onKeyUp={(e) => mention.syncCaret(e.currentTarget)}
@@ -706,7 +731,7 @@ export function CommentComposer({
       {question}
       {capturing
         ? createPortal(
-            <Suspense fallback={null}>
+            <Suspense fallback={<StudioOpening onCancel={() => setCapturing(false)} />}>
               <ComposerCapture
                 onCancel={() => setCapturing(false)}
                 onDone={(file) => {

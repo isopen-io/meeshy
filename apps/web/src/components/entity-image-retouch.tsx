@@ -5,6 +5,8 @@ import type { EntityImageFormat } from '@/lib/profile/entity-image-format';
 import type { StudioRetouchDeps } from '@/lib/stories/studio-retouch';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 
+import { StudioOpening } from './studio-opening';
+
 /** LE STUDIO, chargé avec cette couche — jamais avec l'écran qui l'ouvre. */
 const StoryComposeScreen = lazy(() => import('@/routes/story-compose'));
 
@@ -42,7 +44,7 @@ export default function EntityImageRetouch({
   useBackDismiss(onCancel, { escape: true, held: true });
   return createPortal(
     <div data-entity-image-retouch={format} role="dialog" aria-modal="true" className="fixed inset-0 z-50">
-      <Suspense fallback={null}>
+      <Suspense fallback={<StudioOpening file={file} onCancel={onCancel} />}>
         <StoryComposeScreen retouch={{ file, format, onDone, onCancel, ...(render !== undefined ? { render } : {}) }} />
       </Suspense>
     </div>,

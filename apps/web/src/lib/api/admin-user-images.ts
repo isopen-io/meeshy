@@ -1,6 +1,6 @@
 import * as adminEndpoints from '@meeshy/shared/api/endpoints/admin';
 
-import { uploadProfileImage, type ProfileImageUploadDeps } from '@/lib/profile/image-upload';
+import { uploadProfileImage, type ImageUploadProgress, type ProfileImageUploadDeps } from '@/lib/profile/image-upload';
 
 import { type AdminDeps, asCount, asRecord, pageServie, type PageServie } from './admin';
 import { decodeAdminUserDetail, type AdminUserDetail } from './admin-user-detail';
@@ -115,11 +115,12 @@ export async function performAdminImageUpload(params: {
   readonly file: Blob;
   readonly reason?: string;
   readonly signal?: AbortSignal;
+  readonly onProgress?: ImageUploadProgress;
   readonly deps: ProfileImageUploadDeps;
 }): Promise<AdminImageUploadOutcome> {
-  const { userId, kind, file, signal } = params;
+  const { userId, kind, file, signal, onProgress } = params;
   const deps = { ...params.deps, transport: boundToIdentity(params.deps.transport) };
-  const upload = await uploadProfileImage({ kind, file, deps, ...(signal === undefined ? {} : { signal }) });
+  const upload = await uploadProfileImage({ kind, file, deps, ...(signal === undefined ? {} : { signal }), ...(onProgress === undefined ? {} : { onProgress }) });
   if (upload.status !== 'uploaded') return upload;
 
   const pose = await setAdminUserImage({

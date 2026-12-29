@@ -2,7 +2,7 @@ import type { InfiniteData, QueryClient } from '@tanstack/react-query';
 import * as communitiesEndpoints from '@meeshy/shared/api/endpoints/communities';
 import { isProfileImageReference } from '@meeshy/shared/utils/profile-image-reference';
 
-import { uploadProfileImage, type ProfileImageUploadDeps, type ProfileImageUploadOutcome } from '@/lib/profile/image-upload';
+import { uploadProfileImage, type ImageUploadProgress, type ProfileImageUploadDeps, type ProfileImageUploadOutcome } from '@/lib/profile/image-upload';
 import { communityAdditionRefusalOf, type CommunityAdditionRefusal } from '@/lib/communities/addition-refusal';
 
 import {
@@ -289,15 +289,17 @@ export async function performCommunityImageUpload({
   kind,
   file,
   signal,
+  onProgress,
   deps,
 }: {
   readonly kind: CommunityImageKind;
   readonly file: Blob;
   readonly signal?: AbortSignal;
+  readonly onProgress?: ImageUploadProgress;
   readonly deps: ProfileImageUploadDeps;
 }): Promise<ProfileImageUploadOutcome> {
   const bound = { ...deps, transport: boundToIdentity(deps.transport) };
-  const outcome = await uploadProfileImage({ kind, file, deps: bound, ...(signal === undefined ? {} : { signal }) });
+  const outcome = await uploadProfileImage({ kind, file, deps: bound, ...(signal === undefined ? {} : { signal }), ...(onProgress === undefined ? {} : { onProgress }) });
   if (outcome.status === 'uploaded' && !bound.transport.held()) return { status: 'cancelled' };
   if (outcome.status !== 'uploaded' || deps.source === 'fixtures' || isProfileImageReference(outcome.url)) return outcome;
   return { status: 'refused', error: 'Adresse d’image refusée' };

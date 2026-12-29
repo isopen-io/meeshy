@@ -7,7 +7,7 @@ import type { KernelText } from '@/lib/i18n-kernel';
 import { deviceFile } from '@/lib/kernel/device-file';
 import type { KernelAddingEnd } from '@/lib/kernel/kernel-adding';
 import { kernelChatsDoor, type KernelChatsDoor, type KernelChatsPlace } from '@/lib/kernel/kernel-chats-door';
-import type { KernelIncoming } from '@/lib/kernel/kernel-incoming';
+import { kernelCategoryOf, type KernelIncoming } from '@/lib/kernel/kernel-incoming';
 import type { KernelLinkTarget } from '@/lib/kernel/kernel-kept';
 import { kernelLinkReader, type KernelLinkReader } from '@/lib/kernel/kernel-link-reader';
 import { freeKernelName } from '@/lib/kernel/kernel-names';
@@ -18,9 +18,10 @@ import { showFeedbackPill } from '@/lib/view/feedback-pill';
 
 import { KernelUnreadableDeposits } from './kernel-deposit-parts';
 import { KernelHome, type KernelLanding } from './kernel-home';
-import { HeaderButton, INK, KernelTextProvider, keptPhrase } from './kernel-parts';
+import { HeaderButton, INK, KernelTextProvider, keptPhrase, problemText } from './kernel-parts';
 import { KernelSettings, type SettingsPage } from './kernel-settings';
 import { KernelThreshold, useKernelThreshold } from './kernel-threshold';
+import { useKernelReading } from './use-kernel-reading';
 
 export type KernelScreenProps = {
   readonly session: KernelSession;
@@ -75,6 +76,8 @@ function KernelRoom({ session, text, names, sendPasswordLink, onLeave, onOpenLin
     };
   }, []);
 
+  const { reading, read } = useKernelReading(readFile, text, isHere);
+
   const view = isCreating ? `setup-${setup.step}` : `${phase.kind}-${aside ?? (settingsPage === null ? '' : 'settings')}`;
   // Le coffre refermé emporte ce qui était posé dessus : rien d'un écran ouvert ne reparaît au code suivant.
   useEffect(() => {
@@ -85,6 +88,11 @@ function KernelRoom({ session, text, names, sendPasswordLink, onLeave, onOpenLin
   useEffect(() => main.current?.scrollTo?.(0, 0), [view]);
 
   const add = async (files: readonly File[]): Promise<void> => {
+    const last = files.at(-1);
+    if (last === undefined) return;
+    const category = kernelCategoryOf(last.type);
+    setLanding({ tab: category === 'DOCUMENT' || category === 'AUDIO' ? category : 'RECENTS' });
+    setNotice(null);
     const owner = session.account();
     let taken: readonly string[] = [];
     const given = new Map<File, KernelIncoming>();
@@ -105,15 +113,14 @@ function KernelRoom({ session, text, names, sendPasswordLink, onLeave, onOpenLin
     };
     const stopWatching = vault.store.subscribe(giveBack);
     try {
-      for (const file of files) {
-        const read = await readFile(file, text);
-        const { category } = read;
-        if (!isHere.current) return read.release();
-        const incoming = { ...read, name: freeKernelName(read.name, taken) };
+      await read(files, (file, one) => {
+        if (!isHere.current) return one?.release();
+        if (one === null) return setNotice(problemText(text, 'generic'));
+        const incoming = { ...one, name: freeKernelName(one.name, taken) };
         taken = [...taken, incoming.name];
         give(file, incoming);
-        setLanding({ tab: category === 'DOCUMENT' || category === 'AUDIO' ? category : 'RECENTS' });
-      }
+      });
+      if (!isHere.current) return;
       for (let settled: Promise<void> | null = null; settled !== givingBack; giveBack()) {
         settled = givingBack;
         await settled;
@@ -165,12 +172,12 @@ function KernelRoom({ session, text, names, sendPasswordLink, onLeave, onOpenLin
             {notice}
           </p>
         )}
-        <KernelThreshold state={threshold} waiting={waiting} names={names} sendPasswordLink={sendPasswordLink} onLeave={onLeave}>
+        <KernelThreshold state={threshold} waiting={waiting + reading.length} names={names} sendPasswordLink={sendPasswordLink} onLeave={onLeave}>
           {() =>
             settingsPage === null ? (
               <>
                 {isViewing ? null : <KernelUnreadableDeposits vault={vault} onProblem={setNotice} />}
-                <KernelHome vault={vault} session={session} landing={landing} linkReader={linkReader} chats={chats} onOpenLink={onOpenLink} onOpenConversation={openConversation} onAdd={() => picker.current?.click()} onProblem={setNotice} onViewing={setIsViewing} />
+                <KernelHome vault={vault} session={session} reading={reading} landing={landing} linkReader={linkReader} chats={chats} onOpenLink={onOpenLink} onOpenConversation={openConversation} onAdd={() => picker.current?.click()} onProblem={setNotice} onViewing={setIsViewing} />
               </>
             ) : (
               <KernelSettings vault={vault} names={names} page={settingsPage} onPage={setSettingsPage} sendPasswordLink={sendPasswordLink} />

@@ -1,9 +1,11 @@
 import { STORY_LIMITS } from '@meeshy/shared/utils/story-limits';
 import type { ReactNode } from 'react';
+import { useStore } from 'zustand/react';
 
 import { Glyph } from '@/components/glyph';
 import { MeeshyButton } from '@/components/kit/meeshy-button';
 import { MeeshyGlass } from '@/components/kit/meeshy-glass-tone';
+import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { PublicationRefusal } from '@/lib/stories/publication-kind';
@@ -13,6 +15,7 @@ import type { StudioPlane } from '@/lib/stories/story-document';
 import type { StudioDoor, StudioFailureKey, StudioPage } from '@/lib/stories/studio-page';
 import { chromeFade } from '@/routes/story-compose-chrome';
 import { StudioAssetRow, StudioSoundPlaneToggle } from '@/routes/story-compose-parts';
+import type { RetouchRenderProgress } from '@/routes/use-studio-retouch';
 
 /**
  * **LE PIED DU STUDIO** (#6900, extrait par la revue-correction de #7684) —
@@ -206,6 +209,12 @@ export function StudioFooterMessage({
   );
 }
 
+function RetouchRenderRing({ lang, progress }: { readonly lang: InterfaceLanguage; readonly progress: RetouchRenderProgress }) {
+  const fraction = useStore(progress, (state) => state.fraction);
+  if (fraction === null) return null;
+  return <MeeshyProgressRing progress={fraction} label={translate(lang, 'story.studio.retouch.exporting')} diameter={40} />;
+}
+
 /**
  * LE SOCLE D'UNE RETOUCHE (#8416) — « Terminé » seul, et la raison d'un rendu
  * manqué. Sorti de `story-compose.tsx` (#23033, budget de taille) : on extrait
@@ -221,7 +230,8 @@ export function StudioRetouchDoneRow({
   readonly lang: InterfaceLanguage;
   readonly shown: boolean;
   readonly failed: boolean;
-  readonly finishing: boolean;
+  /** Le rendu en cours — et sa part, quand elle se mesure (une vidéo, #26812). */
+  readonly finishing: boolean | RetouchRenderProgress;
   readonly onDone: () => void;
 }) {
   return (
@@ -231,12 +241,13 @@ export function StudioRetouchDoneRow({
           {translate(lang, 'story.studio.retouch.failed')}
         </p>
       ) : null}
+      {typeof finishing === 'boolean' ? null : <RetouchRenderRing lang={lang} progress={finishing} />}
       <MeeshyButton
-        title={translate(lang, finishing ? 'story.studio.retouch.exporting' : 'story.studio.retouch.done')}
+        title={translate(lang, finishing !== false ? 'story.studio.retouch.exporting' : 'story.studio.retouch.done')}
         glyph={<Glyph name="check" size={16} />}
         kind="primary"
         size={44}
-        isPending={finishing}
+        isPending={finishing !== false}
         onPress={onDone}
         data={{ 'data-story-retouch-done': '' }}
       />

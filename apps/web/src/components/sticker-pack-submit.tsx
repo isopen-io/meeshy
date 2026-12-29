@@ -6,6 +6,7 @@ import type { StickerPackDetail, StickerPackSubmissionRules, StickerTextZone } f
 
 import { SETTINGS_GLYPHS } from '@/components/glyphs-settings';
 import { InfoAlone, type InfoHint } from '@/components/info-hint';
+import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import { DraftCombinations } from '@/components/sticker-pack-duos';
 import { Field, PACK_EDITOR_ACCENT, PACK_EDITOR_INPUT as INPUT, PACK_EDITOR_INPUT_STYLE as INPUT_STYLE, PACK_EDITOR_TINT, ProblemList } from '@/components/sticker-pack-editor-kit';
 import { DraftFilmPoster, DraftFilmRow } from '@/components/sticker-pack-film-row';
@@ -19,7 +20,6 @@ import {
   boxFromDrag,
   defaultZone,
   draftFilmRefusals,
-  draftItemOf,
   draftProblems,
   kindOf,
   manifestOf,
@@ -27,9 +27,11 @@ import {
   problemItem,
   problemKey,
   submitRefusalKey,
+  withItem,
 } from '@/lib/sticker-packs/draft';
 import type { DraftItem, PackDraft, StickerPackProblemKey } from '@/lib/sticker-packs/draft';
 import { renderInstantSvg } from '@/lib/sticker-packs/render';
+import { usePackArrivals, type PackArrival } from '@/lib/sticker-packs/use-pack-arrivals';
 
 /**
  * **PROPOSER UN PACK** (#9141) — l'éditeur d'un tiers, dans la boutique.
@@ -76,27 +78,16 @@ export function PackSubmitEditor({
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<PlainStickerPacksKey | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-  const counter = useRef(0);
+  const { arrivals, setAside, add } = usePackArrivals((item) => setDraft((current) => withItem(current, item)));
 
-  const urls = useObjectUrls(draft.items);
+  const urls = useObjectUrls(useMemo(() => [...draft.items, ...arrivals], [draft.items, arrivals]));
   const problems = useMemo(() => draftProblems(draft), [draft]);
   const packProblems = [...new Set(problems.filter((p) => problemItem(p) === null && problemCombination(p) === null).map(problemKey))];
-  const blocked = problems.length > 0 || draftFilmRefusals(draft).length > 0;
+  const blocked = arrivals.length > 0 || problems.length > 0 || draftFilmRefusals(draft).length > 0;
 
   const patch = (update: Partial<Omit<PackDraft, 'items' | 'combinations'>>) => setDraft((current) => ({ ...current, ...update }));
   const patchItem = (id: string, update: Partial<DraftItem>) =>
     setDraft((current) => ({ ...current, items: current.items.map((item) => (item.id === id ? { ...item, ...update } : item)) }));
-
-  const add = async (files: readonly File[]) => {
-    const made = await files.reduce<Promise<readonly DraftItem[]>>(async (previous, file) => {
-      const done = await previous;
-      const taken = new Set([...draft.items, ...done].map((item) => item.key));
-      counter.current += 1;
-      const item = await draftItemOf(file, taken, `d${counter.current}`);
-      return item === null ? done : [...done, item];
-    }, Promise.resolve([]));
-    setDraft((current) => ({ ...current, items: [...current.items, ...made].slice(0, STICKER_PACK_LIMITS.maxItems) }));
-  };
 
   const send = async () => {
     if (busy || blocked) return;
@@ -167,6 +158,9 @@ export function PackSubmitEditor({
         }}
       />
 
+      <p data-pack-set-aside className="text-caption" role="status" aria-live="polite" style={{ color: 'var(--ios-error)' }}>
+        {setAside.length === 0 ? '' : translateStickerPacks(language, 'stickerPacks.submit.setAside', { files: setAside.join(', ') })}
+      </p>
       <ul className="flex flex-col gap-3">
         {draft.items.map((item, index) => (
           <DraftItemRow
@@ -179,6 +173,9 @@ export function PackSubmitEditor({
             onChange={(update) => patchItem(item.id, update)}
             onRemove={() => setDraft((current) => ({ ...current, items: current.items.filter((candidate) => candidate.id !== item.id) }))}
           />
+        ))}
+        {arrivals.map((arrival) => (
+          <ArrivingRow key={arrival.id} arrival={arrival} url={urls.get(arrival.id) ?? ''} />
         ))}
       </ul>
 
@@ -212,7 +209,7 @@ export function PackSubmitEditor({
 }
 
 /** Une adresse locale par image du brouillon, rendue quand l'image le quitte. */
-function useObjectUrls(items: readonly DraftItem[]): ReadonlyMap<string, string> {
+function useObjectUrls(items: readonly PackArrival[]): ReadonlyMap<string, string> {
   const cache = useRef(new Map<string, string>());
   const urls = useMemo(() => {
     const next = new Map(items.map((item) => [item.id, cache.current.get(item.id) ?? URL.createObjectURL(item.file)]));
@@ -224,6 +221,23 @@ function useObjectUrls(items: readonly DraftItem[]): ReadonlyMap<string, string>
   }, [items]);
   useEffect(() => () => cache.current.forEach((url) => URL.revokeObjectURL(url)), []);
   return urls;
+}
+
+/** Une image dont on lit encore le genre : la sienne, sous un cercle. */
+function ArrivingRow({ arrival, url }: { readonly arrival: PackArrival; readonly url: string }) {
+  return (
+    <li data-draft-arriving={arrival.id} aria-busy="true" className="flex items-center gap-3 rounded-2xl p-3" style={{ backgroundColor: 'var(--color-ios-card)' }}>
+      <span className="relative block h-24 w-24 shrink-0 overflow-hidden rounded-xl" style={{ backgroundColor: 'var(--color-ios-fill)' }}>
+        <img src={url} alt="" loading="lazy" decoding="async" className="h-full w-full object-contain" />
+        <span className="absolute inset-0 grid place-items-center">
+          <MeeshyProgressRing label={arrival.file.name} diameter={32} tone="deep" scrim />
+        </span>
+      </span>
+      <span dir="auto" className="min-w-0 truncate text-body" style={{ color: 'var(--color-ios-ink)' }}>
+        {arrival.file.name}
+      </span>
+    </li>
+  );
 }
 
 function DraftItemRow({

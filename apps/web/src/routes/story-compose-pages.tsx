@@ -5,8 +5,10 @@ import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { STORY_PLAIN_BACKGROUND } from '@/lib/stories/story-document';
 import { isStudioPagePublishable, type StudioPage } from '@/lib/stories/studio-page';
+import { firstFrameSrc } from '@/lib/media/local-media';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { MeeshyDeleteDot } from '@/components/kit/meeshy-delete-dot';
+import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import { useArrivalRebound } from '@/routes/studio-rebound';
 
 /**
@@ -36,6 +38,13 @@ const RAIL_GAP = 8;
 
 const pageSelector = (id: string): string => `[data-story-studio-page="${CSS.escape(id)}"]`;
 const BADGE_BITE = 10;
+const TILE_RING = 20;
+
+/** LA MONTÉE D'UNE PAGE (#26812) — la part moyenne de ses médias en vol, `null` quand rien ne monte. */
+function climbOf(page: StudioPage): number | null {
+  const parts = [page.background, page.overlay, page.sound].flatMap((asset) => (asset?.upload.phase === 'uploading' ? [asset.upload.progress] : []));
+  return parts.length === 0 ? null : parts.reduce((sum, part) => sum + part, 0) / parts.length;
+}
 
 export function StudioPageRail({
   lang,
@@ -99,6 +108,8 @@ export function StudioPageRail({
             count={pages.length}
             current={current}
             failed={!isStudioPagePublishable(page)}
+            /* La page courante dit sa montée sur sa ligne ; une retouche (sans corbeille) ne monte rien. */
+            climb={current || onDelete === undefined ? null : climbOf(page)}
             previewUrl={page.background?.previewUrl ?? null}
             mediaType={page.background?.mediaType ?? null}
             onSelect={onSelect}
@@ -133,6 +144,7 @@ const StudioPageTile = memo(function StudioPageTile({
   count,
   current,
   failed,
+  climb,
   previewUrl,
   mediaType,
   onSelect,
@@ -143,6 +155,8 @@ const StudioPageTile = memo(function StudioPageTile({
   readonly count: number;
   readonly current: boolean;
   readonly failed: boolean;
+  /** `null` : rien ne monte ; 0 : aucun octet n'est encore parti. */
+  readonly climb: number | null;
   readonly previewUrl: string | null;
   readonly mediaType: 'image' | 'video' | null;
   readonly onSelect: (id: string) => void;
@@ -155,6 +169,7 @@ const StudioPageTile = memo(function StudioPageTile({
       data-story-studio-page-tile
       {...(failed ? { 'data-page-phase': 'failed' } : {})}
       aria-current={current ? 'true' : undefined}
+      aria-busy={climb === null ? undefined : true}
       aria-label={failed ? `${position} — ${translate(lang, 'story.studio.page.failed')}` : position}
       onClick={() => onSelect(id)}
       className="relative grid shrink-0 place-items-center rounded focus-visible:outline-2"
@@ -173,11 +188,16 @@ const StudioPageTile = memo(function StudioPageTile({
       >
         {previewUrl === null ? null : mediaType === 'video' ? (
           // eslint-disable-next-line jsx-a11y/media-has-caption -- vignette muette et décorative, pas un lecteur.
-          <video src={previewUrl} muted playsInline preload="metadata" className="h-full w-full object-cover" />
+          <video src={firstFrameSrc(previewUrl)} muted playsInline preload="metadata" className="h-full w-full object-cover" />
         ) : (
           <img src={previewUrl} alt="" decoding="async" className="h-full w-full object-cover" />
         )}
       </span>
+      {climb === null ? null : (
+        <span className="absolute inset-0 grid place-items-center">
+          <MeeshyProgressRing progress={climb > 0 ? climb : null} label={null} diameter={TILE_RING} tone="deep" scrim />
+        </span>
+      )}
       {failed ? (
         <span
           aria-hidden="true"

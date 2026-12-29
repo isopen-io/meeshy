@@ -1,6 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query';
 
-import { uploadProfileImage } from '@/lib/profile/image-upload';
+import { uploadProfileImage, type ImageUploadProgress } from '@/lib/profile/image-upload';
 import type { UPLOAD_FORMAT_REFUSED } from '@/lib/media/heif';
 
 import type { AccountVault } from './accounts';
@@ -235,6 +235,7 @@ type ImageUpdateParams = {
   readonly kind: ProfileImageKind;
   readonly file: Blob;
   readonly signal?: AbortSignal;
+  readonly onProgress?: ImageUploadProgress;
   readonly deps: ImageUpdateDeps;
 };
 
@@ -250,9 +251,9 @@ export async function performImageUpdate(params: ImageUpdateParams): Promise<Ima
 }
 
 async function updateImage(params: ImageUpdateParams): Promise<ImageUpdateOutcome> {
-  const { kind, file, signal } = params;
+  const { kind, file, signal, onProgress } = params;
   const deps = { ...params.deps, transport: boundToIdentity(params.deps.transport) };
-  const upload = await uploadProfileImage({ kind, file, deps, ...(signal === undefined ? {} : { signal }) });
+  const upload = await uploadProfileImage({ kind, file, deps, ...(signal === undefined ? {} : { signal }), ...(onProgress === undefined ? {} : { onProgress }) });
   if (upload.status !== 'uploaded') return upload;
   const { url, bytesSent } = upload;
 

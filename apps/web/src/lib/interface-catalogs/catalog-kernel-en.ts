@@ -284,6 +284,7 @@ const enKernel = {
   'kernel.web.addIntro': 'Tap “Add”, then choose a photo, a video, a sound or a document.',
   'kernel.web.add': 'Add',
   'kernel.web.adding': 'To store',
+  'kernel.web.reading': 'Preparing',
   'kernel.web.waiting': 'Waiting for the folder to open',
   'kernel.web.sending': 'Encrypting and sending',
   'kernel.web.discard': 'Do not keep',

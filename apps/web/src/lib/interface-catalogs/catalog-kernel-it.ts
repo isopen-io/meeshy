@@ -284,6 +284,7 @@ const itKernel = {
   'kernel.web.addIntro': 'Tocca «Aggiungi», poi scegli una foto, un video, un audio o un documento.',
   'kernel.web.add': 'Aggiungi',
   'kernel.web.adding': 'Da riporre',
+  'kernel.web.reading': 'Preparazione',
   'kernel.web.waiting': 'In attesa che la cartella si apra',
   'kernel.web.sending': 'Cifratura e invio',
   'kernel.web.discard': 'Non conservare',

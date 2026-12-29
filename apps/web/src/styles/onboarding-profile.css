@@ -78,34 +78,10 @@
 .onb-profile-progress {
   position: absolute;
   inset: 0;
+  display: grid;
+  place-items: center;
   border-radius: inherit;
   background: var(--ios-scrim-soft);
-}
-
-.onb-profile-progress::after {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 22px;
-  height: 22px;
-  margin: -11px 0 0 -11px;
-  border: 2.5px solid color-mix(in srgb, var(--ios-on-media) 40%, transparent);
-  border-top-color: var(--ios-on-media);
-  border-radius: 50%;
-  animation: onb-profile-spin 900ms linear infinite;
-}
-
-@keyframes onb-profile-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .onb-profile-progress::after {
-    animation-duration: 2.4s;
-  }
 }
 
 .onb-profile-banner,

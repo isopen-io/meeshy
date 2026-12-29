@@ -812,6 +812,9 @@ export default defineConfig({
            * mesurée à 97,06 Ko > 97). Il voyage avec son unique dépendance, le glyphe, déjà partagé par les mêmes écrans.
            */
           if (/\/components\/(glyph|info-hint)\.tsx$/.test(id)) return 'glyph';
+          /* CE QU'UNE PIÈCE CHOISIE MONTRE (#26812) : quatre petits modules que se partagent les composeurs, le profil, le
+             Kernel et les stickers. Un nom pour la famille : un seul nom de plus dans la table de préchargement, pas quatre. */
+          if (/\/lib\/(media\/(local-media|each-bounded)|game-photo\/use-object-url|profile\/use-images-in-flight)\.ts$/.test(id)) return 'local-media';
           /**
            * LA LOI DU NIVEAU ET DE LA FRAPPE (#9706) — `levels`, `level-steps`,
            * `level-wire`, `mint` et `rarity` (`@meeshy/shared/utils/game`)

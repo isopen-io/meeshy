@@ -200,16 +200,20 @@ export function ProfileHeaderBar({
 }
 
 export type PendingImages = Partial<Readonly<Record<ProfileImageKind, string>>>;
+/** La part montée de chaque image en vol ; `null` ou absente tant qu'elle se prépare (#26812). */
+export type ImagesProgress = Partial<Readonly<Record<ProfileImageKind, number | null>>>;
 
 function UploadVeil({
   language,
   kind,
   round,
+  progress,
   onCancel,
 }: {
   readonly language: InterfaceLanguage;
   readonly kind: ProfileImageKind;
   readonly round: boolean;
+  readonly progress: number | null;
   readonly onCancel: (kind: ProfileImageKind) => void;
 }) {
   return (
@@ -218,7 +222,7 @@ function UploadVeil({
       className={`absolute inset-0 grid place-items-center [&>*]:[grid-area:1/1] ${round ? 'rounded-chip' : ''}`}
       style={{ backgroundColor: 'var(--color-scrim)', color: 'var(--color-on-media)' }}
     >
-      <MeeshyProgressRing progress={null} label={null} diameter={round ? 40 : 44} tint={{ solid: 'currentColor' }} />
+      <MeeshyProgressRing progress={progress} label={null} showsPercent={false} diameter={round ? 40 : 44} tint={{ solid: 'currentColor' }} />
       <button
         type="button"
         data-profile-cancel-upload={kind}
@@ -272,6 +276,7 @@ export function ProfileHero({
   profile,
   editing,
   pending,
+  progress = {},
   onPick,
   onCancelUpload,
   game,
@@ -288,6 +293,7 @@ export function ProfileHero({
   readonly accent?: string;
   readonly editing: boolean;
   readonly pending: PendingImages;
+  readonly progress?: ImagesProgress;
   readonly onPick: (kind: ProfileImageKind) => void;
   readonly onCancelUpload: (kind: ProfileImageKind) => void;
   /** Le niveau et le rang, posés sur la bannière (#10092). */
@@ -365,7 +371,7 @@ export function ProfileHero({
             style={{ insetInlineEnd: 6, top: 6 }}
           />
         ) : null}
-        {pending.banner === undefined ? null : <UploadVeil language={language} kind="banner" round={false} onCancel={onCancelUpload} />}
+        {pending.banner === undefined ? null : <UploadVeil language={language} kind="banner" round={false} progress={progress.banner ?? null} onCancel={onCancelUpload} />}
       </div>
       <div className="relative" style={{ marginTop: -entityBannerAvatarOverlap(90) - ringExtra, marginBottom: decorSpill }} aria-busy={pending.avatar === undefined ? undefined : true}>
         <span className="block rounded-chip" style={{ padding: 4, backgroundColor: 'var(--color-ios-surface)' }}>
@@ -391,7 +397,7 @@ export function ProfileHero({
             style={{ insetInlineEnd: -10, bottom: -10 }}
           />
         ) : null}
-        {pending.avatar === undefined ? null : <UploadVeil language={language} kind="avatar" round onCancel={onCancelUpload} />}
+        {pending.avatar === undefined ? null : <UploadVeil language={language} kind="avatar" round progress={progress.avatar ?? null} onCancel={onCancelUpload} />}
       </div>
       <div className="grid max-w-full justify-items-center gap-0.5 pt-2 text-center">
         <p className="max-w-full break-words text-screen font-bold" style={{ color: INK }}>

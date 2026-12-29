@@ -81,6 +81,8 @@ import { useMentionField } from '@/lib/view/use-mention-field';
 import { enterKeyIntent } from '@/lib/view/ime-enter';
 import { useWindowFileDrop } from '@/lib/view/use-window-file-drop';
 import { ComposerDropVeil } from './composer-drop-veil';
+import { PendingTilesOpening, warmComposerTray } from './pending-tiles-opening';
+import { StudioOpening } from './studio-opening';
 import { handleComposerPaste } from './composer-paste';
 import { useOwnMedia } from './composer-own-media';
 import { usePollComposer } from './composer-poll';
@@ -555,6 +557,9 @@ export const Composer = memo(function Composer({
       : `${plusAction}, ${translate(uiLanguage, pending.length === 1 ? 'composer.attach.count.one' : 'composer.attach.count.other', { count: String(pending.length) })}`;
 
   const fileHovering = useWindowFileDrop((files) => addFiles(files, 'imported'));
+  useEffect(() => {
+    if (fileHovering) warmComposerTray();
+  }, [fileHovering]);
 
   /**
    * LA TUILE « CONTACT » (#8242) — la fiche CHOISIE devient une carte
@@ -756,7 +761,7 @@ export const Composer = memo(function Composer({
           champ et le bord de l'écran. */}
       <ComposerBand>
         {showAbove ? (
-          <Suspense fallback={null}>
+          <Suspense fallback={<PendingTilesOpening pending={pending} />}>
             <ComposerTray
               variant="above"
               pending={pending}
@@ -808,7 +813,7 @@ export const Composer = memo(function Composer({
 
       {capturing
         ? createPortal(
-            <Suspense fallback={null}>
+            <Suspense fallback={<StudioOpening onCancel={() => setCapturing(false)} />}>
               <ComposerCapture
                 onCancel={() => setCapturing(false)}
                 onDone={(file) => {
@@ -858,6 +863,7 @@ export const Composer = memo(function Composer({
             enterKeyHint="send"
             value={text}
             onFocus={() => {
+              warmComposerTray();
               setFocused(true);
               mention.onFocus();
             }}

@@ -24,7 +24,8 @@ import { attachmentSrc } from '@/lib/api/media-url';
 import type { ProfileImageKind } from '@/lib/api/profile';
 import { translateAdmin, type AdminPlainCatalogKey, type AdminLanguage } from '@/lib/i18n-admin-catalog';
 import { UPLOAD_FORMAT_REFUSED } from '@/lib/media/heif';
-import { PROFILE_IMAGE_ACCEPT } from '@/lib/profile/image-upload';
+import { PROFILE_IMAGE_ACCEPT, type ProfileImageUploadDeps } from '@/lib/profile/image-upload';
+import { localPreview } from '@/lib/profile/use-images-in-flight';
 
 /**
  * **LA PHOTO OU LA BANNIÈRE D'UN MEMBRE** (#8217) — la feuille, ouverte depuis
@@ -91,6 +92,7 @@ export function AdminUserImageSheet({
   onFailed,
   deps = apiDeps,
   isOnline = () => navigator.onLine,
+  recompress,
 }: {
   readonly membre: AdminUserDetail;
   readonly kind: ProfileImageKind;
@@ -109,10 +111,13 @@ export function AdminUserImageSheet({
   readonly onFailed?: (kind: ProfileImageKind, message: string) => void;
   readonly deps?: AdminDeps;
   readonly isOnline?: () => boolean;
+  readonly recompress?: ProfileImageUploadDeps['recompress'];
 }) {
   const [enVol, setEnVol] = useState<string | null>(null);
   const [refus, setRefus] = useState<Refus>(null);
   const [retrait, setRetrait] = useState(false);
+  /* LE FICHIER QUI MONTE (#26812) — son aperçu quand ce navigateur le lit (l'image actuelle sinon) et sa part. */
+  const [envoi, setEnvoi] = useState<{ readonly apercu: string | null; readonly part: number | null } | null>(null);
   const fichier = useRef<HTMLInputElement | null>(null);
 
   const candidates = useQuery({
@@ -158,9 +163,21 @@ export function AdminUserImageSheet({
     if (enVol !== null) return;
     setEnVol('upload');
     setRefus(null);
-    if (typeof URL.createObjectURL === 'function') onPreview?.(kind, URL.createObjectURL(file));
-    const issue = await performAdminImageUpload({ userId: membre.id, kind, file, deps: { ...deps, isOnline } });
+    setEnvoi({ apercu: null, part: null });
+    const apercu = await localPreview(file);
+    if (apercu !== null) {
+      setEnvoi({ apercu, part: null });
+      onPreview?.(kind, apercu);
+    }
+    const issue = await performAdminImageUpload({
+      userId: membre.id,
+      kind,
+      file,
+      onProgress: (part) => setEnvoi({ apercu, part }),
+      deps: { ...deps, isOnline, ...(recompress === undefined ? {} : { recompress }) },
+    });
     setEnVol(null);
+    setEnvoi(null);
     if (issue.status === 'saved') {
       conclure(issue.membre, 'admin.images.saved');
       return;
@@ -173,21 +190,28 @@ export function AdminUserImageSheet({
   }
 
   const occupe = enVol !== null;
+  const montree = envoi?.apercu ?? (actuelle === '' ? null : attachmentSrc(actuelle));
   const liste = candidates.data?.candidates ?? [];
 
   return (
     <AdminFormSheet language={language} title={translateAdmin(language, TITRES[kind])} onClose={onClose} data={{ 'data-admin-image-sheet': kind }}>
       <figure
-        className={`m-0 grid place-items-center overflow-hidden ${kind === 'avatar' ? 'mx-auto size-24 rounded-full' : 'rounded-card'}`}
+        className={`relative m-0 grid place-items-center overflow-hidden ${kind === 'avatar' ? 'mx-auto size-24 rounded-full' : 'rounded-card'}`}
         style={{ ...(kind === 'avatar' ? {} : entityBannerBox('card')), backgroundColor: 'color-mix(in srgb, var(--color-ios-ink-3) 12%, transparent)' }}
         data-admin-image-current={actuelle === '' ? '' : actuelle}
+        aria-busy={envoi !== null || undefined}
       >
-        {actuelle === '' ? (
+        {montree === null ? (
           <span className="text-caption" style={{ color: INK2 }}>
             {translateAdmin(language, 'admin.gallery.empty')}
           </span>
         ) : (
-          <img src={attachmentSrc(actuelle)} alt={translateAdmin(language, 'admin.images.current')} className="block size-full object-cover" />
+          <img src={montree} alt={translateAdmin(language, 'admin.images.current')} className="block size-full object-cover" />
+        )}
+        {envoi === null ? null : (
+          <span className="absolute inset-0 grid place-items-center">
+            <MeeshyProgressRing progress={envoi.part} label={null} diameter={44} tone="deep" scrim />
+          </span>
         )}
       </figure>
 

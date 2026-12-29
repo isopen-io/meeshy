@@ -313,6 +313,7 @@ const arKernel = {
   'kernel.web.addIntro': 'اضغط «إضافة» ثم اختر صورة أو فيديو أو صوتًا أو مستندًا.',
   'kernel.web.add': 'إضافة',
   'kernel.web.adding': 'للحفظ',
+  'kernel.web.reading': 'جارٍ التحضير',
   'kernel.web.waiting': 'ينتظر فتح المجلد',
   'kernel.web.sending': 'جارٍ التشفير والإرسال',
   'kernel.web.discard': 'عدم الحفظ',

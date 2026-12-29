@@ -97,10 +97,15 @@ export async function portraitShown(address: string): Promise<Bytes | undefined>
   return undefined;
 }
 
+const mimeTypeOf = (file: File): string => (file.type === '' ? 'application/octet-stream' : file.type);
+
+/** Le nom sous lequel une personne le reconnaît, avant même de le lire. */
+export const deviceFileName = (file: File, text: KernelText): string => shownKernelName({ name: file.name, mimeType: mimeTypeOf(file), addedAtMs: Date.now() }, text);
+
 /** Un fichier de l'appareil, prêt à ranger, sous un nom qu'une personne reconnaît. */
 export async function deviceFile(file: File, text: KernelText, origin?: string): Promise<KernelIncoming> {
-  const mimeType = file.type === '' ? 'application/octet-stream' : file.type;
-  const name = shownKernelName({ name: file.name, mimeType, addedAtMs: Date.now() }, text);
+  const mimeType = mimeTypeOf(file);
+  const name = deviceFileName(file, text);
   const facts = await factsOf(file);
   return kernelIncoming({ source: file, name, mimeType, ...facts, ...(origin === undefined ? {} : { origin }) });
 }

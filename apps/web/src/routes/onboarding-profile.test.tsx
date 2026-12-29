@@ -33,7 +33,12 @@ afterAll(async () => {
 
 afterEach(() => unmountAll());
 
-type Call = { readonly kind: ProfileImageKind; readonly file: Blob; readonly resolve: (outcome: ProfileImageUpload) => void };
+type Call = {
+  readonly kind: ProfileImageKind;
+  readonly file: Blob;
+  readonly resolve: (outcome: ProfileImageUpload) => void;
+  readonly report: (fraction: number) => void;
+};
 
 /** Ce que la retouche rend : une image NEUVE, jamais le fichier choisi. */
 const edited = (kind: ProfileImageKind) => new File(['jpeg'], `${kind}-retouche.jpg`, { type: 'image/jpeg' });
@@ -49,12 +54,12 @@ function FakeRetouch({ file, format, onDone, onCancel }: EntityImageEditProps) {
   );
 }
 
-function bench() {
+function bench({ preview = async () => 'blob:local' }: { readonly preview?: () => Promise<string | null> } = {}) {
   const calls: Call[] = [];
   const outcomes: ('done' | 'skipped')[] = [];
-  const upload = (kind: ProfileImageKind, file: Blob) =>
+  const upload = (kind: ProfileImageKind, file: Blob, report: (fraction: number) => void) =>
     new Promise<ProfileImageUpload>((resolve) => {
-      calls.push({ kind, file, resolve });
+      calls.push({ kind, file, resolve, report });
     });
   const element = (
     <ProfileCard
@@ -65,7 +70,7 @@ function bench() {
       avatar={null}
       banner={null}
       upload={upload}
-      preview={async () => 'blob:local'}
+      preview={preview}
       editor={FakeRetouch}
       undecodable={async () => false}
       onDone={() => outcomes.push('done')}
@@ -142,6 +147,24 @@ describe('« Montre-toi » — le téléversement optimiste', () => {
     expect(host.querySelector('[data-onb-profile-pending]')).toBeNull();
     await click(action(host, 'profile.continue'));
     expect(outcomes).toEqual(['done']);
+  });
+
+  test('#26812 — le cercle du kit tourne pendant la préparation, puis suit la part montée', async () => {
+    const { element, calls } = bench();
+    const host = await mount(element);
+    await choose(host, 'avatar');
+    const ring = () => host.querySelector('[data-onb-profile-pending="avatar"] [data-kit-progress-ring]')?.getAttribute('data-form');
+    expect(ring()).toBe('indeterminate');
+    await act(async () => calls[0]?.report(0.5));
+    expect(ring()).toBe('determinate');
+  });
+
+  test('#26812 — une image dont l’aperçu tarde est déjà en route : le voile n’attend pas la vérification', async () => {
+    const { element, calls } = bench({ preview: () => new Promise<string | null>(() => undefined) });
+    const host = await mount(element);
+    await choose(host, 'avatar');
+    expect(host.querySelector('[data-onb-profile-pending="avatar"]')).not.toBeNull();
+    expect(calls).toHaveLength(0);
   });
 
   test('une fois une image posée, « Plus tard » reste offert et vaut « passée »', async () => {

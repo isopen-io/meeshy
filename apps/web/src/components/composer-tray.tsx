@@ -14,6 +14,7 @@ import { isHeifFamily } from '@/lib/media/heif';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { captureCountdownSeconds } from '@/lib/view/capture-countdown';
 import { floorMediaSeconds, formatMediaTime } from '@/lib/view/seek-track';
+import { firstFrameSrc } from '@/lib/media/local-media';
 import { reportImageGeometry, reportVideoGeometry } from '@/lib/media/pending-geometry';
 import { previewUrlFor } from '@/lib/send/attachment-preview-url';
 import { pendingTileGlyph } from '@/lib/send/pending-tile-glyph';
@@ -33,6 +34,9 @@ import { confirmSendGesture } from './composer-send-rebound';
 import { impact, warning } from '@/lib/view/haptics';
 import { MeeshyButton } from './kit/meeshy-button';
 import { MeeshyGlassButton, MeeshyGlassButtonFace } from './kit/meeshy-glass-button';
+import { MeeshyProgressRing } from './kit/meeshy-progress-ring';
+import { PENDING_FACE_CLASS, PENDING_FACE_STYLE, PENDING_NAME_CLASS, PENDING_RING_DIAMETER, PENDING_STRIP_CLASS, PENDING_STRIP_STYLE } from './pending-tiles-opening';
+import { StudioOpening } from './studio-opening';
 
 /**
  * LE TIROIR DU COMPOSEUR (#5668) — CHARGÉ À LA DEMANDE (`composer.tsx` le
@@ -92,8 +96,9 @@ export type ComposerTrayProps =
       readonly onRemovePlace: () => void;
       /** LA MONTÉE DE CHAQUE PIÈCE (#9736), par `localId`, de 0 à 1 — l'hôte
        * qui garde le plateau ouvert pendant l'envoi (un commentaire) la
-       * donne ; une pièce qui monte ne s'édite ni ne se retire. */
-      readonly uploading?: ReadonlyMap<string, number>;
+       * donne ; une pièce qui monte ne s'édite ni ne se retire. `null` : elle
+       * se prépare (compression), aucun octet n'est encore parti (#26812). */
+      readonly uploading?: ReadonlyMap<string, number | null>;
     }
   | ({ readonly variant: 'panel' } & ComposerAttachmentPanelProps);
 
@@ -326,6 +331,20 @@ function RecordingBar({
 const pendingKindGlyph = (kind: PendingAttachment['kind']): 'microphone' | 'image' | 'file' =>
   kind === 'audio' ? 'microphone' : kind === 'image' ? 'image' : 'file';
 
+function PendingKindGlyph({ kind, size }: { readonly kind: PendingAttachment['kind']; readonly size: number }) {
+  const style = { color: 'var(--accent)' };
+  return kind === 'video' ? <GlyphSvg glyph={COMPOSER_GLYPHS.videoCamera} size={size} style={style} /> : <Glyph name={pendingKindGlyph(kind)} size={size} style={style} />;
+}
+
+/** LA MONTÉE D'UNE PIÈCE (#9736, #26812) — le cercle du kit : sa part quand elle est connue, un tour sans fin pendant qu'elle se prépare. */
+function PendingUploadRing({ name, progress }: { readonly name: string; readonly progress: number | null }) {
+  return (
+    <span className="absolute inset-0 grid place-items-center" style={{ backgroundColor: 'color-mix(in srgb, var(--color-media-backdrop) 35%, transparent)' }}>
+      <MeeshyProgressRing progress={progress} label={name} busyText={translate(currentInterfaceLanguage(), 'media.buffering')} diameter={PENDING_RING_DIAMETER} tone="deep" scrim />
+    </span>
+  );
+}
+
 function PreviewTile({
   attachment,
   onRemove,
@@ -334,8 +353,8 @@ function PreviewTile({
 }: {
   readonly attachment: PendingAttachment;
   readonly onRemove: () => void;
-  /** Présent ⇒ la pièce MONTE (#9736) : sa part, de 0 à 1. */
-  readonly progress?: number;
+  /** Présent ⇒ la pièce MONTE (#9736) : sa part, de 0 à 1 ; `null` pendant qu'elle se prépare. */
+  readonly progress?: number | null;
   /** « Éditer » (#8416, #9119) — toucher la vignette d'une image, d'une
    * vidéo ou d'un audio l'ÉDITE ; son centre le dit (`pendingTileGlyph`). */
   readonly onEdit?: () => void;
@@ -360,21 +379,28 @@ function PreviewTile({
      « Éditer », que l'éditeur ne saurait pas ouvrir, et le dit (#12322). */
   const [undecodable, setUndecodable] = useState(false);
   const shownUrl = undecodable ? undefined : previewUrl;
+  /* L'adresse déjà PEINTE (#26812) : jusque-là, un cercle dit que l'image ou la vidéo se décode. */
+  const [painted, setPainted] = useState<string | null>(null);
   const mounting = progress !== undefined;
+  const decoding = !mounting && shownUrl !== undefined && painted !== shownUrl;
   const glyph = onEdit === undefined || mounting || undecodable ? null : pendingTileGlyph({ kind: attachment.kind, mimeType: attachment.file.type });
   const language = currentInterfaceLanguage();
 
   const face = (
     <div
-      className="relative grid size-14 place-items-center overflow-hidden rounded-[10px]"
-      style={{ backgroundColor: 'color-mix(in srgb, var(--accent) 12%, transparent)' }}
+      className={PENDING_FACE_CLASS}
+      style={PENDING_FACE_STYLE}
+      {...(decoding ? { 'aria-busy': true } : {})}
     >
       {shownUrl !== undefined && attachment.kind === 'image' ? (
         <img
           src={shownUrl}
           alt=""
           className="size-full object-cover"
-          onLoad={(event) => reportImageGeometry(attachment.localId, event.currentTarget)}
+          onLoad={(event) => {
+            setPainted(shownUrl);
+            reportImageGeometry(attachment.localId, event.currentTarget);
+          }}
           onError={() => setUndecodable(true)}
         />
       ) : null}
@@ -382,13 +408,17 @@ function PreviewTile({
         /* `#t` — sans lui, Safari et la WebView ne peignent AUCUNE image d'une
            vidéo qui n'a pas joué : la vignette restait un carré vide (#9736). */
         <video
-          src={`${previewUrl}#t=0.001`}
+          src={firstFrameSrc(shownUrl)}
           muted
           playsInline
           preload="metadata"
           className="size-full object-cover"
           aria-hidden
-          onLoadedMetadata={(event) => reportVideoGeometry(attachment.localId, event.currentTarget)}
+          onLoadedMetadata={(event) => {
+            setPainted(shownUrl);
+            reportVideoGeometry(attachment.localId, event.currentTarget);
+          }}
+          onError={() => setUndecodable(true)}
         />
       ) : null}
       {/* UN SON OU UN FICHIER SE RECONNAÎT (#9736) — son glyphe reste quand la
@@ -400,23 +430,13 @@ function PreviewTile({
           style={glyph === null ? undefined : { insetInlineStart: 4, bottom: 4 }}
           aria-hidden
         >
-          <Glyph name={pendingKindGlyph(attachment.kind)} size={glyph === null ? 22 : 14} style={{ color: 'var(--accent)' }} />
+          <PendingKindGlyph kind={attachment.kind} size={glyph === null ? 22 : 14} />
         </span>
       ) : null}
-      {mounting ? (
-        <span
-          role="progressbar"
-          aria-label={attachment.name}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={Math.round(progress * 100)}
-          className="absolute inset-0 flex items-end"
-          style={{ backgroundColor: 'color-mix(in srgb, var(--color-media-backdrop) 35%, transparent)' }}
-        >
-          <span
-            className="block origin-left transition-transform duration-[var(--motion-rise-duration)] ease-linear rtl:origin-right"
-            style={{ height: 4, width: '100%', transform: `scaleX(${progress})`, backgroundColor: 'var(--accent)' }}
-          />
+      {mounting ? <PendingUploadRing name={attachment.name} progress={progress} /> : null}
+      {decoding ? (
+        <span data-pending-decoding="" className="absolute inset-0 grid place-items-center">
+          <MeeshyProgressRing progress={null} label={null} diameter={PENDING_RING_DIAMETER} tone="deep" scrim />
         </span>
       ) : null}
       {glyph === 'edit' ? (
@@ -479,7 +499,7 @@ function PreviewTile({
           </span>
         </button>
       )}
-      <span className="mt-1 block truncate text-check" style={{ width: 60 }}>
+      <span className={PENDING_NAME_CLASS} style={{ width: 60 }}>
         {attachment.name}
       </span>
     </div>
@@ -523,7 +543,7 @@ function PreviewStrip({
   readonly pending: readonly PendingAttachment[];
   readonly onRemove: (localId: string) => void;
   readonly onReplace?: (localId: string, file: File) => void;
-  readonly uploading?: ReadonlyMap<string, number>;
+  readonly uploading?: ReadonlyMap<string, number | null>;
 }) {
   /** L'image en RETOUCHE (#8416) — la couche vit en PORTAIL sur `body` : le
    * plateau peut être posé dans un conteneur qui romprait `position: fixed`. */
@@ -549,14 +569,8 @@ function PreviewStrip({
       <div
         role="group"
         aria-label={translate(currentInterfaceLanguage(), 'composer.pending.group')}
-        className="scrollbar-none flex gap-3 overflow-x-auto px-3 py-2.5"
-        style={{
-          height: 100,
-          borderRadius: 16,
-          margin: '0 12px 4px',
-          backgroundColor: 'color-mix(in srgb, var(--accent) 6%, transparent)',
-          border: '1px solid color-mix(in srgb, var(--accent) 30%, transparent)',
-        }}
+        className={PENDING_STRIP_CLASS}
+        style={PENDING_STRIP_STYLE}
       >
         {pending.map((attachment) => {
           const onEdit = editOf(attachment);
@@ -574,7 +588,7 @@ function PreviewStrip({
       </div>
       {series !== null && onReplace !== undefined
         ? createPortal(
-            <Suspense fallback={null}>
+            <Suspense fallback={<StudioOpening file={series.pieces[series.focus]?.file ?? null} onCancel={() => setRetouching(null)} />}>
               <ComposerRetouch
                 pieces={series.pieces}
                 focus={series.focus}

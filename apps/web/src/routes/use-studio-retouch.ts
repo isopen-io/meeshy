@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { createStore, type StoreApi } from 'zustand/vanilla';
 
 import { createStudioDraftStore } from '@/lib/stories/studio-draft-store';
 import type { EntityImageFormat } from '@/lib/profile/entity-image-format';
@@ -48,6 +49,12 @@ export type StudioRetouchSeries = {
 /** Le magasin d'une retouche : EN MÉMOIRE, jamais le brouillon de story. */
 export const RETOUCH_DRAFTS = createStudioDraftStore(null);
 
+/** LA PART RENDUE (#26812) — une vidéo se rend le temps de la jouer. Hors de
+ * l'état du studio : seul le cercle du socle se repeint, pas la scène qui s'enregistre. */
+export type RetouchRenderProgress = StoreApi<{ readonly fraction: number | null }>;
+
+export const createRetouchRenderProgress = (): RetouchRenderProgress => createStore(() => ({ fraction: null }));
+
 /** « TERMINÉ » (#8416) — le composite à la taille réelle remplace la pièce
  * jointe chez l'hôte ; le rendu se charge à la demande, hors du chunk du
  * studio. Un rendu impossible le DIT (`retouchFailed`), sans rien rendre. */
@@ -58,6 +65,7 @@ export function useStudioRetouchFinish(
   scenes: () => { readonly pages: readonly StudioPage[]; readonly seeded: readonly StudioSeededPiece[] } = () => ({ pages: [], seeded: [] }),
 ) {
   const [finishing, setFinishing] = useState(false);
+  const [progress] = useState(createRetouchRenderProgress);
   const [retouchFailed, setRetouchFailed] = useState(false);
   /** UNE SCÈNE APRÈS L'AUTRE (#9126) : rien ne repart si une seule échoue. */
   const finishSeries = async (series: StudioRetouchSeries) => {
@@ -67,12 +75,14 @@ export function useStudioRetouchFinish(
     if (retouched.length === 0) return retouch?.onCancel();
     let replaced: readonly StudioRetouchedPiece[] = [];
     for (const scene of retouched) {
+      const rendered = replaced.length;
+      const report = (fraction: number) => progress.setState({ fraction: (rendered + fraction) / retouched.length });
       const page = pages.find((candidate) => candidate.id === scene.pageId);
       const file =
         retouch === undefined || page === undefined
           ? null
           : scene.render === 'render-video'
-            ? await renderedVideo(retouch, page, scene.original)
+            ? await renderedVideo(retouch, page, scene.original, report)
             : await renderedImage(retouch, page, scene.original);
       if (file === null) return setRetouchFailed(true);
       replaced = [...replaced, { index: scene.index, file }];
@@ -81,6 +91,7 @@ export function useStudioRetouchFinish(
   };
   const finishRetouch = async () => {
     if (retouch === undefined || finishing) return;
+    progress.setState({ fraction: null });
     setFinishing(true);
     setRetouchFailed(false);
     if (retouch.series !== undefined) {
@@ -98,7 +109,7 @@ export function useStudioRetouchFinish(
       setFinishing(false);
       return retouch.onDone(original);
     }
-    const file = decision === 'render-video' ? await renderedVideo(retouch, currentPage(), original) : await renderedImage(retouch, currentPage(), original);
+    const file = decision === 'render-video' ? await renderedVideo(retouch, currentPage(), original, (fraction) => progress.setState({ fraction })) : await renderedImage(retouch, currentPage(), original);
     setFinishing(false);
     if (file === null) {
       setRetouchFailed(true);
@@ -106,6 +117,6 @@ export function useStudioRetouchFinish(
     }
     retouch.onDone(file);
   };
-  return { finishing, retouchFailed, finishRetouch };
+  return { finishing: finishing ? progress : false, retouchFailed, finishRetouch };
 }
 

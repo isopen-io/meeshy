@@ -2,6 +2,7 @@ import { useId, type CSSProperties, type ReactNode } from 'react';
 
 import { Glyph } from '@/components/glyph';
 import { MeeshyButton } from '@/components/kit/meeshy-button';
+import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import { MEESHY_EDGE_RAILS_RECIPE } from '@/components/kit/meeshy-edge-rails-recipe';
 import type { GlyphName } from '@/components/glyphs';
 import { translate } from '@/lib/i18n-catalog';
@@ -232,7 +233,9 @@ export function StudioAssetRow({
   return (
     <li className={discreet === true ? 'sr-only focus-within:not-sr-only' : 'flex flex-col gap-1'} data-asset-phase={upload.phase}>
       <div className="flex items-center gap-2 text-caption">
-        {glyph === 'layer' ? (
+        {upload.phase === 'uploading' ? (
+          <MeeshyProgressRing progress={upload.progress > 0 ? upload.progress : null} label={null} diameter={20} tint={{ solid: 'var(--color-ios-brand)' }} />
+        ) : glyph === 'layer' ? (
           <span style={{ color: 'var(--color-ios-ink-2)', display: 'grid' }}>
             <LayerMark size={16} />
           </span>

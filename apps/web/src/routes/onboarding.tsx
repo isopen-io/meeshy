@@ -53,6 +53,7 @@ import {
   type JourneyStep,
 } from '@/lib/onboarding/journey';
 import { journeyProgressStore, type JourneyProgressStore } from '@/lib/onboarding/progress-store';
+import type { ImageUploadProgress } from '@/lib/profile/image-upload';
 import type { EntityImageEditor } from '@/lib/profile/use-entity-image-edit';
 import { storyReturn } from '@/lib/onboarding/story-return';
 import { useSearch } from '@/lib/router';
@@ -120,7 +121,7 @@ export type OnboardingScreenDeps = {
   readonly addFriend: (suggestion: OnboardingSuggestion, viewerId: string | null) => Promise<FriendActionOutcome>;
   readonly saveLanguages: (patch: { readonly systemLanguage: string; readonly regionalLanguage: string }) => Promise<LanguagesSave>;
   /** « Montre-toi » (#17237) — le chemin de l'écran Profil, la session et le cache du profil suivent la valeur servie. */
-  readonly uploadProfileImage: (kind: ProfileImageKind, file: Blob) => Promise<ProfileImageUpload>;
+  readonly uploadProfileImage: (kind: ProfileImageKind, file: Blob, onProgress?: ImageUploadProgress) => Promise<ProfileImageUpload>;
   /** La retouche de la capture (#17256) — injectable pour les témoins ; la production la charge à la demande. */
   readonly profileImageEditor?: EntityImageEditor;
   readonly notificationsAskable: () => boolean;
@@ -172,7 +173,7 @@ export const defaultOnboardingScreenDeps: OnboardingScreenDeps = {
     return outcome.status === 'saved' ? 'saved' : outcome.status === 'offline' ? 'offline' : 'failed';
   },
   /* Le chemin de l'écran Profil voyage avec la carte, dans son chunk. */
-  uploadProfileImage: async (kind, file) => (await import('./onboarding-profile')).uploadWithProfilePath(kind, file),
+  uploadProfileImage: async (kind, file, onProgress) => (await import('./onboarding-profile')).uploadWithProfilePath(kind, file, onProgress),
   /* La carte 5 ne s'ouvre que là où un ABONNEMENT push peut suivre le
      « Oui » (`notifications-offer.ts`) — aujourd'hui nulle part : l'abonné
      web est #7306, la coque Android #7307. */

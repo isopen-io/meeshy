@@ -24,8 +24,9 @@ export type StudioRetouchVideoSource = {
    * début du fichier. */
   readonly seek: (seconds: number) => Promise<void>;
   /** Joue la vidéo — de bout en bout, ou jusqu'à la fin de sa fenêtre coupée
-   * (#9136) —, `onFrame` à chaque image ; résolue à la fin. */
-  readonly play: (onFrame: () => void, window: StudioMediaTrim | null) => Promise<void>;
+   * (#9136) —, `onFrame` à chaque image avec la part jouée (`null` : durée
+   * inconnue) ; résolue à la fin. */
+  readonly play: (onFrame: (played: number | null) => void, window: StudioMediaTrim | null) => Promise<void>;
   readonly release: () => void;
 };
 
@@ -41,7 +42,18 @@ function withVideoRatio(page: StudioPage, src: string, aspectRatio: number): Stu
   return { ...page, background: measured(page.background), overlay: measured(page.overlay) };
 }
 
-export async function renderStudioRetouchVideo(unmeasured: StudioPage, deps: StudioRetouchVideoDeps): Promise<{ readonly blob: Blob; readonly mimeType: string } | null> {
+/** La part jouée de la vidéo ou de sa fenêtre coupée ; `null` quand sa durée est inconnue (une prise de `MediaRecorder` la dit infinie). */
+export function playedFraction({ currentTime, duration }: { readonly currentTime: number; readonly duration: number }, window: StudioMediaTrim | null): number | null {
+  const start = window?.start ?? 0;
+  const span = (window?.end ?? duration) - start;
+  return Number.isFinite(span) && span > 0 ? Math.min(1, Math.max(0, (currentTime - start) / span)) : null;
+}
+
+export async function renderStudioRetouchVideo(
+  unmeasured: StudioPage,
+  deps: StudioRetouchVideoDeps,
+  onProgress: (fraction: number) => void = () => undefined,
+): Promise<{ readonly blob: Blob; readonly mimeType: string } | null> {
   const asset = studioPageVideo(unmeasured);
   if (asset === null) return null;
   const source = await deps.loadVideo(asset.previewUrl);
@@ -63,7 +75,10 @@ export async function renderStudioRetouchVideo(unmeasured: StudioPage, deps: Stu
       texts.forEach((op) => paintText(surface.context, op, width, height));
     };
     paint();
-    await source.play(paint, asset.trim ?? null);
+    await source.play((played) => {
+      paint();
+      if (played !== null) onProgress(played);
+    }, asset.trim ?? null);
     const blob = await recorder.stop();
     return blob === null ? null : { blob, mimeType: recorder.mimeType };
   } finally {
@@ -127,12 +142,12 @@ export const browserRetouchVideoDeps: StudioRetouchVideoDeps = {
             if (done) return;
             done = true;
             video.pause();
-            onFrame();
+            onFrame(1);
             resolve();
           };
           const tick = () => {
             if (video.ended || (window !== null && video.currentTime >= window.end)) return finish();
-            onFrame();
+            onFrame(playedFraction(video, window));
             requestAnimationFrame(tick);
           };
           video.onended = finish;
