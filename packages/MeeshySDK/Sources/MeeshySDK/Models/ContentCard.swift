@@ -123,6 +123,10 @@ public struct ContentCard: Equatable, Sendable {
         visual = Self.visual(pages: pages, sound: Sound(shown: shown), document: scene?.document)
     }
 
+    /// Tout le monde peut-il lire ce contenu, original republié compris ? Une
+    /// audience absente vaut restreinte (fail-closed).
+    public var isPublicAudience: Bool { PostCommentCardComposition.isPublicAudience(visibility) }
+
     static func postType(of type: String?) -> PostType? {
         type.flatMap { PostType(rawValue: $0.uppercased()) }
     }

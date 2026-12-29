@@ -158,18 +158,7 @@ extension StoryCanvasUIView {
         // layer (so a tap on the bg in `.background` layer triggers the cycle
         // even when no foreground item is hit). Foreground items still get
         // their dedicated double-tap handling below via `hitTestItem`.
-        //
-        // **Le cycle était à TROIS branches pour DEUX rendus** (#6125). Il
-        // passait par `nil`, que le renderer peint exactement comme `"fill"` :
-        // tant que le défaut d'un fond neuf était `nil`, les trois valeurs se
-        // suivaient sans qu'on voie la redite. Le #6125 fait entrer les fonds
-        // AJUSTÉS, et la redite devient visible — deux appuis d'affilée sans
-        // effet à l'écran.
-        //
-        // La règle vit désormais dans `StoryBackgroundFraming`, avec sa jumelle
-        // de test, et ce site cesse d'en porter une copie. C'était la SECONDE :
-        // `performDoubleTapForTesting` en gardait une identique, si bien que le
-        // faisceau de test éprouvait la copie plutôt que le geste.
+        // Deux valeurs, jamais `nil` (#6125) : la règle vit dans `StoryBackgroundFraming`.
         if let bgId = backgroundMediaObjectId,
            resolveManipulationTarget(at: location) == bgId,
            hitTestItem(at: location) == nil {
@@ -178,19 +167,32 @@ extension StoryCanvasUIView {
         }
 
         guard let id = hitTestItem(at: location), let kind = itemKind(forId: id) else { return }
+        doubleTapItem(id: id, kind: kind)
+    }
+
+    /// **Le double toucher d'un objet** : un lien et une mention prennent leur
+    /// forme suivante (#26804, #26805) ; tout autre objet s'édite. « Modifier »,
+    /// au menu et à VoiceOver, ouvre toujours l'édition.
+    func doubleTapItem(id: String, kind: CanvasItemKind) {
+        guard !restyleItem(id: id) else { return }
         onItemDoubleTapped?(id, kind)
     }
 
-    /// **La bascule du cadrage de fond, site UNIQUE** (#6125).
-    ///
-    /// Le geste et son faisceau de test (`performDoubleTapForTesting`)
-    /// portaient chacun leur copie de cette mutation, et les deux copies
-    /// avaient déjà divergé : le faisceau ne notifiait pas `onItemModified`. Un
-    /// témoin vert y prouvait donc quelque chose que le doigt ne faisait pas.
-    ///
-    /// > Un faisceau de test qui RECOPIE le geste qu'il prétend jouer n'éprouve
-    /// > que sa propre copie. La seule forme qui tienne est celle-ci : le
-    /// > faisceau APPELLE ce que le geste appelle.
+    /// Donne à l'objet sa forme suivante, et le dit à l'hôte par la même voie
+    /// qu'un déplacement : la scène garde un seul chemin d'écriture, donc une
+    /// seule annulation.
+    @discardableResult
+    func restyleItem(id: String) -> Bool {
+        var updated = slide
+        guard inlineEditingTextId != id, updated.effects.applyNextStyle(id: id) else { return false }
+        slide = updated
+        HapticFeedback.light()
+        onItemModified?(slide)
+        return true
+    }
+
+    /// **La bascule du cadrage de fond, site UNIQUE** (#6125) : le geste et son
+    /// faisceau de test appellent la même mutation.
     func toggleBackgroundFitMode() {
         var updated = slide
         var bg = updated.effects.backgroundTransform ?? StoryBackgroundTransform()

@@ -94,7 +94,10 @@ extension StickerPickerView {
         ForEach(StickerTemplatesPack.families(familles, beside: pack)) { onglet in
             Group {
                 if onglet == .place {
-                    sectionHeader(symbole: onglet.symbolName, titre: StickerPickerView.tabTitle(onglet)) { placeChips }
+                    sectionHeader(symbole: onglet.symbolName, titre: StickerPickerView.tabTitle(onglet)) {
+                        StickerPlaceChips(places: places, picksExact: storyLocationPicker != nil,
+                                          selection: $selectedPlaceIndex) { showsPlacePicker = true }
+                    }
                 } else {
                     sectionHeader(symbole: onglet.symbolName, titre: StickerPickerView.tabTitle(onglet))
                 }

@@ -28,6 +28,10 @@ public final class StoryStickerLayer: CALayer {
     /// précédent une fois son glyphe posé.
     private nonisolated(unsafe) var currentLoadTask: Task<Void, Never>?
 
+    /// La publication dont la couche montre la carte (#26806) — voir
+    /// `StoryStickerLayer+ContentCard.swift`.
+    var contentCard: SceneContentCardFollower?
+
     public override nonisolated init() { super.init() }
     public override nonisolated init(layer: Any) { super.init(layer: layer) }
 
@@ -163,14 +167,8 @@ public final class StoryStickerLayer: CALayer {
             startLoadingBitmap(for: sticker, imageCache: imageCache, resolver: resolver)
         }
 
-        let designCenterX = geometry.designLength(forNormalized: CGFloat(sticker.x))
-        let designCenterY = geometry.designHeightLength(forNormalized: CGFloat(sticker.y))
-        position = geometry.render(CGPoint(x: designCenterX, y: designCenterY))
-        anchorPoint = sticker.anchor
-        transform = CATransform3DMakeRotation(CGFloat(sticker.rotation) * .pi / 180, 0, 0, 1)
-        zPosition = CGFloat(sticker.zIndex)
-        contentsScale = renderScale
-        name = sticker.id
+        place(sticker, geometry: geometry, renderScale: renderScale)
+        showContentCard(for: sticker, live: !Self.rendersOnce(imageCache))
 
         // Stickers are pre-rasterized via StoryStickerRasterizer; in .play we
         // additionally flag the layer for the GPU rasterization fast path.
@@ -183,6 +181,19 @@ public final class StoryStickerLayer: CALayer {
         // la feature, sans erreur nulle part.
         shouldRasterize = mode == .play && sticker.isStatic && !playsAnimatedContents
         if shouldRasterize { rasterizationScale = renderScale }
+    }
+
+    /// La place de l'objet sur la scène : centre, ancre, rotation, rang.
+    @MainActor
+    private func place(_ sticker: StorySticker, geometry: CanvasGeometry, renderScale: CGFloat) {
+        let designCenterX = geometry.designLength(forNormalized: CGFloat(sticker.x))
+        let designCenterY = geometry.designHeightLength(forNormalized: CGFloat(sticker.y))
+        position = geometry.render(CGPoint(x: designCenterX, y: designCenterY))
+        anchorPoint = sticker.anchor
+        transform = CATransform3DMakeRotation(CGFloat(sticker.rotation) * .pi / 180, 0, 0, 1)
+        zPosition = CGFloat(sticker.zIndex)
+        contentsScale = renderScale
+        name = sticker.id
     }
 
     /// Le bitmap qu'un lecteur SYNCHRONE a déjà en main — `nil` sinon.

@@ -297,7 +297,7 @@ final class StickerPaletteTests: XCTestCase {
 
     func test_placeChip_namedPlace_showsItsName() {
         XCTAssertEqual(
-            StickerPickerView.placeChipTitle(
+            StickerPlaceChips.title(of: 
                 SharedPlace(latitude: 1, longitude: 1, name: "Le Marais", address: "Paris")),
             "Le Marais")
     }
@@ -306,10 +306,10 @@ final class StickerPaletteTests: XCTestCase {
     /// capsule lisible : une capsule vide serait intappable au doigt.
     func test_placeChip_namelessPlace_neverShowsAnEmptyChip() {
         XCTAssertFalse(
-            StickerPickerView.placeChipTitle(
+            StickerPlaceChips.title(of: 
                 SharedPlace(latitude: 1, longitude: 1, name: nil, address: nil)).isEmpty)
         XCTAssertEqual(
-            StickerPickerView.placeChipTitle(
+            StickerPlaceChips.title(of: 
                 SharedPlace(latitude: 1, longitude: 1, name: nil, address: "12 rue de Rivoli")),
             "12 rue de Rivoli")
     }
