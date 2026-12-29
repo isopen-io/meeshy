@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { decodeFriendRequest, decodePerson, type FriendRequestRecord, type PersonSummary } from '@/lib/api/friend-requests';
 import type { Relationship } from '@/lib/discover/view';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { knownPerson } from '@/lib/profile/known-people';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -87,6 +88,7 @@ describe('toute l’identité d’une ligne ouvre le profil, comme iOS', () => {
     expect(identity?.className).toContain('btn-press');
     await mounter.click(identity ?? null);
     expect(opened).toEqual(['ada']);
+    expect(knownPerson('ada')).toMatchObject({ id: ada.id, displayName: 'Ada Lovelace' });
   });
 
   test('suggestion : le bouton d’identité dit « nom, raison », sans englober Ajouter ni l’écart', async () => {

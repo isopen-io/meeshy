@@ -123,7 +123,7 @@ export function FriendsAlphaRows({ language, friends, presenceOf, viewerId, now,
 
   const onOpen = useCallback((person: PersonSummary) => {
     if (person.username === '') return;
-    if (!peekProfile(person.username)) navigate(href('userProfile', { username: person.username }));
+    if (!peekProfile(person.username, person)) navigate(href('userProfile', { username: person.username }));
   }, []);
   const onPreview = useCallback(
     (person: PersonSummary, anchor: HTMLElement) => {

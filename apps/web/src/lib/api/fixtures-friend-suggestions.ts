@@ -93,3 +93,6 @@ export function fixtureDismissFriendSuggestion(userId: string): ApiResult<null> 
   dismissed = new Set([...dismissed, userId]);
   return { ok: true, data: null };
 }
+
+/** Les personnes proposées ont une fiche : toucher une suggestion l'ouvre. */
+export const FIXTURE_SUGGESTED_PEOPLE = CORPUS.map(({ id, username, displayName, avatarUrl }) => ({ id, username, displayName, avatar: avatarUrl }));

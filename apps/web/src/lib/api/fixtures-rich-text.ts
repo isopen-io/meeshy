@@ -3,6 +3,7 @@ import { usernamePatternSource } from '@meeshy/shared/types/api-schemas';
 import { AUTHOR_POSTS_PAGE_SIZE } from './author-posts';
 import type { FeedAuthor, FeedPage, FeedPost } from './feed-pages';
 import { amina, conversationDefaults, kwame, message, portraitStandIn, threadMoment, translation, VIEWER_ID, viewer } from './fixtures-base';
+import { FIXTURE_SUGGESTED_PEOPLE } from './fixtures-friend-suggestions';
 import { FIXTURE_PEOPLE, fixtureBlockedUsers, fixtureFriendRequests } from './fixtures-friends';
 import type { HashtagPage } from './hashtag-posts';
 import type { PublicProfile, PublicProfileStats, PublicProfileView, ServedRelation } from './public-profile';
@@ -491,7 +492,8 @@ export function fixturePublicProfile(handle: string): PublicProfileView | null {
   const needle = handle.trim().toLowerCase();
   if (RICH_PERSON.username.toLowerCase() === needle || RICH_PERSON.id.toLowerCase() === needle) return viewOf(RICH_PERSON);
   if (VIEWER_PROFILE.username === needle || VIEWER_PROFILE.id.toLowerCase() === needle) return viewOf(VIEWER_PROFILE);
-  const found = Object.values(FIXTURE_PEOPLE).find(
+  const people = [...Object.values(FIXTURE_PEOPLE), ...FIXTURE_SUGGESTED_PEOPLE];
+  const found = people.find(
     (person) => person.username.toLowerCase() === needle || person.id.toLowerCase() === needle,
   );
   return found === undefined

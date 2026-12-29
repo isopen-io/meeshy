@@ -135,7 +135,7 @@ export function FriendPreview(props: FriendPreviewProps) {
 
   const openProfile = (face: 'actions' | null): void => {
     onClose();
-    if (face === null && peekProfile(person.username)) return;
+    if (face === null && peekProfile(person.username, person)) return;
     navigate(href('userProfile', { username: person.username }, face === null ? undefined : { [PROFILE_FACE_PARAM]: face }));
   };
 
