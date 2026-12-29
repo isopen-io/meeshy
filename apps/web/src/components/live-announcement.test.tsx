@@ -70,8 +70,8 @@ describe('LiveAnnouncement — la même loi sur les deux surfaces', () => {
 
   /**
    * **L'ENCRE TIENT AA DANS LES DEUX SCHÉMAS** (revue-correction #6149,
-   * défaut majeur 1, issue #7859) — `#fff` codé en dur ne tenait que 3,23:1
-   * sur `--color-error` en sombre (`--color-danger` `#f45b5b`) ; le calcul
+   * défaut majeur 1, issue #7859) — `#fff` codé en dur ne tenait que 2,77:1
+   * sur `--color-error` en sombre (`--color-danger` `#f87171`) ; le calcul
    * complet, depuis les jetons réels, vit dans
    * `live-announcement-contrast.test.ts`. Ce témoin-ci garde seulement que le
    * composant ne recopie plus jamais `#fff` — un jeton par schéma
