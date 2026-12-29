@@ -21,7 +21,7 @@ import {
   type RelationLinkView,
   type RelationTransition,
 } from '@meeshy/shared/types/relation';
-import { amisAcceptes, lignesPlusProchesDabord, niveauEffectif, niveauEffectifUniforme } from '../friendship';
+import { amisAcceptes, lignesPlusProchesDabord, niveauEffectif, niveauEffectifUniforme, sansLigneParmi } from '../friendship';
 import { getBlockRelatedUserIds, isBlockedBetween } from '../../utils/blocking';
 import { effectiveLevelOfRow, grantedByUser, type UserRelationRow } from './userRelationWriter';
 import { loadProgressByPartner, loadRelationProgress, type RelationProgress, type RelationProgressTarget } from './relationProgress';
@@ -237,8 +237,16 @@ export async function listRelationLinks(
   prisma: RelationLinksDb,
   params: { viewerId: string; now: Date },
 ): Promise<RelationLinkView[]> {
+  return (await readRelationLinks(prisma, params)).links;
+}
+
+/** La même liste, qui dit en plus si le plafond l'a coupée (#26686). */
+export async function readRelationLinks(
+  prisma: RelationLinksDb,
+  params: { viewerId: string; now: Date },
+): Promise<{ readonly links: RelationLinkView[]; readonly truncated: boolean }> {
   const { viewerId, now } = params;
-  const [rows, blocked, legacyFriends] = await Promise.all([
+  const [{ lignes: rows, coupee }, blocked, legacyFriends] = await Promise.all([
     lignesPlusProchesDabord(prisma, viewerId, { limit: MAX_RELATION_LINKS }),
     getBlockRelatedUserIds(prisma, viewerId),
     amisAcceptes(prisma, viewerId, { limit: MAX_RELATION_LINKS }),
@@ -251,8 +259,10 @@ export async function listRelationLinks(
     .slice(0, MAX_RELATION_LINKS);
   // Les amis d'avant les cercles, que le rattrapage n'a pas encore écrits en lien : ils
   // se lisent Ami (l'ancienne loi), et aucun n'est perdu entre le déploiement et lui.
-  const awaiting = legacyFriends
-    .filter((id) => !known.has(id) && !blocked.has(id))
+  // Liste coupée : celui dont la ligne est restée derrière la coupe n'est pas des leurs. Le servir le dirait
+  // Ami sans date, avec un accord qui n'est peut-être pas le mien (#26686).
+  const unread = legacyFriends.filter((id) => !known.has(id) && !blocked.has(id));
+  const awaiting = (coupee ? await sansLigneParmi(prisma, viewerId, unread) : unread)
     .map((otherId) => ({ otherId, row: null as LinkRow | null, level: 'FRIEND' as RelationLevel }));
 
   const candidates = [...belonging, ...awaiting];
@@ -263,7 +273,8 @@ export async function listRelationLinks(
   }));
   const progress = await loadProgressByPartner(prisma, { userId: viewerId, targets, now });
 
-  return entries.map(({ otherId, row, level }) =>
+  const links = entries.map(({ otherId, row, level }) =>
     viewOf({ otherId, level, granted: row ? grantedByUser(row, viewerId) : 'FRIEND', row, progress: progress.get(otherId) }),
   );
+  return { links, truncated: coupee };
 }

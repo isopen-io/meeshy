@@ -58,7 +58,7 @@ final class StoryServiceTests: XCTestCase {
             pagination: CursorPagination(nextCursor: nil, hasMore: false, limit: 50),
             error: nil
         )
-        mock.stub("/posts/feed/stories", result: expected)
+        mock.stub("/social/posts", result: expected)
 
         let result = try await service.list()
 
@@ -66,7 +66,7 @@ final class StoryServiceTests: XCTestCase {
         XCTAssertEqual(result.data[0].id, "story123")
         XCTAssertTrue(result.success)
         XCTAssertEqual(mock.requestCount, 1)
-        XCTAssertEqual(mock.lastRequest?.endpoint, "/posts/feed/stories")
+        XCTAssertEqual(mock.lastRequest?.endpoint, "/social/posts")
         XCTAssertEqual(mock.lastRequest?.method, "GET")
     }
 
@@ -169,7 +169,7 @@ final class StoryServiceTests: XCTestCase {
             pagination: CursorPagination(nextCursor: nil, hasMore: false, limit: 50),
             error: nil
         )
-        mock.stub("/posts/feed/stories", result: response)
+        mock.stub("/social/posts", result: response)
 
         _ = try await service.list()
 

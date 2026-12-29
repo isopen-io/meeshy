@@ -568,8 +568,6 @@ const PENDING_CLIENT_ENTRIES = {
   // La table des combinaisons des packs de stickers publiés (#22861) : la passerelle la sert d'abord ; le fil du web
   // la lira à côté de `combinations.json` pour afficher la fusion d'un pack de créateur.
   'stickerCombinations.root': { issue: 22861, reason: 'table des combinaisons des packs publiés, servie avant sa lecture par le fil du web' },
-  // La clé KLIPY de la plateforme (#22989) : l'onglet GIF du web la lira pour chercher chez KLIPY (#22997).
-  'integrations.root': { issue: 22997, reason: 'GET /integrations — la clé KLIPY avec laquelle l\'onglet GIF cherche chez KLIPY' },
   // Le jeton d'Activité en direct d'un partage de position (#19463, chantier #18857) : l'iPhone qui affiche
   // « Léo partage sa position » le confie à la passerelle, qui clôt l'Activité si le partage finit avant son terme.
   'me.liveActivityTokens': { issue: 19463, reason: 'POST /me/live-activity-tokens — l\'Activité en direct close par la passerelle à la fin du partage' },

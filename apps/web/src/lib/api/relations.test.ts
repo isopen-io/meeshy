@@ -1,6 +1,5 @@
+import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { describe, expect, test } from 'bun:test';
-
-import { QueryClient } from '@tanstack/react-query';
 
 import type { ApiResult, HttpRequest, HttpTransport } from './http';
 import { FRIENDS_QUERY_PREFIX } from './friends-keys';
@@ -245,5 +244,44 @@ describe('la porte de montée (#14910) — `canRaise` et `raiseBlockedUntil` de 
 
   test('sa clé vit dans la famille `friends`', () => {
     expect(relationRaiseGateQueryKey('u1').slice(0, FRIENDS_QUERY_PREFIX.length)).toEqual([...FRIENDS_QUERY_PREFIX]);
+  });
+});
+
+/**
+ * UNE LECTURE PARTAGÉE DE MES LIENS (#26653) — relus quatre fois par session par des écrans qui se suivent.
+ */
+describe('mes liens ne se relisent que s’ils ont pu changer', () => {
+  const MINUTE = 60_000;
+  const opened = () => {
+    const { transport, requests } = fakeTransport({ ok: true, data: [servedLink()] });
+    const client = new QueryClient();
+    const open = async (): Promise<void> => {
+      const stop = new QueryObserver(client, relationLinksQueryOptions({ source: 'gateway', transport })).subscribe(() => undefined);
+      for (let i = 0; i < 20 && client.isFetching() > 0; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+      stop();
+    };
+    const aged = (ms: number): void => void client.setQueryData(RELATION_LINKS_QUERY_KEY, client.getQueryData(RELATION_LINKS_QUERY_KEY), { updatedAt: Date.now() - ms });
+    return { client, open, aged, requests };
+  };
+
+  test('la liste, un fil puis l’écran Moi : UNE lecture', async () => {
+    const { open, aged, requests } = opened();
+    await open();
+    aged(MINUTE);
+    await open();
+    aged(4 * MINUTE);
+    await open();
+    expect(requests).toHaveLength(1);
+  });
+
+  test('une demande d’amitié qui bouge, ou cinq minutes, les relisent', async () => {
+    const { client, open, aged, requests } = opened();
+    await open();
+    await client.invalidateQueries({ queryKey: FRIENDS_QUERY_PREFIX });
+    await open();
+    expect(requests).toHaveLength(2);
+    aged(5 * MINUTE + 1);
+    await open();
+    expect(requests).toHaveLength(3);
   });
 });

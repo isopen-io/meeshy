@@ -56,8 +56,8 @@ extension ConversationSocketHandler {
             .store(in: &cancellables)
 
         // Un retour dans l'app s'efface devant la reconnexion qui le suit (#26647) : seuls relisent ici ceux qu'elle ne
-        // rattrape pas — sockets gardés ouverts par un appel, qui ont pu manquer ce que les pushs ont apporté, ou
-        // reconnexion qui tarde.
+        // rattrape pas — sockets gardés ouverts (appel, court passage en arrière-plan), qui ont pu manquer ce que
+        // les pushs ont apporté, ou reconnexion qui tarde.
         uncoveredReturns
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in

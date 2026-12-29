@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.cache.CacheResult
+import me.meeshy.sdk.cache.valueOrNull
 import me.meeshy.sdk.lang.LanguageIdentifying
 import me.meeshy.sdk.model.EngagementSessions
 import me.meeshy.sdk.model.EngagementSurface
@@ -381,8 +382,8 @@ class StatusesViewModel @Inject constructor(
                 status.update { it.copy(isLoading = true, isRefreshing = false, error = null) }
                 fetchFirstPage()
             }
-            is CacheResult.Syncing -> {
-                listState.value = cached.value
+            is CacheResult.Syncing, is CacheResult.Failed -> {
+                listState.value = cached.valueOrNull
                     ?.let { StatusBarListState().seeded(it) }
                     ?: StatusBarListState()
                 status.update { it.copy(isLoading = true, isRefreshing = false, error = null) }

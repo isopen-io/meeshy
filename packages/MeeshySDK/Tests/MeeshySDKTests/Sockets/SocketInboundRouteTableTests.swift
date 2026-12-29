@@ -58,12 +58,12 @@ final class SocketInboundRouteTableTests: XCTestCase {
         "phone-call:ended", "phone-call:started", "phone:reachable", "phone:unreachable",
         "poll:closed", "poll:voted",
         "presence:snapshot", "profile:decor-updated", "profile:updated", "reaction:added", "reaction:removed", "read-status:updated",
-        "relation:level-raised", "relation:ritual-completed", "relation:ritual-progress", "relation:ritual-started", "relation:settings-changed",
+        "relation:level-lowered", "relation:level-raised", "relation:ritual-completed", "relation:ritual-progress", "relation:ritual-started", "relation:settings-changed",
         "sleep:cleared", "sleep:updated",
         "talkie:chunk", "talkie:ended", "talkie:incoming",
         "together:ended", "together:invited", "together:started", "together:synced",
         "translation:failed", "translation:request-updated", "typing:start", "typing:stop", "unwell:cleared", "unwell:declared", "user:preferences-reordered",
-        "user:identity-updated", "user:preferences-updated", "user:status", "user:updated", "viewing:activity", "viewing:snapshot",
+        "user:blocked-by-me", "user:identity-updated", "user:preferences-updated", "user:status", "user:unblocked-by-me", "user:updated", "viewing:activity", "viewing:snapshot",
         "viewing:start", "viewing:stop"
     ]
 

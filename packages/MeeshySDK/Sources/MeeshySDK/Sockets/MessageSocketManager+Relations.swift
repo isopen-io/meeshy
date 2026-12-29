@@ -5,8 +5,9 @@ import Foundation
 // (#13933). Responsabilité tenue ici : le lien entre deux personnes MONTE, et le rituel du Sang se joue à deux.
 //
 // Tous serveur -> client, tous sur la room `user:<id>` (`packages/shared/types/socketio-events/relation-event-names.ts`).
-// Chaque charge nomme `userId` = l'AUTRE personne, du point de vue du destinataire. Il n'existe AUCUN événement de baisse,
-// de sortie ni de refus : ce sont des gestes silencieux (RG-07), et le client n'en écoute donc aucun.
+// Chaque charge nomme `userId` = l'AUTRE personne, du point de vue du destinataire. Une baisse, une sortie ou un refus ne
+// s'annoncent JAMAIS à l'autre (RG-07) ; mes propres gestes, faits sur un autre de mes appareils, vivent dans
+// `MessageSocketManager+OwnRelationGestures.swift`.
 
 /// Les trois états qu'un participant du rituel peut annoncer (`RelationRitualStage`).
 public enum RelationRitualStage: String, Sendable, Equatable {
@@ -180,7 +181,7 @@ public enum RelationEvents {
         publisher(.relationSettingsChanged)
     }
 
-    private static func publisher<Event>(_ name: Notification.Name) -> AnyPublisher<Event, Never> {
+    static func publisher<Event>(_ name: Notification.Name) -> AnyPublisher<Event, Never> {
         NotificationCenter.default.publisher(for: name)
             .compactMap { $0.object as? Event }
             .eraseToAnyPublisher()
@@ -206,6 +207,6 @@ extension MessageSocketRoutes {
             m.route(.relationSettingsChanged, RelationSettingsChangedEvent.self) { _, event in
                 NotificationCenter.default.post(name: .relationSettingsChanged, object: event)
             },
-        ]
+        ] + ownRelationGestures(m)
     }
 }

@@ -15,6 +15,8 @@ import me.meeshy.sdk.model.identityRef
 import me.meeshy.sdk.model.net.ClientCapability
 import me.meeshy.sdk.model.people
 import me.meeshy.sdk.model.servedIdentity
+import me.meeshy.sdk.model.sync.SyncResponse
+import me.meeshy.sdk.model.sync.SyncThreadWindow
 import me.meeshy.sdk.net.ConditionalResult
 import me.meeshy.sdk.net.announcing
 
@@ -35,6 +37,12 @@ interface SurfaceIdentities {
 
     suspend fun messageWindow(read: suspend () -> ConditionalResult<List<ApiMessage>>): ConditionalResult<List<ApiMessage>>
 
+    /**
+     * Les fenêtres de messages que `/sync` joint à la liste. Une fenêtre qui ne se complète pas MANQUE, seule : son fil se lit
+     * par sa route, et la liste n'est jamais redemandée pour elle.
+     */
+    suspend fun joinedWindows(read: suspend () -> ConditionalResult<SyncResponse>): ConditionalResult<SyncResponse>
+
     /** Le fil sous toutes ses portées : accueil, profil, communauté, hashtag, près de moi, réels, stories, humeurs, signets. */
     suspend fun posts(read: suspend () -> ApiResponse<List<ApiPost>>): ApiResponse<List<ApiPost>>
 
@@ -45,6 +53,7 @@ interface SurfaceIdentities {
         override suspend fun messages(read: suspend () -> ApiResponse<List<ApiMessage>>) = read()
         override suspend fun messagePage(read: suspend () -> MessagesApiResponse) = read()
         override suspend fun messageWindow(read: suspend () -> ConditionalResult<List<ApiMessage>>) = read()
+        override suspend fun joinedWindows(read: suspend () -> ConditionalResult<SyncResponse>) = read()
         override suspend fun posts(read: suspend () -> ApiResponse<List<ApiPost>>) = read()
         override suspend fun comments(read: suspend () -> ApiResponse<List<ApiPostComment>>) = read()
     }
@@ -56,7 +65,7 @@ class UnresolvedIdentitiesException : IOException("A page was served with people
 class KnownPeopleSurfaceIdentities(
     private val store: KnownPeopleStore,
     private val resolver: IdentityRefResolver,
-    private val announce: () -> Boolean,
+    private val announce: suspend () -> Boolean,
 ) : SurfaceIdentities {
 
     override suspend fun messages(read: suspend () -> ApiResponse<List<ApiMessage>>): ApiResponse<List<ApiMessage>> =
@@ -77,6 +86,25 @@ class KnownPeopleSurfaceIdentities(
             if (result !is ConditionalResult.Fresh) return@identified result
             completedMessages(result.data)?.let { result.copy(data = it) }
         }
+
+    override suspend fun joinedWindows(read: suspend () -> ConditionalResult<SyncResponse>): ConditionalResult<SyncResponse> {
+        val result = if (announce()) announcing(ClientCapability.IDENTITY_REF_MESSAGES, read) else read()
+        if (result !is ConditionalResult.Fresh || result.data.windows.isEmpty()) return result
+        return result.copy(data = result.data.copy(windows = completedWindows(result.data.windows)))
+    }
+
+    /** Toutes les personnes en une demande ; ce qu'elle ne complète pas se juge ensuite fenêtre par fenêtre, sans rien demander. */
+    private suspend fun completedWindows(windows: Map<String, SyncThreadWindow>): Map<String, SyncThreadWindow> {
+        val refs = windows.values.flatMap { window -> window.messages.mapNotNull { it.sender?.identityRef } }
+        if (refs.isEmpty()) return windows
+        resolver.resolveAll(refs)
+        return buildMap {
+            windows.forEach { (id, window) ->
+                val known = held(window.messages.mapNotNull { it.sender?.identityRef }) ?: return@forEach
+                put(id, window.copy(messages = window.messages.map { it.hydratingIdentity(known::get) }))
+            }
+        }
+    }
 
     override suspend fun posts(read: suspend () -> ApiResponse<List<ApiPost>>): ApiResponse<List<ApiPost>> =
         identified(ClientCapability.IDENTITY_REF_FEED, read) { page ->
@@ -123,9 +151,11 @@ class KnownPeopleSurfaceIdentities(
     private suspend fun known(refs: List<IdentityRef>): Map<String, KnownPerson>? {
         if (refs.isEmpty()) return emptyMap()
         resolver.resolveAll(refs)
-        return refs.associate { ref ->
-            val person = store.person(ref.id)?.takeIf { it.identityVersion == ref.identityVersion } ?: return null
-            ref.id to person
-        }
+        return held(refs)
+    }
+
+    private fun held(refs: List<IdentityRef>): Map<String, KnownPerson>? = refs.associate { ref ->
+        val person = store.person(ref.id)?.takeIf { it.identityVersion == ref.identityVersion } ?: return null
+        ref.id to person
     }
 }

@@ -118,6 +118,20 @@ class CallHistoryViewModelTest {
     }
 
     @Test
+    fun `une panne lue dans le flux garde le journal et se dit, sans indicateur qui tourne (#26688)`() = runTest {
+        streamOf(record("a")) { CacheResult.Failed(it, RuntimeException("timeout")) }
+
+        viewModel().state.test {
+            val s = awaitItem()
+            assertThat(s.records).hasSize(1)
+            assertThat(s.isSyncing).isFalse()
+            assertThat(s.showSkeleton).isFalse()
+            assertThat(s.errorMessage).isEqualTo("timeout")
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun `surfaces a sync error and drops the skeleton`() = runTest {
         every { repository.historyStream(any(), captureLambda()) } answers {
             lambda<(Throwable) -> Unit>().captured(RuntimeException("timeout"))

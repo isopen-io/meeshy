@@ -9,9 +9,12 @@ struct SocketServedCapabilities: Sendable {
 
     private let tokens = Locked<Set<String>>([])
     private let liveReceipts: LiveReceiptsContinuity
+    /// Ce que la liste rapportera d'une absence de cette connexion (#26651).
+    private let threads: ServedThreadWindows
 
-    init(liveReceipts: LiveReceiptsContinuity = LiveReceiptsContinuity()) {
+    init(liveReceipts: LiveReceiptsContinuity = LiveReceiptsContinuity(), threads: ServedThreadWindows = ServedThreadWindows()) {
         self.liveReceipts = liveReceipts
+        self.threads = threads
     }
 
     /// `authenticated` part une fois les salles rejointes, de toute passerelle : à partir de là, la socket tient les accusés
@@ -22,12 +25,17 @@ struct SocketServedCapabilities: Sendable {
         let served = isAuthenticated ? payload?["capabilities"] as? [String] : nil
         let announced = Set(served ?? [])
         tokens.mutate { $0 = announced }
-        if isAuthenticated { liveReceipts.connected() } else { liveReceipts.interrupted() }
+        if isAuthenticated { liveReceipts.connected(); threads.connected() } else { interrupted() }
     }
 
     func forget() {
         tokens.mutate { $0 = [] }
+        interrupted()
+    }
+
+    private func interrupted() {
         liveReceipts.interrupted()
+        threads.disconnected()
     }
 
     func leftForeground() {

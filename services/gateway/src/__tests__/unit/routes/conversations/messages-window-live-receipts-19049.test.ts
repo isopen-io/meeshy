@@ -283,6 +283,24 @@ describe('#19049 — GET /conversations/:id/messages revalidé par un client `li
     await app.close();
   });
 
+  it('un accusé arrive avec la présence de qui lit : toujours un 304', async () => {
+    const seen = (at: string, isOnline: boolean) => {
+      const base = textMessage();
+      const presence = { isOnline, lastActiveAt: new Date(at) };
+      return { ...base, sender: { ...base.sender, ...presence, user: { ...base.sender.user, ...presence } } };
+    };
+    const served = [seen('2026-11-17T08:00:00Z', false)];
+    const app = await serveWindow(() => [served[served.length - 1]]);
+    const first = await app.inject({ method: 'GET', url: WINDOW_URL, headers: CAPABILITY });
+
+    mockReadStatuses.mockReturnValue(readBy(3));
+    served.push(seen('2026-11-17T08:09:00Z', true));
+    const second = await app.inject({ method: 'GET', url: WINDOW_URL, headers: { ...CAPABILITY, 'if-none-match': String(first.headers.etag) } });
+
+    expect(second.statusCode).toBe(304);
+    await app.close();
+  });
+
   it('le corps d’un 200 porte toujours les compteurs à jour', async () => {
     mockReadStatuses.mockReturnValue(readBy(3));
     const app = await serveWindow(() => [textMessage()]);
@@ -320,6 +338,15 @@ describe('#19049 — GET /conversations/:id/messages revalidé par un client `li
 });
 
 describe('#19049 — un client qui n’annonce rien garde exactement le comportement d’avant', () => {
+  it('l’heure de dernière activité, jamais servie, ne change pas l’ETag ; l’état en ligne, servi, le change', () => {
+    const windowOf = (sender: Record<string, unknown>) => ({ success: true, data: [{ id: MESSAGE_ID, sender }] });
+    const etagOf = (sender: Record<string, unknown>) => messageWindowETag(windowOf(sender), { liveReceipts: false });
+    const sender = { id: 'p1', isOnline: false, lastActiveAt: '2026-11-17T08:00:00.000Z', user: { lastActiveAt: '2026-11-17T08:00:00.000Z' } };
+
+    expect(etagOf({ ...sender, lastActiveAt: '2026-11-17T08:09:00.000Z', user: {} })).toBe(etagOf(sender));
+    expect(etagOf({ ...sender, isOnline: true })).not.toBe(etagOf(sender));
+  });
+
   it('ETag fort, et un accusé de lecture fait un 200 : il relit ses compteurs par le corps', async () => {
     const app = await serveWindow(() => [textMessage()]);
     const first = await app.inject({ method: 'GET', url: WINDOW_URL });

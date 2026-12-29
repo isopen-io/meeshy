@@ -130,7 +130,7 @@ class CallAvailabilitySettingsRepository internal constructor(
             person = { userId ->
                 settings.read(userId, PersonSettingsDomain.CALL_AVAILABILITY, CallAvailabilityPersonSettingsWire.serializer()) { api.personSettings(userId) }
             },
-            setPerson = { userId, body -> apiCall { api.setPersonSettings(userId, body) } },
+            setPerson = { userId, body -> settings.writing(userId) { apiCall { api.setPersonSettings(userId, body) } } },
             viewerId = { sessionRepository.currentUserId },
             cache = FileOwnCallAvailabilityCache(context, json),
             nowMillis = System::currentTimeMillis,

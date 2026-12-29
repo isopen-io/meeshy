@@ -173,4 +173,6 @@ internal fun CacheResult<List<ApiConversation>>.reading(): ConversationListCache
     is CacheResult.Syncing ->
         if (value == null) ConversationListCacheReading.EMPTY else ConversationListCacheReading.EXPIRED
     CacheResult.Empty -> ConversationListCacheReading.EMPTY
+    is CacheResult.Failed ->
+        if (value == null) ConversationListCacheReading.EMPTY else ConversationListCacheReading.EXPIRED
 }

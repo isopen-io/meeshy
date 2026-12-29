@@ -14,9 +14,16 @@ struct BloodLocationRecorderContext: Sendable {
     var links: @concurrent @Sendable () async -> [RelationLink]
 
     static let live = BloodLocationRecorderContext(
-        isEnabled: { (try? await RelationsService.shared.config())?.bloodLocationEnabled ?? false },
+        isEnabled: { await BloodLocationRecorderContext.isEnabled(RelationsService.shared, cache: RelationsConfigDefaultsCache.shared) },
         links: { (try? await RelationsService.shared.links()) ?? [] }
     )
+
+    /// La table servie ; si elle ne se lit pas, la dernière gardée sur l'appareil. La passerelle reste l'autorité : elle
+    /// refuse le point d'une fonction refermée entre-temps.
+    static func isEnabled(_ relations: RelationsProviding, cache: RelationsConfigCaching) async -> Bool {
+        let served = try? await relations.config()
+        return (served ?? cache.cached())?.bloodLocationEnabled ?? false
+    }
 }
 
 /// LE RELEVÉ DU SANG (#18872, #13937) : au retour au premier plan, mon historique reçoit un point si un Sang peut le

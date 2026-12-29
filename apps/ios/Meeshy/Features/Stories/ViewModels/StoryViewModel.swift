@@ -336,7 +336,7 @@ class StoryViewModel: ObservableObject, StoryPublishExecutor {
     /// lieu du POST fire-and-forget historique — le « vu » survit à un
     /// kill/offline et se rejoue FIFO au reconnect via OutboxDispatcher.
     var markViewedOutboxEnqueuer: @MainActor (String, ContentEntry) async throws -> Void = { storyId, entry in
-        try await StoryViewModel.enqueueMarkStoryViewed(storyId, entry: entry)
+        try await StoryViewReporter.report(storyId, entry: entry)
     }
 
     /// #9804 — registre durable des vues, distinct de l'instantané du tray.

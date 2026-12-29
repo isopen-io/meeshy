@@ -177,7 +177,7 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
     private var reconnectTask: Task<Void, Never>?
     private var hadPreviousConnection = false
     private let opening = SocketTransportOpening()
-    let served = SocketServedCapabilities(liveReceipts: .shared)
+    let served = SocketServedCapabilities(liveReceipts: .shared, threads: .shared)
     let hearing = SocketHearing()
     let appState = AppStatePresenceReporter()
     private let transportRetirement = SocketTransportRetirement()
@@ -700,29 +700,12 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
 
     // MARK: - Location Emission
 
-    /// Emits `payload` as a Socket.IO dictionary.
-    ///
-    /// A failed conversion used to abort the emission silently: the user shared
-    /// a location and nothing ever left the device, with no error anywhere.
-    private func emitEncodable<P: Encodable>(_ payload: P, event: String) {
-        do {
-            let data = try JSONEncoder().encode(payload)
-            guard let dict = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-                Logger.socket.error("\(event, privacy: .public) not emitted — payload is not a JSON object")
-                return
-            }
-            socket?.emit(event, dict)
-        } catch {
-            Logger.socket.error("\(event, privacy: .public) not emitted — payload encode failed: \(error.localizedDescription, privacy: .public)")
-        }
-    }
-
     public func emitLiveLocationStart(payload: LiveLocationStartPayload) {
-        emitEncodable(payload, event: "location:live-start")
+        SocketEncodedEmission.emit(payload, event: "location:live-start", on: socket)
     }
 
     public func emitLiveLocationUpdate(payload: LiveLocationUpdatePayload) {
-        emitEncodable(payload, event: "location:live-update")
+        SocketEncodedEmission.emit(payload, event: "location:live-update", on: socket)
     }
 
     public func emitLiveLocationStop(conversationId: String) {

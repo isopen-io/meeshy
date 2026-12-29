@@ -8,6 +8,7 @@ import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.net.api.ContactDirectoryApi
 import me.meeshy.sdk.net.api.ConversationChatRestApi
 import me.meeshy.sdk.net.api.PersonIdentitiesApi
+import me.meeshy.sdk.net.api.PreferencesCategoryApi
 import me.meeshy.sdk.net.api.StickerPackApi
 import me.meeshy.sdk.net.api.TranslationRequestsApi
 import me.meeshy.sdk.net.api.WorldApi
@@ -67,7 +68,7 @@ class KeptValidatedReadsTest {
             val api = MeeshyApi.create(
                 MeeshyConfig(apiBaseUrl = server.url("/api/v1/").toString(), socketUrl = "x"),
                 store,
-                extraContributors = listOf(KeptReadModule.providesKeptReadContributor(KeptReadModule.providesKeptReadMemory())),
+                extraContributors = listOf(KeptReadModule.providesKeptReadContributor(KeptReadModule.providesKeptReadMemory()) { KeptReadShelf.NONE }),
             )
             runBlocking { block(gateway, store, api) }
         } finally {
@@ -134,7 +135,7 @@ class KeptValidatedReadsTest {
 
     @Test
     fun `every preference asked again costs a 304`() {
-        assertThat(askedAgain(preferences).privacy?.showOnlineStatus).isFalse()
+        assertThat(askedAgain(preferences).getValue("privacy").jsonObject.getValue("showOnlineStatus").toString()).isEqualTo("false")
     }
 
     @Test
@@ -303,7 +304,7 @@ class KeptValidatedReadsTest {
             """{"success":true,"data":{"privacy":{"showOnlineStatus":false,"showLastSeen":true,"showReadReceipts":true,"showTypingIndicator":true,
 "allowContactRequests":true,"allowGroupInvites":true,"saveMediaToGallery":false,"allowAnalytics":false,"encryptionPreference":"optional"},
 "application":{"theme":"dark","accentColor":"blue","interfaceLanguage":"en","autoTranslateEnabled":true,"fontSize":"medium","fontFamily":"inter"}}}""",
-        ) { it.preferences.getAll() }
+        ) { checkNotNull(it.service(PreferencesCategoryApi::class.java).getBlocks(ifNoneMatch = null).body()) }
 
         val translationRequests = Kept(
             "translation-requests",

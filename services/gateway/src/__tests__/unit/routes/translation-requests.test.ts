@@ -10,12 +10,15 @@ import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import type { RequestedContentResult } from '../../../services/translation-requests/requestedContent';
 import { translationRequestRoutes } from '../../../routes/translation-requests';
+import { RateLimiter } from '../../../utils/rate-limiter';
 import { computeETagFromSerialized, conditionalGetOnSend } from '../../../utils/etag';
 
-const mockLoad = jest.fn<() => Promise<RequestedContentResult>>();
+const mockLoad = jest.fn<(prisma?: unknown, what?: { readonly target: { readonly id: string } }) => Promise<RequestedContentResult>>();
 const mockBroadcast = jest.fn();
 const mockCredit = jest.fn();
-jest.mock('../../../services/translation-requests/requestedContent', () => ({ loadRequestedContent: () => mockLoad() }));
+jest.mock('../../../services/translation-requests/requestedContent', () => ({
+  loadRequestedContent: (prisma: unknown, what: { readonly target: { readonly id: string } }) => mockLoad(prisma, what),
+}));
 jest.mock('../../../services/translation-requests/launchTranslation', () => ({ translationLauncher: () => async () => true }));
 jest.mock('../../../utils/socket-broadcast', () => ({ broadcastToUser: (...args: unknown[]) => mockBroadcast(...args) }));
 jest.mock('../../../services/messaging/translationRequestCredit', () => ({
@@ -37,11 +40,11 @@ const makePrisma = () => {
         rows.push(row);
         return { ...row };
       },
-      findUnique: async () => ({ ...rows[0] }),
+      findUnique: async ({ where }: { where: { id?: string } }) => ({ ...(rows.find((row) => row.id === where.id) ?? rows[0]) }),
       findFirst: async () => null,
       findMany: async ({ where }: { where: { requesterId?: string } }) => rows.filter((row) => row.requesterId === where.requesterId).map((row) => ({ ...row })),
-      updateMany: async ({ data }: { data: object }) => {
-        Object.assign(rows[0] ?? {}, data);
+      updateMany: async ({ where, data }: { where: { id?: string }; data: object }) => {
+        Object.assign(rows.find((row) => row.id === where.id) ?? rows[0] ?? {}, data);
         return { count: 1 };
       },
       deleteMany: async () => ({ count: rows.splice(0).length }),
@@ -179,5 +182,73 @@ describe('demandes de traduction', () => {
     ['aucune langue', { target: PAYLOAD.target }],
   ])('refuse %s', async (_name, payload) => {
     expect((await ask(await buildApp(), payload)).statusCode).toBe(400);
+  });
+});
+
+describe('plusieurs contenus en un appel (C19)', () => {
+  const targetOf = (n: number) => ({ kind: 'message', id: `507f1f77bcf86cd7994390${String(n).padStart(2, '0')}` });
+  const targets = (count: number) => Array.from({ length: count }, (_, n) => targetOf(n));
+  const askAll = (app: FastifyInstance, wanted: readonly object[]) => ask(app, { targets: wanted, targetLanguage: 'en' });
+
+  it('cinq contenus font un seul POST : cinq demandes, dans l’ordre, chacune créditée', async () => {
+    const response = await askAll(await buildApp(), targets(5));
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json().data.map((entry: { target: object; request: { target: object } }) => [entry.target, entry.request.target]))
+      .toEqual(targets(5).map((target) => [target, target]));
+    expect(mockCredit).toHaveBeenCalledTimes(5);
+  });
+
+  it('un refus parmi cinq ne prive pas les quatre autres', async () => {
+    const accept = mockLoad.getMockImplementation()!;
+    mockLoad.mockImplementation(async (prisma, what) =>
+      what?.target.id === targetOf(2).id ? { found: false, refusal: 'encrypted' } : accept(prisma, what));
+    const { data } = (await askAll(await buildApp(), targets(5))).json();
+
+    expect(data[2]).toEqual({ target: targetOf(2), refusal: { status: 403, code: 'TRANSLATION_ENCRYPTED' } });
+    expect(data.filter((entry: { request?: object }) => entry.request)).toHaveLength(4);
+    expect(mockCredit).toHaveBeenCalledTimes(4);
+  });
+
+  it('une panne sur un contenu est son refus à lui', async () => {
+    mockLoad.mockRejectedValueOnce(new Error('down'));
+    const response = await askAll(await buildApp(), targets(2));
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json().data[0].refusal).toEqual({ status: 500, code: 'INTERNAL_ERROR' });
+    expect(response.json().data[1].request).toBeDefined();
+  });
+
+  it('le débit compte les contenus : les premiers passent, les suivants sont refusés, puis tout l’appel', async () => {
+    const app = await buildApp();
+    await askAll(app, targets(18));
+    const over = await askAll(app, targets(5));
+
+    expect(over.statusCode).toBe(200);
+    expect(over.json().data.map((entry: { refusal?: { status: number } }) => entry.refusal?.status ?? null)).toEqual([null, null, 429, 429, 429]);
+    expect(Number(over.headers['retry-after'])).toBeGreaterThan(0);
+
+    const closed = await ask(app);
+    expect(closed.statusCode).toBe(429);
+    expect(closed.json()).toMatchObject({ success: false, code: 'RATE_LIMITED' });
+  });
+
+  it('un compteur en panne n’admet rien', async () => {
+    const down = jest.spyOn(RateLimiter.prototype, 'consume').mockResolvedValue(null);
+    const response = await ask(await buildApp());
+    down.mockRestore();
+
+    expect(response.statusCode).toBe(429);
+    expect(mockLoad).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['un lot vide', { targets: [], targetLanguage: 'en' }],
+    ['plus de vingt contenus', { targets: targets(21), targetLanguage: 'en' }],
+    ['un contenu seul et un lot à la fois', { ...PAYLOAD, targets: targets(1) }],
+    ['un lot dont un contenu est inconnu', { targets: [targetOf(1), { kind: 'biographie', id: 'x' }], targetLanguage: 'en' }],
+  ])('refuse %s', async (_name, payload) => {
+    expect((await ask(await buildApp(), payload)).statusCode).toBe(400);
+    expect(mockLoad).not.toHaveBeenCalled();
   });
 });

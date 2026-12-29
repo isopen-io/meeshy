@@ -1,5 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 
+import { apiDeps } from '@/lib/api/deps';
+import { readHeldTranslations } from '@/lib/api/held-translations';
 import { appQueryClient } from '@/lib/api/query-client';
 import type { Message } from '@/lib/api/types';
 
@@ -66,3 +68,7 @@ export async function requestMessageTranslation(
   const voices = (message.attachments ?? []).filter((piece) => kindOf(piece) === 'audio');
   voices.forEach((voice) => requests.request({ target: { kind: 'attachment', id: voice.id }, language, place }));
 }
+
+/** Des versions que le serveur dit avoir et que le fil n'a pas téléchargées (#26684) : lues, jamais redemandées. */
+export const readKnownTranslations = (input: { readonly messageId: string; readonly languages: readonly string[]; readonly conversationId: string }): Promise<boolean> =>
+  readHeldTranslations({ deps: apiDeps, queryClient: appQueryClient, ...input });

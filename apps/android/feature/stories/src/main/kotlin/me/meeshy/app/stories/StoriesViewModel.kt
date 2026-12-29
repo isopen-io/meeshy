@@ -14,7 +14,9 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.model.ApiPost
+import me.meeshy.sdk.model.story.sizedForScreen
 import me.meeshy.sdk.net.MeeshyConfig
+import me.meeshy.sdk.net.catchingUp
 import me.meeshy.sdk.outbox.OutboxFlushWorker
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.SocialSocketManager
@@ -68,6 +70,7 @@ class StoriesViewModel @Inject constructor(
     private val viewedLedger: StoryViewedLedger = InMemoryStoryViewedLedger(),
     private val mediaPreloader: StoryMediaPreloader? = null,
     private val mediaPins: StoryMediaPins? = null,
+    private val screenWidth: StoryScreenWidth = StoryScreenWidth.Unknown,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(StoriesUiState())
@@ -115,7 +118,7 @@ class StoriesViewModel @Inject constructor(
                         cached = rawStories.withViewedLedger(viewed, currentUserId),
                         pending = StoryOptimisticTray.pendingStories(pending, self),
                     )
-                    val groups = merged.toStoryGroups(currentUserId = currentUserId)
+                    val groups = merged.toStoryGroups(currentUserId = currentUserId).sizedForScreen(screenWidth.px())
                     preloadAndPin(groups)
                     val tray = StoryTrayBuilder.build(
                         groups = groups,
@@ -246,7 +249,7 @@ class StoriesViewModel @Inject constructor(
 
     private suspend fun catchUpQuietly() {
         try {
-            storyRepository.catchUp()
+            catchingUp(isShown = _state.value.run { !showSkeleton && !loadFailed }) { storyRepository.catchUp() }
             _state.update { it.copy(loadFailed = false) }
         } catch (e: CancellationException) {
             throw e

@@ -95,6 +95,11 @@ public final class NotificationToastManager: ObservableObject {
     /// l'utilisateur n'a pas agi dedans (`onConversationReadingStarted`).
     var peekingConversationIds: Set<String> = []
 
+    /// L'app est en arrière-plan, son socket encore vivant (`setAway`).
+    var isAway = false
+    /// Les conversations dont une notification est arrivée pendant l'absence.
+    var arrivedWhileAway: Set<String> = []
+
     /// Vrai tant qu'au moins un écran affiche cette conversation, dans
     /// n'importe quelle fenêtre.
     public func isConversationOpen(_ conversationId: String) -> Bool {
@@ -108,6 +113,8 @@ public final class NotificationToastManager: ObservableObject {
         openConversationStack.removeAll()
         openConversationCounts.removeAll()
         peekingConversationIds.removeAll()
+        isAway = false
+        arrivedWhileAway.removeAll()
         activeConversationId = nil
         MessageSocketManager.shared.activeConversationId = nil
         MessageSocketManager.shared.openConversationIds = []
@@ -354,6 +361,7 @@ public final class NotificationToastManager: ObservableObject {
         openConversationStack.removeAll()
         openConversationCounts.removeAll()
         peekingConversationIds.removeAll()
+        arrivedWhileAway.removeAll()
         activePostId = nil
         readTasks.values.forEach { $0.cancel() }
         readTasks = [:]

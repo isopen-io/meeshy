@@ -254,11 +254,8 @@ extension ConversationViewModel {
         return await commands.consumeViewOnce(messageId: messageId, serverId: serverId(for: messageId))
     }
 
-    /// Toutes les formes servies de ses pièces, variantes et pistes traduites comprises : une seule laissée sur
-    /// l'appareil resterait relisible après l'ouverture (#26656).
     func evictViewOnceMedia(message: Message) {
-        let served = CacheMediaAttribution.index(messages: [message])
-        for address in CacheMediaKind.allCases.flatMap(served.urls(for:)) {
+        for address in CacheMediaAttribution.addresses(servedBy: message) {
             Task { await CacheCoordinator.shared.forgetMedia(at: address) }
         }
     }

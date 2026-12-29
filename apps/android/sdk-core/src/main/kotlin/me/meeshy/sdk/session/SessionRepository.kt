@@ -3,9 +3,11 @@ package me.meeshy.sdk.session
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import me.meeshy.sdk.model.AvatarBannerApply
 import me.meeshy.sdk.model.ImageUploadTarget
@@ -94,6 +96,9 @@ class SessionRepository @Inject constructor(
 
     val currentUserId: String?
         get() = _currentUser.value?.id
+
+    /** Le compte INSCRIT du moment ; `null` sans session et pour un invité de lien, qui n'a ni préférences ni consentements. */
+    val registeredAccountId: Flow<String?> = _currentUser.map { user -> user?.takeUnless { it.isAnonymous == true }?.id }
 
     /**
      * Adopt the identity returned by a fresh login or register. Mirrors the id into

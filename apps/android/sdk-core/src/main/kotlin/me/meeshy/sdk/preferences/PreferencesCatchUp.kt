@@ -16,6 +16,7 @@ import me.meeshy.sdk.model.routeSegment
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.ConditionalResult
 import me.meeshy.sdk.net.MeeshyApi
+import me.meeshy.sdk.net.withoutReplay
 import me.meeshy.sdk.notification.NotificationPreferencesStore
 import me.meeshy.sdk.privacy.PrivacyPreferencesStore
 import timber.log.Timber
@@ -46,7 +47,11 @@ internal class PreferencesCatchUp(
     private val privacyStore: PrivacyPreferencesStore,
     private val audioStore: AudioPreferencesStore,
 ) {
-    private val reading = SharedRead<PreferencesCatchUpOutcome>(
+    /** Ce qu'une lecture a donné : les sept blocs, et si les règles de traduction jointes sont à jour sur l'appareil. */
+    private data class Answered(val outcome: PreferencesCatchUpOutcome, val rulesRead: Boolean)
+
+    private val rules = sync.translationRules()
+    private val reading = SharedRead<Answered>(
         freshForMillis = FRESH_FOR_MILLIS,
         now = sync::nowMillis,
         owner = sync::accountId,
@@ -57,25 +62,34 @@ internal class PreferencesCatchUp(
 
     suspend fun run(): PreferencesCatchUpOutcome {
         if (routeUnknown) return PreferencesCatchUpOutcome.UNKNOWN_ROUTE
-        val account = sync.accountId() ?: return PreferencesCatchUpOutcome.SKIPPED
-        return reading.get { read(account) } ?: PreferencesCatchUpOutcome.SKIPPED
+        return answered()?.outcome ?: PreferencesCatchUpOutcome.SKIPPED
+    }
+
+    /** `true` quand la lecture partagée vient de confirmer ou de poser les règles de traduction. */
+    suspend fun translationRulesRead(): Boolean = !routeUnknown && answered()?.rulesRead == true
+
+    /** Aucun écran n'attend cette lecture : refusée, elle laisse la connexion ou le retour suivant la redemander (#26657). */
+    private suspend fun answered(): Answered? {
+        val account = sync.accountId() ?: return null
+        return reading.get { withoutReplay { read(account) } }
     }
 
     /** La connexion vient de tomber : ce qui a changé pendant la coupure n'est annoncé par personne, il faudra relire. */
     fun invalidate() = reading.invalidate()
 
     /** `null` quand la lecture n'a pas abouti : elle n'est alors pas partagée au-delà de ceux qui l'attendaient. */
-    private suspend fun read(account: String): PreferencesCatchUpOutcome? {
+    private suspend fun read(account: String): Answered? {
         val atDeparture = held()
         val ifNoneMatch = PreferencesCatchUpLaw.ifNoneMatch(sync.keptValidator(), account, atDeparture)
         return when (val answer = sync.readBlocks(ifNoneMatch)) {
-            ConditionalResult.NotModified -> PreferencesCatchUpOutcome.READ
+            ConditionalResult.NotModified -> Answered(PreferencesCatchUpOutcome.READ, rulesRead = rules.coveredBy(ifNoneMatch))
             is ConditionalResult.Fresh -> {
                 if (sync.accountId() != account) return null
+                val rulesRead = rules.keepIncluded(answer.data, answer.etag)
                 fold(account, answer.data, answer.etag, atDeparture)
-                PreferencesCatchUpOutcome.READ
+                Answered(PreferencesCatchUpOutcome.READ, rulesRead)
             }
-            is ConditionalResult.Failure -> refused(answer.error)
+            is ConditionalResult.Failure -> refused(answer.error)?.let { Answered(it, rulesRead = false) }
         }
     }
 

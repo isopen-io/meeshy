@@ -3,6 +3,7 @@ import type { InfiniteData, Query, QueryClient } from '@tanstack/react-query';
 import { unwrap } from './client';
 import type { FeedPage, FeedPost } from './feed-pages';
 import type { ApiResult } from './http';
+import { rereadsOnReturn, type ReturningQuery } from './return-rereads';
 import { isWholeReadDue, noteWholeRead, oweWholeRead, wholeReadOf } from './whole-reads';
 
 /**
@@ -93,6 +94,27 @@ export function rereadsItsHead<TPage extends Page, TRow extends Row>(list: Rerea
      (`infiniteQueryBehavior`), d'où ces deux assertions, ici et nulle part ailleurs. */
   return (readAll: unknown, context: Reading, query: Query): Promise<TPage> =>
     read(readAll as () => Promise<Pages<TPage>>, context, query) as unknown as Promise<TPage>;
+}
+
+/**
+ * **UNE LISTE DONT LA TÊTE NE DIT RIEN DE LA SUITE** (#26655) — les enregistrées suivent la date d'ENREGISTREMENT, un
+ * hashtag suit un rang : on ne peut pas n'en relire que la tête. Ouverte au-delà de sa première page, elle ne se relit
+ * donc pas à un simple retour (onglet, réseau) ; une page seule suit la loi commune. Le montage périmé, une invalidation
+ * (tirer-pour-rafraîchir, geste refusé) et le premier retour après un quart d'heure relisent tout.
+ */
+export function rereadsWholeSparingly<TPage>(now: () => number = Date.now) {
+  const onReturn = (query: ReturningQuery & { readonly state: { readonly data: unknown } }): boolean => {
+    const pages = (query.state.data as Pages<unknown> | undefined)?.pages.length ?? 0;
+    return rereadsOnReturn(query) && (pages < 2 || query.state.isInvalidated || isWholeReadDue(query, now()));
+  };
+  /* L'instant se note à la LECTURE : `dataUpdatedAt` avance à chaque cœur posé sur une de ces cartes. */
+  const persister = async (readAll: unknown, _context: unknown, query: Query): Promise<TPage> => {
+    const startedAt = now();
+    const data = await (readAll as () => Promise<TPage>)();
+    if (query.state.fetchMeta?.fetchMore === undefined) noteWholeRead(query, startedAt);
+    return data;
+  };
+  return { refetchOnWindowFocus: onReturn, refetchOnReconnect: onReturn, persister };
 }
 
 /** Les listes de publications : le fil, un profil, une communauté. */

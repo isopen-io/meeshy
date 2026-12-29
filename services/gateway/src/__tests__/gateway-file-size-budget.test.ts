@@ -230,7 +230,7 @@ const DETTE_HERITEE: Readonly<Record<string, number>> = {
   'services/CallService.ts': 3049,
   'services/PostService.ts': 2057,
   // #24282 — 1635 → 1590 : plus aucun message ne part vers l'agent.
-  'socketio/handlers/MessageHandler.ts': 1590,
+  'socketio/handlers/MessageHandler.ts': 1587,
   'server.ts': 1406,
   'services/PostFeedService.ts': 1199,
   'services/messaging/MessageProcessor.ts': 1110,

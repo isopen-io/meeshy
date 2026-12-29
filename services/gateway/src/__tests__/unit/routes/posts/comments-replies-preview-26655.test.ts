@@ -160,6 +160,20 @@ describe('GET /posts/:postId/comments?replies=N — les premières réponses ave
     await app.close();
   });
 
+  it('sous `identity-ref-comments`, les auteurs des racines ET des réponses jointes partent réduits ; sans lui, entiers (#23294)', async () => {
+    const { app } = await world();
+    const reduced = (await app.inject({
+      method: 'GET', url: `/posts/${POST}/comments?replies=2`, headers: { 'x-meeshy-capabilities': 'identity-ref-comments' },
+    })).json() as Page;
+    const whole = await page(app, '?replies=2');
+    const authors = (served: Page) => served.data.flatMap((comment) => [comment, ...(comment.repliesPreview?.items ?? [])]).map((comment) => comment.author as Record<string, unknown>);
+
+    expect(authors(reduced).length).toBeGreaterThan(reduced.data.length);
+    expect(authors(reduced)).toEqual(authors(whole).map(({ id: account, identityVersion }) => ({ id: account, identityVersion })));
+    expect(authors(whole).every((author) => typeof author.username === 'string' && typeof author.identityVersion === 'string')).toBe(true);
+    await app.close();
+  });
+
   it('les personnes citées dans les réponses jointes sont décrites avec celles de la page', async () => {
     const { app } = await world();
     expect((await page(app)).meta.mentionedUsers).toEqual([]);

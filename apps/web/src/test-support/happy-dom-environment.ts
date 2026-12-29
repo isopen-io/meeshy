@@ -1,6 +1,7 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 
 import { unmountForgottenRoots } from './mounted-roots';
+import { refuseRealGateway } from './real-gateway-guard';
 
 /**
  * LE POINT UNIQUE d'enregistrement du DOM global pour `bun test` (#5888).
@@ -67,6 +68,7 @@ export const ensureHappyDomRegistered = (options?: RegisterOptions): void => {
   claims += 1;
   if (!GlobalRegistrator.isRegistered) {
     GlobalRegistrator.register(withoutChildPageNavigation(options));
+    refuseRealGateway();
   }
   installNodePortrait(globalThis.Node.prototype);
 };

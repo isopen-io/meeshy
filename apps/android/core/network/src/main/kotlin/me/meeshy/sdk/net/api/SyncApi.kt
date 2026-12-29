@@ -25,6 +25,8 @@ interface SyncApi {
         @Query("fields") fields: String? = null,
         @Query("conversationRow") conversationRow: String? = null,
         @Header("If-None-Match") ifNoneMatch: String? = null,
+        /** Avec `conversationRow=list` : joindre les N derniers messages des fils changés (#26651) ; ignoré d'une passerelle ancienne. */
+        @Query("windows") windows: Int? = null,
     ): Response<ApiResponse<SyncResponse>>
 }
 
@@ -37,5 +39,6 @@ suspend fun SyncApi.syncConditionalResult(
     fields: String?,
     ifNoneMatch: String?,
     conversationRow: String? = null,
+    windows: Int? = null,
 ): ConditionalResult<SyncResponse> =
-    conditionalApiCall { delta(since, collections, scope, seq, cursor, fields, conversationRow, ifNoneMatch) }
+    conditionalApiCall { delta(since, collections, scope, seq, cursor, fields, conversationRow, ifNoneMatch, windows) }

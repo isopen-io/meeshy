@@ -19,6 +19,7 @@ import { isolateSessionStore } from '@/test-support/session-isolation';
 import type { MenuViewer } from './message-actions';
 import { mayHaveOtherLanguages } from './message-translation';
 import { useMessageMenu } from './use-message-menu';
+import { leaveReadsOffline } from '@/test-support/real-gateway-guard';
 
 /**
  * #11210 — LE LECTEUR EST EXPLICITE. Le hook reçoit qui lit (son compte, son
@@ -256,6 +257,7 @@ describe('useMessageMenu — « Traduire » ouvre la feuille de traduction (#263
   });
 
   describe('la page du fil ne porte que mes langues (#26651) : ce qui lui manque ne se compte pas', () => {
+    leaveReadsOffline('/me/kernel', '/me/starred-messages');
     const deps = apiDeps as { source: typeof apiDeps.source };
     const { source } = apiDeps;
     beforeEach(() => {

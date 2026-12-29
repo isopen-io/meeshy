@@ -35,6 +35,22 @@ protocol AudienceLotCompanion: AnyObject {
 struct AudienceCargo {
     let events: [StampedSocialEvent]
     let takeBack: @MainActor () -> Void
+    /// Le lot est arrivé, ou refusé pour de bon : la file peut oublier.
+    let settle: @MainActor () -> Void
+}
+
+/// Un événement qui a déjà sa trace durable ailleurs (la vue d'une story dans
+/// l'outbox). La file l'emporte dans son lot ; reçu, elle le dit pour que la
+/// trace s'efface. Pas reçu, elle l'oublie : la trace le rejoue, sous la même
+/// enveloppe.
+struct DurableSocialEvent {
+    let stamped: StampedSocialEvent
+    let whenReceived: @MainActor () async -> Void
+
+    init(stamped: StampedSocialEvent, whenReceived: @escaping @MainActor () async -> Void) {
+        self.stamped = stamped
+        self.whenReceived = whenReceived
+    }
 }
 
 /// Les événements d'audience d'un COMPTE partent en un lot par fenêtre (#26654).
@@ -62,7 +78,8 @@ struct AudienceCargo {
 /// 5. ce qui arrive PENDANT un envoi attend sa propre fenêtre. Repris aussitôt,
 ///    un défilement continu coûterait un lot par aller-retour du réseau.
 ///
-/// La vue d'une story garde l'outbox hors ligne, qui part aussitôt.
+/// La vue d'une story garde sa ligne d'outbox, retirée quand le lot est reçu
+/// (`DurableSocialEvent`).
 @MainActor
 final class AudienceEventsQueue: AudienceEventsRecording {
     // iOS 26.1 : deinit synthétisée ISOLÉE → double-free au démontage hors
@@ -99,6 +116,8 @@ final class AudienceEventsQueue: AudienceEventsRecording {
     /// Le compte sous lequel ce qui attend a été VU : rien ne part sous le
     /// jeton d'un autre.
     private var owner: String?
+    /// Ce qui attend ET a une trace durable, par `eventId`.
+    private var durable: [String: @MainActor () async -> Void] = [:]
     private var timer: Task<Void, Never>?
     private var isDraining = false
     private var mustDrainAgain = false
@@ -131,15 +150,30 @@ final class AudienceEventsQueue: AudienceEventsRecording {
     var waitingEvents: [StampedSocialEvent] { waiting }
 
     func record(_ events: [SocialEvent]) {
-        guard !events.isEmpty else { return }
-        let account = accountId()
-        if account != owner {
-            waiting.removeAll()
-            owner = account
-        }
         let now = clock()
+        deposit(events.map { StampedSocialEvent.stamping($0, at: now) })
+    }
+
+    /// Dépose un événement déjà enregistré ailleurs, sous l'enveloppe de sa trace.
+    func record(_ event: DurableSocialEvent) {
+        adoptCurrentAccount()
+        durable[event.stamped.stamp.eventId] = event.whenReceived
+        deposit([event.stamped])
+    }
+
+    private func adoptCurrentAccount() {
+        let account = accountId()
+        guard account != owner else { return }
+        waiting.removeAll()
+        durable.removeAll()
+        owner = account
+    }
+
+    private func deposit(_ events: [StampedSocialEvent]) {
+        guard !events.isEmpty else { return }
+        adoptCurrentAccount()
         let wasBelowCap = waiting.count < Self.lotCap
-        waiting = Array((waiting + events.map { StampedSocialEvent.stamping($0, at: now) }).suffix(Self.waitingCap))
+        waiting = Array((waiting + events).suffix(Self.waitingCap))
         if wasBelowCap, waiting.count >= Self.lotCap {
             Task { await flushNow() }
         } else {
@@ -168,7 +202,11 @@ final class AudienceEventsQueue: AudienceEventsRecording {
     func flushNow() async {
         timer?.cancel()
         timer = nil
-        guard isOnline() else { retryLater(); return }
+        guard isOnline() else {
+            dropDurable()
+            retryLater()
+            return
+        }
         guard !isDraining else {
             mustDrainAgain = true
             heldCompanions = companions.compactMap { $0.value }
@@ -231,9 +269,28 @@ final class AudienceEventsQueue: AudienceEventsRecording {
         }
 
         wasInterrupted = fates.contains(.unsent)
-        keep((fates[0] == .unsent ? counted : []) + (fates[3] == .unsent ? firstContacts : []), of: sender)
-        if fates[2] == .unsent { cargos.forEach { $0.takeBack() } }
+        let traces = releaseTraces(of: counted)
+        let lost = (fates[0] == .unsent ? counted : []) + (fates[3] == .unsent ? firstContacts : [])
+        keep(lost.filter { traces[$0.stamp.eventId] == nil }, of: sender)
+        cargos.forEach { fates[2] == .unsent ? $0.takeBack() : $0.settle() }
+        if fates[0] == .received { for whenReceived in traces.values { await whenReceived() } }
         return fates[1] == .received
+    }
+
+    /// Ceux de ces événements qui ont leur trace ailleurs. Reçus ou non, ils
+    /// ont quitté cette file.
+    private func releaseTraces(of events: [StampedSocialEvent]) -> [String: @MainActor () async -> Void] {
+        let ids = Set(events.map(\.stamp.eventId))
+        let traces = durable.filter { ids.contains($0.key) }
+        durable = durable.filter { !ids.contains($0.key) }
+        return traces
+    }
+
+    /// Ce qui a sa trace ailleurs n'attend pas le réseau ici : il repartirait
+    /// deux fois.
+    private func dropDurable() {
+        waiting.removeAll { durable[$0.stamp.eventId] != nil }
+        durable.removeAll()
     }
 
     private func boardCompanions(atMost room: Int) -> [AudienceCargo] {
@@ -295,6 +352,7 @@ final class AudienceEventsQueue: AudienceEventsRecording {
     private func takeWaiting(atMost room: Int, for sender: String?) -> [StampedSocialEvent] {
         guard owner == sender else {
             waiting.removeAll()
+            durable.removeAll()
             return []
         }
         let taken = Array(waiting.prefix(max(0, room)))

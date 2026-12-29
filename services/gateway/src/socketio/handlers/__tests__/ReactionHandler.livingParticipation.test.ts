@@ -206,7 +206,7 @@ describe("la porte des réactions de message n'ouvre qu'à une participation VIV
 
       await handler.handleReactionAdd(makeSocket(), { messageId: MESSAGE_ID, emoji: '👍' }, callback);
 
-      expect(callback).toHaveBeenCalledWith({ success: false, error: 'Could not resolve participant' });
+      expect(callback).toHaveBeenCalledWith({ success: false, error: 'Could not resolve participant', code: 'FORBIDDEN' });
       expect(reactionService.addReaction).not.toHaveBeenCalled();
     });
 
@@ -216,7 +216,7 @@ describe("la porte des réactions de message n'ouvre qu'à une participation VIV
 
       await handler.handleReactionRemove(makeSocket(), { messageId: MESSAGE_ID, emoji: '👍' }, callback);
 
-      expect(callback).toHaveBeenCalledWith({ success: false, error: 'Could not resolve participant' });
+      expect(callback).toHaveBeenCalledWith({ success: false, error: 'Could not resolve participant', code: 'FORBIDDEN' });
       expect(reactionService.removeReaction).not.toHaveBeenCalled();
     });
 
@@ -251,7 +251,7 @@ describe("la porte des réactions de message n'ouvre qu'à une participation VIV
 
       await handler.handleReactionAdd(makeSocket(), { messageId: MESSAGE_ID, emoji: '👍' }, callback);
 
-      expect(callback).toHaveBeenCalledWith({ success: false, error: 'Could not resolve participant' });
+      expect(callback).toHaveBeenCalledWith({ success: false, error: 'Could not resolve participant', code: 'FORBIDDEN' });
       expect(reactionService.addReaction).not.toHaveBeenCalled();
     });
 
@@ -264,7 +264,7 @@ describe("la porte des réactions de message n'ouvre qu'à une participation VIV
 
       await handler.handleReactionAdd(makeSocket(), { messageId: MESSAGE_ID, emoji: '👍' }, callback);
 
-      expect(callback).toHaveBeenCalledWith({ success: false, error: 'Could not resolve participant' });
+      expect(callback).toHaveBeenCalledWith({ success: false, error: 'Could not resolve participant', code: 'FORBIDDEN' });
       expect(reactionService.addReaction).not.toHaveBeenCalled();
     });
   });

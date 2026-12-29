@@ -57,6 +57,23 @@ final class RelationsServiceTests: XCTestCase {
         XCTAssertEqual(api.requestCount, 2)
     }
 
+    /// Un geste d'un autre appareil arrive pendant ma lecture : la réponse partie avant lui ne se rend pas.
+    func test_links_forgottenDuringTheRead_areReadAgainForTheWaitingCaller() async throws {
+        let (service, api) = makeSUT()
+        api.stubWireSequence("/relations", jsons: [
+            #"{"success":true,"data":[{"userId":"u1","effectiveLevel":"CLOSE","grantedByMe":"CLOSE"}]}"#,
+            #"{"success":true,"data":[{"userId":"u1","effectiveLevel":"FRIEND","grantedByMe":"FRIEND"}]}"#,
+        ])
+        api.beforeResponse = { _, _ in
+            if api.requestCount == 1 { service.forgetLinks() }
+        }
+
+        let served = try await service.links()
+
+        XCTAssertEqual(served.map(\.effectiveLevel), [.friend])
+        XCTAssertEqual(api.requestCount, 2)
+    }
+
     func test_links_isReadAgainAfterMyLowering() async throws {
         let (service, api) = makeSUT()
         api.stub("/relations", result: APIResponse<[RelationLink]>(success: true, data: [link("u1", .close)], error: nil))
@@ -116,6 +133,31 @@ final class RelationsServiceTests: XCTestCase {
 
         XCTAssertEqual(api.lastRequest?.endpoint, "/relations/config")
         XCTAssertEqual(served.label(for: .blood, language: "fr"), "Sang")
+    }
+
+    /// #26653 — le relevé du Sang et « Mes cercles » dans la même minute : une seule lecture de la table.
+    func test_config_readTwiceWithinTheMinute_asksOnce_andAnotherAccountReadsItsOwn() async throws {
+        let (service, api) = makeSUT()
+        api.authToken = "token-a"
+        api.stub("/relations/config", result: APIResponse<RelationsConfig>(success: true, data: RelationsConfig(levels: []), error: nil))
+
+        _ = try await service.config()
+        _ = try await service.config()
+        XCTAssertEqual(api.requestCount, 1)
+
+        api.authToken = "token-b"
+        _ = try await service.config()
+        XCTAssertEqual(api.requestCount, 2)
+    }
+
+    func test_config_thatFailed_isAskedAgain() async throws {
+        let (service, api) = makeSUT()
+        _ = try? await service.config()
+        api.stub("/relations/config", result: APIResponse<RelationsConfig>(success: true, data: RelationsConfig(levels: []), error: nil))
+
+        let served = try await service.config()
+
+        XCTAssertEqual(served.levels.count, 0)
     }
 
     func test_link_getsTheLinkWithThisPerson() async throws {

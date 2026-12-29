@@ -53,11 +53,13 @@ un accusé perdu.
 
 - `sendWithValidator` (`utils/etag.ts`) pose un validateur déjà calculé et dit ce
   qu'il a rendu ; `sendWithETag` en est devenu la projection booléenne.
-- La présence des expéditeurs (`sender.isOnline`, `sender.lastActiveAt`) entre
-  encore dans le validateur : pour un lecteur qui voit la présence détaillée
-  d'un auteur de la fenêtre, elle change au plus toutes les minutes. Elle voyage
-  aussi par la socket (`user:status`) ; l'ignorer serait un autre régime, à
-  décider sur la mesure, pas glissé dans celui-ci.
+- *(AMENDÉ le 2026-12-28, #26651)* La présence des expéditeurs n'entre plus dans
+  le validateur faible. Un accusé arrive quand un membre ouvre l'application :
+  sa présence bouge avec lui, et la fenêtre repartait entière alors que seuls
+  les accusés avaient changé. `sender.lastActiveAt` et `sender.user` ne sont
+  servis par aucun schéma : ils sortent des DEUX validateurs. `sender.isOnline`
+  sort du seul validateur faible ; aucun client ne lit la présence d'une
+  personne sur ses messages, elle vit par `user:status`.
 - Android déclare la capacité dans le lot client de #19049 (autre agent) ; iOS
   et le web ne la déclarent pas tant que leur cache HTTP ressert le corps d'un
   200 sur un 304.

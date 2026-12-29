@@ -8,6 +8,9 @@ import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { SettingsPacksScreen, prepareSettingsPacks } from './settings-packs';
+import { leaveReadsOffline } from '@/test-support/real-gateway-guard';
+
+leaveReadsOffline('/packs/shop');
 
 /**
  * **PACKS ET TÉLÉCHARGEMENTS** (#10149) — deux segments, et chacun montre SA

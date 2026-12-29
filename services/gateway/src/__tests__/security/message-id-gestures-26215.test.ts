@@ -52,7 +52,7 @@ const GESTURE_DOORS: readonly Door[] = [
 const translations: Door['register'] = (app, prisma) => { app.decorate('translationService', {}); return registerTranslationRoutes(app, authenticate, prisma, {} as never); };
 const PIECE_DOORS: readonly Door[] = [
   { name: 'écoute rapportée', register: (app, prisma) => registerMessagesWriteRoutes(app, { prisma, requiredAuth: authenticate } as never), request: { method: 'POST', url: `/attachments/${PIECE}/status`, payload: { action: 'downloaded' } } },
-  { name: 'accusés d’une pièce', register: (app, prisma) => registerMessagesReadRoutes(app, { prisma, requiredAuth: authenticate } as never), request: { method: 'GET', url: `/attachments/${PIECE}/status-details` } },
+  { name: 'accusés d’une pièce', register: (app, prisma) => registerMessagesReadRoutes(app, { prisma, requiredAuth: authenticate, readerAuth: authenticate } as never), request: { method: 'GET', url: `/attachments/${PIECE}/status-details` } },
   { name: 'retirer une pièce', register: (app, prisma) => registerMetadataRoutes(app, authenticate, prisma), request: { method: 'DELETE', url: `/attachments/${PIECE}` } },
   { name: 'traduire une pièce', register: translations, request: { method: 'POST', url: `/attachments/${PIECE}/translate`, payload: { targetLanguages: ['en'] } } },
   { name: 'transcrire une pièce', register: translations, request: { method: 'POST', url: `/attachments/${PIECE}/transcribe`, payload: {} } },

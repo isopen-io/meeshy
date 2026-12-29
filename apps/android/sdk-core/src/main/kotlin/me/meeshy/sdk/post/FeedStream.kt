@@ -12,7 +12,11 @@ import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.cache.CachePolicy
 import me.meeshy.sdk.cache.CacheResult
 import me.meeshy.sdk.cache.classifyCache
+import me.meeshy.sdk.cache.failedWith
 import me.meeshy.sdk.model.ApiPost
+
+/** La panne [error] de la lecture demandée pour un fil servi à [servedAt]. */
+private class FeedFailure(val servedAt: Long?, val error: Throwable)
 
 /** La lecture demandée pour un fil servi à [servedAt] ; [job] `null` : ce fil était frais, rien n'a été demandé. */
 private class FeedReading(val servedAt: Long?, val job: Job?)
@@ -26,18 +30,22 @@ private class FeedReading(val servedAt: Long?, val job: Job?)
  * instant, les lignes corrigées sont servies aussitôt : la lecture en vol continue, et s'il n'y en a plus aucune ne part,
  * si vieux que soit le fil. Il est alors rendu tel quel ([CacheResult.Fresh] avec son âge vrai) et jamais « périmé », qui
  * annoncerait à l'écran une relecture que personne ne fait. L'âge se rejuge à la prochaine ouverture du flux.
+ *
+ * [read] rend sa panne, ou `null` : le fil la dit alors ([CacheResult.Failed], avec les lignes gardées), corrections
+ * comprises, jusqu'à la prochaine lecture servie.
  */
 internal fun feedStreamOf(
     rows: Flow<List<ApiPost>?>,
     servedAt: Flow<Long?>,
     policy: CachePolicy,
     clock: CacheClock,
-    read: suspend () -> Unit,
+    read: suspend () -> Throwable?,
 ): Flow<CacheResult<List<ApiPost>>> = channelFlow {
     var reading: FeedReading? = null
-    combine(rows, servedAt) { kept, at -> kept to at }
+    val failed = MutableStateFlow<FeedFailure?>(null)
+    combine(rows, servedAt, failed) { kept, at, failure -> Triple(kept, at, failure?.takeIf { it.servedAt == at }) }
         .distinctUntilChanged()
-        .collect { (kept, at) ->
+        .collect { (kept, at, failure) ->
             val age = at?.let { clock.nowMillis() - it } ?: Long.MAX_VALUE
             val classified = classifyCache(kept, age, policy)
             val current = reading?.takeIf { it.servedAt == at }
@@ -45,8 +53,9 @@ internal fun feedStreamOf(
                 current == null -> {
                     reading?.job?.cancel()
                     send(classified)
-                    reading = FeedReading(at, if (classified is CacheResult.Fresh) null else launch { read() })
+                    reading = FeedReading(at, if (classified is CacheResult.Fresh) null else launch { read()?.let { failed.value = FeedFailure(at, it) } })
                 }
+                failure != null -> send(classified.failedWith(failure.error))
                 kept == null || current.job?.isActive == true -> send(classified)
                 else -> send(CacheResult.Fresh(kept, age))
             }

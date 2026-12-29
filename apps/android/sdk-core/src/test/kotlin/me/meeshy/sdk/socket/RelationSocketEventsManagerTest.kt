@@ -40,17 +40,18 @@ class RelationSocketEventsManagerTest {
     }
 
     @Test
-    fun `les evenements du lien sont ecoutes, et aucun de baisse`() {
+    fun `les evenements du lien sont ecoutes, la baisse faite par mes autres appareils comprise`() {
         val (_, handlers) = wired()
 
         assertThat(handlers.keys).containsAtLeast(
             SocketEventNames.RELATION_LEVEL_RAISED,
+            SocketEventNames.RELATION_LEVEL_LOWERED,
             SocketEventNames.RELATION_RITUAL_STARTED,
             SocketEventNames.RELATION_RITUAL_PROGRESS,
             SocketEventNames.RELATION_RITUAL_COMPLETED,
             SocketEventNames.RELATION_SETTINGS_CHANGED,
         )
-        assertThat(handlers.keys.filter { it.startsWith("relation:") }).hasSize(5)
+        assertThat(handlers.keys.filter { it.startsWith("relation:") }).hasSize(6)
     }
 
     @Test
@@ -106,6 +107,22 @@ class RelationSocketEventsManagerTest {
             assertThat(awaitItem().token).isEqualTo("t")
             cancelAndIgnoreRemainingEvents()
         }
+    }
+
+    @Test
+    fun `une baisse faite sur un autre de mes appareils atteint son flux, et la revision du lien avance avant lui`() = runTest {
+        val (manager, handlers) = wired()
+        manager.levelLowered.test {
+            handlers.deliver(
+                SocketEventNames.RELATION_LEVEL_LOWERED,
+                """{"userId":"u2","grantedByMe":"FRIEND","effectiveLevel":"FRIEND","at":"2026-12-28T10:00:00Z"}""",
+            )
+            assertThat(awaitItem().loweredTo).isEqualTo(RelationLevel.FRIEND)
+            assertThat(manager.linkRevision).isEqualTo(1)
+            cancelAndIgnoreRemainingEvents()
+        }
+        handlers.deliver(SocketEventNames.RELATION_SETTINGS_CHANGED, """{"userId":"u2","scope":"famille-future"}""")
+        assertThat(manager.linkRevision).isEqualTo(2)
     }
 
     @Test

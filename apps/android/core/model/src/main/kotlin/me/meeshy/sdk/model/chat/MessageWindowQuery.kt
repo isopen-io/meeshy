@@ -10,11 +10,14 @@ import me.meeshy.sdk.translation.TranslationDisplay
  *   à la demande (`GET /messages/:id/translations`), et celles déjà tenues restent : la fusion les réunit.
  * - [TOTAL] : la page récente renonce au décompte du fil, qu'aucun écran ne lit ; `hasMore` y est alors mesuré.
  *
+ * Les fenêtres que `GET /sync?windows=N` joint à la liste se demandent dans les mêmes langues : ce sont les mêmes pages.
+ *
  * Une passerelle qui ne connaît pas l'un de ces paramètres l'ignore, et sert la page entière.
  */
 object MessageWindowQuery {
     const val LANGUAGES = "languages"
     const val TOTAL = "total"
+    const val JOINED_WINDOWS = "windows"
 
     /** Le plafond du contrat `languages` côté passerelle. */
     const val MAX_LANGUAGES = 20
@@ -43,10 +46,11 @@ object MessageWindowQuery {
 
     /** Ce qui s'ajoute à la requête ; un paramètre que l'appelant a déjà posé n'est jamais remplacé. */
     fun additions(method: String, pathSegments: List<String>, named: Set<String>, readerLanguages: List<String>): Map<String, String> {
-        if (method != "GET" || !isMessageWindow(pathSegments)) return emptyMap()
+        val joined = pathSegments.lastOrNull() == "sync" && JOINED_WINDOWS in named
+        if (method != "GET" || !(joined || isMessageWindow(pathSegments))) return emptyMap()
         return buildMap {
             if (LANGUAGES !in named) languagesAsked(readerLanguages)?.let { put(LANGUAGES, it) }
-            if (TOTAL !in named && cursors.none { it in named }) put(TOTAL, UNCOUNTED)
+            if (!joined && TOTAL !in named && cursors.none { it in named }) put(TOTAL, UNCOUNTED)
         }
     }
 

@@ -4,12 +4,15 @@ import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.coVerifyOrder
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.model.voice.ConsentPurpose
 import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.NetworkResult
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class UserPreferencesManagerConsentTest {
 
     @Test
@@ -27,6 +30,37 @@ class UserPreferencesManagerConsentTest {
         assertThat(audio.audioTranslationEnabled).isTrue()
         assertThat(audio.ttsEnabled).isTrue()
         assertThat(audio.voiceProfileEnabled).isTrue()
+    }
+
+    @Test
+    fun `a return that came before the account was known reads the consents once it is (#26647)`() = runTest {
+        val harness = UserPreferencesHarness(this, hasSession = false)
+        val manager = harness.manager()
+        manager.onAppCreate()
+        runCurrent()
+
+        manager.onForeground()
+        runCurrent()
+        coVerify(exactly = 0) { harness.consents.refresh() }
+
+        harness.accounts.value = "u1"
+        runCurrent()
+        coVerify(exactly = 1) { harness.consents.refresh() }
+
+        manager.onForeground()
+        runCurrent()
+        coVerify(exactly = 1) { harness.consents.refresh() }
+    }
+
+    @Test
+    fun `a process nobody opened asks nothing when its account is restored`() = runTest {
+        val harness = UserPreferencesHarness(this, hasSession = false)
+        harness.manager().onAppCreate()
+
+        harness.accounts.value = "u1"
+        runCurrent()
+
+        coVerify(exactly = 0) { harness.consents.refresh() }
     }
 
     @Test

@@ -261,13 +261,13 @@ class AppDelegate: NSObject, UIApplicationDelegate {
         let convId = userInfo["conversationId"] as? String
         let convUnread = (userInfo["conversationUnread"] as? Int)
             ?? (userInfo["conversationUnread"] as? String).flatMap(Int.init)
-        let messageId = userInfo["messageId"] as? String
+        let pushed = PushedMessage(userInfo: userInfo)
         // Phase A real-time instrumentation — log the silent-push arrival
         // so we can correlate `perf:push.sendViaAPNS` (gateway side) with
         // the actual moment APN delivers it to the device, and measure the
         // background-task completion delta separately.
         let notifReceivedAt = Date()
-        Logger.network.info("perf:ios.notif.silent-push messageId=\(messageId ?? "nil", privacy: .public) conversationId=\(convId ?? "nil", privacy: .public) unreadTotal=\(unreadTotal ?? -1, privacy: .public) appState=\(application.applicationState.rawValue, privacy: .public)")
+        Logger.network.info("perf:ios.notif.silent-push messageId=\(pushed.id ?? "nil", privacy: .public) conversationId=\(convId ?? "nil", privacy: .public) unreadTotal=\(unreadTotal ?? -1, privacy: .public) appState=\(application.applicationState.rawValue, privacy: .public)")
 
         // Guard the entire async chain with a background task so iOS gives us
         // the full ~25s budget instead of suspending the process the moment
@@ -304,7 +304,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
                     group.addTask {
                         await PushDeliveryReceiptService.shared.ack(
                             conversationId: convId,
-                            messageId: messageId
+                            messageId: pushed.id
                         )
                     }
                     group.addTask {
@@ -312,7 +312,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
                         // message exists — bypass the cache TTL so a recently
                         // loaded (still `.fresh`) cache doesn't suppress the
                         // fetch and leave the conversation missing the message.
-                        await BackgroundCatchUp.withoutReplay { await ConversationSyncEngine.shared.ensureMessages(for: convId, holding: messageId) }
+                        await BackgroundCatchUp.withoutReplay { await pushed.bring(into: convId) }
                     }
                 }
             }
@@ -320,7 +320,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
             // #8358 — la photo reçue app suspendue rejoindra l'album : le push
             // NOTE, le premier plan VIDE (aucun téléchargement sur ce budget).
             if let convId {
-                PushedMediaAutoSaveQueue.shared.notePush(conversationId: convId, messageId: messageId)
+                PushedMediaAutoSaveQueue.shared.notePush(conversationId: convId, messageId: pushed.id)
                 if application.applicationState == .active { await PushedMediaAutoSaveQueue.shared.drain() }
             }
 
@@ -348,7 +348,7 @@ class AppDelegate: NSObject, UIApplicationDelegate {
             )
 
             let handledMs = Int(Date().timeIntervalSince(notifReceivedAt) * 1000)
-            Logger.network.info("perf:ios.notif.silent-push.handled messageId=\(messageId ?? "nil", privacy: .public) conversationId=\(convId ?? "nil", privacy: .public) durationMs=\(handledMs, privacy: .public)")
+            Logger.network.info("perf:ios.notif.silent-push.handled messageId=\(pushed.id ?? "nil", privacy: .public) conversationId=\(convId ?? "nil", privacy: .public) durationMs=\(handledMs, privacy: .public)")
             state.finish()
         }
     }
@@ -501,7 +501,7 @@ extension AppDelegate: @preconcurrency UNUserNotificationCenterDelegate {
         if BatteryCenter.routesForegroundPush(notification.request.content) || PhoneReachabilityCenter.routesForegroundPush(notification.request.content) || FallDetectionCenter.routesForegroundPush(userInfo) || UnwellCenter.routesForegroundPush(notification.request.content) || CallAvailabilityCenter.routesForegroundPush(notification.request.content) || routeBringPush(userInfo) { return completionHandler([]) }
         if let options = ownPresentation(of: userInfo) { return completionHandler(options) }
         let convId = userInfo["conversationId"] as? String
-        let messageId = userInfo["messageId"] as? String
+        let pushed = PushedMessage(userInfo: userInfo)
 
         Task { @MainActor in
             PushNotificationManager.shared.noteMessageActivity(userInfo: userInfo)
@@ -520,17 +520,17 @@ extension AppDelegate: @preconcurrency UNUserNotificationCenterDelegate {
                         // fetch past the cache TTL so the open (or about-to-
                         // open) conversation reflects it even if the socket
                         // lagged or the push arrived via a different path.
-                        await BackgroundCatchUp.withoutReplay { await ConversationSyncEngine.shared.ensureMessages(for: convId, holding: messageId) }
+                        await BackgroundCatchUp.withoutReplay { await pushed.bring(into: convId) }
                     }
                     group.addTask {
                         await PushDeliveryReceiptService.shared.ack(
                             conversationId: convId,
-                            messageId: messageId
+                            messageId: pushed.id
                         )
                     }
                 }
                 // #8358 — au premier plan, la photo synchronisée rejoint l'album tout de suite.
-                PushedMediaAutoSaveQueue.shared.notePush(conversationId: convId, messageId: messageId)
+                PushedMediaAutoSaveQueue.shared.notePush(conversationId: convId, messageId: pushed.id)
                 await PushedMediaAutoSaveQueue.shared.drain()
             }
         }

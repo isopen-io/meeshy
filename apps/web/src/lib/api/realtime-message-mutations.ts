@@ -136,8 +136,15 @@ const withServedEditor = (row: Message, data: MessageEditPayload): Message => {
   return { ...rest, editedById: data.editedById, ...(typeof data.editedByRole === 'string' ? { editedByRole: data.editedByRole } : {}) };
 };
 
+/** Les langues où l'ANCIEN texte existait ne disent rien du nouveau (#26684). */
+const withoutKnownLanguages = (row: Message): Message => {
+  if (row.availableLanguages === undefined) return row;
+  const { availableLanguages: _languages, ...rest } = row;
+  return rest;
+};
+
 const editedRow = (known: Message, data: MessageEditPayload): Message => withServedEditor({
-  ...known,
+  ...withoutKnownLanguages(known),
   ...servedAttachments(data),
   ...servedMetadata(data),
   content: data.content,

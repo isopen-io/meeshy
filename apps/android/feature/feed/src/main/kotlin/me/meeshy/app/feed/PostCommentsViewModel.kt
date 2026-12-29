@@ -58,6 +58,7 @@ import me.meeshy.sdk.model.mention.MentionContext
 import me.meeshy.sdk.net.MeeshyConfig
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.PagedResult
+import me.meeshy.sdk.net.catchingUp
 import me.meeshy.sdk.outbox.SendFailureClassifier
 import me.meeshy.sdk.outbox.SendResult
 import me.meeshy.sdk.model.comment.CommentEditRequest
@@ -352,7 +353,8 @@ class PostCommentsViewModel @Inject constructor(
         val departure = CommentThreadSnapshot(thread.value, replies.value)
         val deleting = queuedDeletions.mapTo(HashSet()) { (id, before) -> before.second.parentOfReply(id) ?: id }
         try {
-            (postRepository.commentPage(postId, null, PAGE_SIZE) as? NetworkResult.Success)?.let { ok ->
+            val served = catchingUp(isShown = thread.value.hasLoaded) { postRepository.commentPage(postId, null, PAGE_SIZE) }
+            (served as? NetworkResult.Success)?.let { ok ->
                 if (!thread.value.hasLoaded) return landed(ok.data, cursor = null)
                 val page = CommentThreadSnapshot(thread.value, replies.value).unmovedSince(departure, ok.data.data).filterNot { it.id in deleting }
                 val known = thread.value.comments.mapTo(HashSet()) { it.id }

@@ -126,6 +126,46 @@ class TranslationDisplaySyncTest {
     }
 
     @Test
+    fun `a return that came before the account was known reads the rules once it is, and only then (#26647)`() = runTest {
+        coEvery { api.document(any()) } returns servedResponse(TranslationDisplayDocument())
+        val accounts = MutableStateFlow<String?>(null)
+        val sync = TranslationDisplaySync(
+            TestScope(UnconfinedTestDispatcher(testScheduler)), store, dao, api, { accounts.value != null }, { 0L }, accounts,
+        ).also { it.onAppCreate() }
+
+        sync.onForeground()
+        coVerify(exactly = 0) { api.document(any()) }
+
+        accounts.value = "u1"
+        coVerify(exactly = 1) { api.document(any()) }
+
+        accounts.value = null
+        accounts.value = "u1"
+        coVerify(exactly = 1) { api.document(any()) }
+
+        accounts.value = null
+        sync.clear()
+        accounts.value = "u2"
+        coVerify(exactly = 2) { api.document(any()) }
+    }
+
+    @Test
+    fun `rules read with the preferences cost no request of their own, and their route takes over when they were not`() = runTest {
+        coEvery { api.document(any()) } returns servedResponse(TranslationDisplayDocument())
+        var joined = true
+        val sync = TranslationDisplaySync(
+            TestScope(UnconfinedTestDispatcher(testScheduler)), store, dao, api, { true }, { 0L }, readWithPreferences = { joined },
+        )
+
+        sync.onForeground()
+        coVerify(exactly = 0) { api.document(any()) }
+
+        joined = false
+        sync.onForeground()
+        coVerify(exactly = 1) { api.document(any()) }
+    }
+
+    @Test
     fun `nobody signed in asks nothing to the server`() = runTest {
         sync(signedIn = false).onForeground()
 

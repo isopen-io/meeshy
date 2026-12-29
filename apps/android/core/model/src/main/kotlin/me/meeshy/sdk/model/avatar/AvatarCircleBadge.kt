@@ -1,6 +1,7 @@
 package me.meeshy.sdk.model.avatar
 
 import me.meeshy.sdk.model.relation.RelationLevel
+import me.meeshy.sdk.model.relation.RelationLevelLoweredEvent
 import me.meeshy.sdk.model.relation.RelationLevelRaisedEvent
 import me.meeshy.sdk.model.relation.RelationLink
 
@@ -38,14 +39,17 @@ public data class AvatarCircleLevels(val byUser: Map<String, RelationLevel> = em
     }
 
     /** Une élévation reçue en direct (`relation:level-raised`) ; la mienne ne pose rien. */
-    public fun raised(event: RelationLevelRaisedEvent, viewerId: String?): AvatarCircleLevels {
-        if (event.userId.isEmpty() || event.userId == viewerId) return this
-        val level = event.raisedTo
-        return if (level > RelationLevel.PUBLIC) {
-            copy(byUser = byUser + (event.userId to level))
-        } else {
-            copy(byUser = byUser - event.userId)
-        }
+    public fun raised(event: RelationLevelRaisedEvent, viewerId: String?): AvatarCircleLevels =
+        moved(event.userId, event.raisedTo, viewerId)
+
+    /** Une baisse faite sur un autre de mes appareils (`relation:level-lowered`) : la pastille suit, ou s'en va. */
+    public fun lowered(event: RelationLevelLoweredEvent, viewerId: String?): AvatarCircleLevels =
+        moved(event.userId, event.loweredTo, viewerId)
+
+    private fun moved(userId: String, level: RelationLevel, viewerId: String?): AvatarCircleLevels = when {
+        userId.isEmpty() || userId == viewerId -> this
+        level > RelationLevel.PUBLIC -> copy(byUser = byUser + (userId to level))
+        else -> copy(byUser = byUser - userId)
     }
 
     public companion object {

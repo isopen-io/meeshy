@@ -21,11 +21,13 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import me.meeshy.core.common.DefaultDispatcher
 import me.meeshy.sdk.model.avatar.AvatarCircleLevels
 import me.meeshy.sdk.model.relation.RelationLevel
+import me.meeshy.sdk.model.relation.RelationLevelLoweredEvent
 import me.meeshy.sdk.model.relation.RelationLevelRaisedEvent
 import me.meeshy.sdk.model.relation.RelationLink
 import me.meeshy.sdk.net.NetworkResult
@@ -47,6 +49,7 @@ internal class AvatarCircleSources(
     val cached: suspend () -> List<RelationLink>?,
     val fresh: suspend () -> List<RelationLink>?,
     val raised: Flow<RelationLevelRaisedEvent>,
+    val lowered: Flow<RelationLevelLoweredEvent> = emptyFlow(),
     /** La lecture partagée des liens est périmée : un lien vient de changer. */
     val linksChanged: () -> Unit = {},
 )
@@ -57,7 +60,7 @@ data class CircleRaise(val userId: String, val from: RelationLevel, val to: Rela
 /**
  * LES CERCLES DE MES LIENS, REMIS À TOUS LES AVATARS (#20178) — miroir d'`AvatarCircleDirectory` (iOS). Une fois par compte
  * connecté : le cache que « Mes cercles » garde d'abord, puis une revalidation (`GET /relations`), puis chaque élévation
- * reçue en direct (`relation:level-raised`). Aucune cellule de liste n'appelle le réseau : elles lisent cette table. Un
+ * reçue en direct (`relation:level-raised`) et chaque baisse faite sur un autre de mes appareils (`relation:level-lowered`). Aucune cellule de liste n'appelle le réseau : elles lisent cette table. Un
  * autre compte repart de zéro ; la déconnexion vide tout ([clear]).
  *
  * C'est aussi lui qui dit QUELS liens je tiens à qui décide de lire les états de mes proches (#26644) : [revalidate] relit
@@ -85,6 +88,7 @@ class AvatarCircleDirectory internal constructor(
             cached = { gateway.get().cachedLinks() },
             fresh = { (gateway.get().refreshLinks() as? NetworkResult.Success)?.data },
             raised = sockets.levelRaised,
+            lowered = sockets.levelLowered,
             linksChanged = { gateway.get().linksChanged() },
         ),
         dispatcher,
@@ -100,6 +104,7 @@ class AvatarCircleDirectory internal constructor(
     private var viewerId: String? = null
 
     init {
+        scope.launch { sources.lowered.collect(::receiveLowered) }
         scope.launch { sources.viewer.distinctUntilChanged().collectLatest { load(it) } }
         scope.launch {
             sources.raised.collect { event ->
@@ -111,6 +116,12 @@ class AvatarCircleDirectory internal constructor(
                 _raises.tryEmit(CircleRaise(event.userId, from, event.raisedTo))
             }
         }
+    }
+
+    private fun receiveLowered(event: RelationLevelLoweredEvent) {
+        val viewer = viewerId ?: return
+        sources.linksChanged()
+        reduce { it.lowered(event, viewer) }
     }
 
     /** Relit mes liens et rend les niveaux tenus ; `null` quand ils sont illisibles : l'appelant ne conclut alors rien. */

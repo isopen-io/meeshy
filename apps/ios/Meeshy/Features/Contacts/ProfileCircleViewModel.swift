@@ -340,6 +340,24 @@ final class ProfileCircleViewModel: ObservableObject {
         await linksStore().invalidate(for: CirclesViewModel.cacheKey)
     }
 
+    /// Ma baisse, faite sur un autre de mes appareils (#19366) : le lien affiché la prend tout de suite, une lecture partie
+    /// avant elle ne la défait pas, et le détail de cette seule personne se relit (ce qu'on peut encore demander ne voyage
+    /// pas). L'écho de mon propre geste ne change rien.
+    func receive(lowered event: RelationLevelLoweredEvent) async {
+        guard linkEditsInFlight == 0, let current = link else { return }
+        let lowered = current.lowered(by: event)
+        guard lowered != current else { return }
+        linkEdits += 1
+        let edits = linkEdits
+        link = lowered
+        toolLevel = Self.toolLevelAfterLowering(toolLevel, link: current.effectiveLevel, to: event.effectiveLevel)
+        if event.effectiveLevel < .blood {
+            locks.record(.open, for: userId)
+            bloodLock = .open
+        }
+        await applyServedDetail(await servedDetail(), since: edits)
+    }
+
     /// Le lien de la liste, corrigé par le détail servi : son niveau commun, son blocage et son verdict d'outil ; sur un
     /// niveau qui a changé, la progression et le cran atteint sont ceux du détail, jamais ceux de l'ancien cercle.
     private static func merged(_ current: RelationLink, with served: RelationLink) -> RelationLink {
@@ -638,6 +656,11 @@ enum ProfileCircleModels {
         let created = make()
         models[key] = WeakModel(created)
         return created
+    }
+
+    /// Le modèle qu'une vue tient en ce moment ; `nil` si la fiche est fermée.
+    static func open(for userId: String) -> ProfileCircleViewModel? {
+        models[userId.lowercased()]?.model
     }
 
     static func model(for userId: String) -> ProfileCircleViewModel {

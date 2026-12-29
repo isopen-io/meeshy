@@ -9,7 +9,7 @@ import { DIRECT_UPLOAD_LIMITS, uploadBatchesOf, type UploadBatch } from './uploa
 
 export type UploadOutcome =
   | { readonly ok: true; readonly ids: readonly string[] }
-  | { readonly ok: false; readonly failure: ApiFailure };
+  | { readonly ok: false; readonly failure: ApiFailure; };
 
 /** Un lot en échec dit les pièces que la passerelle a quand même gardées (#26656), à leur rang dans le lot. */
 type BatchOutcome =
@@ -115,7 +115,13 @@ async function directBatch(params: {
   });
   const failure = uploadShortfall(pending.map((piece) => piece.file), result);
   if (!result.ok) return { ok: false, failure: failure ?? result };
-  if (failure !== null) return { ok: false, failure, kept: uploadedByRank(pending.length, result.data).map((piece) => piece?.id) };
+  if (failure !== null) {
+    const kept = uploadedByRank(pending.length, result.data).map((piece) => piece?.id);
+    /* Le nom d'une pièce du Kernel ne s'écrit pas sur l'appareil, et cet échec s'y range (#24421). */
+    const isSecret = pending.some((piece, rank) => kept[rank] === undefined && isMemoryOnly(piece));
+    const { fileName: _hidden, ...unnamed } = failure;
+    return { ok: false, failure: isSecret ? unnamed : failure, kept };
+  }
   return { ok: true, ids: result.data.attachments.map((attachment) => attachment.id) };
 }
 

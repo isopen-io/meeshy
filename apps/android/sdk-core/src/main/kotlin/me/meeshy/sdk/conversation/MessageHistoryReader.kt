@@ -191,6 +191,9 @@ internal class MessageHistoryReader(
         cacheSource(conversationId).preload()
     }
 
+    /** #26651 — [MessageCacheSource.expectWindow]. */
+    suspend fun expectWindow(conversationId: String): ExpectedThreadWindow = cacheSource(conversationId).expectWindow()
+
     /** #26651 — whether the thread's recent window was ever read from the server and is still held. */
     suspend fun isWindowRead(conversationId: String): Boolean = syncMetaDao.lastSyncedAt(ThreadSyncKey.of(conversationId)) != null
 

@@ -1,6 +1,7 @@
 import type { Query, QueryClient, QueryKey } from '@tanstack/react-query';
 
 import { CONVERSATIONS_QUERY_KEY, findCachedConversation } from './conversations';
+import { BLOCKED_USERS_QUERY_KEY } from './friends-keys';
 import { ENGAGEMENT_PROGRESS_QUERY_KEY } from './game-state-order';
 import { MY_PROFILE_QUERY_KEY } from './me-keys';
 import { findCachedThreadMessage, messagesQueryKey } from './messages';
@@ -190,13 +191,19 @@ export const asksForMore = (query: Query): boolean => query.state.fetchMeta?.fet
  * apporté — `profile:updated` porte l'état de ce que la session affiche et sa date, `game:updated` fait relire toute la
  * progression. Les autres gardent leur relecture. Au-delà d'une minute, après une coupure même antérieure à la première
  * connexion (`live-coverage.ts`), une copie du disque ou une donnée invalidée se relisent comme avant.
+ *
+ * LES BLOQUÉS ne tiennent que dix secondes : un blocage fait ailleurs s'annonce une seule fois (`user:blocked-by-me`), et
+ * rien ne réparerait celui qui passe avant l'entrée dans les salles. Leur montage précède la connexion d'un instant.
  */
-const HELD_BY_OWN_READ: readonly QueryKey[] = [MY_PROFILE_QUERY_KEY, ENGAGEMENT_PROGRESS_QUERY_KEY];
-const OWN_READ_HOLDS_MS = 60_000;
+const HELD_BY_OWN_READ: ReadonlyMap<QueryKey, number> = new Map<QueryKey, number>([
+  [MY_PROFILE_QUERY_KEY, 60_000],
+  [ENGAGEMENT_PROGRESS_QUERY_KEY, 60_000],
+  [BLOCKED_USERS_QUERY_KEY, 10_000],
+]);
 
-const justReadHere = (queryClient: QueryClient, query: Query): boolean => {
+const justReadHere = (queryClient: QueryClient, query: Query, holdsMs: number): boolean => {
   const readAt = ownReadAt(queryClient, query);
-  return readAt !== undefined && !query.state.isInvalidated && Date.now() - readAt < OWN_READ_HOLDS_MS;
+  return readAt !== undefined && !query.state.isInvalidated && Date.now() - readAt < holdsMs;
 };
 
 /**
@@ -239,8 +246,8 @@ const justReadHere = (queryClient: QueryClient, query: Query): boolean => {
  * le prix de la justesse, et c'est le MÊME que les cinq familles personnelles
  * paient déjà — pas une gratuité. Dire « gratuit » serait faux là où ce lot
  * agit le plus : sur un cache restauré, qui est précisément le cas où la
- * fenêtre a emporté quelque chose. Seuls le profil et la progression s'en
- * dispensent, quand cette page vient de les lire (`justReadHere`, #26652).
+ * fenêtre a emporté quelque chose. Seuls le profil, la progression et les bloqués
+ * s'en dispensent, quand cette page vient de les lire (`justReadHere`, #26652).
  */
 export type CatchUpFamilyScope = {
   readonly queryKey: readonly unknown[];
@@ -257,11 +264,11 @@ export function catchUpFirstAuthentication(
     predicate: (query) => servedAndAtRest(query) && isListOrLiveThread(query.queryKey),
   });
   for (const { queryKey, exact } of families) {
-    const held = HELD_BY_OWN_READ.includes(queryKey);
+    const holdsMs = HELD_BY_OWN_READ.get(queryKey) ?? 0;
     void queryClient.invalidateQueries({
       queryKey,
       exact,
-      predicate: (query) => servedAndAtRest(query) && !(held && justReadHere(queryClient, query)),
+      predicate: (query) => servedAndAtRest(query) && !justReadHere(queryClient, query, holdsMs),
     });
   }
 }

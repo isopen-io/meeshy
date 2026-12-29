@@ -722,6 +722,16 @@ public struct ProgressiveCachedImage<Placeholder: View>: View {
         urlString.hasPrefix("file://")
     }
 
+    /// La question du réseau pour UNE adresse résolue, la même pour la vignette et le plein format.
+    private func isWithheld(_ resolved: String) -> Bool {
+        MediaFetchGate.shouldSkipNetworkFetch(
+            autoLoad: autoLoad,
+            isLocalFileURL: ProgressiveCachedImage.isLocalFileURL(resolved),
+            hasLocalCacheHit: LocalImagePresence.isOnDevice(resolvedURL: resolved),
+            policyAllowsAutoLoad: MediaDownloadPolicy.shouldAutoLoadImage(byteSize: byteSize)
+        )
+    }
+
     private var awaitsFullImage: Bool { !(fullUrl ?? "").isEmpty }
 
     private func asksForThumbnail(fullImageIsComing: Bool) -> Bool {
@@ -755,12 +765,7 @@ public struct ProgressiveCachedImage<Placeholder: View>: View {
         // download trigger. `file://` URLs and on-disk hits bypass the gate:
         // they are zero-network reads. `autoLoad` also bypasses the gate so
         // Feed/Posts/Stories don't leave the thumbHash visible indefinitely.
-        if MediaFetchGate.shouldSkipNetworkFetch(
-            autoLoad: autoLoad,
-            isLocalFileURL: ProgressiveCachedImage.isLocalFileURL(resolved),
-            hasLocalCacheHit: LocalImagePresence.isOnDevice(resolvedURL: resolved),
-            policyAllowsAutoLoad: MediaDownloadPolicy.shouldAutoLoadImage(byteSize: byteSize)
-        ) {
+        if isWithheld(resolved) {
             thumbnailDeferredByPolicy = true
             return
         }
@@ -795,12 +800,7 @@ public struct ProgressiveCachedImage<Placeholder: View>: View {
         // trigger an explicit download. `file://` URLs and on-disk hits
         // bypass the gate: they are zero-network reads. `autoLoad` also
         // bypasses the gate (Feed/Posts/Stories want eager display).
-        if MediaFetchGate.shouldSkipNetworkFetch(
-            autoLoad: autoLoad,
-            isLocalFileURL: ProgressiveCachedImage.isLocalFileURL(resolved),
-            hasLocalCacheHit: LocalImagePresence.isOnDevice(resolvedURL: resolved),
-            policyAllowsAutoLoad: MediaDownloadPolicy.shouldAutoLoadImage(byteSize: byteSize)
-        ) {
+        if isWithheld(resolved) {
             fetchDeferredByPolicy = true
             return
         }

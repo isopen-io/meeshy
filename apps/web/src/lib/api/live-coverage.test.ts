@@ -8,7 +8,7 @@ import { FEED_QUERY_KEY } from './feed';
 import { RETURN_NET_MS } from './live-coverage';
 import { NOTIFICATION_COUNTS_QUERY_KEY } from './notifications';
 import { createAppQueryClient } from './query-client';
-import { LIVE_NET_MS } from './return-rereads';
+import { LIVE_NET_MS, liveSpanOf, reconnectionRelaunches } from './return-rereads';
 
 /**
  * **REVENIR NE DÉCLENCHE QU'UNE VAGUE DE RELECTURES** (#26647) — mesuré sur
@@ -226,5 +226,53 @@ describe('le retour au premier plan (#26647)', () => {
     await app.after(60_000);
     await app.focus();
     expect(app.count()).toEqual(each(1, 1));
+  });
+});
+
+/** Une lecture que la reconnexion relancera ne se rejoue pas en attendant (`query-retry.ts`) : l'engagement se lit ici, sur la vraie connexion. */
+describe('ce que la reconnexion promet de relire (#26657)', () => {
+  const MEDIA: QueryKey = ['conversations', 'c1', 'media'];
+  const promised = ({ queryClient }: { readonly queryClient: QueryClient }) =>
+    [...COVERED, MEDIA, UNCOVERED].map((queryKey) => {
+      const query = queryClient.getQueryCache().find({ queryKey, exact: true });
+      return query !== undefined && reconnectionRelaunches(queryClient, query);
+    });
+
+  test('coupée : les familles qu’elle rattrape, et elles seules ; connectée : rien', async () => {
+    const app = await openedApp({ connected: true });
+    app.queryClient.setQueryData(MEDIA, []);
+    expect(promised(app)).toEqual([false, false, false, false, false]);
+
+    app.drop();
+    expect(promised(app)).toEqual([true, true, true, true, false]);
+  });
+
+  test('avant la première connexion : des conversations, la liste et les fils vivants seulement', async () => {
+    const app = await openedApp({ connected: false });
+    app.queryClient.setQueryData(MEDIA, []);
+    expect(promised(app)).toEqual([true, true, true, false, false]);
+  });
+
+  test('une page de plus demandée au défilement garde ses reculs : la reconnexion ne la relit pas', async () => {
+    const app = await openedApp({ connected: true });
+    app.drop();
+    const list = app.queryClient.getQueryCache().find({ queryKey: CONVERSATIONS_QUERY_KEY, exact: true });
+    list?.setState({ fetchMeta: { fetchMore: { direction: 'forward' } } });
+    expect(promised(app)).toEqual([false, true, true, false, false]);
+  });
+});
+
+describe('ce qui s’est lu sous une connexion (#26655)', () => {
+  test('elle est la même tant que rien ne la coupe ; une coupure en ouvre une autre', async () => {
+    const app = await openedApp({ connected: true });
+    const first = liveSpanOf(app.queryClient);
+    expect(first).toBeDefined();
+    await app.after(LIVE_NET_MS);
+    expect(liveSpanOf(app.queryClient)).toBe(first);
+    app.drop();
+    expect(liveSpanOf(app.queryClient)).toBeUndefined();
+    app.authenticate();
+    expect(liveSpanOf(app.queryClient)).toBeDefined();
+    expect(liveSpanOf(app.queryClient)).not.toBe(first);
   });
 });

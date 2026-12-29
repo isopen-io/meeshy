@@ -88,7 +88,7 @@ extension NotificationToastManager {
         // NOTE — un contenu social à l'écran (story ouverte, détail de post) ne
         // supprime PLUS la bannière. La règle produit ne connaît que DEUX
         // exceptions, la conversation ouverte ci-dessus et la conversation
-        // protégée (`showsBanner(for:)`, #26802) : tout le reste doit
+        // protégée (`raisesBanner(_:)`, #26802) : tout le reste doit
         // remonter à l'utilisateur tant qu'il est dans l'application. Une story
         // ouverte reste donc signalée, et sa notification suit le chemin
         // nominal — persistée NON lue, comptée, affichée. `activePostId` garde
@@ -120,6 +120,8 @@ extension NotificationToastManager {
             return
         }
 
+        if isAway, let conversationId = event.conversationId { arrivedWhileAway.insert(conversationId) }
+
         // Durably persist the notification into the local cache so the bell list
         // shows it after a cold start / offline reopen — the toast is ephemeral.
         persistToCache(event)
@@ -130,7 +132,7 @@ extension NotificationToastManager {
         NotificationCoordinator.shared.incrementInAppNotificationUnread()
         newNotificationReceived.send(event)
 
-        if showsBanner(for: event) { showToast(event) }
+        if raisesBanner(event) { showToast(event) }
     }
 
     /// La bannière in-app a sa propre règle, plus permissive que celle du
@@ -139,13 +141,14 @@ extension NotificationToastManager {
     /// protègent l'attention de l'utilisateur ABSENT — ici il est devant
     /// l'écran. Cf. le doc-comment de `allowsInAppBanner(type:)`.
     ///
-    /// La batterie d'un proche ne se dit jamais en carte : app ouverte, c'est la SyncPill qui
-    /// l'annonce (`battery:changed`, #14147) — une carte en plus la dirait deux fois. Même règle pour le
-    /// téléphone injoignable (`phone:unreachable`, #18737).
-    private func showsBanner(for event: SocketNotificationEvent) -> Bool {
-        if arrivesDuringPeek(event) || concernsAProtectedConversation(event) { return false }
-        if [MeeshyNotificationType.deviceBattery, .deviceBatteryAsk, .deviceUnreachable].contains(event.notificationType) { return false }
-        return UserPreferencesManager.shared.notification.allowsInAppBanner(type: event.notificationType)
+    /// La batterie d'un proche ne se dit jamais en carte : app ouverte, c'est la SyncPill qui l'annonce
+    /// (`battery:changed`, #14147) — une carte en plus la dirait deux fois. Même règle pour le téléphone injoignable
+    /// (`phone:unreachable`, #18737).
+    private func raisesBanner(_ event: SocketNotificationEvent) -> Bool {
+        let saidByTheSyncPill: [MeeshyNotificationType] = [.deviceBattery, .deviceBatteryAsk, .deviceUnreachable]
+        return !isAway && !arrivesDuringPeek(event) && !concernsAProtectedConversation(event)
+            && !saidByTheSyncPill.contains(event.notificationType)
+            && UserPreferencesManager.shared.notification.allowsInAppBanner(type: event.notificationType)
     }
 
     /// Une conversation protégée, directe ou de groupe, ne s'annonce jamais à
@@ -164,7 +167,7 @@ extension NotificationToastManager {
 
     /// La conversation visée est LUE à l'écran : la notification naît consommée.
     func consumesOnArrival(_ event: SocketNotificationEvent) -> Bool {
-        guard let convId = event.conversationId, !arrivesDuringPeek(event) else { return false }
+        guard let convId = event.conversationId, !arrivesDuringPeek(event), !isAway else { return false }
         return isConversationOpen(convId) || convId == activeConversationId
     }
 

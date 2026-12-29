@@ -9,6 +9,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.model.relation.RelationLevel
+import me.meeshy.sdk.model.relation.RelationLevelLoweredEvent
 import me.meeshy.sdk.model.relation.RelationLevelRaisedEvent
 import me.meeshy.sdk.model.relation.RelationLink
 import org.junit.Test
@@ -19,6 +20,7 @@ class AvatarCircleDirectoryTest {
     private class Harness(scope: TestScope) {
         val viewer = MutableStateFlow<String?>(null)
         val raised = MutableSharedFlow<RelationLevelRaisedEvent>(extraBufferCapacity = 8)
+        val lowered = MutableSharedFlow<RelationLevelLoweredEvent>(extraBufferCapacity = 8)
         var cached: List<RelationLink>? = null
         var fresh: suspend () -> List<RelationLink>? = { null }
         var cachedReads = 0
@@ -29,6 +31,7 @@ class AvatarCircleDirectoryTest {
                 cached = { cachedReads += 1; cached },
                 fresh = { fresh() },
                 raised = raised,
+                lowered = lowered,
                 linksChanged = { invalidations += 1 },
             ),
             StandardTestDispatcher(scope.testScheduler),
@@ -73,6 +76,21 @@ class AvatarCircleDirectoryTest {
         h.raised.emit(RelationLevelRaisedEvent(userId = "a", level = "CLOSE"))
         testScheduler.runCurrent()
         assertThat(h.directory.levels.value.level("a")).isEqualTo(RelationLevel.CLOSE)
+    }
+
+    @Test
+    fun `une baisse faite sur un autre de mes appareils se voit tout de suite et perime la lecture partagee`() = runTest {
+        val h = Harness(this)
+        h.cached = listOf(link("a", RelationLevel.BLOOD), link("b", RelationLevel.FRIEND))
+        h.viewer.value = "me"
+        testScheduler.runCurrent()
+
+        h.lowered.emit(RelationLevelLoweredEvent(userId = "a", effectiveLevel = "CLOSE"))
+        h.lowered.emit(RelationLevelLoweredEvent(userId = "b", effectiveLevel = "PUBLIC"))
+        testScheduler.runCurrent()
+
+        assertThat(h.directory.levels.value.byUser).containsExactly("a", RelationLevel.CLOSE)
+        assertThat(h.invalidations).isEqualTo(2)
     }
 
     @Test

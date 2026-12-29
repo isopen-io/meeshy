@@ -39,6 +39,8 @@ export type IdentityRefPort = {
   readonly enabled: boolean;
   readonly store: KnownPeopleStore;
   readonly resolver: IdentityResolver;
+  /** Les personnes gardées sur l'appareil sont relues : attendu avant de demander au serveur celles qu'on connaît déjà. */
+  readonly restored?: () => Promise<void>;
 };
 
 type ListRowShape = { readonly participants?: unknown; readonly lastMessage?: unknown };
@@ -87,6 +89,7 @@ export async function readSurfaceWithIdentityRefs<T, R>(
   const result = await read(true);
   if (!result.ok) return result;
   const refs = surface.refs(lens.of(result.data));
+  if (refs.length > 0) await port.restored?.();
   const failure = refs.length === 0 ? null : await port.resolver.resolve(refs);
   const resolved = failure === null ? settled(port, result, lens, surface) : null;
   if (resolved !== null && resolved.ok) return resolved;

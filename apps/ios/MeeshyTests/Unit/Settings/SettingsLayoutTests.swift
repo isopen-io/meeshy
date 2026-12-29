@@ -32,6 +32,12 @@ final class SettingsLayoutTests: XCTestCase {
         XCTAssertEqual(ids.count, Set(ids).count)
     }
 
+    /// #26646 — l'écran ne relit pas ce qu'un retour dans l'app vient de lire.
+    func test_settingsScreen_acceptsPreferencesReadWithinTheLastMinute() throws {
+        let screen = try AppSourceGuard.unit("Meeshy/Features/Settings/Views/SettingsView.swift")
+        XCTAssertTrue(screen.contains("fetchFromBackend(maximumAge: 60)"))
+    }
+
     // MARK: - Les strates
 
     func test_blocks_lifePrecedesAnnex_whichPrecedesFooter() {

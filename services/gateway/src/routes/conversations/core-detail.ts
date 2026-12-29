@@ -525,7 +525,7 @@ export function registerConversationDetailRoute(
       // émet notification:counts pour resynchroniser cloche/badge) et fire-and-forget :
       // effet de bord non essentiel, hors du chemin critique de la réponse
       // (même pattern que posts/interactions.ts pour markPostNotificationsAsRead).
-      // La fiche COMPLÈTE seulement (#26658) : `?fields=` lit un fait — le régime
+      // La fiche COMPLÈTE seulement (#26658, #26687) : `?fields=` lit un fait — le régime
       // de chiffrement, l'activité, l'ouverture du salon — sans afficher le fil,
       // donc rien n'y a été consommé.
       if (champs === null) {

@@ -17,8 +17,8 @@ import MeeshySDK
 ///    les surfaces dans un seul lot (`AudienceEventsQueue`),
 /// 3. persistance des occurrences en attente à chaque `record`, rejouées au
 ///    lancement suivant — le seul filet qui couvre une app tuée dans la
-///    fenêtre de groupement. Il ne couvre pas le lot EN VOL : ses impressions
-///    ont quitté le disque au départ, et n'y reviennent que si l'envoi échoue.
+///    fenêtre de groupement ou pendant l'envoi : le lot EN VOL reste écrit
+///    jusqu'à son verdict, et rejoue sous les mêmes identifiants.
 ///
 /// ## Aucune impression n'a sa requête (#26654)
 ///
@@ -75,6 +75,8 @@ final class ImpressionBatcher: ObservableObject, AudienceLotCompanion {
     private let viewability: ListingViewabilityTracking
 
     private var pending: [PendingImpression] = []
+    /// Confiées à un lot parti, encore écrites sur le disque.
+    private var outgoing: [PendingImpression] = []
     private var pendingAccount: String?
     /// Plafond de la file : une longue panne (hors ligne, 5xx, 429, session
     /// expirée) la faisait grossir sans fin, et chaque carte apparue réencodait
@@ -189,12 +191,13 @@ final class ImpressionBatcher: ObservableObject, AudienceLotCompanion {
             // réinsérées en tête si le lot n'arrive pas.
             let boarded = Set(boarding.map(\.stamp.eventId))
             pending.removeAll { boarded.contains($0.stamp.eventId) }
-            persist()
+            outgoing += boarding
             if !hasReadyEvents { closeWindow() }
         }
         return AudienceCargo(
             events: boarding.map { stampedEvent($0) },
-            takeBack: { self.keepForRetry(boarding, owner: owner) }
+            takeBack: { self.keepForRetry(boarding, owner: owner) },
+            settle: { self.forget(boarding, owner: owner) }
         )
     }
 
@@ -249,13 +252,23 @@ final class ImpressionBatcher: ObservableObject, AudienceLotCompanion {
     /// pendant l'envoi, sur le disque de celui-ci, pas dans la file courante.
     private func keepForRetry(_ impressions: [PendingImpression], owner: String?) {
         guard owner == pendingAccount else {
-            let key = Self.storageKey(source: source, surface: surface, accountId: owner)
-            Self.store(Array((impressions + Self.restore(from: defaults, key: key)).suffix(Self.pendingCap)),
-                       in: defaults, key: key)
-            return
+            return rewriteQueue(of: owner) { impressions + $0.without(impressions) }
         }
+        outgoing = outgoing.without(impressions)
         pending = Array((impressions + pending).suffix(Self.pendingCap))
         persist()
+    }
+
+    /// Le lot a son verdict : ce qu'il portait quitte le disque de SON compte.
+    /// Rien d'autre n'y est réécrit : une surface rouverte y tient déjà les siennes.
+    private func forget(_ impressions: [PendingImpression], owner: String?) {
+        outgoing = outgoing.without(impressions)
+        rewriteQueue(of: owner) { $0.without(impressions) }
+    }
+
+    private func rewriteQueue(of owner: String?, _ change: ([PendingImpression]) -> [PendingImpression]) {
+        let key = Self.storageKey(source: source, surface: surface, accountId: owner)
+        Self.store(Array(change(Self.restore(from: defaults, key: key)).suffix(Self.pendingCap)), in: defaults, key: key)
     }
 
     /// La clé d'une surface prolonge celle de sa source : une file sans
@@ -276,6 +289,7 @@ final class ImpressionBatcher: ObservableObject, AudienceLotCompanion {
         let account = accountId()
         guard account != pendingAccount else { return }
         pendingAccount = account
+        outgoing = []
         pending = Self.restore(from: defaults, key: currentStorageKey)
     }
 
@@ -284,7 +298,7 @@ final class ImpressionBatcher: ObservableObject, AudienceLotCompanion {
     }
 
     private func persist() {
-        Self.store(pending, in: defaults, key: currentStorageKey)
+        Self.store(Array((outgoing + pending).suffix(Self.pendingCap)), in: defaults, key: currentStorageKey)
     }
 
     // MARK: - Format persisté (#10500)
@@ -324,6 +338,13 @@ final class ImpressionBatcher: ObservableObject, AudienceLotCompanion {
         defaults.dictionaryRepresentation().keys
             .filter { $0.hasPrefix(storageKeyPrefix) }
             .forEach { defaults.removeObject(forKey: $0) }
+    }
+}
+
+nonisolated private extension [PendingImpression] {
+    func without(_ others: [PendingImpression]) -> [PendingImpression] {
+        let ids = Set(others.map(\.stamp.eventId))
+        return filter { !ids.contains($0.stamp.eventId) }
     }
 }
 

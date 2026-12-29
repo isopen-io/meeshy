@@ -40,7 +40,15 @@ public protocol BlockServiceProviding: Sendable {
 }
 
 public final class BlockService: ObservableObject, BlockServiceProviding, Sendable {
-    public static let shared = BlockService()
+    /// Un blocage posé ou levé sur un autre de mes appareils change l'ensemble tout de suite, sans le relire (#19366).
+    public static let shared: BlockService = {
+        let service = BlockService()
+        _ = NotificationCenter.default.addObserver(forName: .ownRelationGesture, object: nil, queue: nil) { note in
+            guard let gesture = note.object as? OwnRelationGesture else { return }
+            Task { @MainActor in service.receive(gesture) }
+        }
+        return service
+    }()
     private let api: APIClientProviding
 
     private let blockedIds = Locked<Set<String>>([])
@@ -61,6 +69,15 @@ public final class BlockService: ObservableObject, BlockServiceProviding, Sendab
     init(api: APIClientProviding = APIClient.shared, socialEvents: SocialEventsV2Hub = .shared) {
         self.api = api
         self.socialEvents = socialEvents
+    }
+
+    @MainActor
+    func receive(_ gesture: OwnRelationGesture) {
+        switch gesture {
+        case .blocked(let userId) where !isBlocked(userId: userId): publish { _ = $0.insert(userId) }
+        case .unblocked(let userId) where isBlocked(userId: userId): publish { _ = $0.remove(userId) }
+        case .blocked, .unblocked, .lowered: return
+        }
     }
 
     @MainActor
@@ -112,14 +129,21 @@ public final class BlockService: ObservableObject, BlockServiceProviding, Sendab
     /// humain ; il lit donc la première page et s'en tient là. Le jour où un
     /// compte dépasse le plafond, c'est le curseur de la route qui répondra —
     /// pas une liste sans fin.
+    ///
+    /// Un geste posé PENDANT la lecture gagne sur elle : la réponse partie avant lui ne le défait pas.
     public func listBlockedUsers() async throws -> [BlockedUser] {
+        let before = blockedUserIds
         let response: APIResponse<[BlockedUser]> = try await api.request(
             DirectoryEndpoint.blocks
         )
-        let users = response.data
-        let ids = Set(users.map(\.id))
-        await MainActor.run { publish { $0 = ids } }
-        return users
+        let served = Set(response.data.map(\.id))
+        let kept = await MainActor.run { () -> Set<String> in
+            let now = blockedUserIds
+            let ids = served.union(now.subtracting(before)).subtracting(before.subtracting(now))
+            publish { $0 = ids }
+            return ids
+        }
+        return response.data.filter { kept.contains($0.id) }
     }
 
     // MARK: - Local Cache

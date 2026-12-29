@@ -98,6 +98,10 @@ public final class ConversationStoreSocketBridge {
     /// Injectée pour que le pont se teste sans réseau.
     private let fetchChangedPreferences: @Sendable @concurrent (_ changedSince: Date?) async throws -> [APIConversationPreferences]
 
+    /// Les listes jointes à une lecture des préférences partie après l'instant donné (#26646) ; `nil` : chaque liste se
+    /// lit à sa route.
+    private let servedLists: @Sendable @concurrent (_ readAfter: Date) async -> PreferencesSnapshot?
+
     /// Le filigrane du rattrapage, persisté par compte (#19307).
     private let watermarkStore: ConversationPreferencesWatermarkStore
 
@@ -117,6 +121,9 @@ public final class ConversationStoreSocketBridge {
         fetchChangedPreferences: @escaping @Sendable (_ changedSince: Date?) async throws -> [APIConversationPreferences] = { changedSince in
             try await PreferenceService.shared.conversationPreferences(changedSince: changedSince)
         },
+        servedLists: @escaping @Sendable (_ readAfter: Date) async -> PreferencesSnapshot? = { instant in
+            await UserPreferencesManager.shared.servedLists(readAfter: instant)
+        },
         watermarkStore: ConversationPreferencesWatermarkStore = .standard,
         now: @escaping @Sendable () -> Date = { Date() },
         sleep: @escaping @Sendable @concurrent (Duration) async -> Bool = { await cancellableSleep(for: $0) }
@@ -130,6 +137,7 @@ public final class ConversationStoreSocketBridge {
         self.fetchConversation = fetchConversation
         self.isConversationOpen = isConversationOpen
         self.fetchChangedPreferences = fetchChangedPreferences
+        self.servedLists = servedLists
     }
 
     /// Wire the shared socket manager's broadcasts to the stores.
@@ -445,6 +453,8 @@ public final class ConversationStoreSocketBridge {
         let store = self.store
         let categoryStore = self.categoryStore
         let fetchChanged = self.fetchChangedPreferences
+        let servedLists = self.servedLists
+        let now = self.now
         let watermark = Locked<Date?>(nil)
         let owner = self.currentUserId
         let persisted = self.watermarkStore
@@ -454,9 +464,9 @@ public final class ConversationStoreSocketBridge {
         // exacte dans les DEUX ordres, chaque geste partant une seule fois.
         let storeHydrated = Locked<Bool>(false)
         let socketConnected = Locked<Bool>(false)
-        let reads = ConversationCatchUpReads(on: lane, now: now, sleep: sleep) { gesture in
+        let reads = ConversationCatchUpReads(on: lane, now: now, sleep: sleep) { gesture, since in
             await Self.performCatchUp(
-                gesture, into: store, categoryStore: categoryStore, fetchingWith: fetchChanged,
+                gesture, into: store, categoryStore: categoryStore, since: since, joinedTo: servedLists, fetchingWith: fetchChanged,
                 watermark: watermark, owner: owner, persistedIn: persisted)
         }
         reads.store(in: &cancellables)
@@ -487,14 +497,21 @@ public final class ConversationStoreSocketBridge {
         // reconnexion coûterait deux `flushOutbox(force:)`. L'instant où le socket
         // se remet à écouter, lui, se note tout de suite.
         let connections = Publishers.Merge(feeds.didConnect, feeds.didReconnect)
+        // La PREMIÈRE connexion de la rafale : une lecture partie avant elle n'a rien vu de la coupure (#26646).
+        let opening = Locked<Date?>(nil)
         connections
-            .sink { @Sendable _ in reads.socketConnected() }
+            .sink { @Sendable _ in
+                let instant = now()
+                opening.mutate { $0 = $0 ?? instant }
+                reads.socketConnected()
+            }
             .store(in: &cancellables)
         connections
             .debounce(for: .milliseconds(250), scheduler: DispatchQueue.main)
             .relay(through: lane) { _ in
                 socketConnected.mutate { $0 = true }
-                await reads.play(ConversationWindowCatchUp.onConnect(storeHydrated: storeHydrated.read { $0 }))
+                let opened = opening.mutate { held -> Date? in defer { held = nil }; return held }
+                await reads.play(ConversationWindowCatchUp.onConnect(storeHydrated: storeHydrated.read { $0 }), since: opened)
             }
             .store(in: &cancellables)
 
@@ -515,6 +532,8 @@ public final class ConversationStoreSocketBridge {
         _ gesture: ConversationWindowCatchUp,
         into store: ConversationStore,
         categoryStore: UserCategoryStore,
+        since: Date,
+        joinedTo lists: @escaping @Sendable @concurrent (_ readAfter: Date) async -> PreferencesSnapshot?,
         fetchingWith fetchChanged: @Sendable @concurrent (_ changedSince: Date?) async throws -> [APIConversationPreferences],
         watermark: Locked<Date?>,
         owner: @Sendable @concurrent () async -> String?,
@@ -526,7 +545,7 @@ public final class ConversationStoreSocketBridge {
             return true
         case .categories:
             do {
-                try await categoryStore.hydrate()
+                try await categoryStore.hydrate(since: since) { await lists(since)?.everyCategory }
                 return true
             } catch {
                 // Les catégories restent celles du dernier chargement.
@@ -535,7 +554,12 @@ public final class ConversationStoreSocketBridge {
             }
         case .servedPreferences:
             return await catchUpServedPreferences(
-                into: store, fetchingWith: fetchChanged, watermark: watermark, owner: owner, persistedIn: persisted)
+                into: store,
+                fetchingWith: { changedSince in
+                    if let joined = await lists(since)?.conversationPreferences(changedSince: changedSince) { return joined }
+                    return try await fetchChanged(changedSince)
+                },
+                watermark: watermark, owner: owner, persistedIn: persisted)
         }
     }
 

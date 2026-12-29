@@ -145,9 +145,9 @@ import { TYPING_SAFETY_TIMEOUT_MS, type TypingStoreApi } from './typing-store';
  *   coupure du seul socket ni un démarrage à froid n'en produit un (le
  *   navigateur n'a jamais cessé d'être « en ligne », et la fenêtre est déjà au
  *   premier plan) ;
- * - **les DEMANDES D'AMITIÉ et les CERCLES** (#6321, #26647) parce qu'une demande
- *   reçue dans l'intervalle n'a atteint aucun socket ; ni les suggestions ni les
- *   bloqués, qu'aucun événement ne nourrit (`FRIENDS_CATCH_UP_ROOTS`) ;
+ * - **les DEMANDES D'AMITIÉ, les CERCLES et les BLOQUÉS** (#6321, #26647, #19366)
+ *   parce qu'une demande ou un blocage de l'intervalle n'a atteint aucun socket ;
+ *   jamais les suggestions, qu'aucun événement ne nourrit (`FRIENDS_CATCH_UP_ROOTS`) ;
  * - **les MESSAGES FAVORIS** (#7378) parce qu'un `message:starred` posé depuis
  *   un AUTRE appareil dans l'intervalle n'a atteint aucun socket, et que
  *   l'étoile du fil mentirait jusqu'à la prochaine relecture ;

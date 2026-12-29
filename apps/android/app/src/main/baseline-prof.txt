@@ -32540,8 +32540,7 @@ HSPLme/meeshy/sdk/model/UserNotificationPreferences;->getCircleAudience()Ljava/u
 HSPLme/meeshy/sdk/model/UserNotificationPreferences;->getDndUtcOffsetMinutes()I
 HSPLme/meeshy/sdk/model/UserNotificationPreferences;->getNotificationBadgeEnabled()Z
 HSPLme/meeshy/sdk/model/UserNotificationPreferences;->write$Self$model_debug(Lme/meeshy/sdk/model/UserNotificationPreferences;Lkotlinx/serialization/encoding/CompositeEncoder;Lkotlinx/serialization/descriptors/SerialDescriptor;)V
-HSPLme/meeshy/sdk/model/UserPreferencesMergeKt;->getRouteSegment(Lme/meeshy/sdk/model/PreferenceCategory;)Ljava/lang/String;
-HSPLme/meeshy/sdk/model/UserPreferencesMergeKt;->wireName(Lme/meeshy/sdk/model/PreferenceCategory;)Ljava/lang/String;
+HSPLme/meeshy/sdk/model/PreferencesKt;->getRouteSegment(Lme/meeshy/sdk/model/PreferenceCategory;)Ljava/lang/String;
 HSPLme/meeshy/sdk/model/UserPreferencesReorderedSocketData$$ExternalSyntheticLambda0;-><init>()V
 HSPLme/meeshy/sdk/model/UserPreferencesReorderedSocketData$$serializer;-><init>()V
 HSPLme/meeshy/sdk/model/UserPreferencesReorderedSocketData$Companion;-><init>()V
@@ -57410,7 +57409,7 @@ Lme/meeshy/sdk/model/UserNotificationPreferences$$ExternalSyntheticLambda2;
 Lme/meeshy/sdk/model/UserNotificationPreferences$$serializer;
 Lme/meeshy/sdk/model/UserNotificationPreferences$Companion;
 Lme/meeshy/sdk/model/UserNotificationPreferences;
-Lme/meeshy/sdk/model/UserPreferencesMergeKt;
+Lme/meeshy/sdk/model/PreferencesKt;
 Lme/meeshy/sdk/model/UserPreferencesReorderedSocketData$$ExternalSyntheticLambda0;
 Lme/meeshy/sdk/model/UserPreferencesReorderedSocketData$$serializer;
 Lme/meeshy/sdk/model/UserPreferencesReorderedSocketData$Companion;

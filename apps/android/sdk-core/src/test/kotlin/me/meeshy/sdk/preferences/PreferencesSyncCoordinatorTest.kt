@@ -88,8 +88,6 @@ class PreferencesSyncCoordinatorTest {
         override suspend fun getPrivacy() =
             ApiResponse<PrivacyPreferenceSyncBody>(success = false)
 
-        override suspend fun getAll() = ApiResponse<me.meeshy.sdk.model.UserPreferences>(success = false, error = "not stubbed")
-
         override suspend fun patchCategory(categoryId: String, body: me.meeshy.sdk.model.CategoryPatchBody) =
             ApiResponse<Unit>(success = false, error = "not stubbed")
 

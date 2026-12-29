@@ -1,6 +1,7 @@
 package me.meeshy.sdk.model.story
 
 import me.meeshy.sdk.model.FeedMediaType
+import me.meeshy.sdk.model.NetworkCondition
 import me.meeshy.sdk.model.StoryGroup
 import me.meeshy.sdk.model.StoryItem
 
@@ -34,6 +35,13 @@ object StoryTrayPreloadPlan {
             val firstUnviewed = stories.indexOfFirst { !it.isViewed }.coerceAtLeast(0)
             stories.drop(firstUnviewed + 1).take(UPCOMING_PER_GROUP)
         }
+
+    /**
+     * Une vidéo ou un son des slides SUIVANTES attend le Wi-Fi (#26656) : sur un réseau facturé, seule la slide qu'on ouvrira
+     * d'abord part entière. Le lecteur prépare lui-même les voisines de la slide à l'écran, et le Wi-Fi rattrape le reste.
+     */
+    fun waitsForWifi(kind: FeedMediaType, isUpcoming: Boolean, condition: NetworkCondition): Boolean =
+        isUpcoming && condition != NetworkCondition.WIFI && (kind == FeedMediaType.VIDEO || kind == FeedMediaType.AUDIO)
 
     fun of(groups: List<StoryGroup>): List<List<StoryPreloadStory>> =
         groups.map { group -> group.stories.map { it.toPreloadStory() } }

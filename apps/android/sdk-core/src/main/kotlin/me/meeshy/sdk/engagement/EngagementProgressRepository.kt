@@ -108,6 +108,7 @@ class EngagementProgressRepository(
         is CacheResult.Stale -> read(value)?.let { CacheResult.Stale(it, ageMillis) } ?: CacheResult.Empty
         is CacheResult.Syncing -> CacheResult.Syncing(value?.let(::read))
         CacheResult.Empty -> CacheResult.Empty
+        is CacheResult.Failed -> CacheResult.Failed(value?.let(::read), error)
     }
 
     private fun read(payload: JsonElement): ApiEngagementProgress? = EngagementProgressParser.parse(payload)

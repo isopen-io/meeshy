@@ -102,7 +102,7 @@ class ProgressionViewModel @Inject constructor(
                 hasProgress = snapshot != null,
                 progressIsEmpty = snapshot?.progress?.isEmpty ?: false,
                 failure = failed,
-                isLoading = result !is CacheResult.Fresh,
+                isLoading = result !is CacheResult.Fresh && result !is CacheResult.Failed,
             ),
             isRefreshing = isRefreshing,
         )

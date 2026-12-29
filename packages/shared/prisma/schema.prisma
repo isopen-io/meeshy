@@ -5542,7 +5542,7 @@ model PostComment {
 
   @@index([postId, createdAt])
   @@index([postId, likeCount]) // Premiers commentaires d'un post (#26461)
-  @@index([parentId])
+  @@index([parentId, createdAt, id], map: "PostComment_parentId_createdAt_id_idx") // Les réponses d'un commentaire, dans l'ordre servi (#26682)
   @@index([authorId])
 }
 

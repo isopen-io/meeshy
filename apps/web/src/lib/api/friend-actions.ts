@@ -74,7 +74,7 @@ type Snapshot = readonly (readonly [QueryKey, unknown])[];
  * Le PRÉFIXE est importé de `public-profile.ts`, jamais recopié : une chaîne
  * écrite deux fois diverge au premier renommage, et rien ne rougirait.
  */
-const profileKeysFor = (queryClient: QueryClient, userId: string): readonly QueryKey[] =>
+export const profileKeysFor = (queryClient: QueryClient, userId: string): readonly QueryKey[] =>
   queryClient
     .getQueriesData<PublicProfileView>({ queryKey: PUBLIC_PROFILE_QUERY_PREFIX })
     .filter(([, data]) => data?.profile.id === userId)
@@ -112,7 +112,7 @@ const patchProfileRelations = (
  * débloquer doit rendre la relation qu'on avait. Les deux dimensions sont
  * orthogonales jusque dans l'écriture optimiste.
  */
-const patchProfileBlocked = (queryClient: QueryClient, userId: string, blockedByViewer: boolean): void => {
+export const patchProfileBlocked = (queryClient: QueryClient, userId: string, blockedByViewer: boolean): void => {
   profileKeysFor(queryClient, userId).forEach((key) => {
     queryClient.setQueryData<PublicProfileView>(key, (view) => (view === undefined ? view : { ...view, blockedByViewer }));
   });
@@ -305,7 +305,7 @@ export function performSendRequest({
   });
 }
 
-const withoutBlocked = (data: BlockedData | undefined, userId: string): BlockedData | undefined =>
+export const withoutBlocked = (data: BlockedData | undefined, userId: string): BlockedData | undefined =>
   data === undefined ? data : { ...data, pages: data.pages.map((page) => ({ ...page, users: page.users.filter((row) => row.id !== userId) })) };
 
 /**
@@ -322,7 +322,7 @@ const withoutBlocked = (data: BlockedData | undefined, userId: string): BlockedD
  * revalidation de la famille remplace la page par la liste entière, et un
  * refus restaure l'instantané — c'est-à-dire `undefined`.
  */
-const withBlockedFirst = (data: BlockedData | undefined, person: PersonSummary): BlockedData => {
+export const withBlockedFirst = (data: BlockedData | undefined, person: PersonSummary): BlockedData => {
   const seed: BlockedData = { pages: [{ users: [], nextCursor: null }], pageParams: [null] };
   const base = data ?? seed;
   return {

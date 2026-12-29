@@ -13,6 +13,9 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.JsonElement
 import me.meeshy.sdk.model.ApiResponse
+import me.meeshy.sdk.net.MeeshyApi
+import me.meeshy.sdk.net.api.TranslationRequestBatchBody
+import me.meeshy.sdk.net.api.TranslationRequestBatchEntry
 import me.meeshy.sdk.net.api.TranslationRequestBody
 import me.meeshy.sdk.net.api.TranslationRequestsApi
 import me.meeshy.sdk.preferences.InMemoryPreferenceSnapshotStore
@@ -49,6 +52,13 @@ class TranslationRequestCenterTest {
             return answer(target, language)
         }
 
+        val batches = mutableListOf<List<Target>>()
+
+        override suspend fun askTogether(targets: List<Target>, language: String): List<TranslationAskOutcome> {
+            batches += targets
+            return super.askTogether(targets, language)
+        }
+
         var listed = 0
 
         override suspend fun mine(): List<TranslationRequest>? {
@@ -58,7 +68,7 @@ class TranslationRequestCenterTest {
     }
 
     /** La route des demandes telle que la passerelle y répond : le vrai service et le vrai décodeur lisent la réponse. */
-    private class Gateway(var refusal: Pair<Int, String>? = null) : TranslationRequestsApi {
+    private class Gateway(var refusal: Pair<Int, String>? = null, private val knowsBatches: Boolean = false) : TranslationRequestsApi {
         val asked = mutableListOf<String>()
         var listed = 0
 
@@ -74,6 +84,26 @@ class TranslationRequestCenterTest {
             (refusal ?: THROTTLED.takeIf { --allowance < 0 })
                 ?.let { (status, envelope) -> throw HttpException(Response.error<Any>(status, envelope.toResponseBody())) }
             return ApiResponse(success = true, data = served(body.target, State.PENDING, body.targetLanguage))
+        }
+
+        val batches = mutableListOf<List<String>>()
+
+        /** Une passerelle d'avant les lots les refuse par 400 ; les autres rendent une issue par contenu, dans l'ordre. */
+        override suspend fun askTogether(body: TranslationRequestBatchBody): ApiResponse<List<TranslationRequestBatchEntry>> {
+            if (!knowsBatches) throw HttpException(Response.error<Any>(400, envelope("VALIDATION_ERROR").toResponseBody()))
+            batches += body.targets.map { it.id }
+            answering?.await()
+            return ApiResponse(
+                success = true,
+                data = body.targets.map { target ->
+                    if (--allowance < 0) {
+                        TranslationRequestBatchEntry(refusal = TranslationRequestBatchEntry.Refusal(429, "RATE_LIMITED"))
+                    } else {
+                        val request = served(target, State.PENDING, body.targetLanguage)
+                        TranslationRequestBatchEntry(request = MeeshyApi.json.encodeToJsonElement(TranslationRequest.serializer(), request))
+                    }
+                },
+            )
         }
 
         override suspend fun mine(): ApiResponse<List<JsonElement>> {
@@ -97,18 +127,99 @@ class TranslationRequestCenterTest {
     }
 
     /** L'horloge du centre suit le temps virtuel : une attente qui se répète finit par faire échouer sa demande, jamais le test par tourner sans fin. */
-    private fun TestScope.center(service: TranslationRequestsProviding = this@TranslationRequestCenterTest.service) = TranslationRequestCenter(
+    private fun TestScope.center(
+        service: TranslationRequestsProviding = this@TranslationRequestCenterTest.service,
+        gatherMillis: Long = 0,
+    ) = TranslationRequestCenter(
         service = service,
         store = store,
         currentAccount = { account },
         nowMillis = { now + testScheduler.currentTime },
         announcer = { entry, _, open -> announced += entry.request.state to open },
         scope = TestScope(UnconfinedTestDispatcher(testScheduler)),
+        gatherMillis = gatherMillis,
     )
 
     private fun TestScope.letPass(millis: Long) {
         advanceTimeBy(millis)
         runCurrent()
+    }
+
+    private fun message(id: String) = Target(Kind.MESSAGE, id)
+
+    @Test
+    fun `a suite of messages leaves as one batch per language, each with its own answer`() = runTest {
+        val sut = center(gatherMillis = 40)
+        service.answer = { target, language ->
+            if (target.id == "m2") TranslationAskOutcome.Refused(Failure.REJECTED) else TranslationAskOutcome.Served(served(target, State.PENDING, language))
+        }
+
+        listOf("m1", "m2", "m3").forEach { sut.ask(message(it), "fr", place) }
+        sut.ask(message("m1"), "de", place)
+        testScheduler.advanceUntilIdle()
+
+        assertThat(service.batches).containsExactly(listOf(message("m1"), message("m2"), message("m3")), listOf(message("m1")))
+        assertThat(sut.ledger.value.entries.getValue(TranslationRequestLedger.keyOf(message("m2"), "fr")).request.state).isEqualTo(State.FAILED)
+        assertThat(sut.ledger.value.unsent).isEmpty()
+    }
+
+    @Test
+    fun `what waited offline leaves together with the network`() = runTest {
+        service.answer = { _, _ -> TranslationAskOutcome.NoAnswer }
+        center().run { listOf("m1", "m2", "m3").forEach { ask(message(it), "fr", place) } }
+        service.batches.clear()
+
+        center().resume()
+
+        assertThat(service.batches).containsExactly(listOf(message("m1"), message("m2"), message("m3")))
+    }
+
+    @Test
+    fun `an account that leaves while its suite gathers sends nothing, nor does the next one for it`() = runTest {
+        val sut = center(gatherMillis = 40)
+        sut.ask(message("m1"), "fr", place)
+        sut.clear()
+        account = "b"
+        sut.ask(message("m9"), "fr", place)
+        testScheduler.advanceUntilIdle()
+
+        assertThat(service.batches).containsExactly(listOf(message("m9")))
+    }
+
+    @Test
+    fun `a suite held back halfway leaves the rest together a minute later, and nothing twice`() = runTest {
+        val gateway = Gateway(knowsBatches = true).apply { allowance = 2 }
+        val sut = center(TranslationRequestsService(gateway), gatherMillis = 40)
+        val ids = List(45) { "m$it" }
+        ids.forEach { sut.ask(message(it), "fr", place) }
+        letPass(40)
+
+        assertThat(gateway.batches).containsExactly(ids.take(20))
+        assertThat(sut.ledger.value.unsent.map { it.request.target.id }).containsExactlyElementsIn(ids.drop(2))
+        assertThat(announced).isEmpty()
+
+        gateway.allowance = Int.MAX_VALUE
+        letPass(MINUTE)
+
+        assertThat(gateway.batches.drop(1)).containsExactly(ids.subList(2, 22), ids.subList(22, 42), ids.subList(42, 45)).inOrder()
+        assertThat(gateway.asked).isEmpty()
+        assertThat(sut.ledger.value.unsent).isEmpty()
+    }
+
+    @Test
+    fun `coming back while a suite is on its way does not send it again`() = runTest {
+        val answering = CompletableDeferred<Unit>()
+        val gateway = Gateway(knowsBatches = true).also { it.answering = answering }
+        val sut = center(TranslationRequestsService(gateway), gatherMillis = 40)
+        listOf("m1", "m2").forEach { sut.ask(message(it), "fr", place) }
+        letPass(40)
+
+        sut.resume()
+        answering.complete(Unit)
+        runCurrent()
+
+        assertThat(gateway.batches).containsExactly(listOf("m1", "m2"))
+        assertThat(sut.ledger.value.unsent).isEmpty()
     }
 
     @Test

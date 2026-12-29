@@ -59,6 +59,9 @@ final class AppStatePresenceReporter: Sendable {
 
     private let state = Locked(uncheckedState: State())
 
+    /// Le dernier état dit par l'app ; `nil` tant qu'elle n'a rien dit.
+    var declared: Bool? { state.mutateUnchecked { known in known.foreground } }
+
     /// L'app change d'état : il part tout de suite, et il est retenu pour les connexions suivantes.
     func declare(_ foreground: Bool) {
         let statement = state.mutateUnchecked { (known: inout State) -> Statement? in

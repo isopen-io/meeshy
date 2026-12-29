@@ -17,12 +17,15 @@ import { parseFieldList, parseTokenList } from './sparse-fieldset';
 export type AggregateBlock<Params> = {
   /** Le schéma du `data` de la route unitaire. */
   readonly schema: Readonly<Record<string, unknown>>;
-  /** Le compteur de la route unitaire. */
-  readonly limiter: RateLimiter;
+  /** Le compteur de la route unitaire. Absent quand elle n'en a pas à elle : celui de la réponse groupée le borne seul. */
+  readonly limiter?: RateLimiter;
   readonly read: (params: Params) => Promise<unknown>;
   /** La porte que la route unitaire a de plus que l'authentification. */
   readonly open?: (request: FastifyRequest) => boolean;
 };
+
+/** Un bloc dont la route unitaire a TOUJOURS son compteur : elle le lit pour se borner elle-même. */
+export type CountedAggregateBlock<Params> = AggregateBlock<Params> & { readonly limiter: RateLimiter };
 
 export type AggregateBlocks<Name extends string, Params> = Readonly<Record<Name, AggregateBlock<Params>>>;
 
@@ -63,6 +66,7 @@ export async function composeBlocks<Name extends string, Params>(options: {
   const admitted = await Promise.all(requested.map(async (name) => {
     const { limiter, open } = blocks[name];
     if (open?.(request) === false) return [];
+    if (!limiter) return [name];
     const verdict = await limiter.consume(limiter.keyFor(request), 1);
     return verdict?.retryAfter === undefined ? [name] : [];
   }));

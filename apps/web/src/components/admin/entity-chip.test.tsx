@@ -7,6 +7,9 @@ import { mountAdminAt, resetAdminRouter } from '@/test-support/admin-router';
 import { setupAdminKitTests } from '@/test-support/admin-harness';
 
 import { AdminCardMode, AdminEntityChip, AdminEntityIdentity, AdminLink, AdminRouteLink, type AdminEntityRef } from './entity-chip';
+import { leaveReadsOffline } from '@/test-support/real-gateway-guard';
+
+leaveReadsOffline('/admin/agent/stats', '/admin/analytics/kpis', '/admin/analytics/realtime', '/admin/broadcasts', '/admin/dashboard', '/admin/monitoring', '/admin/ops/host-metrics', '/admin/reports/stats');
 
 const { mount, mounter } = setupAdminKitTests();
 

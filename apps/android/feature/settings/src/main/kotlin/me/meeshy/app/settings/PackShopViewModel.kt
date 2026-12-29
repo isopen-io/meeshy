@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import me.meeshy.sdk.cache.CacheResult
 import me.meeshy.sdk.cache.valueOrNull
 import me.meeshy.sdk.model.appearance.AppearancePackDomain
 import me.meeshy.sdk.model.packs.PackPurchaseLedger
@@ -84,7 +85,7 @@ class PackShopViewModel @Inject constructor(
             repository.shop(onSyncError = { loadFailed.value = true }).collect { result ->
                 result.valueOrNull?.let { served ->
                     shop.value = served
-                    loadFailed.value = false
+                    loadFailed.value = result is CacheResult.Failed
                 }
             }
         }

@@ -3,6 +3,8 @@
  *
  * - `POST /translation-requests` : demander un contenu dans une langue. Redemander
  *   la même chose rend la même demande, sans relancer de travail.
+ *   `targets` à la place de `target` demande jusqu'à vingt contenus à la fois (C19) :
+ *   chacun garde son idempotence, son crédit, son refus et son jeton de débit.
  * - `GET /translation-requests` : ce que la personne a demandé, à jour. C'est ce
  *   qu'une app lit à son retour ; entre-temps, `translation:request-updated` lui
  *   arrive à elle seule. Une liste inchangée se relit en 304 (#26647) : la route ne
@@ -20,7 +22,12 @@ import {
   TRANSLATION_STAGE_KINDS,
   TRANSLATION_STAGE_STATES,
   TRANSLATION_TARGET_KINDS,
+  TRANSLATION_REQUEST_BATCH_MAX,
+  TranslationRequestBatchInputSchema,
   TranslationRequestInputSchema,
+  type TranslationRequestBatchEntry,
+  type TranslationRequest,
+  type TranslationTarget,
 } from '@meeshy/shared/types/translation-request';
 import { TRANSLATION_ENGINES } from '@meeshy/shared/utils/translation-display';
 import { isRegisteredUser, type UnifiedAuthRequest } from '../middleware/auth';
@@ -34,24 +41,27 @@ import { guardedInterval } from '../utils/guarded-timer';
 import { enhancedLogger } from '../utils/logger-enhanced';
 import { sendBadRequest, sendError, sendForbidden, sendInternalError, sendSuccess } from '../utils/response';
 import { broadcastToUser } from '../utils/socket-broadcast';
-import { createSocialTranslateRateLimitConfig, createTranslationRequestsReadRateLimitConfig } from './posts/socialRateLimit';
+import { createTranslationRequestsReadRateLimitConfig } from './posts/socialRateLimit';
+import { translationTargetTokens } from './translation-request-tokens';
 
 const logger = enhancedLogger.child({ module: 'routes/translation-requests' });
 
 const SWEEP_EVERY_MS = 5 * 60 * 1000;
 
+const targetSchema = {
+  type: 'object',
+  properties: {
+    kind: { type: 'string', enum: [...TRANSLATION_TARGET_KINDS] },
+    id: { type: 'string' },
+    part: { type: 'string' },
+  },
+  required: ['kind', 'id'],
+} as const;
+
 const requestSchema = {
   type: 'object',
   properties: {
-    target: {
-      type: 'object',
-      properties: {
-        kind: { type: 'string', enum: [...TRANSLATION_TARGET_KINDS] },
-        id: { type: 'string' },
-        part: { type: 'string' },
-      },
-      required: ['kind', 'id'],
-    },
+    target: targetSchema,
     sourceLanguage: { type: 'string', nullable: true },
     targetLanguage: { type: 'string' },
     contentVersion: { type: 'string' },
@@ -75,6 +85,20 @@ const requestSchema = {
     updatedAt: { type: 'string' },
   },
   required: ['target', 'sourceLanguage', 'targetLanguage', 'contentVersion', 'engine', 'stages', 'state', 'failure', 'requestedAt', 'updatedAt'],
+} as const;
+
+const batchEntrySchema = {
+  type: 'object',
+  properties: {
+    target: targetSchema,
+    request: requestSchema,
+    refusal: {
+      type: 'object',
+      properties: { status: { type: 'integer' }, code: { type: 'string' } },
+      required: ['status', 'code'],
+    },
+  },
+  required: ['target'],
 } as const;
 
 const envelope = (data: object) => ({
@@ -111,6 +135,13 @@ const accountOf = (request: FastifyRequest): string | null => {
   return authContext && isRegisteredUser(authContext) ? authContext.userId : null;
 };
 
+type Answer =
+  | { readonly request: TranslationRequest }
+  | { readonly refusal: { readonly status: number; readonly code: string }; readonly error: string };
+
+const TOO_MANY_REQUESTS = 'Trop de demandes de traduction (social/translate). Veuillez patienter.';
+const NOT_SAVED = 'La demande de traduction n’a pas pu être enregistrée';
+
 const refuseGuest = (reply: FastifyReply) => sendForbidden(reply, 'Un compte est nécessaire pour retrouver ses traductions');
 
 export async function translationRequestRoutes(fastify: FastifyInstance): Promise<void> {
@@ -146,41 +177,66 @@ export async function translationRequestRoutes(fastify: FastifyInstance): Promis
   });
   fastify.addHook('onClose', async () => running.stop());
 
+  const tokens = translationTargetTokens(fastify);
+
+  const answerFor = async (userId: string, target: TranslationTarget, targetLanguage: string): Promise<Answer> => {
+    try {
+      const outcome = await requests.request(userId, { target, targetLanguage });
+      if (outcome.accepted === false) {
+        const { status, error } = REFUSED[outcome.refusal];
+        return { refusal: { status, code: codeOf(outcome.refusal) }, error };
+      }
+      if (outcome.isNew) creditTranslationRequest({ engagement, requester: { userId }, onError });
+      return { request: outcome.request };
+    } catch (error) {
+      onError(error);
+      return { refusal: { status: 500, code: 'INTERNAL_ERROR' }, error: NOT_SAVED };
+    }
+  };
+
   fastify.post('/translation-requests', {
     onRequest: [fastify.authenticate],
-    config: { rateLimit: createSocialTranslateRateLimitConfig() },
     schema: {
-      description: 'Demander un contenu dans une langue ; la demande survit à la fermeture de l’app',
+      description: 'Demander un contenu (`target`), ou jusqu’à vingt (`targets`), dans une langue ; la demande survit à la fermeture de l’app. Un lot rend, dans l’ordre, la demande ou le refus de chaque contenu.',
       summary: 'Request a translation or a transcription',
       tags: ['translation'],
       body: {
         type: 'object',
         properties: {
           target: { type: 'object', additionalProperties: true },
+          targets: { type: 'array', minItems: 1, maxItems: TRANSLATION_REQUEST_BATCH_MAX, items: { type: 'object', additionalProperties: true } },
           targetLanguage: { type: 'string' },
         },
-        required: ['target', 'targetLanguage'],
+        required: ['targetLanguage'],
       },
-      response: { 200: envelope(requestSchema), ...refusals },
+      response: { 200: envelope({ anyOf: [requestSchema, { type: 'array', items: batchEntrySchema }] }), ...refusals },
     },
   }, async (request: FastifyRequest, reply: FastifyReply) => {
     const userId = accountOf(request);
     if (!userId) return refuseGuest(reply);
-    const input = TranslationRequestInputSchema.safeParse(request.body);
-    if (!input.success) return sendBadRequest(reply, 'Demande de traduction invalide');
+    const single = TranslationRequestInputSchema.safeParse(request.body);
+    const batch = TranslationRequestBatchInputSchema.safeParse(request.body);
+    if (!single.success && !batch.success) return sendBadRequest(reply, 'Demande de traduction invalide');
 
-    try {
-      const outcome = await requests.request(userId, input.data);
-      if (outcome.accepted === false) {
-        const { status, error } = REFUSED[outcome.refusal];
-        return sendError(reply, status, error, { code: codeOf(outcome.refusal) });
-      }
-      if (outcome.isNew) creditTranslationRequest({ engagement, requester: { userId }, onError });
-      return sendSuccess(reply, outcome.request);
-    } catch (error) {
-      onError(error);
-      return sendInternalError(reply, 'La demande de traduction n’a pas pu être enregistrée');
+    const targets = batch.success ? batch.data.targets : single.success ? [single.data.target] : [];
+    const { admitted, retryAfter } = await tokens.take(userId, targets.length);
+    if (retryAfter !== null) reply.header('retry-after', String(retryAfter));
+    if (admitted === 0) return sendError(reply, 429, TOO_MANY_REQUESTS, { code: 'RATE_LIMITED' });
+
+    if (single.success) {
+      const answer = await answerFor(userId, single.data.target, single.data.targetLanguage);
+      if ('request' in answer) return sendSuccess(reply, answer.request);
+      if (answer.refusal.status === 500) return sendInternalError(reply, NOT_SAVED);
+      return sendError(reply, answer.refusal.status, answer.error, { code: answer.refusal.code });
     }
+
+    const { targetLanguage } = batch.data!;
+    const entries = await Promise.all(targets.map(async (target, index): Promise<TranslationRequestBatchEntry> => {
+      if (index >= admitted) return { target, refusal: { status: 429, code: 'RATE_LIMITED' } };
+      const answer = await answerFor(userId, target, targetLanguage);
+      return 'request' in answer ? { target, request: answer.request } : { target, refusal: answer.refusal };
+    }));
+    return sendSuccess(reply, entries);
   });
 
   fastify.get('/translation-requests', {

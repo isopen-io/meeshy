@@ -34,18 +34,44 @@ final class PushDeliveryReceiptServiceTests: XCTestCase {
 
     private func makeSUT(
         recorder: CallRecorder,
-        authenticated: Bool = true
+        authenticated: Bool = true,
+        delivered: SocketDeliveredMessages = SocketDeliveredMessages()
     ) -> PushDeliveryReceiptService {
         let deps = PushDeliveryReceiptService.Dependencies(
             markAsReceived: { id in
                 try await recorder.record(id)
             },
-            isAuthenticated: { authenticated }
+            isAuthenticated: { authenticated },
+            delivered: delivered
         )
         return PushDeliveryReceiptService(dependencies: deps, defaults: defaults)
     }
 
     // MARK: - Tests
+
+    /// #26650 — la socket a livré le message et la passerelle l'a marqué : son push ne le redit pas. Tout autre message,
+    /// et un push qui n'en nomme aucun, gardent leur accusé.
+    func test_ack_forAMessageTheSocketAlreadyDelivered_sendsNothing_butOthersKeepTheirReceipt() async {
+        let recorder = CallRecorder()
+        let delivered = SocketDeliveredMessages()
+        delivered.note("msg-1")
+        let sut = makeSUT(recorder: recorder, delivered: delivered)
+
+        await sut.ack(conversationId: "conv-1", messageId: "msg-1")
+        await sut.ack(conversationId: "conv-2", messageId: "msg-2")
+        await sut.ack(conversationId: "conv-3", messageId: nil)
+
+        let calls = await recorder.calls
+        XCTAssertEqual(calls, ["conv-2", "conv-3"])
+        XCTAssertEqual(sut._pendingCount(), 0)
+    }
+
+    func test_deliveredMessages_keepOnlyTheLatest() {
+        let delivered = SocketDeliveredMessages()
+        for index in 0...SocketDeliveredMessages.capacity { delivered.note("m\(index)") }
+        XCTAssertFalse(delivered.contains("m0"))
+        XCTAssertTrue(delivered.contains("m1"))
+    }
 
     func test_ack_whenAuthenticatedAndBackendOk_callsMarkAsReceived() async {
         let recorder = CallRecorder()

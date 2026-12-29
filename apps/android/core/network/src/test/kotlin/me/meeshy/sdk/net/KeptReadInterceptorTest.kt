@@ -13,7 +13,10 @@ import java.util.Base64
 class KeptReadInterceptorTest {
 
     /** La passerelle : elle rend 304 quand le validateur reçu désigne son corps actuel, comme `conditionalGetOnSend`. */
-    private class Gateway(val memory: KeptReadMemory = KeptReadMemory(1_000_000)) {
+    private class Gateway(
+        val memory: KeptReadMemory = KeptReadMemory(1_000_000),
+        private val shelf: KeptReadShelf = KeptReadShelf.NONE,
+    ) {
         var whileServing: () -> Unit = {}
         val validators = mutableListOf<String?>()
         val statuses = mutableListOf<Int>()
@@ -21,9 +24,10 @@ class KeptReadInterceptorTest {
         var served: String = "v1"
         var status = 200
         var validates = true
+        var cacheControl: String? = null
 
         private val client = OkHttpClient.Builder()
-            .addInterceptor(KeptReadInterceptor(memory))
+            .addInterceptor(KeptReadInterceptor(memory) { shelf })
             .addInterceptor { chain ->
                 val request = chain.request()
                 val body = bodies[request.url.encodedPath] ?: served
@@ -34,6 +38,7 @@ class KeptReadInterceptorTest {
                 whileServing()
                 Response.Builder().request(request).protocol(Protocol.HTTP_1_1).code(statuses.last()).message("m")
                     .apply { if (validates) header("ETag", etag) }
+                    .apply { cacheControl?.let { header("Cache-Control", it) } }
                     .body((if (unchanged) "" else body).toResponseBody("application/json".toMediaType()))
                     .build()
             }
@@ -90,6 +95,40 @@ class KeptReadInterceptorTest {
             gateway.read(it)
             assertThat(gateway.validators).containsExactly(null, null)
         }
+    }
+
+    @Test
+    fun `two connections with nothing new cost a 304 on the notifications and my profile, never on the disk`() {
+        val disk = Disk()
+        listOf("notifications?limit=30", "notifications/counts", "auth/me").forEach { path ->
+            val gateway = Gateway(shelf = disk)
+            gateway.read(path, token = "a")
+
+            assertThat(gateway.read(path, token = "a")).isEqualTo(200 to "v1")
+            assertThat(gateway.statuses).containsExactly(200, 304).inOrder()
+
+            gateway.read(path, token = "b")
+            assertThat(gateway.validators.last()).isNull()
+        }
+        assertThat(disk.rested).isEmpty()
+
+        val gateway = Gateway()
+        listOf("notifications?cursor=abc", "relations/states", "relations/65f0c0ffee65f0c0ffee65f0", "relations").forEach { path ->
+            repeat(2) { gateway.read(path) }
+        }
+        assertThat(gateway.validators.toSet()).containsExactly(null)
+    }
+
+    @Test
+    fun `an answer the gateway forbids to store is kept nowhere`() {
+        val disk = Disk()
+        val gateway = Gateway(shelf = disk)
+        gateway.cacheControl = "private, no-store"
+
+        repeat(2) { gateway.read("posts/feed?limit=30") }
+
+        assertThat(gateway.validators).containsExactly(null, null)
+        assertThat(disk.rested).isEmpty()
     }
 
     @Test
@@ -248,6 +287,84 @@ class KeptReadInterceptorTest {
         gateway.read("posts/${posts[0]}")
 
         assertThat(gateway.validators).containsExactly("\"${"c".repeat(40)}\"", null).inOrder()
+    }
+
+    /** Le disque d'un compte : ce qu'un lancement range, le suivant le retrouve ; sans compte connecté, rien. */
+    private class Disk(var owner: String? = "lea") : KeptReadShelf {
+        val rested = mutableMapOf<String, KeptBody>()
+
+        override fun reader(): KeptReadShelf.Reader? = owner?.let { account ->
+            object : KeptReadShelf.Reader {
+                override fun load(key: String): KeptBody? = rested["$account|$key"]
+                override fun save(key: String, body: KeptBody) { rested["$account|$key"] = body }
+                override fun drop(key: String) { rested.remove("$account|$key") }
+            }
+        }
+    }
+
+    @Test
+    fun `after a restart the first read goes out with its validator and a 304 answers the kept page`() {
+        val disk = Disk()
+        Gateway(shelf = disk).read("posts/feed", token = "before")
+        val restarted = Gateway(shelf = disk)
+
+        assertThat(restarted.read("posts/feed", token = "after")).isEqualTo(200 to "v1")
+        assertThat(restarted.statuses).containsExactly(304)
+        assertThat(disk.rested.keys.joinToString()).doesNotContain("before")
+    }
+
+    @Test
+    fun `only what is reopened rests on the disk, never the people, the settings or the next pages`() {
+        val disk = Disk()
+        val gateway = Gateway(shelf = disk)
+        listOf(
+            "directory/contacts", "directory/friend-requests", "me/preferences", "conversations?offset=0&limit=50", "translation-requests",
+            "posts/user/$POST", "posts/feed?cursor=abc", "sticker-packs/aliases",
+        ).forEach { gateway.read(it) }
+        assertThat(disk.rested).isEmpty()
+
+        listOf("posts/feed", "posts/$POST", "posts/$POST/comments", "sticker-packs", "sticker-packs/installed").forEach { gateway.read(it) }
+        assertThat(disk.rested).hasSize(5)
+    }
+
+    @Test
+    fun `another account starts from nothing after a restart`() {
+        val disk = Disk()
+        Gateway(shelf = disk).read("posts/feed")
+        disk.owner = "sam"
+        val restarted = Gateway(shelf = disk)
+
+        restarted.read("posts/feed")
+
+        assertThat(restarted.validators).containsExactly(null)
+    }
+
+    @Test
+    fun `a post whose reading is counted never rests on the disk`() {
+        val disk = Disk()
+        val gateway = Gateway(shelf = disk)
+        gateway.read("posts/$POST")
+        assertThat(disk.rested).hasSize(1)
+
+        gateway.served = "{'data':{'referenceAccess':{'state':'granted'}}}".replace('\'', '"')
+        gateway.read("posts/$POST")
+        assertThat(disk.rested).isEmpty()
+
+        gateway.served = "{'data':{'referenceAccess':null}}".replace('\'', '"')
+        gateway.read("posts/$POST")
+        assertThat(disk.rested).hasSize(1)
+    }
+
+    @Test
+    fun `a post that is gone leaves the disk`() {
+        val disk = Disk()
+        val gateway = Gateway(shelf = disk)
+        gateway.read("posts/$POST")
+        gateway.status = 404
+
+        gateway.read("posts/$POST")
+
+        assertThat(disk.rested).isEmpty()
     }
 
     private companion object {

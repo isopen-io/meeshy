@@ -191,6 +191,16 @@ describe('#26659 — GET /relations : une liste coupée garde d’abord les plus
     expect(servis.filter((l) => l.since === null)).toEqual([]);
   });
 
+  it('un Ami coupé dont la demande acceptée est récente ne revient pas sans sa ligne, avec un accord qui n’est pas le mien (#26686)', async () => {
+    const coupe = { ...ancien('FRIEND'), ...(MOI < AUTRE ? { grantedByLow: 'BLOOD' } : { grantedByHigh: 'BLOOD' }) };
+    const acceptee = { ...demande('cc0000000000000000000001', 'accepted', AUTRE, MOI), updatedAt: NOW };
+    const servis = await lire({ liens: [...foule(501, 'FRIEND'), coupe], comptes: comptesDe(501), demandes: [acceptee] });
+
+    expect(servis.find((l) => l.userId === AUTRE)).toBeUndefined();
+    expect(servis.length).toBe(COUPE);
+    expect(servis.filter((l) => l.since === null)).toEqual([]);
+  });
+
   it('des liens quittés ne prennent pas la place des liens vivants', async () => {
     const servis = await lire({ liens: [...foule(COUPE, 'PUBLIC'), ancien('ACQUAINTANCE')], comptes: comptesDe(COUPE) });
 

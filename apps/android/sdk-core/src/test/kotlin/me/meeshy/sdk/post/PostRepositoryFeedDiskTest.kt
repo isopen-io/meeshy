@@ -71,6 +71,7 @@ class PostRepositoryFeedDiskTest {
         is CacheResult.Stale -> value
         is CacheResult.Syncing -> value.orEmpty()
         CacheResult.Empty -> emptyList()
+        is CacheResult.Failed -> value.orEmpty()
     }.map { it.id }
 
     @Test
@@ -259,10 +260,12 @@ class PostRepositoryFeedDiskTest {
 
         repo.feedStream().test {
             assertThat(awaitItem()).isInstanceOf(CacheResult.Stale::class.java)
+            val failed = awaitItem() as CacheResult.Failed
+            assertThat(failed.postIds()).containsExactly("p1", "p2").inOrder()
 
             repo.delete("p1")
 
-            assertThat(awaitItem()).isEqualTo(CacheResult.Fresh(listOf(ApiPost(id = "p2")), 10 * MINUTE))
+            assertThat(awaitItem()).isEqualTo(CacheResult.Failed(listOf(ApiPost(id = "p2")), failed.error))
             cancelAndIgnoreRemainingEvents()
         }
         coVerify(exactly = 1) { api.getFeed(any(), any()) }

@@ -192,10 +192,13 @@ export type IdentityRefDeps = { readonly transport: HttpTransport; readonly iden
  */
 function requestAuthored<Row>(surface: AuthoredSurface, { transport, identityRefs }: IdentityRefDeps, request: HttpRequest): Promise<ApiResult<readonly Row[]>> {
   if (identityRefs === undefined && transport !== httpTransport) return transport.request<readonly Row[]>(request);
-  return import('@/lib/people/web-identity-ref-port').then(({ readAuthoredWithIdentityRefs, webIdentityRefPort }) =>
-    readAuthoredWithIdentityRefs(identityRefs ?? webIdentityRefPort, surface, (capability) =>
-      transport.request<readonly Row[]>({ ...request, headers: { ...request.headers, ...capability } }),
-    ),
+  /* Le morceau introuvable (hors ligne après une mise à jour) laisse la lecture partir entière, comme avant. */
+  return import('@/lib/people/web-identity-ref-port').then(
+    ({ readAuthoredWithIdentityRefs, webIdentityRefPort }) =>
+      readAuthoredWithIdentityRefs(identityRefs ?? webIdentityRefPort, surface, (capability) =>
+        transport.request<readonly Row[]>({ ...request, headers: { ...request.headers, ...capability } }),
+      ),
+    () => transport.request<readonly Row[]>(request),
   );
 }
 

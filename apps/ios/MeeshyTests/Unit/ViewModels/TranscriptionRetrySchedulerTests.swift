@@ -85,6 +85,19 @@ final class TranscriptionRetrySchedulerTests: XCTestCase {
         XCTAssertEqual(service.listAroundCallCount, 0)
     }
 
+    /// #26651 — la relecture ne demande que les langues du lecteur.
+    func test_schedule_asksForTheReadersLanguagesOnly() async {
+        let service = MockMessageService()
+        service.listAroundResult = .success(response(ids: ["window"]))
+        let sut = TranscriptionRetryScheduler(
+            messageService: service, delay: .milliseconds(1), requestedLanguages: { ["de", "fr"] })
+        let receiver = SpyTranscriptionReceiver()
+
+        await sut.schedule(for: [audioWithoutTranscription(id: "a")], conversationId: "conv-1", receiver: receiver)?.value
+
+        XCTAssertEqual(service.lastListAroundLanguages, ["de", "fr"])
+    }
+
     func test_schedule_oneFailure_continuesWithNextId() async {
         let (sut, service) = makeSUT()
         service.listAroundResult = .failure(URLError(.notConnectedToInternet))

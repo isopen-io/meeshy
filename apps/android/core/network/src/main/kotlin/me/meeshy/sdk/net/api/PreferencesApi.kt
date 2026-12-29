@@ -8,7 +8,6 @@ import me.meeshy.sdk.model.CategoryPatchBody
 import me.meeshy.sdk.model.CreateCategoryBody
 import me.meeshy.sdk.model.NotificationPreferenceSyncBody
 import me.meeshy.sdk.model.PrivacyPreferenceSyncBody
-import me.meeshy.sdk.model.UserPreferences
 import kotlinx.serialization.json.JsonObject
 import retrofit2.http.Body
 import retrofit2.http.DELETE
@@ -88,10 +87,6 @@ interface PreferencesApi {
      */
     @GET("me/preferences/privacy")
     suspend fun getPrivacy(): ApiResponse<PrivacyPreferenceSyncBody>
-
-    /** The whole preference aggregate (`GET /me/preferences`) — the cache-first read of every block at once. */
-    @GET("me/preferences")
-    suspend fun getAll(): ApiResponse<UserPreferences>
 
     /**
      * Folds or unfolds a category section (`PATCH /me/preferences/categories/{id}`,

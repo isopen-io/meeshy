@@ -138,9 +138,63 @@ final class FriendsCircleSignalsTests: XCTestCase {
         await sut.refresh()
         sources.fresh = nil
 
-        await sut.refresh()
+        await sut.refresh(.notifications)
 
         XCTAssertEqual(sut.levels, [.acquaintance])
+    }
+
+    // MARK: - Chaque raison ne relit que ce qu'elle a pu changer (#26653)
+
+    func test_oneMoreNotification_readsThePromotions_andNeitherRequestsNorLinks() async {
+        let sources = StubSources(cached: facts(), fresh: facts(requests: [.friend]))
+        let sut = FriendsCircleSignalsStore(sources: sources, settle: .zero)
+        await sut.refresh()
+        sources.fresh = facts(requests: [.close], promotions: 1)
+
+        await sut.refresh(.notifications)
+
+        XCTAssertEqual(sources.freshReads, 1, "ni les demandes ni les liens ne se relisent")
+        XCTAssertEqual(sources.promotionReads, 2)
+        XCTAssertEqual(sut.levels, [.friend, .acquaintance], "ce qui n'est pas relu reste affiché")
+    }
+
+    func test_aRaisedLevel_readsTheCircles_andNoNotification() async {
+        let sources = StubSources(cached: facts(), fresh: facts(promotions: 1))
+        let sut = FriendsCircleSignalsStore(sources: sources, settle: .zero)
+        await sut.refresh()
+        sources.fresh = facts(raises: [.blood])
+
+        await sut.refresh(.circles)
+
+        XCTAssertEqual(sources.freshReads, 2)
+        XCTAssertEqual(sources.promotionReads, 1)
+        XCTAssertEqual(sut.levels, [.blood, .acquaintance])
+    }
+
+    /// Un lien devient éligible sans événement : la plus vieille lecture tenue garde un filet.
+    func test_aNotificationLongAfterTheCirclesWereRead_readsThemToo() async {
+        let now = LockBox(Self.now)
+        let sources = StubSources(cached: facts(), fresh: facts())
+        let sut = FriendsCircleSignalsStore(sources: sources, settle: .zero, clock: { now.value })
+        await sut.refresh()
+        now.mutate { $0 += FriendsCircleSignalsStore.circlesLifetime + 1 }
+        sources.fresh = facts(raises: [.close])
+
+        await sut.refresh(.notifications)
+
+        XCTAssertEqual(sources.freshReads, 2)
+        XCTAssertEqual(sut.levels, [.close])
+    }
+
+    func test_circlesThatCouldNotBeRead_areReadAgainByTheNextReason() async {
+        let sources = StubSources(cached: facts(), fresh: nil)
+        let sut = FriendsCircleSignalsStore(sources: sources, settle: .zero)
+        await sut.refresh()
+        sources.fresh = facts(requests: [.friend])
+
+        await sut.refresh(.notifications)
+
+        XCTAssertEqual(sut.levels, [.friend])
     }
 
     func test_refresh_aBurstOfReasons_readsOnce() async {
@@ -182,11 +236,14 @@ final class FriendsCircleSignalsTests: XCTestCase {
             request("r1", level: "CLOSE"), request("s1", from: "me", to: "them", level: "BLOOD"),
         ])
 
-        let facts = await sut.freshFacts()
+        let facts = await sut.freshCircles()
 
         XCTAssertEqual(facts?.receivedRequestLevels, [.close], "ma propre demande ne me signale rien")
         XCTAssertEqual(friends.allFriendRequestsCallCount, 1)
         XCTAssertEqual(friends.receivedRequestsCallCount + friends.sentRequestsCallCount, 0)
+        XCTAssertEqual(notifications.appels.count, 0, "les promotions ont leur propre lecture")
+        let promotions = await sut.freshPromotions()
+        XCTAssertEqual(promotions, 0)
         XCTAssertEqual(notifications.appels.count, 1)
     }
 
@@ -194,7 +251,7 @@ final class FriendsCircleSignalsTests: XCTestCase {
         let (sut, friends, _) = makeSources(viewerId: nil)
         friends.receivedRequestsResult = served([request("r1", level: "CLOSE")])
 
-        let facts = await sut.freshFacts()
+        let facts = await sut.freshCircles()
 
         XCTAssertEqual(facts?.receivedRequestLevels, [.close])
         XCTAssertEqual(friends.allFriendRequestsCallCount, 0)
@@ -281,6 +338,7 @@ private final class StubSources: FriendsCircleSignalSourcesProviding, @unchecked
     var cachedFacts: FriendsCircleSignalFacts
     var fresh: FriendsCircleSignalFacts?
     private(set) var freshReads = 0
+    private(set) var promotionReads = 0
 
     init(cached: FriendsCircleSignalFacts, fresh: FriendsCircleSignalFacts?) {
         self.cachedFacts = cached
@@ -288,8 +346,12 @@ private final class StubSources: FriendsCircleSignalSourcesProviding, @unchecked
     }
 
     func cached() async -> FriendsCircleSignalFacts { cachedFacts }
-    func freshFacts() async -> FriendsCircleSignalFacts? {
+    func freshCircles() async -> FriendsCircleSignalFacts? {
         freshReads += 1
         return fresh
+    }
+    func freshPromotions() async -> Int? {
+        promotionReads += 1
+        return fresh?.unreadAcquaintancePromotions
     }
 }

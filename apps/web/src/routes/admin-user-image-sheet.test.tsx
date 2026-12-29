@@ -13,6 +13,9 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 import { pathOf, routedTransport } from '@/test-support/routed-transport';
 
 import { AdminUserImageSheet } from './admin-user-image-sheet';
+import { leaveReadsOffline } from '@/test-support/real-gateway-guard';
+
+leaveReadsOffline('/me/permissions');
 
 /**
  * **POSER LA PHOTO OU LA BANNIÈRE D'UN MEMBRE** (#8217) — ce que

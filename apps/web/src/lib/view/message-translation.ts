@@ -16,7 +16,7 @@ import { useStandingLanguageOf } from '@/lib/translation/standing-language';
 import { translationRequestStore, type TranslationRequests } from '@/lib/translation/request-store';
 
 import { endToEndSealed } from './end-to-end-sealed';
-import { kindOf, translatedLanguagesOf } from './message';
+import { kindOf, translatedLanguagesOf, unheldTranslationLanguagesOf } from './message';
 
 /**
  * L'ACTION « VOIR EN FRANÇAIS » D'UN MESSAGE (#26314) — ce que la rangée pose
@@ -51,14 +51,14 @@ const mayHaveBeenTranslated = ({ originalLanguage }: Message): boolean =>
  * LA PASSERELLE PEUT TENIR DE CE MESSAGE DES LANGUES QUE LE FIL N'A PAS (#26651) — la page part avec les langues du lecteur
  * et elles seules. « Traduire » s'offre donc sans compter ce que le fil tient, et la feuille lit le reste à son ouverture.
  * Sans compte, la page est arrivée entière ; un message sans texte, scellé ou d'une langue que Meeshy ne traduit pas n'a
- * rien de plus à donner.
+ * rien de plus à donner. Une passerelle qui dit les langues tenues (`availableLanguages`, #26684) tranche sans lecture.
  */
 export const mayHaveOtherLanguages = (conversationId: string, message: Message): boolean =>
   apiDeps.source === 'gateway' &&
   message.content.trim() !== '' &&
   !endToEndSealed(message) &&
   mayHaveBeenTranslated(message) &&
-  currentThreadLanguages(conversationId) !== null;
+  (message.availableLanguages === undefined ? currentThreadLanguages(conversationId) !== null : unheldTranslationLanguagesOf(message).length > 0);
 
 export const messageTranslationAction = ({
   message,

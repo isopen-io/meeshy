@@ -368,6 +368,9 @@ export interface Attachment {
    */
   readonly translations?: AttachmentTranslations;
 
+  /** Langues ayant une piste traduite, non servies comprises (C17, #26684) — présent sous `?languages=` seulement. */
+  readonly availableLanguages?: readonly string[];
+
   /**
    * V2: Format Socket.IO converti depuis translations
    * Array de traductions pour compatibilité UI et événements temps réel

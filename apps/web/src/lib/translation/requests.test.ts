@@ -220,7 +220,7 @@ describe('une demande freinée par un 429 (#26658)', () => {
   const refusedByLimiter = (error: string) => json(429, { success: false, error, message: error, code: 'RATE_LIMIT_EXCEEDED' }, { 'retry-after': '41' });
   const throttled = () => refusedByLimiter('Trop de demandes de traduction (social/translate). Veuillez patienter.');
 
-  /** La passerelle : `answer` reçoit le rang de la demande dans sa minute, et depuis le début. */
+  /** La passerelle : `answer` reçoit le rang de la demande dans sa minute, et depuis le début. Un lot (C19) compte chacun de ses contenus, et rend pour chacun sa demande ou son refus. */
   const gateway = (answer: (rank: { readonly inMinute: number; readonly overall: number }, body: { readonly target: TranslationRequest['target']; readonly targetLanguage: string }) => Response) => {
     const posts: number[] = [];
     const transportAt = (now: () => number): HttpTransport =>
@@ -229,8 +229,18 @@ describe('une demande freinée par un 429 (#26658)', () => {
         fetchImpl: (async (_input: RequestInfo | URL, init?: RequestInit) => {
           if (init?.method !== 'POST') return json(200, { success: true, data: [] });
           const at = now();
-          posts.push(at);
-          return answer({ inMinute: posts.filter((sent) => at - sent < MINUTE).length, overall: posts.length }, JSON.parse(String(init.body)));
+          const answerOne = (body: { readonly target: TranslationRequest['target']; readonly targetLanguage: string }): Response => {
+            posts.push(at);
+            return answer({ inMinute: posts.filter((sent) => at - sent < MINUTE).length, overall: posts.length }, body);
+          };
+          const { targets, target: only, targetLanguage } = JSON.parse(String(init.body));
+          if (targets === undefined) return answerOne({ target: only, targetLanguage });
+          const entries = (targets as readonly TranslationRequest['target'][]).map(async (one) => {
+            const response = answerOne({ target: one, targetLanguage });
+            const { data, code } = await response.json();
+            return { target: one, ...(response.ok ? { request: data } : { refusal: { status: response.status, code } }) };
+          });
+          return json(200, { success: true, data: await Promise.all(entries) });
         }) as typeof fetch,
       });
     return { posts, transportAt };
@@ -396,6 +406,7 @@ describe('Quand l’appareil traduit', () => {
     api.followDevice({ target, language: 'fr', place, mayLeaveDevice: true });
     clock.now += DEVICE_SILENCE_MS;
     await api.sync();
+    await answered();
     expect(entry()?.request.engine).toBe('meeshy');
     expect(calls.filter((call) => call.method === 'POST')).toHaveLength(1);
   });

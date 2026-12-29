@@ -66,6 +66,20 @@ describe('la liste lue avec la capacité identity-ref (#23274)', () => {
     expect(h.identityCalls).toEqual([]);
   });
 
+  test('les personnes gardées sur l’appareil sont attendues avant d’en demander', async () => {
+    const h = harness();
+    const restored = async (): Promise<void> => {
+      await Promise.resolve();
+      h.store.remember([adaIdentity]);
+    };
+    const result = await readWithIdentityRefs({ ...h.port, restored }, async () => ({ ok: true, data: reducedPage }) as const, {
+      of: (page: Page) => page.conversations,
+      with: (page: Page, conversations) => ({ ...page, conversations }),
+    });
+    expect(nameOf(result)).toBe('Ada');
+    expect(h.identityCalls).toEqual([]);
+  });
+
   test('une personne inconnue est demandée par lot, puis la page se dessine entière', async () => {
     const h = harness();
     expect(nameOf(await h.run())).toBe('Ada');

@@ -70,7 +70,7 @@ class MotionSettingsRepository internal constructor(
             person = { userId ->
                 settings.read(userId, PersonSettingsDomain.MOTION, MotionPersonSettingsWire.serializer()) { api.personSettings(userId) }
             },
-            setPerson = { userId, body -> apiCall { api.setPersonSettings(userId, body) } },
+            setPerson = { userId, body -> settings.writing(userId) { apiCall { api.setPersonSettings(userId, body) } } },
         ),
     )
 

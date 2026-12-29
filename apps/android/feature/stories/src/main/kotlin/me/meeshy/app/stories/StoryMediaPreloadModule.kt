@@ -54,4 +54,10 @@ object StoryMediaPreloadModule {
         },
         scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
     )
+
+    @Provides
+    @Singleton
+    fun providesStoryScreenWidth(@ApplicationContext context: Context): StoryScreenWidth = StoryScreenWidth {
+        context.resources.displayMetrics.let { minOf(it.widthPixels, it.heightPixels) }
+    }
 }

@@ -1169,6 +1169,22 @@ jobs:
             echo "::error title=XCTest échec::${line}"
           done
 
+      # Un plantage ne laisse que « Test crashed with signal trap », sur le test qui
+      # tournait à cet instant, rarement celui qui l'a causé. Le rapport du système
+      # donne le message et la pile : ils vont dans le JOURNAL, lisible sans artefact.
+      - name: Rapport de plantage
+        if: ${{ always() && steps.tests.outcome == 'failure' }}
+        run: |
+          grep -q 'crashed' /tmp/xctest-failures.txt 2>/dev/null || exit 0
+          xcrun xcresulttool export diagnostics --path TestResults.xcresult \
+            --output-path "$RUNNER_TEMP/diagnostics" > /dev/null 2>&1 || true
+          find "$HOME/Library/Logs/DiagnosticReports" "$RUNNER_TEMP/diagnostics" \
+            -name '*.ips' -print0 2>/dev/null | while IFS= read -r -d '' report; do
+            echo "::group::$(basename "$report")"
+            python3 scripts/ci/ios-crash-report.py "$report" || true
+            echo "::endgroup::"
+          done
+
       - name: Annoter les échecs restants (10 à 27)
         if: always()
         run: |

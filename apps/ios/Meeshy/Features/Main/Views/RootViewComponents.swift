@@ -57,7 +57,7 @@ struct ThemedFeedOverlay: View {
     }
 
     /// Le fil quitte vraiment l'écran (un plein écran par-dessus, le démontage) :
-    /// la salle du fil est quittée, et la lecture comptée s'arrête.
+    /// ses écoutes se coupent, et la lecture comptée s'arrête.
     private func feedDidDisappear() {
         viewModel.unsubscribeFromSocketEvents()
         Task { await impressions.flushNow() }

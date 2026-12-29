@@ -175,11 +175,11 @@ describe('un lot reste sous le quota `keepalive` du navigateur', () => {
 });
 
 describe('la cadence', () => {
-  test('une vue de story part dans la seconde ; ce qui ne fait que compter attend la fenêtre', () => {
+  test('une vue part en quelques secondes, story comprise ; ce qui ne fait que compter attend la fenêtre', () => {
     const one = page();
     one.counting.record(impression());
     one.counting.record({ type: 'view', postId: 's1', surface: 'story' } as SocialEvent);
-    expect(one.timers.map(({ delayMs }) => delayMs)).toEqual([10_000, 1_000]);
+    expect(one.timers.map(({ delayMs }) => delayMs)).toEqual([10_000, 4_000]);
   });
 
   test('l’échéance rapprochée emporte tout : l’ancien minuteur ne renvoie rien', async () => {
@@ -195,18 +195,32 @@ describe('la cadence', () => {
     expect(one.posts).toHaveLength(1);
   });
 
-  test('dix stories regardées : une requête par story, tout compris', async () => {
+  test('dix stories de deux secondes : une requête par fenêtre, jamais une par story', async () => {
     const one = page();
     one.counting.record(impression('p0'));
     await one.counting.flush();
     one.posts.length = 0;
+    const first = one.timers.length;
+    const sent = new Set<number>();
+    const firedAt = new Map<number, number>();
+    const elapse = async (now: number): Promise<void> => {
+      for (const [index, { delayMs, run }] of one.timers.entries()) {
+        if (index < first || sent.has(index)) continue;
+        if (!firedAt.has(index)) firedAt.set(index, now - 2_000 + delayMs);
+        if ((firedAt.get(index) ?? 0) > now) continue;
+        sent.add(index);
+        run();
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+    };
     for (let index = 0; index < 10; index += 1) {
       one.counting.record({ type: 'impression', postId: `s${index}`, source: 'story', surface: 'story' } as SocialEvent);
       one.counting.record({ type: 'view', postId: `s${index}`, surface: 'story' } as SocialEvent);
       one.later.record(gesture(`s${index}`));
-      one.timers.at(-1)?.run();
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await elapse((index + 1) * 2_000);
     }
-    expect(one.posts.length).toBeLessThanOrEqual(10);
+    await elapse(60_000);
+    expect(one.posts.length).toBeLessThanOrEqual(6);
+    expect(one.posts.flatMap(({ body }) => body.events).filter(({ type }) => type === 'view')).toHaveLength(10);
   });
 });

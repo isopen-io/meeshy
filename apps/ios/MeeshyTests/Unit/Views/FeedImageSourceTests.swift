@@ -236,6 +236,47 @@ final class FeedImageSourceTests: XCTestCase {
         XCTAssertTrue(prefetcher.contains("FeedImageSource.of(media).addresses"))
     }
 
+    // MARK: - Le son du post visible seulement (#26656)
+
+    func test_nineAudioPosts_prefetchOneSound() {
+        let posts = (0..<9).map { index in
+            FeedPost(id: "p\(index)", author: "Zoe", content: "",
+                     media: [FeedMedia(id: "m\(index)", type: .audio, url: "https://cdn.test/\(index).m4a")])
+        }
+
+        XCTAssertEqual(FeedMediaPrefetcher.audioToPrefetch(in: posts, center: "p2"), ["https://cdn.test/2.m4a"])
+        XCTAssertEqual(FeedMediaPrefetcher.audioToPrefetch(in: posts, center: nil), [])
+    }
+
+    func test_theVisiblePostWithoutSound_prefetchesNone() {
+        let posts = [FeedPost(id: "p0", author: "Zoe", content: ""),
+                     FeedPost(id: "p1", author: "Zoe", content: "",
+                              media: [FeedMedia(id: "m1", type: .audio, url: "https://cdn.test/1.m4a")])]
+
+        XCTAssertEqual(FeedMediaPrefetcher.audioToPrefetch(in: posts, center: "p0"), [])
+    }
+
+    // MARK: - Les lectures du fil partent ensemble (#26655)
+
+    /// L'une après l'autre, la seconde paie l'aller-retour de la première.
+    func test_theFeedReads_leaveTogether() throws {
+        let home = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/RootViewComponents.swift"))
+        for reads in ["async let feedRefresh: Void = viewModel.refresh()",
+                      "async let storyRefresh: Void = storyViewModel.loadStories(forceNetwork: true)",
+                      "async let statusRefresh: Void = statusViewModel.loadStatuses()",
+                      "async let storiesLoad: Void = storyViewModel.loadStories()",
+                      "async let statusesLoad: Void = statusViewModel.loadStatuses()"] {
+            XCTAssertTrue(home.contains(reads), reads)
+        }
+
+        let feed = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/FeedView.swift"))
+        XCTAssertTrue(feed.contains("async let feedRefresh: Void = viewModel.refresh()"))
+        XCTAssertTrue(feed.contains("async let storyRefresh: Void = storyViewModel.loadStories(forceNetwork: true)"))
+        for source in [home, feed] {
+            XCTAssertFalse(source.contains("await viewModel.refresh()"), "le rafraîchissement ne bloque plus les stories")
+        }
+    }
+
     /// Aucun écran de publication ne nomme plus l'original et sa vignette lui-même.
     func test_reelsCommentsAndVisitors_shareTheRuleToo() throws {
         for (file, rule) in [("ReelsPlayerView+Carousel", "FeedImageSource.of(media)"),

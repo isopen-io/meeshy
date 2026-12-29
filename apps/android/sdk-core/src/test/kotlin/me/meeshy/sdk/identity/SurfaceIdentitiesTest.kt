@@ -11,6 +11,9 @@ import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.MessagesApiResponse
 import me.meeshy.sdk.model.ServedProfileDecorItem
 import me.meeshy.sdk.model.identity.KnownPerson
+import me.meeshy.sdk.model.identityRef
+import me.meeshy.sdk.model.sync.SyncResponse
+import me.meeshy.sdk.model.sync.SyncThreadWindow
 import me.meeshy.sdk.net.ConditionalResult
 import me.meeshy.sdk.net.MeeshyApi
 import me.meeshy.sdk.net.api.MessageApi
@@ -208,6 +211,42 @@ class SurfaceIdentitiesTest {
             val failure = runCatching { bench.identities.posts { reduced } }.exceptionOrNull()
 
             assertThat(failure).isInstanceOf(IOException::class.java)
+        }
+
+    private fun joined(vararg authors: Pair<String, ApiMessage>) = ConditionalResult.Fresh(
+        data = SyncResponse(windows = authors.associate { (id, message) -> id to SyncThreadWindow(listOf(message), etag = "w-$id") }),
+        pagination = null,
+        etag = "\"sync\"",
+        asked = mapOf("languages" to "fr"),
+    )
+
+    private fun reducedMessage(account: String) = recorded<ApiResponse<List<ApiMessage>>>("messages.reduced").data.orEmpty()
+        .first { it.sender?.userId == account && it.sender?.identityRef != null }
+
+    @Test
+    fun `les fenetres jointes a la liste se completent ensemble, validateurs et langues gardes`() =
+        bench(ReducedIdentitiesGateway()) { bench ->
+            val served = bench.identities.joinedWindows {
+                joined("c1" to reducedMessage(ReducedIdentitiesGateway.AWA), "c2" to reducedMessage(ReducedIdentitiesGateway.BOB))
+            } as ConditionalResult.Fresh
+
+            assertThat(served.data.windows.mapValues { it.value.messages.single().sender?.displayName }).containsExactly("c1", "Awa", "c2", "Bob")
+            assertThat(served.data.windows.getValue("c1").etag).isEqualTo("w-c1")
+            assertThat(served.asked).containsExactly("languages", "fr")
+            assertThat(bench.gateway.identityLookups).containsExactly(listOf(ReducedIdentitiesGateway.AWA, ReducedIdentitiesGateway.BOB))
+        }
+
+    @Test
+    fun `une fenetre dont un auteur manque est ecartee, les autres restent et la liste n'est pas redemandee`() =
+        bench(ReducedIdentitiesGateway { ids -> ReducedIdentitiesGateway.identitiesOf(ids - ReducedIdentitiesGateway.AWA) }) { bench ->
+            var reads = 0
+            val served = bench.identities.joinedWindows {
+                reads += 1
+                joined("c1" to reducedMessage(ReducedIdentitiesGateway.AWA), "c2" to reducedMessage(ReducedIdentitiesGateway.BOB))
+            } as ConditionalResult.Fresh
+
+            assertThat(served.data.windows.keys).containsExactly("c2")
+            assertThat(reads).isEqualTo(1)
         }
 
     private companion object {

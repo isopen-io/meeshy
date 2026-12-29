@@ -56,7 +56,7 @@ class KeptListingPageTest {
             val api = MeeshyApi.create(
                 MeeshyConfig(apiBaseUrl = server.url("/api/v1/").toString(), socketUrl = "x"),
                 store,
-                extraContributors = listOf(KeptReadModule.providesKeptReadContributor(KeptReadModule.providesKeptReadMemory())),
+                extraContributors = listOf(KeptReadModule.providesKeptReadContributor(KeptReadModule.providesKeptReadMemory()) { KeptReadShelf.NONE }),
             )
             runBlocking { block(gateway, store, api) }
         } finally {

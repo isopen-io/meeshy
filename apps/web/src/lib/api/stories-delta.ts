@@ -37,8 +37,17 @@ export type DeltaStory = {
 type Reading = { readonly reader: string | null; readonly now: number };
 
 const instantOf = (value: string | Date | null | undefined): number => (value instanceof Date ? value.getTime() : Date.parse(value ?? ''));
-const isMine = ({ author }: DeltaStory, { reader }: Reading): boolean => author !== undefined && `u:${author.id}` === reader;
-const isOver = ({ expiresAt }: DeltaStory, { now }: Reading): boolean => instantOf(expiresAt) <= now;
+const isMine = ({ author }: Pick<DeltaStory, 'author'>, { reader }: Reading): boolean => author !== undefined && `u:${author.id}` === reader;
+const isOver = ({ expiresAt }: Pick<DeltaStory, 'expiresAt'>, { now }: Reading): boolean => instantOf(expiresAt) <= now;
+
+/**
+ * CE QUI EST ENCORE EN LIGNE, JUGÉ À LA PEINTURE (#26647) — un corpus tenu par les évènements ne se relit plus à chaque
+ * montage, et une échéance ne s'annonce pas : elle se lit ici. La mienne reste, que son archive garde.
+ */
+export function stillUp<T extends Pick<DeltaStory, 'expiresAt' | 'author'>>(rows: readonly T[], reading: Reading): readonly T[] {
+  const kept = rows.filter((row) => !isOver(row, reading) || isMine(row, reading));
+  return kept.length === rows.length ? rows : kept;
+}
 
 function watermarkOf(held: readonly DeltaStory[]): string | undefined {
   const latest = Math.max(...held.map(({ updatedAt }) => instantOf(updatedAt)).filter((at) => !Number.isNaN(at)));

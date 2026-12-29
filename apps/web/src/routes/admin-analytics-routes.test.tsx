@@ -3,6 +3,9 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { adminIdentityFixture } from '@/test-support/admin-assertions';
 import { setupAdminKitTests } from '@/test-support/admin-harness';
 import { mountAdminAt, resetAdminRouter } from '@/test-support/admin-router';
+import { leaveReadsOffline } from '@/test-support/real-gateway-guard';
+
+leaveReadsOffline('/admin/agent/stats', '/admin/analytics/hourly-activity', '/admin/analytics/kpis', '/admin/analytics/message-types', '/admin/analytics/realtime', '/admin/analytics/user-distribution', '/admin/analytics/volume-timeline', '/admin/broadcasts', '/admin/dashboard', '/admin/languages/stats', '/admin/languages/timeline', '/admin/languages/translation-accuracy', '/admin/monitoring', '/admin/ops/host-metrics', '/admin/reports/stats');
 
 /**
  * **LES DEUX ÉCRANS, PAR LE ROUTEUR, DANS LES DEUX ESPACES** (#8876, #6728) —

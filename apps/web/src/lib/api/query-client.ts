@@ -217,6 +217,9 @@ export function createAppQueryClient(options: CreateAppQueryClientOptions): AppQ
         retryDelay,
         refetchOnWindowFocus: rereadsOnReturn,
         refetchOnReconnect: rereadsOnReturn,
+        /* Dit ici, parce qu'une lecture emballée (`persister` : le fil, les stories, les commentaires, une fiche) passe
+           sinon à `offlineFirst` : hors ligne elle partait et rendait une erreur, au lieu d'attendre le réseau. */
+        networkMode: 'online',
       },
     },
   }) as AppQueryClient;

@@ -215,6 +215,23 @@ final class SyncDeltaClientTests: XCTestCase {
         XCTAssertTrue(url.hasPrefix("http://localhost:3000/api/v1/sync?"), "URL servie : \(url)")
     }
 
+    /// #26651 — les fenêtres se demandent avec les lignes de liste, dans les langues du lecteur, et jamais sans elles.
+    func test_url_windows_leaveWithTheListRowsOnly() async throws {
+        let transport = MockSyncDeltaTransport()
+        transport.resultat = .success((corpsDeDelta(), reponse(200)))
+        let client = SyncDeltaClient(baseURL: "https://gate.meeshy.me/api/v1", transport: transport)
+        for row in [SyncConversationRow.list, nil] {
+            _ = await client.demandeLeDelta(
+                SyncDeltaRequest(since: "s", collections: ["conversations"], conversationRow: row, windows: 30, languages: ["fr", "en"]),
+                creance: .membre(jeton: "JWT.sonde"), rangeant: LigneDeTest.self
+            )
+        }
+
+        let queries = transport.requetes.map { URLComponents(url: $0.url!, resolvingAgainstBaseURL: false)?.queryItems ?? [] }
+        XCTAssertEqual(queries.first?.suffix(3).map { "\($0.name)=\($0.value ?? "")" }, ["conversationRow=list", "windows=30", "languages=fr,en"])
+        XCTAssertEqual(queries.last?.contains { ["windows", "languages"].contains($0.name) }, false)
+    }
+
     // MARK: - Les créances et le validateur
 
     func test_creanceDuMembre_partEnBearer_etLInviteEnSessionToken() async {

@@ -43,12 +43,12 @@ final class StatusServiceTests: XCTestCase {
         let response = PaginatedAPIResponse<[APIPost]>(
             success: true, data: [post], pagination: pagination, error: nil
         )
-        mock.stub("/posts/feed/statuses", result: response)
+        mock.stub("/social/posts", result: response)
 
         let result = try await service.list(mode: .friends)
 
         XCTAssertEqual(mock.requestCount, 1)
-        XCTAssertEqual(mock.lastRequest?.endpoint, "/posts/feed/statuses")
+        XCTAssertEqual(mock.lastRequest?.endpoint, "/social/posts")
         XCTAssertEqual(mock.lastRequest?.method, "GET")
         XCTAssertEqual(result.data.count, 1)
         XCTAssertEqual(result.data[0].id, "post1")
@@ -62,12 +62,12 @@ final class StatusServiceTests: XCTestCase {
         let response = PaginatedAPIResponse<[APIPost]>(
             success: true, data: [post], pagination: pagination, error: nil
         )
-        mock.stub("/posts/feed/statuses/discover", result: response)
+        mock.stub("/social/posts", result: response)
 
         let result = try await service.list(mode: .discover)
 
         XCTAssertEqual(mock.requestCount, 1)
-        XCTAssertEqual(mock.lastRequest?.endpoint, "/posts/feed/statuses/discover")
+        XCTAssertEqual(mock.lastRequest?.endpoint, "/social/posts")
         XCTAssertEqual(result.data[0].id, "discover1")
         XCTAssertEqual(result.pagination?.nextCursor, "abc")
         XCTAssertEqual(result.pagination?.hasMore, true)
@@ -78,7 +78,7 @@ final class StatusServiceTests: XCTestCase {
         let response = PaginatedAPIResponse<[APIPost]>(
             success: true, data: [], pagination: pagination, error: nil
         )
-        mock.stub("/posts/feed/statuses", result: response)
+        mock.stub("/social/posts", result: response)
 
         let result = try await service.list(mode: .friends, cursor: "somecursor", limit: 10)
 

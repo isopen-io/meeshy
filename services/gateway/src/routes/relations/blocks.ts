@@ -1,5 +1,5 @@
 import type { FastifyInstance } from 'fastify';
-import type { AggregateBlock } from '../../utils/aggregate-blocks';
+import type { AggregateBlock, CountedAggregateBlock } from '../../utils/aggregate-blocks';
 
 /** Ce qu'une route d'état remet à `GET /relations/states` (#26659) : sa lecture, son schéma, son compteur. */
 export type RelationStateBlock = AggregateBlock<{ readonly readerId: string }>;
@@ -12,7 +12,7 @@ export type PersonSettingsParams = {
 };
 
 /** Ce qu'une route `/:userId/<domaine>/settings` remet à `GET /relations/:userId/settings?include=` (#26646). */
-export type PersonSettingsBlock = AggregateBlock<PersonSettingsParams>;
+export type PersonSettingsBlock = CountedAggregateBlock<PersonSettingsParams>;
 
 export type RelationBlocks = { readonly states: RelationStateBlock; readonly personSettings: PersonSettingsBlock };
 

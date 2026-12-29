@@ -58,7 +58,7 @@ final class PostServiceTests: XCTestCase {
             pagination: CursorPagination(nextCursor: nil, hasMore: false, limit: 20),
             error: nil
         )
-        mock.stub("/posts/feed", result: expected)
+        mock.stub("/social/posts", result: expected)
 
         let result = try await service.getFeed()
 
@@ -66,7 +66,7 @@ final class PostServiceTests: XCTestCase {
         XCTAssertEqual(result.data[0].id, "post123")
         XCTAssertTrue(result.success)
         XCTAssertEqual(mock.requestCount, 1)
-        XCTAssertEqual(mock.lastRequest?.endpoint, "/posts/feed")
+        XCTAssertEqual(mock.lastRequest?.endpoint, "/social/posts")
         XCTAssertEqual(mock.lastRequest?.method, "GET")
     }
 

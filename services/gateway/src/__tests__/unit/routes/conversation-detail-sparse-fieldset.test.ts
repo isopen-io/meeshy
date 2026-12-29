@@ -112,6 +112,7 @@ function makePrisma() {
   } as any;
 }
 
+
 async function buildApp(prisma: any): Promise<FastifyInstance> {
   const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
   // Le crochet d'ETag GLOBAL, monté comme dans `server.ts` : c'est lui, et pas
@@ -495,7 +496,7 @@ describe('#26649 — l’appel en cours est servi par la fiche, comme par la lig
   });
 });
 
-describe('#26658 — lire un FAIT n’est pas ouvrir le fil : ses notifications restent non lues', () => {
+describe('#26658, #26687 — lire un FAIT n’est pas ouvrir le fil : ses notifications restent non lues', () => {
   const marksAfter = async (query: string) => {
     const app = await buildApp(makePrisma());
     const res = await app.inject({ method: 'GET', url: `/conversations/${CONV_ID}${query}` });
@@ -506,7 +507,7 @@ describe('#26658 — lire un FAIT n’est pas ouvrir le fil : ses notifications 
   // Les trois faits que les applications demandent : la réponse depuis une
   // notification (`encryptionMode`), la porte du Kernel (`isActive`), le premier
   // « @ » d'un salon (`openCommunity`). Aucune n'affiche le fil.
-  it.each(['encryptionMode', 'isActive', 'openCommunity'])(
+  it.each(['encryptionMode', 'isActive', 'openCommunity', 'title'])(
     '`?fields=%s` sert le fait et ne marque rien',
     async (field) => {
       const { status, data, calls } = await marksAfter(`?fields=${field}`);

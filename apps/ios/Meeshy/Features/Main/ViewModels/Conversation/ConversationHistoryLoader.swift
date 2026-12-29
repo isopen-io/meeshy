@@ -56,17 +56,35 @@ final class ConversationHistoryLoader: ConversationHistoryLoading {
     private let liveReceipts: LiveReceiptsContinuity
     /// Celles de la dernière fenêtre lue avec ses traductions : une langue de plus les redemande, cache chaud ou non.
     private var languagesHeld: [String]?
+    /// Les mêmes, d'une ouverture à l'autre. Un invité n'a pas de compte : il s'en tient à cette instance.
+    private let windowLanguages: HeldWindowLanguages
+    private let ownerId: @MainActor () -> String?
 
     init(
         conversationId: String, messageService: MessageServiceProviding, persistence: MessagePersistenceActor,
         liveReceipts: LiveReceiptsContinuity = .shared,
-        requestedLanguages: @escaping @MainActor () -> [String]? = { ReaderPrism.requestedLanguages() }
+        requestedLanguages: @escaping @MainActor () -> [String]? = { ReaderPrism.requestedLanguages() },
+        windowLanguages: HeldWindowLanguages = .standard,
+        ownerId: @escaping @MainActor () -> String? = { AuthManager.shared.currentUser?.id }
     ) {
         self.conversationId = conversationId
         self.messageService = messageService
         self.persistence = persistence
         self.liveReceipts = liveReceipts
         self.requestedLanguages = requestedLanguages
+        self.windowLanguages = windowLanguages
+        self.ownerId = ownerId
+    }
+
+    private func holdsTranslations(in languages: [String]?) -> Bool {
+        if let languagesHeld { return languagesHeld == languages }
+        guard let owner = ownerId() else { return true }
+        return windowLanguages.cover(languages, of: conversationId, ownerId: owner)
+    }
+
+    private func noteTranslationsHeld(in languages: [String]?, by owner: String?) {
+        languagesHeld = languages
+        if let owner, owner == ownerId() { windowLanguages.note(languages, of: [conversationId], ownerId: owner) }
     }
 
     /// Seul travail qui précède la première lecture de la fenêtre (#24171) : les messages que la NSE a
@@ -98,7 +116,8 @@ final class ConversationHistoryLoader: ConversationHistoryLoading {
     /// le rejoint ou l'ouvre (#18929) ; ce que la base tenait se lit AVANT de la graver.
     func refreshLatest(warmCache: Bool, readerPrism: [String]) async -> HistoryRefresh {
         let languages = requestedLanguages()
-        let needsTranslations = !warmCache || (languagesHeld != nil && languagesHeld != languages)
+        let owner = ownerId()
+        let needsTranslations = !warmCache || !holdsTranslations(in: languages)
         do {
             let response = try await liveReceipts.window(of: conversationId) {
                 let page = try await messageService.list(
@@ -108,7 +127,7 @@ final class ConversationHistoryLoader: ConversationHistoryLoading {
                 await persistRefreshed(page.data, readerPrism: readerPrism)
                 return page
             }
-            if needsTranslations { languagesHeld = languages }
+            if needsTranslations { noteTranslationsHeld(in: languages, by: owner) }
             return .page(response.data)
         } catch let error as MeeshyError {
             return Self.refreshOutcome(for: error)

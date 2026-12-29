@@ -26,7 +26,9 @@ import me.meeshy.sdk.model.PrivacyPreferences
 import me.meeshy.sdk.model.UserNotificationPreferences
 import me.meeshy.sdk.model.VideoQuality
 import me.meeshy.sdk.net.MeeshyApi
+import me.meeshy.sdk.net.runsWithoutReplay
 import me.meeshy.sdk.net.api.PreferencesApi
+import me.meeshy.sdk.net.api.TranslationDisplayDocument
 import me.meeshy.sdk.notModifiedResponse
 import me.meeshy.sdk.refusedResponse
 import me.meeshy.sdk.servedResponse
@@ -145,6 +147,66 @@ class PreferencesCatchUpTest {
         assertThat(rig.harness.privacyStore.preferences.value.showOnlineStatus).isFalse()
     }
 
+    private fun JsonObject.including(rules: String): JsonObject =
+        JsonObject(this + ("included" to MeeshyApi.json.parseToJsonElement("""{"translation-display":{"defaultRules":[$rules]}}""")))
+
+    private suspend fun Rig.rules() = harness.sync.translationRules().observe().first()
+
+    @Test
+    fun `les regles de traduction voyagent avec les preferences, et un 304 les confirme`() = runTest {
+        val rig = Rig(this)
+        coEvery { rig.readApi.getBlocks(null, "translation-display") } returns servedResponse(blocks().including(RULE), etag = "\"v1\"")
+        coEvery { rig.readApi.getBlocks("\"v1\"", "translation-display") } returns notModifiedResponse()
+
+        assertThat(rig.coordinator.readTranslationRules()).isTrue()
+        assertThat(rig.rules().map { it.source to it.target }).containsExactly("es" to "fr")
+        assertThat(rig.videoQuality()).isEqualTo(VideoQuality.HIGH)
+
+        advanceTimeBy(60_000)
+        assertThat(rig.coordinator.readTranslationRules()).isTrue()
+        coVerify(exactly = 1) { rig.readApi.getBlocks("\"v1\"", any()) }
+        coVerify(exactly = 2) { rig.readApi.getBlocks(any(), any()) }
+    }
+
+    @Test
+    fun `une passerelle qui ne joint pas les regles ne repond jamais d'elles, son 304 compris`() = runTest {
+        val rig = Rig(this)
+        coEvery { rig.readApi.getBlocks(null, any()) } returns servedResponse(blocks(), etag = "\"v1\"")
+        coEvery { rig.readApi.getBlocks("\"v1\"", any()) } returns notModifiedResponse()
+
+        assertThat(rig.coordinator.readTranslationRules()).isFalse()
+        advanceTimeBy(60_000)
+        assertThat(rig.coordinator.readTranslationRules()).isFalse()
+        assertThat(rig.videoQuality()).isEqualTo(VideoQuality.HIGH)
+    }
+
+    @Test
+    fun `des regles posees depuis par leur propre route ne sont plus celles que le 304 confirme`() = runTest {
+        val rig = Rig(this)
+        coEvery { rig.readApi.getBlocks(null, any()) } returns servedResponse(blocks().including(RULE), etag = "\"v1\"")
+        coEvery { rig.readApi.getBlocks("\"v1\"", any()) } returns notModifiedResponse()
+        rig.coordinator.readTranslationRules()
+        rig.harness.sync.translationRules().keepFromRoute(TranslationDisplayDocument(), etag = "\"r2\"")
+
+        advanceTimeBy(60_000)
+        assertThat(rig.coordinator.readTranslationRules()).isFalse()
+    }
+
+    @Test
+    fun `la relecture ne se rejoue pas sur un refus`() = runTest {
+        val rig = Rig(this)
+        var replayable = 0
+        coEvery { rig.readApi.getBlocks(any(), any()) } answers {
+            if (!runsWithoutReplay) replayable++
+            servedResponse(blocks(), etag = "\"v1\"")
+        }
+
+        rig.coordinator.hydrateCachedCategories()
+
+        coVerify(exactly = 1) { rig.readApi.getBlocks(any(), any()) }
+        assertThat(replayable).isEqualTo(0)
+    }
+
     @Test
     fun `une ecriture en attente garde sa valeur, et la lecture suivante rend le corps entier`() = runTest {
         val rig = Rig(this)
@@ -214,5 +276,9 @@ class PreferencesCatchUpTest {
 
         assertThat(rig.harness.audioStore.preferences.value.autoTranscribeIncoming).isFalse()
         coVerify(exactly = 2) { rig.readApi.getBlocks(any()) }
+    }
+
+    private companion object {
+        const val RULE = """{"source":"es","target":"fr","kind":"message","engine":"meeshy"}"""
     }
 }

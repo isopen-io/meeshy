@@ -11,6 +11,8 @@ public protocol PreferenceServiceProviding: Sendable {
     func getAllPreferences() async throws -> UserPreferences
     /// `GET /me/preferences?categories=…` (#26646) : seules ces catégories sont servies, les autres valent leurs défauts.
     func getPreferences(_ categories: Set<PreferenceCategory>) async throws -> UserPreferences
+    /// `GET /me/preferences?include=…` (#26646) : les préférences et ce qu'un retour dans l'app relit avec elles.
+    func getPreferencesSnapshot() async throws -> PreferencesSnapshot
     func patchPreferences<T: Encodable>(category: PreferenceCategory, body: T) async throws
     func resetPreferences(category: PreferenceCategory) async throws
     func createCategory(name: String, color: String?, icon: String?) async throws -> ConversationCategory
@@ -51,6 +53,9 @@ public protocol PreferenceServiceProviding: Sendable {
 // userPreferences,conversationPreferences}`.
 public extension PreferenceServiceProviding {
     func getPreferences(_ categories: Set<PreferenceCategory>) async throws -> UserPreferences { try await getAllPreferences() }
+    func getPreferencesSnapshot() async throws -> PreferencesSnapshot {
+        PreferencesSnapshot(preferences: try await getAllPreferences())
+    }
 
     func loadCachedCategories() async -> [ConversationCategory]? { nil }
     func revalidateCategories() async throws -> [ConversationCategory] { try await getCategories() }
@@ -139,6 +144,15 @@ public final class PreferenceService: PreferenceServiceProviding, Sendable {
         return response.data
     }
 
+    public func getPreferencesSnapshot() async throws -> PreferencesSnapshot {
+        let response: APIResponse<PreferencesSnapshot> = try await api.request(
+            MeEndpoint.preferences,
+            queryItems: [URLQueryItem(
+                name: "include", value: PreferencesSnapshot.Include.allCases.map(\.rawValue).joined(separator: ","))]
+        )
+        return response.data
+    }
+
     public func patchPreferences<T: Encodable>(category: PreferenceCategory, body: T) async throws {
         // #10716 — la route rend la catégorie entière (booléens, nombres) : seul l'accusé compte.
         let _: APIResponse<EmptySuccess> = try await api.patch(
@@ -216,12 +230,17 @@ public final class PreferenceService: PreferenceServiceProviding, Sendable {
                     URLQueryItem(name: "limit", value: String(Self.servedPreferencesPageSize))
                 ]
             )
-            let changed = response.data.prefix { Self.isChanged($0, since: watermark) }
+            let changed = Self.changed(response.data, since: watermark)
             served.append(contentsOf: changed)
             let readsOn = changed.count == Self.servedPreferencesPageSize && response.pagination?.hasMore != false
             guard readsOn else { break }
         }
         return served
+    }
+
+    /// Les premières lignes d'une page triée `updatedAt` décroissant, jusqu'à la première plus ancienne que `watermark`.
+    static func changed(_ page: [APIConversationPreferences], since watermark: Date?) -> [APIConversationPreferences] {
+        Array(page.prefix { isChanged($0, since: watermark) })
     }
 
     private static func isChanged(_ row: APIConversationPreferences, since watermark: Date?) -> Bool {

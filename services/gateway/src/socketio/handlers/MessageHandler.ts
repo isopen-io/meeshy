@@ -82,14 +82,14 @@ import type { Message } from '@meeshy/shared/types/index';
 import { broadcastNewMessage } from '../newMessage/broadcastNewMessage';
 import { buildMessageEditedCore } from '../messageEditedPayload';
 import { ErrorCode, ErrorMessages } from '@meeshy/shared/types';
-import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
+import { SERVER_EVENTS, type MessageEditData } from '@meeshy/shared/types/socketio-events';
+import { ACK_CODES, editRefusalAckCode, limitedAck, secondsUntil } from '../utils/ack-refusal';
 import { reconcileEditedMentions, type MentionResolver } from '../../services/messaging/messageMentions';
 import { editedMessageMetadata } from '../../services/messaging/editedMessageMetadata';
 import type { LinkReconciler } from '../../services/messaging/messageLinks';
 import { editedLinksFor, editSealsAtRest } from '../../services/messaging/atRestEdit';
 import {
   admitMessageEdit,
-  editRefusalCode,
   isEditRefused,
   describeEditRefusalForSocket,
 } from '../../services/messaging/messageEditAdmission';
@@ -645,31 +645,27 @@ export class MessageHandler {
    */
   async handleMessageEdit(
     socket: MeeshySocket,
-    data: { messageId: string; content: string },
+    data: MessageEditData,
     callback?: (response: SocketIOResponse) => void
   ): Promise<void> {
     try {
       const schemaValidation = validateSocketEvent(SocketMessageEditSchema, data);
       if (schemaValidation.success === false) {
-        this._sendGenericError(callback, schemaValidation.error, socket);
+        this._sendGenericError(callback, schemaValidation.error, socket, ACK_CODES.invalid);
         return;
       }
       const validated = schemaValidation.data;
 
       const userContext = this._getUserContext(socket);
       if (!userContext || !userContext.userId || userContext.isAnonymous) {
-        this._sendGenericError(callback, 'Authentication required to edit messages', socket);
+        this._sendGenericError(callback, 'Authentication required to edit messages', socket, ACK_CODES.unauthenticated);
         return;
       }
 
       const { userId } = userContext;
 
       const editBudget = await this.rateLimiter.spend(userId, SOCKET_RATE_LIMITS.MESSAGE_EDIT);
-      if (!editBudget.allowed) {
-        const secondes = Math.max(1, Math.ceil(editBudget.resetInMs / 1000));
-        this._sendGenericError(callback, `Rate limit exceeded. Please wait ${secondes} seconds.`, socket);
-        return;
-      }
+      if (!editBudget.allowed) return this._sendLimited(callback, editBudget.resetInMs, socket);
 
       // La lecture n'ENCODE plus la règle d'admission : elle filtrait
       // `sender: { userId }`, donc la ligne d'un message qu'on n'a pas écrit
@@ -729,7 +725,7 @@ export class MessageHandler {
       );
 
       if (!message) {
-        this._sendGenericError(callback, 'Message not found or you are not authorized to edit it', socket);
+        this._sendGenericError(callback, 'Message not found or you are not authorized to edit it', socket, ACK_CODES.notFound);
         return;
       }
 
@@ -756,7 +752,7 @@ export class MessageHandler {
         // `else` et s'annoncerait « vous n'êtes pas autorisé » — un refus
         // d'autorisation pour un état qui n'en est pas un, et que l'éditeur
         // corrigerait indéfiniment sans comprendre.
-        this._sendGenericError(callback, describeEditRefusalForSocket(admission.reason), socket, editRefusalCode(admission.reason));
+        this._sendGenericError(callback, describeEditRefusalForSocket(admission.reason), socket, editRefusalAckCode(admission.reason));
         return;
       }
 
@@ -768,7 +764,7 @@ export class MessageHandler {
       });
 
       if (isEditedContentRefused(contentAdmission)) {
-        this._sendGenericError(callback, EMPTY_EDIT_REFUSAL_MESSAGE, socket);
+        this._sendGenericError(callback, EMPTY_EDIT_REFUSAL_MESSAGE, socket, ACK_CODES.invalid);
         return;
       }
 
@@ -795,10 +791,10 @@ export class MessageHandler {
       // base garde le mapping qu'elle avait.
       const nextMetadata = editedMessageMetadata(message.metadata, editedLinks);
 
-      const { written, editedAt, editedBy } = await writeGuardedMessageEdit({
+      const { written, editedAt, editedBy, originalLanguage } = await writeGuardedMessageEdit({
         prisma: this.prisma,
         messageId: validated.messageId,
-        content: editedContent,
+        content: editedContent, declaredLanguage: validated.originalLanguage,
         row: message,
         admission,
         editorUserId: userId,
@@ -812,7 +808,7 @@ export class MessageHandler {
       });
 
       if (!written) {
-        this._sendGenericError(callback, 'Message not found or you are not authorized to edit it', socket);
+        this._sendGenericError(callback, 'Message not found or you are not authorized to edit it', socket, ACK_CODES.notFound);
         return;
       }
 
@@ -853,7 +849,7 @@ export class MessageHandler {
       // l'aligner sur celle du manager serait un CHANGEMENT de forme, pas un
       // ajout.
       const updatedMessage = {
-        ...buildMessageEditedCore(message as unknown as Message, {
+        ...buildMessageEditedCore({ ...message, originalLanguage } as unknown as Message, {
           conversationId: message.conversationId,
           content: editedContent,
           isEdited: true,
@@ -866,8 +862,7 @@ export class MessageHandler {
       // Trigger async retranslation — fire-and-forget, non-blocking
       const retranslationPayload = {
         id: validated.messageId,
-        content: editedContent,
-        originalLanguage: message.originalLanguage,
+        content: editedContent, originalLanguage,
         conversationId: message.conversationId,
         senderId: message.senderId,
       };
@@ -1019,7 +1014,7 @@ export class MessageHandler {
     } catch (error: unknown) {
       if (isE2eePlaintextRefusal(error)) return void this._sendGenericError(callback, error.message, socket, error.code);
       handlerLogger.error('message:edit failed', { error });
-      this._sendGenericError(callback, isServerAtRestUnavailable(error) ? error.message : 'Failed to edit message', socket, isServerAtRestUnavailable(error) ? error.code : undefined);
+      this._sendGenericError(callback, isServerAtRestUnavailable(error) ? error.message : 'Failed to edit message', socket, isServerAtRestUnavailable(error) ? error.code : ACK_CODES.internal);
     }
   }
 
@@ -1038,25 +1033,21 @@ export class MessageHandler {
     try {
       const schemaValidation = validateSocketEvent(SocketMessageDeleteSchema, data);
       if (schemaValidation.success === false) {
-        this._sendGenericError(callback, schemaValidation.error, socket);
+        this._sendGenericError(callback, schemaValidation.error, socket, ACK_CODES.invalid);
         return;
       }
       const validated = schemaValidation.data;
 
       const userContext = this._getUserContext(socket);
       if (!userContext || !userContext.userId || userContext.isAnonymous) {
-        this._sendGenericError(callback, 'Authentication required to delete messages', socket);
+        this._sendGenericError(callback, 'Authentication required to delete messages', socket, ACK_CODES.unauthenticated);
         return;
       }
 
       const { userId } = userContext;
 
       const deleteBudget = await this.rateLimiter.spend(userId, SOCKET_RATE_LIMITS.MESSAGE_DELETE);
-      if (!deleteBudget.allowed) {
-        const secondes = Math.max(1, Math.ceil(deleteBudget.resetInMs / 1000));
-        this._sendGenericError(callback, `Rate limit exceeded. Please wait ${secondes} seconds.`, socket);
-        return;
-      }
+      if (!deleteBudget.allowed) return this._sendLimited(callback, deleteBudget.resetInMs, socket);
 
       const message = await withOrphanedSenderRepair(
         { prisma: this.prisma, conversationIds: discoverConversationIdsByMessageIds(this.prisma, [validated.messageId]) },
@@ -1089,7 +1080,7 @@ export class MessageHandler {
       );
 
       if (!message) {
-        this._sendGenericError(callback, 'Message not found', socket);
+        this._sendGenericError(callback, 'Message not found', socket, ACK_CODES.notFound);
         return;
       }
 
@@ -1105,7 +1096,7 @@ export class MessageHandler {
       });
 
       if (!admission.admitted) {
-        this._sendGenericError(callback, admission.hidden ? 'Message not found' : 'You are not authorized to delete this message', socket);
+        this._sendGenericError(callback, admission.hidden ? 'Message not found' : 'You are not authorized to delete this message', socket, admission.hidden ? ACK_CODES.notFound : ACK_CODES.forbidden);
         return;
       }
       // #13142 — un message scellé au serveur se supprime pour tous par signal
@@ -1140,7 +1131,7 @@ export class MessageHandler {
       // pas du tout une fois la valeur passée.
       const deletedAt = new Date();
       if (await softDeleteMessage(this.prisma, validated.messageId, { translations: null, deletedAt }) === 'already-deleted') {
-        this._sendGenericError(callback, 'Message not found', socket);
+        this._sendGenericError(callback, 'Message not found', socket, ACK_CODES.notFound);
         return;
       }
 
@@ -1235,7 +1226,7 @@ export class MessageHandler {
       handlerLogger.debug('message:delete processed', { messageId: validated.messageId, userId, conversationId: message.conversationId });
     } catch (error: unknown) {
       handlerLogger.error('message:delete failed', { error });
-      this._sendGenericError(callback, 'Failed to delete message', socket);
+      this._sendGenericError(callback, 'Failed to delete message', socket, ACK_CODES.internal);
     }
   }
 
@@ -1515,6 +1506,12 @@ export class MessageHandler {
     };
     if (callback) callback(errorResponse);
     socket.emit(SERVER_EVENTS.ERROR, { message: error, ...(code ? { code } : {}) });
+  }
+
+  private _sendLimited(callback: ((response: SocketIOResponse) => void) | undefined, resetInMs: number, socket: MeeshySocket): void {
+    const refusal = limitedAck(`Rate limit exceeded. Please wait ${secondsUntil(resetInMs)} seconds.`, resetInMs);
+    callback?.(refusal);
+    socket.emit(SERVER_EVENTS.ERROR, { message: refusal.error, code: refusal.code });
   }
 
   private _sendGenericError(

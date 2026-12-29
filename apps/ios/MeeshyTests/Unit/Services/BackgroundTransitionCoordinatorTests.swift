@@ -136,26 +136,42 @@ final class BackgroundTransitionCoordinatorTests: XCTestCase {
     }
 
     /// #26647 — la reconnexion rattrape la liste : un delta attendu ici relirait la même fenêtre, et retiendrait les
-    /// envois en attente derrière lui.
+    /// envois en attente derrière lui. L'ordre (le filet s'abonne, PUIS les sockets se rebâtissent) est tenu par
+    /// `BackgroundSocketKeeperTests`.
     func test_resumeFromBackground_leavesTheListToTheReconnection() throws {
         let src = try sourceOf("Meeshy/Features/Main/Services/BackgroundTransitionCoordinator.swift")
-        let start = try XCTUnwrap(src.range(of: "func resumeFromBackground() async {\n        logger"))
-        let resume = String(src[start.upperBound...])
-        let follow = try XCTUnwrap(resume.range(of: "catchUp.followReconnection()"))
-        let rebuild = try XCTUnwrap(resume.range(of: "MessageSocketManager.shared.resumeFromBackground()"))
-        XCTAssertLessThan(follow.lowerBound, rebuild.lowerBound, "le filet s'abonne avant que la reconnexion ne parte")
+        XCTAssertTrue(src.contains("willRebuild: { catchUp.followReconnection() }"), "le filet s'abonne avant que la reconnexion ne parte")
+        XCTAssertTrue(src.contains("if outcome == .kept { catchUp.playNow() }"))
         XCTAssertFalse(src.contains("syncSinceLastCheckpoint"))
     }
 
-    /// #26647 — le fil ouvert d'un invité n'a plus que ce filet quand son socket tarde à revenir.
+    /// #26647 / #7059 — la grâce laisse des sockets ouverts en arrière-plan : la base ne se ferme jamais sous eux.
+    func test_everyDatabaseSuspension_cutsTheSocketsFirst() throws {
+        let src = AppSourceGuard.stripComments(try sourceOf("Meeshy/Features/Main/Services/BackgroundTransitionCoordinator.swift"))
+        let beforeEach = src.components(separatedBy: "DatabaseSuspension.suspend()").dropLast()
+        XCTAssertEqual(beforeEach.count, 2, "le chemin nominal et l'expiration")
+        for before in beforeEach {
+            XCTAssertTrue(before.suffix(700).contains("suspendSocketsUnlessCalling()"))
+        }
+    }
+
+    /// Un aller-retour pendant la regravure rebâtit les sockets : le dernier contrôle les recoupe avant la base.
+    func test_socketsRebuiltDuringTheFlush_areCutAgainBeforeTheDatabaseCloses() throws {
+        let src = AppSourceGuard.stripComments(try sourceOf("Meeshy/Features/Main/Services/BackgroundTransitionCoordinator.swift"))
+        let settle = try XCTUnwrap(src.components(separatedBy: "cache.flushAfterGrace").last)
+        let lastLook = try XCTUnwrap(settle.components(separatedBy: "guard ledger.shouldSuspend else {").dropFirst().first)
+        let beforeClosing = try XCTUnwrap(lastLook.components(separatedBy: "DatabaseSuspension.suspend()").first)
+        XCTAssertTrue(beforeClosing.contains("if !socketKeeper.areSuspended { suspendSocketsUnlessCalling() }"))
+    }
+
+    /// #26647 — le fil ouvert d'un invité n'a plus que ce filet quand son socket tarde à revenir : sa reprise passe par
+    /// `resumeSockets`, qui arme le filet avant de rebâtir.
     func test_resumeWithoutSession_armsTheFallbackBeforeTheGuestReconnects() throws {
         let src = try sourceOf("Meeshy/Features/Main/Services/BackgroundTransitionCoordinator.swift")
         let start = try XCTUnwrap(src.range(of: "func resumeWithoutSession() {"))
-        let end = try XCTUnwrap(src.range(of: "func resumeFromBackground() async {\n        logger"))
+        let end = try XCTUnwrap(src.range(of: "private func resumeSockets("))
         let resume = String(src[start.upperBound..<end.lowerBound])
-        let follow = try XCTUnwrap(resume.range(of: "catchUp.followReconnection()"))
-        let rebuild = try XCTUnwrap(resume.range(of: "MessageSocketManager.shared.connectAnonymous("))
-        XCTAssertLessThan(follow.lowerBound, rebuild.lowerBound)
+        XCTAssertTrue(resume.contains("await resumeSockets(epoch)"))
         XCTAssertTrue(resume.contains("else { return catchUp.playNow() }"), "socket gardé par un appel : aucune reconnexion")
     }
 
@@ -163,6 +179,6 @@ final class BackgroundTransitionCoordinatorTests: XCTestCase {
         let src = try sourceOf("Meeshy/Features/Main/Services/BackgroundTransitionCoordinator.swift")
         XCTAssertFalse(src.contains("guard !isTransitioning else { return }"), "la ré-entrée ne s'avale plus en silence")
         XCTAssertFalse(src.contains("generation == transitionGeneration"), "l'égalité de génération sautait la suspension d'une app repartie")
-        XCTAssertTrue(src.contains("if ledger.shouldSuspend {"))
+        XCTAssertTrue(src.contains("guard ledger.shouldSuspend else {"))
     }
 }

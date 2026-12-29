@@ -101,7 +101,7 @@ describe('le plateau de stories', () => {
     expect(o.ids()).toEqual(['a']);
   });
 
-  test('tirer pour rafraîchir relit en entier', async () => {
+  test('une relecture entière due, après un retrait refusé, part sans borne', async () => {
     const o = open([story('a')]);
     await o.start();
     await rereadWhole(o.client, { queryKey: STORIES_QUERY_PREFIX });

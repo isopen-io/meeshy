@@ -1,3 +1,4 @@
+import { isSameLanguage } from '@meeshy/shared/utils/language-normalize';
 import { messageTypeFromMimeTypes } from '@meeshy/shared/utils/attachment-message-type';
 import { transcriptTranslationTexts } from '@meeshy/shared/types/attachment-audio';
 
@@ -190,6 +191,19 @@ export const translatedLanguagesOf = (message: Message): readonly string[] => {
   }
   return languages;
 };
+
+/**
+ * Les langues où ce message EXISTE, tenues ici ou non (#26684) : le fil ne télécharge que les textes du lecteur, la
+ * passerelle dit les autres par leur code. Ce que la rangée peut MONTRER reste `translatedLanguagesOf`.
+ */
+export const knownTranslationLanguagesOf = (message: Message): readonly string[] => {
+  const held = translatedLanguagesOf(message);
+  const elsewhere = [...(message.availableLanguages ?? []), ...(message.attachments ?? []).flatMap((piece) => (kindOf(piece) === 'audio' ? (piece.availableLanguages ?? []) : []))];
+  return elsewhere.reduce<readonly string[]>((known, language) => (known.some((one) => isSameLanguage(one, language)) ? known : [...known, language]), held);
+};
+
+/** Celles qu'il faut encore lire pour tout tenir. */
+export const unheldTranslationLanguagesOf = (message: Message): readonly string[] => knownTranslationLanguagesOf(message).slice(translatedLanguagesOf(message).length);
 
 /**
  * LA LANGUE QUE LA RANGÉE SERT VRAIMENT — le TEXTE quand il y en a, sinon la

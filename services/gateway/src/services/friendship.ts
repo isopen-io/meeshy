@@ -564,22 +564,26 @@ const lignesAuMoins = (sujet: string, cran: RelationLevel) => {
  * Les LIGNES de `sujet`, pour qui les sert (« Mes cercles », #26659) : toutes, en une lecture, tant qu'elles tiennent
  * dans `limit`. Au-delà, cette lecture a coupé au hasard : on relit alors cran par cran, du Sang à la Connaissance,
  * chacun borné à `limit`, les plus récemment touchées d'abord. Une foule de Connaissances n'évince donc ni un Sang ni
- * un Proche — la règle de {@link comptesAuMoins}, qui rend des comptes et non des lignes. Coupée, la liste va du plus
+ * un Proche — la règle de {@link comptesAuMoins}, qui rend des comptes et non des lignes. Relue, la liste va du plus
  * proche au plus lointain et peut dépasser `limit` (une borne par cran) : l'appelant la rogne.
+ *
+ * `coupee` dit s'il reste des liens VIVANTS au-delà de `limit` (#26686) : chaque lecture demande une ligne de plus que
+ * la borne. Une liste qui tient juste n'est pas coupée, et des liens quittés ne la font pas dire coupée.
  */
 export async function lignesPlusProchesDabord(
   prisma: Pick<PrismaClient, 'userRelation'>,
   sujet: string,
   options: { readonly limit: number }
-): Promise<UserRelationRow[]> {
-  if (!sujet) return [];
+): Promise<{ readonly lignes: UserRelationRow[]; readonly coupee: boolean }> {
+  if (!sujet) return { lignes: [], coupee: false };
   const select = { ...LINK_SELECT, levelSince: true } as const;
+  const take = options.limit + 1;
   const toutes: UserRelationRow[] = await prisma.userRelation.findMany({
     where: { OR: [{ userLowId: sujet }, { userHighId: sujet }] },
     select,
-    take: options.limit,
+    take,
   });
-  if (toutes.length < options.limit) return toutes;
+  if (toutes.length <= options.limit) return { lignes: toutes, coupee: false };
 
   const parCran: UserRelationRow[][] = await Promise.all(
     cransDepuisLeSang('ACQUAINTANCE').map((cran) =>
@@ -587,13 +591,24 @@ export async function lignesPlusProchesDabord(
         where: lignesAuMoins(sujet, cran),
         select,
         orderBy: { updatedAt: 'desc' },
-        take: options.limit,
+        take,
       })
     )
   );
-  return [...new Map(parCran.flat().map((ligne) => [otherSide(ligne, sujet), ligne] as const)).values()].sort((a, b) =>
+  const lignes = [...new Map(parCran.flat().map((ligne) => [otherSide(ligne, sujet), ligne] as const)).values()].sort((a, b) =>
     compareRelationLevel(grantedMinimum(b), grantedMinimum(a))
   );
+  return { lignes, coupee: lignes.length > options.limit };
+}
+
+/** Ceux des `candidats` qu'AUCUNE ligne `UserRelation` ne relie à `sujet` : les amis que le rattrapage n'a pas encore écrits. */
+export async function sansLigneParmi(
+  prisma: Pick<PrismaClient, 'userRelation'>,
+  sujet: string,
+  candidats: ReadonlyArray<string>
+): Promise<string[]> {
+  const lues = await lignesParmi(prisma, sujet, candidats);
+  return candidats.filter((id) => !lues.has(id));
 }
 
 /**

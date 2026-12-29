@@ -95,6 +95,8 @@ class ConversationRepository @Inject constructor(
     identities: ConversationIdentities = ConversationIdentities.None,
     /** #24409 — où MON geste de suppression ou de fermeture, une fois répondu, inscrit le vidage du coffre e2ee. */
     private val plaintextErasures: PlaintextErasureLedger? = null,
+    /** #26651 — au retour d'une absence, les fenêtres des fils changés arrivent avec la liste. */
+    joinedWindows: ThreadWindowJoining = ThreadWindowJoining.None,
 ) {
     /** conversationId → instant this client created it ([RecentlyCreatedMerge]); guarded by itself. */
     private val recentlyCreated = mutableMapOf<String, Long>()
@@ -122,6 +124,7 @@ class ConversationRepository @Inject constructor(
         pendingGestures = OutboxPendingConversationGestures(database.outboxDao()),
         decoded = openingMemory::rememberConversations,
         identities = identities,
+        joinedWindows = joinedWindows,
     )
 
     /**

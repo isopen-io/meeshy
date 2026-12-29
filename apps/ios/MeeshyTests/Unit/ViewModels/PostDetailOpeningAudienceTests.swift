@@ -96,10 +96,15 @@ final class PostDetailOpeningAudienceTests: XCTestCase {
         XCTAssertEqual(fixture.sut.post?.postOpenCount, 5)
     }
 
-    /// Le post gardé sur l'appareil s'affiche sans être relu : il montre l'ouverture comme un post servi.
-    func test_openPost_ofAPostKeptOnTheDevice_showsTheOpening_withoutReadingIt() async throws {
-        let fixture = makeSUT(gateway: Self.announcingGateway)
-        try await CacheCoordinator.shared.feed.save([servedPost(impressions: 10, openings: 4).toFeedPost()], for: postId)
+    /// Le post que le serveur vient de dire se rouvre sans être relu (#26655) : il montre l'ouverture comme un post servi.
+    func test_openPost_ofAPostJustRead_showsTheOpening_withoutReadingIt() async throws {
+        let socket = MockSocialSocket()
+        socket.connect()
+        let reads = PublicationReads(socket: socket, reader: { ["u1"] })
+        let fixture = makeSUT(gateway: Self.announcingGateway, reads: reads)
+        let served = servedPost(impressions: 10, openings: 4)
+        try await CacheCoordinator.shared.feed.save([served.toFeedPost()], for: postId)
+        reads.settle(reads.begin(postId), served: served)
 
         await fixture.sut.openPost(postId)
         await CacheCoordinator.shared.feed.invalidate(for: postId)
@@ -159,7 +164,9 @@ final class PostDetailOpeningAudienceTests: XCTestCase {
 
     /// Fenêtre longue par défaut : un témoin qui vide la file lui-même ne doit pas croiser l'envoi de la fenêtre, qui
     /// rendrait la main avant que le lot soit parti.
-    private func makeSUT(gateway: SocialEventsReceipt, window: Duration = .seconds(60)) -> Fixture {
+    private func makeSUT(
+        gateway: SocialEventsReceipt, window: Duration = .seconds(60), reads: PublicationReads = .shared
+    ) -> Fixture {
         let service = MockPostService()
         service.recordSocialEventsResult = .success(gateway)
         let audience = AudienceEventsQueue(
@@ -171,18 +178,22 @@ final class PostDetailOpeningAudienceTests: XCTestCase {
             userIdProvider: { "u1" }, consentProvider: { true }
         )
         return Fixture(
-            sut: makeModel(service: service, audience: audience), audience: audience, service: service, tracker: tracker
+            sut: makeModel(service: service, audience: audience, reads: reads),
+            audience: audience, service: service, tracker: tracker
         )
     }
 
-    private func makeModel(service: MockPostService, audience: any AudienceEventsRecording) -> PostDetailViewModel {
+    private func makeModel(
+        service: MockPostService, audience: any AudienceEventsRecording, reads: PublicationReads = .shared
+    ) -> PostDetailViewModel {
         PostDetailViewModel(
             postService: service,
             languageProvider: MockLanguageProvider(preferredLanguages: []),
             offlineQueue: MockOfflineQueue(),
             socialSocket: MockSocialSocket(),
             openSources: DetailOpenSources(),
-            audience: audience
+            audience: audience,
+            reads: reads
         )
     }
 

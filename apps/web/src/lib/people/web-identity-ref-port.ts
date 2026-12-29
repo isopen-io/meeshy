@@ -14,13 +14,14 @@ import {
   readWithIdentityRefs,
   type IdentityRefPort,
 } from './identity-ref-read';
-import { knownPeople } from './known-people-instance';
+import { knownPeople, knownPeopleRestored } from './known-people-instance';
 
 /** Le port `identity-ref` de l'application : le cache de l'onglet, le transport de la session, le drapeau de construction. */
 export const webIdentityRefPort: IdentityRefPort = {
   enabled: identityRefAnnounced(import.meta.env),
   store: knownPeople,
   resolver: createIdentityResolver({ store: knownPeople, load: (ids) => loadPersonIdentities(httpTransport, ids) }),
+  restored: knownPeopleRestored,
 };
 
 /** La lecture d'une page de liste, chargée à la demande par `api/list-identity-refs.ts` : sous `identity-ref` avec un port, sans elle sinon. Les autres capacités partent toujours (#26643). */

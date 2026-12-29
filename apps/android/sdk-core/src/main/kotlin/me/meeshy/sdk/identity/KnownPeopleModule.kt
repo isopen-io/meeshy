@@ -76,7 +76,7 @@ internal object KnownPeopleModule {
     ): SurfaceIdentities = KnownPeopleSurfaceIdentities(
         store = store,
         resolver = resolver,
-        announce = { IdentityRefAnnouncement.isEnabled(context) },
+        announce = { IdentityRefAnnouncement.isEnabled(context) && store.knowsSomeone() },
     )
 
     /** Le cache de personnes se vide avec le compte ([me.meeshy.sdk.session.SessionTeardown.wipe]). */

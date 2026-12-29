@@ -16,7 +16,7 @@ extension ConversationSyncEngine {
     }
 
     func listeParSync() -> ConversationListDelta {
-        ConversationListDelta(api: api, client: syncDeltaOverride ?? SyncDeltaClient(baseURL: api.baseURL))
+        ConversationListDelta(api: api, client: syncDeltaOverride ?? SyncDeltaClient(baseURL: api.baseURL), threads: threadSweepStore)
     }
 
     /// LE DELTA PAR `/sync` — la collection `conversations`, le `seq` ANNONCÉ

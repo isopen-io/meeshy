@@ -53,7 +53,7 @@ final class ResumeCatchUp {
         }
     }
 
-    /// Les sockets sont restés ouverts (appel en cours) : aucune reconnexion ne viendra, le rattrapage part sans attendre
+    /// Les sockets sont restés ouverts (appel en cours, ou court passage en arrière-plan) : aucune reconnexion ne viendra, le rattrapage part sans attendre
     /// et sans retenir la suite de la reprise.
     func playNow() {
         cancel()

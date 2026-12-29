@@ -4,7 +4,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -12,6 +14,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
 import me.meeshy.sdk.audio.AudioPreferencesStore
 import me.meeshy.sdk.cache.CacheClock
+import me.meeshy.sdk.lifecycle.AccountAwaitedRead
 import me.meeshy.sdk.lifecycle.AppLifecycleHook
 import me.meeshy.sdk.model.ApplicationPreferences
 import me.meeshy.sdk.model.AudioPreferenceSyncBody
@@ -66,6 +69,7 @@ class UserPreferencesManager(
     clock: CacheClock,
     private val utcOffsetMinutes: () -> Int,
     private val debounceMillis: Long = DEBOUNCE_MILLIS,
+    accounts: Flow<String?> = emptyFlow(),
 ) : RealtimeBinding, AppLifecycleHook, PerAccountCache {
 
     private val nowMillis: () -> Long = clock::nowMillis
@@ -74,6 +78,7 @@ class UserPreferencesManager(
     private val generations = HashMap<PreferenceCategory, Int>()
     private var connectionJob: Job? = null
     private var lastFetchMillis: Long? = null
+    private val awaitedFetch = AccountAwaitedRead(accounts)
 
     private val privacySlot = CategorySlot(
         PreferenceCategory.PRIVACY, privacyStore.preferences, { privacyStore.preferences.value },
@@ -178,10 +183,14 @@ class UserPreferencesManager(
         connectionJob = null
     }
 
-    override suspend fun onAppCreate() = resumePending()
+    override suspend fun onAppCreate() {
+        scope.launch { awaitedFetch.run(::fetchFromBackend) }
+        resumePending()
+    }
 
     override suspend fun onForeground() {
         resumePending()
+        if (!sync.hasSession()) return awaitedFetch.await()
         val last = lastFetchMillis
         if (last == null || nowMillis() - last > MIN_FETCH_INTERVAL_MILLIS) fetchFromBackend()
     }
@@ -197,6 +206,7 @@ class UserPreferencesManager(
         slots.values.forEach { it.reset() }
         snapshotStore.clearAll()
         lastFetchMillis = null
+        awaitedFetch.await()
     }
 
     private suspend fun <T : Any> edit(slot: CategorySlot<T>, transform: (T) -> T) {

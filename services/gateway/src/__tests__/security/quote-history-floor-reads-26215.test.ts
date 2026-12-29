@@ -99,7 +99,7 @@ const DOORS: readonly Door[] = [
     register: (app, prisma) => {
       const { findFirst } = prisma.message;
       prisma.message.findFirst = jest.fn(async (args: Row) => (args?.select?.conversation ? { ...(await findFirst(args)), conversation: { participants: [await prisma.participant.findFirst()] } } : findFirst(args)));
-      return registerMessagesReadRoutes(app, { prisma, requiredAuth: auth } as never);
+      return registerMessagesReadRoutes(app, { prisma, requiredAuth: auth, readerAuth: auth } as never);
     },
   },
   {

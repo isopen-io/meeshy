@@ -1289,3 +1289,93 @@ describe('MessageHandler — handleMessageEdit et les liens traçables', () => {
     }));
   });
 });
+
+/** C22 (#26658) — l'accusé rend le même verdict que la route REST, et l'édition porte la langue du texte. */
+describe('MessageHandler — verdicts et langue par la socket (C22)', () => {
+  const build = () => {
+    const deps = makeDeps();
+    deps.socketToUser.set('socket-1', USER_ID);
+    deps.connectedUsers.set(USER_ID, makeSocketUser());
+    (deps.prisma.message.updateMany as jest.Mock<any>).mockResolvedValue({ count: 1 });
+    (deps.prisma.message.findFirst as jest.Mock<any>).mockResolvedValue(makeMessageRecord());
+    return { deps, handler: new MessageHandler(deps), callback: jest.fn<any>() };
+  };
+  const refusal = (callback: jest.Mock<any>) => (callback.mock.calls[0] as [{ success: boolean; code?: string; retryAfter?: number }])[0];
+  const run = async (gesture: 'edit' | 'delete', { handler, callback }: ReturnType<typeof build>) => {
+    if (gesture === 'edit') await handler.handleMessageEdit(makeSocket(), { messageId: VALID_MSG_ID, content: 'x' }, callback);
+    else await handler.handleMessageDelete(makeSocket(), { messageId: VALID_MSG_ID }, callback);
+    return refusal(callback);
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockCheckLimit.mockResolvedValue(true);
+    mockGetRateLimitInfo.mockReturnValue({ resetIn: 30000 });
+    mockValidateSocketEvent.mockReturnValue({ success: true, data: { messageId: VALID_MSG_ID, content: 'Edited content' } });
+    mockGetCacheStore.mockReturnValue({ get: mockCacheGet, set: mockCacheSet });
+    mockGetConnectedUser.mockImplementation((id: string, map: Map<string, any>) => {
+      const user = map.get(id);
+      return user ? { user, realUserId: user.id } : null;
+    });
+  });
+
+  it.each(['edit', 'delete'] as const)('%s au-delà de la limite dit combien attendre', async (gesture) => {
+    mockCheckLimit.mockResolvedValue(false);
+
+    expect(await run(gesture, build())).toMatchObject({ success: false, code: 'RATE_LIMITED', retryAfter: 30 });
+  });
+
+  it.each(['edit', 'delete'] as const)('%s d’un message disparu répond introuvable', async (gesture) => {
+    const world = build();
+    (world.deps.prisma.message.findFirst as jest.Mock<any>).mockResolvedValue(null);
+
+    expect(await run(gesture, world)).toMatchObject({ success: false, code: 'MESSAGE_NOT_FOUND' });
+  });
+
+  it.each(['edit', 'delete'] as const)('%s pendant une panne se rejoue', async (gesture) => {
+    const world = build();
+    (world.deps.prisma.message.findFirst as jest.Mock<any>).mockRejectedValue(new Error('down'));
+
+    expect(await run(gesture, world)).toMatchObject({ success: false, code: 'INTERNAL_ERROR' });
+  });
+
+  it.each(['edit', 'delete'] as const)('%s du message d’autrui est interdit', async (gesture) => {
+    const world = build();
+    (world.deps.prisma.message.findFirst as jest.Mock<any>).mockResolvedValue(
+      makeMessageRecord({ sender: { id: 'p-other', userId: 'someone-else', displayName: 'X', avatar: null } }),
+    );
+
+    expect(await run(gesture, world)).toMatchObject({ success: false, code: 'FORBIDDEN' });
+  });
+
+  it('un texte en clair dans une conversation chiffrée garde son refus propre', async () => {
+    const world = build();
+    (world.deps.prisma.message.findFirst as jest.Mock<any>).mockResolvedValue(
+      makeMessageRecord({ conversation: { ...makeMessageRecord().conversation, encryptionMode: 'e2ee' } }),
+    );
+
+    expect(await run('edit', world)).toMatchObject({ success: false, code: 'E2EE_PLAINTEXT_REFUSED' });
+  });
+
+  it('la langue déclarée est écrite, diffusée et sert de source à la retraduction', async () => {
+    mockValidateSocketEvent.mockReturnValue({ success: true, data: { messageId: VALID_MSG_ID, content: 'Hello', originalLanguage: 'en-US' } });
+    const world = build();
+    await run('edit', world);
+
+    expect(world.deps.prisma.message.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ content: 'Hello', originalLanguage: 'en' }) }),
+    );
+    const edited = emitsTo(world.deps.io, `conversation:${VALID_CONV_ID}`).find(([event]) => event === 'message:edited');
+    expect(edited?.[1]).toMatchObject({ content: 'Hello', originalLanguage: 'en' });
+    expect(world.deps.translationService.retranslateMessageAsync).toHaveBeenCalledWith(VALID_MSG_ID, expect.objectContaining({ originalLanguage: 'en' }));
+  });
+
+  it('sans langue déclarée, la colonne n’est pas réécrite', async () => {
+    const world = build();
+    await run('edit', world);
+
+    const [{ data }] = (world.deps.prisma.message.updateMany as jest.Mock<any>).mock.calls[0] as [{ data: object }];
+    expect(data).not.toHaveProperty('originalLanguage');
+    expect(world.deps.translationService.retranslateMessageAsync).toHaveBeenCalledWith(VALID_MSG_ID, expect.objectContaining({ originalLanguage: 'fr' }));
+  });
+});

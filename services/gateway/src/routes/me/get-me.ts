@@ -100,6 +100,7 @@ import { deriveOwnVoiceFields, OWN_VOICE_COLUMNS, OWN_VOICE_KEYS } from './own-v
 import { formatUserResponse, type UserResponseData } from '../auth/types';
 export { deriveOwnVoiceFields, type OwnVoiceFields } from './own-voice';
 import { OWN_CITY_COLUMNS, OWN_CITY_KEYS, ownCity, ownCityJsonSchemaProperties } from './own-city';
+import { computeETag, sendWithValidator } from '../../utils/etag';
 import { parseFieldList, parseTokenList, restrictFields } from '../../utils/sparse-fieldset';
 import type { UnifiedAuthContext, UnifiedAuthRequest } from '../../middleware/auth';
 
@@ -445,7 +446,7 @@ export async function handleGetMe(request: FastifyRequest, reply: FastifyReply):
   );
 
   if (!expand.includes('security')) {
-    sendSuccess(reply, { user: filtered });
+    sendMe(request, reply, authContext, filtered);
     return;
   }
 
@@ -454,7 +455,39 @@ export async function handleGetMe(request: FastifyRequest, reply: FastifyReply):
       ? await loadSecuritySummary(request.server.prisma, authContext.userId)
       : NO_SECURITY;
 
-  sendSuccess(reply, { user: { ...filtered, security } });
+  sendMe(request, reply, authContext, { ...filtered, security });
+}
+
+/**
+ * Ce que l'ouverture même de l'application fait bouger (C18, #26652) : la
+ * présence, et l'`updatedAt` que sa seule écriture avance. Un invité n'a pas de
+ * ligne `User` : ses dates sont celles de la requête, `createdAt` compris.
+ */
+const ME_FIELDS_OUTSIDE_VALIDATOR: ReadonlySet<string> = new Set(['isOnline', 'lastActiveAt', 'updatedAt']);
+const GUEST_ME_FIELDS_OUTSIDE_VALIDATOR: ReadonlySet<string> = new Set([...ME_FIELDS_OUTSIDE_VALIDATOR, 'createdAt']);
+
+/**
+ * L'ETag de `GET /me` : FAIBLE (le corps garde ces champs, seul le validateur
+ * les ignore) et salé par l'identité du porteur — deux comptes qui partagent un
+ * cache de navigateur ne se valident jamais l'un l'autre. Qui demande
+ * lui-même un de ces champs par `?fields=` veut leur fraîcheur : ils comptent.
+ */
+export function meETag(
+  authContext: Pick<UnifiedAuthContext, 'type' | 'userId'>,
+  user: Readonly<Record<string, unknown>>,
+  fields?: readonly string[],
+): string {
+  const ignored = authContext.type === 'user' ? ME_FIELDS_OUTSIDE_VALIDATOR : GUEST_ME_FIELDS_OUTSIDE_VALIDATOR;
+  const validated = Object.fromEntries(
+    Object.entries(user).filter(([field]) => !ignored.has(field) || fields?.includes(field) === true),
+  );
+  return `W/${computeETag({ validator: 'me', holder: authContext.userId ?? null, user: validated })}`;
+}
+
+function sendMe(request: FastifyRequest, reply: FastifyReply, authContext: UnifiedAuthContext, user: Record<string, unknown>): void {
+  const fields = parseFieldsParam((request.query as MeQuerystring | undefined)?.fields);
+  if (sendWithValidator(request, reply, meETag(authContext, user, fields)) === 'not-modified') return;
+  sendSuccess(reply, { user });
 }
 
 // ─── Débit : 600/min PAR COMPTE (critère 5 de #4178) ───────────────────────

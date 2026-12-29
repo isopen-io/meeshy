@@ -266,7 +266,7 @@ final class SurfaceIdentityHydrationTests: XCTestCase {
 
     func test_postServiceGetFeed_reducedPage_servesTheKnownAuthor() async throws {
         let api = MockAPIClient()
-        api.stubWire("/posts/feed", json: "{\"success\":true,\"data\":[\(reducedPost)]}")
+        api.stubWire("/social/posts", json: "{\"success\":true,\"data\":[\(reducedPost)]}")
         let cache = makeCache([ada(), KnownPerson(id: "bob", name: "Bob", username: "bob", avatarURL: nil, ring: nil,
                                                   identityVersion: "v-bob")])
         let service = PostService(api: api, identities: makeSUT(cache: cache))

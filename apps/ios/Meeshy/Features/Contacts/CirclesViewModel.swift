@@ -53,9 +53,12 @@ final class CirclesViewModel: ObservableObject {
     private let now: () -> Date
     private let linksStore: @concurrent @Sendable () async -> GRDBCacheStore<String, RelationLink>
     private var revalidationTask: Task<Void, Never>?
+    /// Les demandes en attente de personnes hors de mes cercles : une montée peut les y faire entrer.
+    private var requestsOutsideCircles: [FriendRequest] = []
     /// Chaque réponse et chaque retrait locaux : une lecture partie avant ne les défait pas.
     private var raiseEdits = 0
     private var levelSubscription: AnyCancellable?
+    private var gestureSubscription: AnyCancellable?
     /// « Mes proches » (#19524) : ce que l'écran vient de servir part au widget et au raccourci Talkie.
     private let publishClosePeople: @MainActor ([RelationLink], [String: CirclePerson]) -> Void
 
@@ -72,6 +75,7 @@ final class CirclesViewModel: ObservableObject {
         now: @escaping () -> Date = { Date() },
         linksStore: @escaping @concurrent @Sendable () async -> GRDBCacheStore<String, RelationLink> = CirclesLinkStore.live,
         levelEvents: AnyPublisher<RelationLevelRaisedEvent, Never> = RelationEvents.levelRaised,
+        ownGestures: AnyPublisher<OwnRelationGesture, Never> = OwnRelationGestures.applied,
         publishClosePeople: @escaping @MainActor ([RelationLink], [String: CirclePerson]) -> Void = { _, _ in }
     ) {
         self.publishClosePeople = publishClosePeople
@@ -87,6 +91,8 @@ final class CirclesViewModel: ObservableObject {
         self.linksStore = linksStore
         levelSubscription = levelEvents
             .relay(through: OrderedEventLane()) { [weak self] event in await self?.receive(levelRaised: event) }
+        gestureSubscription = ownGestures
+            .relay(through: OrderedEventLane()) { [weak self] gesture in await self?.receive(gesture) }
     }
 
     nonisolated deinit {
@@ -201,9 +207,14 @@ final class CirclesViewModel: ObservableObject {
     }
 
     private func loadCircles(forceNetwork: Bool) async {
-        let relations = self.relations
         let edits = raiseEdits
         async let pending = pendingRequests()
+        await loadLinks(forceNetwork: forceNetwork)
+        placeRaises(await pending, since: edits)
+    }
+
+    private func loadLinks(forceNetwork: Bool) async {
+        let relations = self.relations
         let store = await linksStore()
         let loader = CacheFirstLoader(store: store, key: Self.cacheKey, networkMonitor: networkMonitor)
         revalidationTask?.cancel()
@@ -223,7 +234,21 @@ final class CirclesViewModel: ObservableObject {
         await revalidationTask?.value
         await resolveMissingPeople()
         publishClosePeople(links, people)
-        placeRaises(await pending, since: edits)
+    }
+
+    /// Mon geste, fait sur un autre de mes appareils et déjà écrit au cache (#19366) : l'écran ouvert s'y repeint. Une
+    /// liste qui porte déjà ce niveau ne bouge pas ; seule une copie périmée part au réseau.
+    func receive(_ gesture: OwnRelationGesture) async {
+        guard loadState != .idle else { return }
+        switch gesture {
+        case .lowered(let event):
+            guard let row = links.first(where: { $0.userId == event.userId }), row.lowered(by: event) != row else { return }
+        case .blocked(let userId):
+            guard links.contains(where: { $0.userId == userId }) else { return }
+        case .unblocked:
+            break
+        }
+        await loadLinks(forceNetwork: false)
     }
 
     private func resolveMissingPeople() async {
@@ -245,6 +270,25 @@ final class CirclesViewModel: ObservableObject {
         let waiting = pending.filter { $0.status == "pending" }
         incomingRaises = waiting.filter { linked.contains($0.senderId) }
         outgoingRaises = waiting.filter { linked.contains($0.receiverId) }
+        requestsOutsideCircles = waiting.filter { !linked.contains($0.senderId) && !linked.contains($0.receiverId) }
+        // Lue avant une montée, la réponse porte encore la demande que cette montée a soldée.
+        settleRaises()
+    }
+
+    /// Les demandes telles que les liens les laissent : une demande pour un niveau atteint est soldée, celle d'une
+    /// personne qui vient d'entrer dans mes cercles y paraît.
+    private func settleRaises() {
+        let levels = Dictionary(visibleLinks.map { ($0.userId, $0.effectiveLevel) }, uniquingKeysWith: max)
+        func isOpen(_ request: FriendRequest, with userId: String) -> Bool {
+            guard let level = levels[userId], let requested = request.requestedLevel else { return true }
+            return requested > level
+        }
+        let entered = requestsOutsideCircles.filter { levels[$0.senderId] != nil || levels[$0.receiverId] != nil }
+        let incoming = (incomingRaises + entered.filter { levels[$0.senderId] != nil }).filter { isOpen($0, with: $0.senderId) }
+        let outgoing = (outgoingRaises + entered.filter { levels[$0.receiverId] != nil }).filter { isOpen($0, with: $0.receiverId) }
+        requestsOutsideCircles.removeAll { request in entered.contains { $0.id == request.id } }
+        if incoming != incomingRaises { incomingRaises = incoming }
+        if outgoing != outgoingRaises { outgoingRaises = outgoing }
     }
 
     private func loadConfig() async {
@@ -351,17 +395,22 @@ final class CirclesViewModel: ObservableObject {
 
     // MARK: - Événements du lien
 
-    /// Le niveau effectif a monté : ma demande est soldée, on relit les cercles — pas les noms des niveaux, qu'une montée
-    /// ne change pas.
+    /// Le niveau effectif a monté : le lien et les demandes soldées bougent tout de suite, et seuls les liens se relisent
+    /// (la progression du nouveau cran) — ni les demandes, ni les noms des niveaux (#26653).
     func receive(levelRaised event: RelationLevelRaisedEvent) async {
         pendingTargets[event.userId] = nil
-        await loadCircles(forceNetwork: true)
+        links = links.map { $0.userId == event.userId ? $0.raised(to: event.level) : $0 }
+        settleRaises()
+        await loadLinks(forceNetwork: true)
+        settleRaises()
     }
 
-    /// Le rituel s'est refermé (scellé ou abandonné) : la feuille part, les cercles se relisent.
+    /// Le rituel s'est refermé (scellé ou abandonné) : la feuille part, les liens se relisent, et le Sang atteint solde
+    /// sa demande.
     func ritualFinished() async {
         ritualTarget = nil
-        await loadCircles(forceNetwork: true)
+        await loadLinks(forceNetwork: true)
+        settleRaises()
     }
 }
 

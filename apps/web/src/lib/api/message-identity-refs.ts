@@ -22,7 +22,9 @@ export function readMessagePage(
   read: (headers: ListHeaders) => Promise<ApiResult<readonly Message[]>>,
 ): Promise<ApiResult<readonly Message[]>> {
   if (deps.identityRefs === undefined && deps.transport !== httpTransport) return read({});
-  return import('@/lib/people/web-identity-ref-port').then(({ readMessagesWithIdentityRefs, webIdentityRefPort }) =>
-    readMessagesWithIdentityRefs(deps.identityRefs ?? webIdentityRefPort, read),
+  /* Le morceau introuvable (hors ligne après une mise à jour) laisse la lecture partir entière, comme avant. */
+  return import('@/lib/people/web-identity-ref-port').then(
+    ({ readMessagesWithIdentityRefs, webIdentityRefPort }) => readMessagesWithIdentityRefs(deps.identityRefs ?? webIdentityRefPort, read),
+    () => read({}),
   );
 }

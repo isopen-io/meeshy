@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import me.meeshy.sdk.cache.CacheResult
 import me.meeshy.sdk.cache.valueOrNull
 import me.meeshy.sdk.model.appearance.AppearancePackDomain
 import me.meeshy.sdk.model.pack.PackDomain
@@ -112,7 +113,7 @@ class PublisherShopsViewModel @Inject constructor(
             repository.shops(slug, onSyncError = { loadFailed.value = true }).collect { result ->
                 result.valueOrNull?.let { shops ->
                     served.value = shops
-                    loadFailed.value = false
+                    loadFailed.value = result is CacheResult.Failed
                     prepare(shops)
                 }
             }

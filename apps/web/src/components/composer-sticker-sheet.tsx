@@ -14,8 +14,10 @@ import { InfoHintButton, InfoHintText, useInfoHint } from './info-hint';
 import { MeeshyButton } from './kit/meeshy-button';
 import { Sheet } from './sheet';
 import { FavoriteStar } from './sticker-favorite-star';
+import type { PickedGif } from './composer-gif-panel';
 import { unwrap } from '@/lib/api/client';
 import { apiDeps } from '@/lib/api/deps';
+import { gifSource, type GifSource } from '@/lib/api/gif-source';
 import { attachmentSrc } from '@/lib/api/media-url';
 import { DEFAULT_INSTALLED_PACKS, INSTALLED_PACKS_QUERY_KEY, PACKS_STALE_TIME, loadInstalledPacks } from '@/lib/api/sticker-packs';
 import {
@@ -98,7 +100,7 @@ const CATALOGUE_TAB = 'meeshy:catalogue';
  * La puce « GIF » (#23058, décision du porteur du 2026-12-09) : le GIF n'a ni
  * tuile ni feuille à lui, il vit ici, après « Personnalisés » et avant la
  * boutique, comme sur iOS. Elle n'existe que si l'hôte sait envoyer un GIF
- * (`onPickGif`, loi 4) ; son id porte un deux-points, comme le catalogue.
+ * (`onPickGif`, loi 4) et si la passerelle sert KLIPY au web (#26642) ; son id porte un deux-points, comme le catalogue.
  */
 const GIF_TAB = 'meeshy:gif';
 const NO_TEMPLATES: readonly string[] = [];
@@ -112,6 +114,20 @@ const tabsOf = (packs: readonly StickerPackDetail[], gifs: boolean): readonly St
   'shop',
 ];
 
+/** Sans verdict encore, pas de puce : elle paraît une fois servie, jamais l'inverse. */
+function useGifsOffered(gifs: GifSource, wanted: boolean): boolean {
+  const [offered, setOffered] = useState(false);
+  useEffect(() => {
+    if (!wanted) return undefined;
+    let live = true;
+    void gifs.offered().then((served) => live && setOffered(served));
+    return () => {
+      live = false;
+    };
+  }, [gifs, wanted]);
+  return wanted && offered;
+}
+
 /** Ce que la feuille rend à l'hôte : l'image à joindre et le descripteur du champ `sticker`. */
 export type PickedSticker = { readonly file: File; readonly sticker: MessageSticker };
 
@@ -124,6 +140,7 @@ export function ComposerStickerSheet({
   draft = '',
   onPick,
   onPickGif,
+  gifs = gifSource,
   onClose,
   fileDeps,
 }: {
@@ -134,7 +151,9 @@ export function ComposerStickerSheet({
   /** Le sticker CHOISI et son image — l'hôte l'envoie tel quel. */
   readonly onPick: (picked: PickedSticker) => void;
   /** Le GIF CHOISI dans la puce « GIF » (#23058) — ABSENT ⇒ PAS DE PUCE (loi 4). */
-  readonly onPickGif?: (file: File) => void;
+  readonly onPickGif?: (picked: PickedGif) => void;
+  /** TÉMOIN : d'où viennent les GIF ; un service non servi au web retire la puce (#26642). */
+  readonly gifs?: GifSource;
   readonly onClose: () => void;
 }) {
   const language = currentInterfaceLanguage();
@@ -172,7 +191,8 @@ export function ComposerStickerSheet({
     placeholderData: DEFAULT_INSTALLED_PACKS,
   });
   const packs = installed.data ?? DEFAULT_INSTALLED_PACKS;
-  const tabs = tabsOf(packs, onPickGif !== undefined);
+  const gifsOffered = useGifsOffered(gifs, onPickGif !== undefined);
+  const tabs = tabsOf(packs, gifsOffered);
   const tab = tabs.includes(chosenTab) ? chosenTab : 'mine';
   const pack = packs.find((candidate) => candidate.slug === tab);
   /* Les packs des tiers qui ont un sticker épinglé ; ceux de Mee et Meo passent par leurs favoris `mee`. */
@@ -350,7 +370,7 @@ export function ComposerStickerSheet({
           </div>
         ) : tab === GIF_TAB && onPickGif !== undefined ? (
           <Suspense fallback={MEE_FALLBACK}>
-            <GifPanel onPick={onPickGif} />
+            <GifPanel onPick={onPickGif} load={gifs.page} reportShare={gifs.reportShare} />
           </Suspense>
         ) : tab === 'shop' ? (
           <div className="px-4 pb-4">

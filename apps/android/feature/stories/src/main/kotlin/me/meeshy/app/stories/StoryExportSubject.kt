@@ -18,8 +18,24 @@ data class StoryExportScene(val subject: StoryExportSubject, val slide: StorySli
         private const val VIDEO = "video"
 
         fun of(item: StoryItem, slide: StorySlideView, apiBaseUrl: String?): StoryExportScene =
-            StoryExportScene(StoryExportSubject.of(item, slide, apiBaseUrl), slide)
+            StoryExportScene(StoryExportSubject.of(item, slide, apiBaseUrl), slide.withOriginalImages(item, apiBaseUrl))
     }
+}
+
+/**
+ * La projection telle qu'elle s'EXPORTE (#26656) : le lecteur peint la variante à la taille de l'écran, la vidéo enregistrée
+ * ou partagée peint le fichier d'origine que [item] porte encore.
+ */
+internal fun StorySlideView.withOriginalImages(item: StoryItem, apiBaseUrl: String?): StorySlideView {
+    val originals = item.media.flatMap { piece ->
+        val original = piece.url?.let { resolveMediaUrl(it, apiBaseUrl) } ?: return@flatMap emptyList()
+        piece.imageVariants.map { resolveMediaUrl(it.url, apiBaseUrl) to original }
+    }.toMap()
+    if (originals.isEmpty()) return this
+    return copy(
+        imageUrl = imageUrl?.let { originals[it] ?: it },
+        foregroundMedia = foregroundMedia.map { layer -> originals[layer.url]?.let { layer.copy(url = it) } ?: layer },
+    )
 }
 
 /**

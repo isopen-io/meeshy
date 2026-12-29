@@ -258,6 +258,8 @@ export type MappedMessageRow = MessageProtectionRow & {
   attachments?: readonly CleanedAttachment[] | null;
   _count?: unknown;
   translations?: unknown;
+  /** C17 — présent sous `?languages=` seulement. */
+  availableLanguages?: readonly string[];
   replyTo?: unknown;
   location?: unknown;
   sticker?: unknown;

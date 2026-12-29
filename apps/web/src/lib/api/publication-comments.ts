@@ -32,6 +32,7 @@ import { dailyGestureLimitOf, type DailyGestureLimit } from './daily-gesture-lim
 import { rereadsItsHead } from './head-reread';
 import { outcomeOf } from './outcome';
 import { postQueryKey } from './publication-detail';
+import { readsUnderItsRoom } from './publication-freshness';
 import { STORY_FEED_QUERY_KEY, storyPostQueryKey, type StoryFeedPost } from './stories';
 import { mergedTranslations, nonEmpty, translationDeliveryOf } from './translation-delivery';
 
@@ -689,7 +690,7 @@ export function sendComment(
  * (même motif que `feedInfiniteOptions`) : un appelant qui veut les pages
  * brutes (l'insertion optimiste) les a, celui qui veut la liste aplatie
  * compose `flattenCommentPages`. */
-export function commentsInfiniteOptions(deps: CommentDeps & { readonly postId: string }) {
+export function commentsInfiniteOptions(deps: CommentDeps & { readonly postId: string }, now?: () => number) {
   type Reading = { readonly pageParam?: CommentPageParam; readonly signal?: AbortSignal | undefined; readonly client?: QueryClient | undefined };
   const readPage = async ({ pageParam, signal, client }: Reading) => {
     const startedAt = Date.now();
@@ -706,11 +707,15 @@ export function commentsInfiniteOptions(deps: CommentDeps & { readonly postId: s
   return {
     queryKey: commentsQueryKey(deps.postId),
     queryFn: readPage,
-    persister: rereadsItsHead<CommentPage, PostComment>({
-      readHead: (signal, client) => readPage({ signal, client }),
-      rowsOf: ({ comments }) => comments,
-      withRows: (page, comments) => ({ ...page, comments }),
-    }),
+    persister: readsUnderItsRoom(
+      deps.postId,
+      rereadsItsHead<CommentPage, PostComment>({
+        readHead: (signal, client) => readPage({ signal, client }),
+        rowsOf: ({ comments }) => comments,
+        withRows: (page, comments) => ({ ...page, comments }),
+        now,
+      }),
+    ),
     initialPageParam: undefined as CommentPageParam,
     getNextPageParam: nextCommentCursor,
   };

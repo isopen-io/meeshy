@@ -13,7 +13,7 @@ export const CORS_METHODS = 'GET,HEAD,PUT,PATCH,POST,DELETE';
  * d'un 503 ou d'un 429 : non exposés, le web rejoue à l'aveugle (#26642).
  * `X-Feed-Request-Id` désigne la page d'un fil relu en 304, que le navigateur rend avec son corps d'avant (#26655).
  */
-export const CORS_EXPOSED_HEADERS = 'ETag, Retry-After, X-RateLimit-Remaining, X-RateLimit-Reset, X-Feed-Request-Id';
+export const CORS_EXPOSED_HEADERS = 'ETag, Retry-After, X-RateLimit-Remaining, X-RateLimit-Reset, X-Feed-Request-Id, X-Relations-Truncated';
 
 /**
  * Durée de garde d'un pré-vol (#26642). Sans elle, le navigateur oublie son autorisation après 5 s et redouble chaque

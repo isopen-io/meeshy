@@ -33,12 +33,13 @@ export const FRIEND_SUGGESTIONS_QUERY_KEY = [...FRIENDS_QUERY_PREFIX, 'suggestio
  * nourrit, relues à chaque (ré)authentification (`CATCH_UP_FAMILIES`, `socket.ts`) :
  *
  * - les DEMANDES : `friend-request:new`, `:cancelled`, `:accepted`, `:rejected` ;
- * - les CERCLES, porte de montée comprise : les quatre mêmes, et `relation:level-raised`.
+ * - les CERCLES, porte de montée comprise : les quatre mêmes, et `relation:level-raised` ;
+ * - les BLOQUÉS : `user:blocked-by-me` et `:unblocked-by-me`, mes gestes faits ailleurs (#19366).
  *
- * Les SUGGESTIONS (une fournée par jour) et les BLOQUÉS (mes propres gestes ; aucun événement écouté) n'y sont pas :
- * ils se relisent à leur fenêtre de cinq minutes, comme sur iOS et Android, où aucune reconnexion ne les relit. Une
+ * Les SUGGESTIONS (une fournée par jour) n'y sont pas : elles se relisent à leur fenêtre de cinq minutes, comme sur iOS
+ * et Android, où aucune reconnexion ne les relit. Une
  * personne liée ou demandeuse pendant la coupure quitte les suggestions par les demandes et les cercles
  * (`suggestedPeopleOf`), et n'y revient pas quand on lui répond (`suggestionsAnsweredBy`, `friend-actions.ts`).
  * `socket-friends-catch-up.test.ts` exige une décision pour toute branche neuve.
  */
-export const FRIENDS_CATCH_UP_ROOTS = [FRIEND_REQUESTS_QUERY_ROOT, RELATION_LINKS_QUERY_KEY] as const;
+export const FRIENDS_CATCH_UP_ROOTS = [FRIEND_REQUESTS_QUERY_ROOT, RELATION_LINKS_QUERY_KEY, BLOCKED_USERS_QUERY_KEY] as const;

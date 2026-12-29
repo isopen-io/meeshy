@@ -15,7 +15,6 @@ import me.meeshy.sdk.model.story.StoryGroupIntro
 class StoryGroupIntroResolver(
     private val cachedProfile: suspend (String) -> MeeshyUser?,
     private val fetchProfile: suspend (String) -> MeeshyUser?,
-    private val storeProfile: suspend (MeeshyUser, String) -> Unit,
     private val moods: suspend () -> List<StatusEntry>,
     private val nowMillis: () -> Long,
 ) {
@@ -26,10 +25,7 @@ class StoryGroupIntroResolver(
         var intro = StoryGroupIntro.placeholder(userId, name)
         safely { cachedProfile(userId) }?.let { intro = intro.withProfile(it) }
         if (intro.needsProfile) {
-            safely { fetchProfile(userId) }?.let { fetched ->
-                intro = intro.withProfile(fetched)
-                safely { storeProfile(fetched, userId) }
-            }
+            safely { fetchProfile(userId) }?.let { intro = intro.withProfile(it) }
         }
         return moodOf(userId)?.let { intro.withMood(it.moodEmoji, it.content) } ?: intro
     }

@@ -10,6 +10,7 @@ import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.CursorPagination
 import me.meeshy.sdk.model.MessagesApiResponse
+import me.meeshy.sdk.model.ReadStatusSummary
 import me.meeshy.sdk.model.sync.LiveReceiptsContinuity
 import me.meeshy.sdk.net.api.MessageApi
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -99,6 +100,64 @@ class MessageWindowLiveReceiptsTest {
         repeat(3) { repo.refresh(CONVERSATION) }
 
         assertThat(gateway.validators).containsExactly(null, gateway.etag, gateway.etag).inOrder()
+    }
+
+    private fun thread(vararg authors: String) = authors.mapIndexed { index, author ->
+        ApiMessage(id = "m${index + 1}", conversationId = CONVERSATION, senderId = author, content = "salut", createdAt = "2026-06-01T10:0$index:00Z")
+    }
+
+    /** The validators sent by an opening, then by a reopening once each of [heard] (message, readers) was summed up. */
+    private suspend fun MessageCollaboratorHarness.openedAgainAfter(
+        served: List<ApiMessage>,
+        vararg heard: Pair<String, Int>,
+    ): LiveReceiptsGateway {
+        val gateway = LiveReceiptsGateway(served)
+        val repo = repository(gateway, LiveReceiptsContinuity().apply { connected() })
+        repo.refresh(CONVERSATION)
+        heard.forEach { (id, readers) ->
+            repo.applyReadStatusSummary(
+                CONVERSATION,
+                ReadStatusSummary(totalMembers = 3, deliveredCount = readers, readCount = readers, messageId = id),
+                "me",
+            )
+        }
+        gateway.served = served.map { row -> heard.maxOf { it.second }.let { row.copy(readCount = it, deliveredCount = it) } }
+        repo.refresh(CONVERSATION)
+        return gateway
+    }
+
+    /** #26651 — a batch the gateway sums up by its last message leaves my older ones behind: the window repairs them, once. */
+    @Test
+    fun `when only the last of my messages was summed up, the window is read in full once and the older tick catches up`() =
+        runHarnessTest { harness ->
+            val gateway = harness.openedAgainAfter(thread("me", "me"), "m2" to 2)
+
+            assertThat(gateway.validators).containsExactly(null, null).inOrder()
+            assertThat(harness.cachedMessage("m1").readCount).isEqualTo(2)
+        }
+
+    @Test
+    fun `when the last message is someone else's, only the other readers count`() = runHarnessTest { harness ->
+        val behind = harness.openedAgainAfter(thread("me", "other"), "m2" to 2)
+        assertThat(behind.validators).containsExactly(null, null).inOrder()
+    }
+
+    @Test
+    fun `my own reading of someone else's message keeps the validator`() = runHarnessTest { harness ->
+        val gateway = harness.openedAgainAfter(thread("me", "other"), "m2" to 1)
+        assertThat(gateway.validators).containsExactly(null, gateway.etag).inOrder()
+    }
+
+    @Test
+    fun `when each message was summed up, in any order, the validator leaves`() = runHarnessTest { harness ->
+        val gateway = harness.openedAgainAfter(thread("me", "me"), "m2" to 2, "m1" to 2)
+        assertThat(gateway.validators).containsExactly(null, gateway.etag).inOrder()
+    }
+
+    @Test
+    fun `an older message of someone else shows no tick and costs no reading`() = runHarnessTest { harness ->
+        val gateway = harness.openedAgainAfter(thread("other", "me"), "m2" to 2)
+        assertThat(gateway.validators).containsExactly(null, gateway.etag).inOrder()
     }
 
     @Test

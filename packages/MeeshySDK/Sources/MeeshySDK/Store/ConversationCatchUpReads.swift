@@ -5,8 +5,9 @@ import Combine
 ///
 /// Un par activation, donc par session ouverte : rien de ce qu'un compte a lu ne dispense le suivant de lire.
 final class ConversationCatchUpReads: Sendable {
-    /// Rend `true` quand le geste a RÉPONDU ; un échec laisse la lecture due.
-    typealias Perform = @Sendable @concurrent (ConversationWindowCatchUp) async -> Bool
+    /// Rend `true` quand le geste a RÉPONDU ; un échec laisse la lecture due. `since` : une réponse demandée depuis
+    /// cet instant, par qui que ce soit, a vu tout ce qui est à rattraper.
+    typealias Perform = @Sendable @concurrent (_ gesture: ConversationWindowCatchUp, _ since: Date) async -> Bool
 
     private struct Deferred: Sendable {
         let gesture: ConversationWindowCatchUp
@@ -52,11 +53,13 @@ final class ConversationCatchUpReads: Sendable {
     }
 
     /// Dans l'ordre de la liste. Une écriture en file part toujours ; une lecture ne part que si elle est due.
-    func play(_ gestures: [ConversationWindowCatchUp]) async {
+    /// `since` : l'ouverture de la connexion qui le demande ; sinon maintenant.
+    func play(_ gestures: [ConversationWindowCatchUp], since opening: Date? = nil) async {
+        let since = opening ?? now()
         var waiting: [Deferred] = []
         for gesture in gestures {
             guard gesture.isRead else {
-                _ = await perform(gesture)
+                _ = await perform(gesture, since)
                 continue
             }
             let instant = now()
@@ -66,7 +69,7 @@ final class ConversationCatchUpReads: Sendable {
             case .later(let due):
                 waiting.append(Deferred(gesture: gesture, due: due))
             case .now:
-                guard await perform(gesture) else { continue }
+                guard await perform(gesture, since) else { continue }
                 coverage.mutate { $0.answered(gesture, askedAt: instant) }
             }
         }

@@ -308,7 +308,8 @@ export function uploadedByRank(count: number, batch: UploadedBatch): readonly (A
  * jamais un envoi amputé. Seuls les fichiers non gardés sont en cause : quand
  * l'un d'eux est une photo HEIC refusée pour son type, le format est nommé par
  * `UPLOAD_FORMAT_REFUSED`, et un `415` sur ce lot aussi. Quand la réponse ne
- * dit pas lesquels manquent, tout le lot est en cause. Tout autre échec
+ * dit pas lesquels manquent, tout le lot est en cause ; quand elle le dit, le
+ * premier est nommé (`fileName`). Tout autre échec
  * traverse inchangé.
  */
 export function uploadShortfall(
@@ -323,8 +324,13 @@ export function uploadShortfall(
   const namesTheLost = served.some((piece) => piece !== undefined);
   const refusedForItsType = (rank: number): boolean =>
     !namesTheLost || result.data.failed?.find(({ index }) => index === rank)?.code === UNSUPPORTED_MEDIA_TYPE_CODE;
+  const lostRank = namesTheLost ? files.findIndex((_, rank) => served[rank] === undefined) : -1;
+  const lost = files[lostRank];
+  const named = lost === undefined ? {} : { fileName: lost.name };
+  const code = result.data.failed?.find(({ index }) => index === lostRank)?.code;
+  const why = code === undefined ? '' : ` (${code})`;
   const formatRefused = files.some((file, rank) => served[rank] === undefined && isHeifFamily(file) && refusedForItsType(rank));
   return formatRefused
-    ? { ok: false, status: 200, error: 'Format de photo refusé par la passerelle', code: UPLOAD_FORMAT_REFUSED }
-    : { ok: false, status: 200, error: 'Lot de pièces jointes incomplet', code: 'UPLOAD_PARTIAL' };
+    ? { ok: false, status: 200, error: `Format de photo refusé par la passerelle${why}`, code: UPLOAD_FORMAT_REFUSED, ...named }
+    : { ok: false, status: 200, error: `Lot de pièces jointes incomplet${why}`, code: 'UPLOAD_PARTIAL', ...named };
 }

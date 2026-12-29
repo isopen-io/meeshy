@@ -2,6 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import { normalizeLanguageForDedup } from '@meeshy/shared/utils/language-normalize';
 import { createStore } from 'zustand/vanilla';
 
+import { mayPersistConversationContent } from '@/lib/end-to-end-regime-ledger';
 import { currentInterfaceLanguage, subscribeInterfaceLanguage } from '@/lib/interface-language';
 import { resolveReaderLanguages } from '@/lib/reader';
 
@@ -69,8 +70,12 @@ const askedBy = (session: SessionState): Readonly<Record<string, readonly string
   return session.status === 'authenticated' && asked.identity === session.user.id ? asked.byConversation : {};
 };
 
-/** Les langues que les fenêtres de cette conversation demandent ; sans conversation, celles du compte. */
+/**
+ * Les langues que les fenêtres de cette conversation demandent ; sans conversation, celles du compte. Un fil chiffré de bout
+ * en bout part sans filtre (#26684) : personne ne retraduira ses messages d'avant, il garde tout ce qui en existe.
+ */
 export function currentThreadLanguages(conversationId?: string): ThreadLanguages {
+  if (conversationId !== undefined && !mayPersistConversationContent(conversationId)) return null;
   const { session } = sessionStore.getState();
   const asked = conversationId === undefined ? [] : (askedBy(session)[conversationId] ?? []);
   return threadLanguagesOf({ session, deviceLocale: currentDeviceLocale(), interfaceLanguage: currentInterfaceLanguage(), asked });

@@ -32,6 +32,7 @@ import me.meeshy.sdk.model.PostViewersResponse
 import me.meeshy.sdk.model.SharedPlace
 import me.meeshy.sdk.model.StoryEffects
 import me.meeshy.sdk.model.belongsToTray
+import me.meeshy.sdk.model.net.PublicationReads
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.PagedResult
 import me.meeshy.sdk.net.api.CreateCommentRequest
@@ -87,6 +88,8 @@ class PostRepository @Inject constructor(
     private val readerEvents: ReaderEvents? = null,
     /** #26651 — chaque page du fil et des commentaires annonce ses identités réduites, puis les complète avant d'être lue. */
     private val identities: SurfaceIdentities = SurfaceIdentities.None,
+    /** #26655 — ce que le serveur vient de dire de chaque publication ouverte. Absent : elle se relit à chaque ouverture. */
+    private val reads: PublicationReads? = null,
 ) : PerAccountCache {
     private val _feedCache = MutableStateFlow<List<ApiPost>?>(null)
     private val _feedSyncedAt = MutableStateFlow<Long?>(null)
@@ -140,7 +143,11 @@ class PostRepository @Inject constructor(
         onSyncError: (Throwable) -> Unit = {},
     ): Flow<CacheResult<List<ApiPost>>> = flow {
         restoreFromDisk()
-        emitAll(feedStreamOf(_feedCache, _feedSyncedAt, policy, clock) { revalidateFeed(onError = onSyncError) })
+        emitAll(feedStreamOf(_feedCache, _feedSyncedAt, policy, clock) {
+            var failure: Throwable? = null
+            revalidateFeed { failure = it }
+            failure?.also(onSyncError)
+        })
     }
 
     /** Le fil gardé sur le disque et son âge, lus AVANT que le flux ne s'abonne : sa première valeur les porte déjà (#14263). */
@@ -212,6 +219,7 @@ class PostRepository @Inject constructor(
         _feedCache.value = null
         _feedSyncedAt.value = null
         detailMemo.clear()
+        reads?.clear()
         feedCursor = null
         _feedHasMore.value = true
         likeFlips.clear()
@@ -233,6 +241,12 @@ class PostRepository @Inject constructor(
         return cachedPost(postId)
     }
 
+    /** Le serveur vient de dire ce post et rien n'a pu le changer sans se dire depuis : sa réouverture ne le relit pas (#26655). */
+    fun isFreshlyRead(postId: String): Boolean = detailMemo.get(postId) != null && reads?.isFresh(postId) == true
+
+    /** Le dernier post qu'un détail a lu du serveur — complet, là où la carte du fil tait par exemple les mentions silencieuses. */
+    fun lastRead(postId: String): ApiPost? = detailMemo.get(postId)
+
     /**
      * The explicit-state twin of [toggleLike], for a surface that owns the post itself (the
      * post detail opened from a link, a notification or a profile — the post may be absent
@@ -241,6 +255,7 @@ class PostRepository @Inject constructor(
      */
     suspend fun setLiked(postId: String, liked: Boolean) {
         val flipped = rewriteRow(fence?.currentTicket(), postId, ::carriedLike) { likeRow(it, liked) }?.before
+        detailMemo.patch(postId) { likeRow(it, liked) }
         val mutation = OutboxMutation(
             kind = if (liked) OutboxKind.LIKE_POST else OutboxKind.UNLIKE_POST,
             lane = OutboxLanes.SOCIAL,
@@ -254,6 +269,7 @@ class PostRepository @Inject constructor(
     /** The bookmark analogue of [setLiked]. */
     suspend fun setBookmarked(postId: String, bookmarked: Boolean) {
         val flipped = rewriteRow(fence?.currentTicket(), postId, ::carriedBookmark) { bookmarkRow(it, bookmarked) }?.before
+        detailMemo.patch(postId) { bookmarkRow(it, bookmarked) }
         val mutation = OutboxMutation(
             kind = if (bookmarked) OutboxKind.BOOKMARK_POST else OutboxKind.UNBOOKMARK_POST,
             lane = OutboxLanes.SOCIAL,
@@ -279,6 +295,7 @@ class PostRepository @Inject constructor(
      */
     suspend fun rollbackLike(postId: String, liked: Boolean, cmid: String? = null, reason: String? = null) {
         val refusal = likeFlips.take(postId, cmid, liked)?.takeUnless { it.overridden } ?: return
+        reads?.forget(postId)
         val flip = refusal.trace
         rewriteRow(fence?.currentTicket(), postId, ::carriedLike) {
             when {
@@ -324,6 +341,7 @@ class PostRepository @Inject constructor(
             }
             written?.let { row ->
                 if (carry != null) corrections.record { rows -> rows.foldingRow(postId) { served -> carry(served, row) } }
+                detailMemo.patch(postId) { kept -> if (carry != null) carry(kept, row) else transform(kept) }
             }
             RowRewrite(before)
         }
@@ -373,6 +391,7 @@ class PostRepository @Inject constructor(
      */
     suspend fun rollbackBookmark(postId: String, bookmarked: Boolean, cmid: String? = null, reason: String? = null) {
         val refusal = bookmarkFlips.take(postId, cmid, bookmarked)?.takeUnless { it.overridden } ?: return
+        reads?.forget(postId)
         val flip = refusal.trace
         rewriteRow(fence?.currentTicket(), postId, ::carriedBookmark) {
             when {
@@ -552,15 +571,15 @@ class PostRepository @Inject constructor(
         visibility: String? = null,
         moodEmoji: String? = null,
     ): NetworkResult<ApiPost> =
-        apiCall { postApi.update(postId, UpdatePostRequest(content, visibility, moodEmoji)) }
+        apiCall { postApi.update(postId, UpdatePostRequest(content, visibility, moodEmoji)) }.also { reads?.forget(postId) }
 
     /** L'édition d'une story publiée (#13632) : la requête est déjà composée, les champs absents restent ceux du serveur. */
     suspend fun update(postId: String, request: UpdatePostRequest): NetworkResult<ApiPost> =
-        apiCall { postApi.update(postId, request) }
+        apiCall { postApi.update(postId, request) }.also { reads?.forget(postId) }
 
     /** Édition à champs déclarés : seul ce que [PostEditPayload.build] a laissé part sur le fil. */
     suspend fun update(postId: String, draft: PostEditDraft): NetworkResult<ApiPost> =
-        apiCall { postApi.update(postId, draft.toUpdateRequest()) }
+        apiCall { postApi.update(postId, draft.toUpdateRequest()) }.also { reads?.forget(postId) }
 
     /** Supprime le post, puis le retire du fil gardé (mémoire et disque) sans relire le serveur (#26655). */
     suspend fun delete(postId: String): NetworkResult<Unit> =
@@ -568,8 +587,12 @@ class PostRepository @Inject constructor(
 
     suspend fun getPost(postId: String): NetworkResult<ApiPost> {
         val ticket = fence?.currentTicket()
+        val reading = reads?.begin(postId)
         return apiCall { postApi.getPost(postId) }.also { result ->
-            if (result is NetworkResult.Success) fence.commitOrWrite(ticket) { detailMemo.keep(result.data) }
+            if (result is NetworkResult.Success) fence.commitOrWrite(ticket) {
+                detailMemo.keep(result.data)
+                reading?.let { reads?.settle(it, result.data) }
+            }
         }
     }
 
@@ -696,6 +719,7 @@ class PostRepository @Inject constructor(
     private suspend fun settingPinned(postId: String, pinned: Boolean, send: suspend () -> ApiResponse<Unit>): NetworkResult<Unit> {
         val ticket = fence?.currentTicket()
         return apiCall(send).also { result ->
+            if (result is NetworkResult.Success) reads?.forget(postId)
             if (result is NetworkResult.Success) correctFeed(ticket) { rows ->
                 rows.foldingRow(postId) { row -> row.copy(isPinned = pinned).takeIf { it != row } }
             }
@@ -719,6 +743,7 @@ class PostRepository @Inject constructor(
         val ticket = fence?.currentTicket()
         val request = RepostPostRequest(content = content, isQuote = isQuote, targetType = targetType?.name)
         return apiCall { postApi.repost(postId, request, clientMutationId) }.also { result ->
+            if (result is NetworkResult.Success) reads?.forget(postId)
             if (result is NetworkResult.Success && !result.data.belongsToTray()) correctFeed(ticket) { it.headedBy(result.data) }
         }
     }
@@ -766,6 +791,12 @@ class PostRepository @Inject constructor(
         return changed
     }
 
+    /** [foldIntoCache], et la copie qu'un détail a lue, qui se rouvre sans réseau. */
+    private fun foldEverywhere(postId: String, merge: (ApiPost) -> ApiPost?): Boolean {
+        detailMemo.patch(postId, merge)
+        return foldIntoCache(postId, merge)
+    }
+
     /**
      * Realtime translation (Prisme, push side): the gateway translated a post server-side
      * and broadcast the finished [entry] over `post:translation-updated`. Folds it into the
@@ -779,7 +810,7 @@ class PostRepository @Inject constructor(
      */
     suspend fun applyTranslationUpdate(postId: String, language: String, entry: ApiPostTranslationEntry): Boolean =
         fence.commitOrWrite(fence?.currentTicket()) {
-            foldIntoCache(postId) { PostTranslationMerge.mergeTranslation(it, language, entry) }
+            foldEverywhere(postId) { PostTranslationMerge.mergeTranslation(it, language, entry) }
         } ?: false
 
     /**
@@ -802,7 +833,7 @@ class PostRepository @Inject constructor(
         language: String,
         entry: ApiMediaCaptionTranslationEntry,
     ): Boolean = fence.commitOrWrite(fence?.currentTicket()) {
-        foldIntoCache(postId) { MediaCaptionTranslationMerge.merge(it, mediaId, commentId, language, entry) }
+        foldEverywhere(postId) { MediaCaptionTranslationMerge.merge(it, mediaId, commentId, language, entry) }
     } ?: false
 
     /**
@@ -826,10 +857,14 @@ class PostRepository @Inject constructor(
      *
      * Returns `true` only when the cache actually changed. Inert (`false`, nothing stored)
      * when the post is not in the cache, or the merge is a no-op (a re-broadcast, or an
-     * edit that changed nothing the reader can see).
+     * edit that changed nothing the reader can see). The broadcast does not carry everything the
+     * detail serves (silent mentions): the next opening reads the post again (#26655).
      */
     suspend fun applyPostUpdate(updated: ApiPost): Boolean =
-        fence.commitOrWrite(fence?.currentTicket()) { foldIntoCache(updated.id) { PostUpdateMerge.merge(it, updated) } } ?: false
+        fence.commitOrWrite(fence?.currentTicket()) {
+            reads?.forget(updated.id)
+            foldEverywhere(updated.id) { PostUpdateMerge.merge(it, updated) }
+        } ?: false
 
     /**
      * #18931 — un geste vivant sur [postId] (j'aime, commentaire : [patch], comptes ABSOLUS de la passerelle) atteint la
@@ -837,8 +872,7 @@ class PostRepository @Inject constructor(
      */
     suspend fun applyEngagement(postId: String, patch: (ApiPost) -> ApiPost?): Boolean =
         fence.commitOrWrite(fence?.currentTicket()) {
-            detailMemo.get(postId)?.let(patch)?.let(detailMemo::keep)
-            foldIntoCache(postId, patch)
+            foldEverywhere(postId, patch)
         } ?: false
 
     /**
@@ -847,7 +881,10 @@ class PostRepository @Inject constructor(
      */
     suspend fun applyDeletion(postId: String): Boolean {
         val ticket = fence?.currentTicket()
-        fence.commitOrWrite(ticket) { detailMemo.forget(postId) }
+        fence.commitOrWrite(ticket) {
+            detailMemo.forget(postId)
+            reads?.forget(postId)
+        }
         return correctFeed(ticket) { rows -> if (rows.any { it.id == postId }) rows.filterNot { it.id == postId } else rows }
     }
 
@@ -869,11 +906,11 @@ class PostRepository @Inject constructor(
 
     /** Le compte absolu de [emoji] (`post:reaction-*`) sur la ligne du fil ; `false` : ligne absente ou compte deja a jour. */
     suspend fun applyReactionCount(postId: String, emoji: String, count: Int): Boolean =
-        fence.commitOrWrite(fence?.currentTicket()) { foldIntoCache(postId) { PostReactionSummaryLaw.applying(it, emoji, count) } } ?: false
+        fence.commitOrWrite(fence?.currentTicket()) { foldEverywhere(postId) { PostReactionSummaryLaw.applying(it, emoji, count) } } ?: false
 
     /** L'agrégat complet rendu par `post:reaction-request-sync` remplace le résumé de la ligne du fil ; `false` : rien à changer. */
     suspend fun applyReactionSync(sync: SocketPostReactionSyncData): Boolean =
-        fence.commitOrWrite(fence?.currentTicket()) { foldIntoCache(sync.postId) { PostReactionSyncLaw.applying(it, sync) } } ?: false
+        fence.commitOrWrite(fence?.currentTicket()) { foldEverywhere(sync.postId) { PostReactionSyncLaw.applying(it, sync) } } ?: false
 
     /** La vue rejoint le lot commun des événements de lecture ([ReaderEvents], #26654) : elle part dans les deux secondes. */
     suspend fun viewPost(postId: String, duration: Int? = null): NetworkResult<Unit> {

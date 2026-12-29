@@ -115,6 +115,19 @@ public struct RelationLink: Codable, CacheIdentifiable, Identifiable, Sendable, 
         try c.encodeIfPresent(accessLevel?.rawValue, forKey: .accessLevel)
     }
 
+    /// Le lien après une montée annoncée (`relation:level-raised`) : le niveau est celui de l'événement, l'éligibilité et
+    /// le délai servis valaient pour l'ancien. La progression se relira au serveur.
+    public func raised(to level: RelationLevel) -> RelationLink {
+        RelationLink(
+            userId: userId,
+            effectiveLevel: max(effectiveLevel, level),
+            grantedByMe: max(grantedByMe, level),
+            since: since,
+            progress: progress,
+            accessLevel: accessLevel.map { max($0, level) }
+        )
+    }
+
     /// Le lien après MA baisse : le niveau effectif et mon accord plafonnés au cran visé ; l'éligibilité servie ne
     /// vaut plus pour ce nouveau niveau, elle se relira au serveur.
     public func lowered(to level: RelationLevel) -> RelationLink {
@@ -128,6 +141,24 @@ public struct RelationLink: Codable, CacheIdentifiable, Identifiable, Sendable, 
             raiseBlockedUntil: raiseBlockedUntil,
             canRaise: canRaise,
             accessLevel: accessLevel
+        )
+    }
+
+    /// Le lien après une baisse faite sur un autre de mes appareils (`relation:level-lowered`) : les deux niveaux servis sont
+    /// recopiés, l'éligibilité valait pour l'ancien. Un outil jugé AU-DESSUS du lien (l'équipe, #16623) ne dépend pas de
+    /// lui et reste. Le même geste reçu deux fois ne change rien.
+    public func lowered(by event: RelationLevelLoweredEvent) -> RelationLink {
+        guard effectiveLevel != event.effectiveLevel || grantedByMe != event.grantedByMe else { return self }
+        return RelationLink(
+            userId: userId,
+            effectiveLevel: event.effectiveLevel,
+            grantedByMe: event.grantedByMe,
+            since: since,
+            progress: progress,
+            eligibleFor: nil,
+            raiseBlockedUntil: raiseBlockedUntil,
+            canRaise: canRaise,
+            accessLevel: accessLevel.map { $0 <= effectiveLevel ? min($0, event.effectiveLevel) : $0 }
         )
     }
 

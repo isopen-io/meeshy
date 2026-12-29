@@ -30,6 +30,7 @@ import me.meeshy.sdk.net.ApiError
 import me.meeshy.sdk.net.MeeshyConfig
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.PagedResult
+import me.meeshy.sdk.net.runsWithoutReplay
 import me.meeshy.sdk.network.InMemoryNetworkMonitor
 import me.meeshy.sdk.post.CommentGestureQueue
 import me.meeshy.sdk.post.PostRepository
@@ -164,6 +165,22 @@ class PostCommentsHeadRereadTest {
 
         assertThat(vm.repliesUnder("c1")).containsExactly("r1", "r2")
         assertThat(vm.state.value.comments.single().replyCount).isEqualTo(2)
+    }
+
+    @Test
+    fun `la relecture d'un fil affiche ne se rejoue pas, celle d'un ecran vide si`() = runTest {
+        val replayable = mutableListOf<Boolean>()
+        coEvery { repository.commentPage("p1", null, any()) } returns NetworkResult.Failure(ApiError(message = "offline"))
+        opened()
+        coEvery { repository.commentPage("p1", null, any()) } coAnswers {
+            replayable += !runsWithoutReplay
+            servedPage(listOf(root("c1")))
+        }
+
+        reconnected.tryEmit(Unit)
+        reconnected.tryEmit(Unit)
+
+        assertThat(replayable).containsExactly(true, false).inOrder()
     }
 
     @Test

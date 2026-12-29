@@ -495,6 +495,65 @@ final class AudienceEventsQueueTests: XCTestCase {
 
         XCTAssertEqual(fixture.service.recordedSocialEventBatches, [[view("r2")]])
     }
+
+    /// Une app tuée pendant l'envoi relit le lot au lancement suivant, sous les mêmes identifiants ; reçu, il quitte le disque.
+    func test_aLotInFlight_staysOnDisk_untilItsVerdict() async throws {
+        let fixture = makeSUT()
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        let key = ImpressionBatcher.storageKey(source: "feed", surface: .feed, accountId: "u1")
+        let written = LockBox<[String]>([])
+        let feed = try makeImpressions(fixture)
+        feed.record("p1")
+        let minted = feed.pendingImpressions.map(\.stamp.eventId)
+        fixture.service.duringRecordSocialEvents = {
+            let ids = ImpressionBatcher.restore(from: defaults, key: key).map(\.stamp.eventId)
+            written.mutate { $0 = ids }
+        }
+
+        await fixture.sut.flushNow()
+        fixture.service.duringRecordSocialEvents = nil
+
+        XCTAssertEqual(written.value, minted)
+        XCTAssertTrue(ImpressionBatcher.restore(from: defaults, key: key).isEmpty)
+    }
+
+    // MARK: - La vue d'une story (#26654)
+
+    private func storyView(_ storyId: String, received: LockBox<Int>) -> DurableSocialEvent {
+        DurableSocialEvent(stamped: StampedSocialEvent.stamping(view(storyId), at: Date())) { received.mutate { $0 += 1 } }
+    }
+
+    func test_aStoryView_leavesWithItsFirstContact_andReleasesItsTrace() async {
+        let fixture = makeSUT()
+        let received = LockBox(0)
+        fixture.service.recordSocialEventsResult = .success(SocialEventsReceipt(recorded: 1, rejected: 0, accepts: everything))
+        fixture.sut.record([view("r0")])
+        await fixture.sut.flushNow()
+
+        let opened = session("s1", postId: "story1")
+        fixture.sut.record(storyView("story1", received: received))
+        fixture.sut.record([.dwellStart(opened)])
+        await fixture.sut.flushNow()
+
+        XCTAssertEqual(fixture.service.recordedSocialEventBatches.dropFirst().map { $0 }, [[view("story1"), .dwellStart(opened)]])
+        XCTAssertEqual(received.value, 1)
+    }
+
+    /// Perdue avec son lot, ou hors ligne, la vue n'attend pas ici : sa ligne d'outbox la rejoue, une seule fois.
+    func test_aStoryViewThatWasNotReceived_isLeftToItsTrace() async {
+        for isOnline in [true, false] {
+            let fixture = makeSUT(isOnline: { isOnline })
+            let received = LockBox(0)
+            fixture.service.recordSocialEventsResultsQueue = [.failure(MeeshyError.network(.noConnection))]
+
+            fixture.sut.record(storyView("story1", received: received))
+            fixture.sut.record([view("r1")])
+            await fixture.sut.flushNow()
+
+            XCTAssertEqual(fixture.sut.waitingEvents.map(\.postId), ["r1"])
+            XCTAssertEqual(received.value, 0)
+        }
+    }
 }
 
 /// `POST /social/events` devant un compte dont la session n'est plus admise.

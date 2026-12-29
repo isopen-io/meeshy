@@ -58,16 +58,6 @@ class PreferencesRoutesTest {
     }
 
     @Test
-    fun `reading the aggregate is a GET on me preferences`() = runTest {
-        val http = RecordingHttp()
-
-        http.serve(PreferencesApi::class.java).getAll()
-
-        assertThat(http.only.method).isEqualTo("GET")
-        assertThat(http.only.path).isEqualTo("/api/v1/me/preferences")
-    }
-
-    @Test
     fun `reordering posts the updates batch`() = runTest {
         val http = RecordingHttp()
 

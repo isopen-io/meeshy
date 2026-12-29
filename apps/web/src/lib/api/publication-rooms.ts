@@ -48,6 +48,16 @@ export type PublicationRoomBinding = {
   readonly detach: () => void;
 };
 
+/**
+ * LA TENUE SANS INTERRUPTION D'UNE SALLE (#26655) — un jeton par `join` parti : quitter la salle, ou la rejoindre après une
+ * coupure, en change. Ce qui a été lu sous un jeton encore en place n'a rien manqué depuis.
+ */
+export type PublicationRoomSpan = { readonly room: string };
+
+const spans = new Map<string, PublicationRoomSpan>();
+
+export const publicationRoomSpanOf = (postId: string): PublicationRoomSpan | undefined => spans.get(postId);
+
 let holders: ReadonlyMap<string, number> = new Map();
 let transport: PublicationRoomTransport | null = null;
 
@@ -58,6 +68,11 @@ const withCount = (postId: string, count: number): ReadonlyMap<string, number> =
   return next;
 };
 
+const joinRoom = (to: PublicationRoomTransport, postId: string): void => {
+  spans.set(postId, { room: postId });
+  to.join(postId);
+};
+
 /**
  * Tient la salle d'une publication tant que la fonction rendue n'a pas été
  * appelée. NO-OP côté réseau tant qu'aucune connexion n'existe : la salle est
@@ -66,7 +81,7 @@ const withCount = (postId: string, count: number): ReadonlyMap<string, number> =
 export function acquirePublicationRoom(postId: string): () => void {
   const count = holders.get(postId) ?? 0;
   holders = withCount(postId, count + 1);
-  if (count === 0) transport?.join(postId);
+  if (count === 0 && transport !== null) joinRoom(transport, postId);
 
   let released = false;
   return () => {
@@ -74,7 +89,9 @@ export function acquirePublicationRoom(postId: string): () => void {
     released = true;
     const current = holders.get(postId) ?? 0;
     holders = withCount(postId, current - 1);
-    if (current === 1) transport?.leave(postId);
+    if (current !== 1) return;
+    spans.delete(postId);
+    transport?.leave(postId);
   };
 }
 
@@ -84,10 +101,12 @@ export function bindPublicationRoomTransport(next: PublicationRoomTransport): Pu
   return {
     rejoin: () => {
       if (transport !== next) return;
-      for (const postId of holders.keys()) next.join(postId);
+      for (const postId of holders.keys()) joinRoom(next, postId);
     },
     detach: () => {
-      if (transport === next) transport = null;
+      if (transport !== next) return;
+      transport = null;
+      spans.clear();
     },
   };
 }

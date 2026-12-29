@@ -1741,7 +1741,12 @@ final class MockConversationService: ConversationServiceProviding, @unchecked Se
 
     func search(query: String) async throws -> [APIConversation] { [] }
 
-    func getById(_ conversationId: String) async throws -> APIConversation { throw MeeshyError.network(.timeout) }
+    private(set) var getByIdRequests: [String] = []
+    var getByIdResult: Result<APIConversation, Error> = .failure(MeeshyError.network(.timeout))
+    func getById(_ conversationId: String) async throws -> APIConversation {
+        getByIdRequests.append(conversationId)
+        return try getByIdResult.get()
+    }
     func create(type: String, title: String?, participantIds: [String]) async throws -> CreateConversationResponse { fatalError("Not used in tests") }
     func delete(conversationId: String) async throws {}
     func obsolete(conversationId: String) async throws -> ConversationObsoleteResult { throw MeeshyError.network(.timeout) }

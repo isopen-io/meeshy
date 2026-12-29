@@ -143,6 +143,10 @@ final class DependencyContainer {
         ConversationSyncEngine.shared.threadSweepStore = ThreadSweepStore(persistence: { [router] in
             router.session(ownedBy: ConversationSyncEngine.currentSyncOwner)?.messagePersistence
         })
+        ServedThreadWindows.shared.welcome {
+            UIApplication.shared.applicationState != .background
+                && ConversationLockManager.shared.contentLockedConversationIds.isEmpty
+        }
     }
 
     /// La base qui revient au compte ACTIF — utilisateur + environnement.

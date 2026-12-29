@@ -8,6 +8,8 @@ public enum GatewayCapability: String, CaseIterable, Codable, Sendable {
     case kernel
     /// `POST /conversations/:id/receipts` (#26650).
     case receipts
+    /// `GET /social/posts?scope=…` (#26655).
+    case socialPosts
     /// `GET /me/device/settings` (#26646).
     case deviceSettings
     /// `GET /relations/:userId/settings?include=…` (#26646).

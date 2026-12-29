@@ -13,7 +13,6 @@ class StoryGroupIntroViewModelTest {
         resolver = StoryGroupIntroResolver(
             cachedProfile = { null },
             fetchProfile = { counter.fetches++; null },
-            storeProfile = { _, _ -> },
             moods = { emptyList() },
             nowMillis = { 0L },
         ),

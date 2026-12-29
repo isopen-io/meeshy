@@ -1342,11 +1342,11 @@ export class MeeshySocketIOManager {
       });
 
       socket.on(CLIENT_EVENTS.MESSAGE_EDIT, async (data, callback) => {
-        try { await this.messageHandler.handleMessageEdit(socket, data, callback); } catch (error) { logger.error('[MESSAGE_EDIT] Error:', error); callback?.({ success: false, error: 'Internal server error' }); }
+        try { await this.messageHandler.handleMessageEdit(socket, data, callback); } catch (error) { logger.error('[MESSAGE_EDIT] Error:', error); callback?.({ success: false, error: 'Internal server error', code: 'INTERNAL_ERROR' }); }
       });
 
       socket.on(CLIENT_EVENTS.MESSAGE_DELETE, async (data, callback) => {
-        try { await this.messageHandler.handleMessageDelete(socket, data, callback); } catch (error) { logger.error('[MESSAGE_DELETE] Error:', error); callback?.({ success: false, error: 'Internal server error' }); }
+        try { await this.messageHandler.handleMessageDelete(socket, data, callback); } catch (error) { logger.error('[MESSAGE_DELETE] Error:', error); callback?.({ success: false, error: 'Internal server error', code: 'INTERNAL_ERROR' }); }
       });
 
       socket.on(CLIENT_EVENTS.REQUEST_TRANSLATION, async (data) => {
@@ -1473,11 +1473,11 @@ export class MeeshySocketIOManager {
       });
 
       socket.on(CLIENT_EVENTS.REACTION_ADD, async (data, callback) => {
-        try { await this.reactionHandler.handleReactionAdd(socket, data, callback); } catch (error) { logger.error('[REACTION_ADD] Error:', error); callback?.({ success: false, error: 'Internal server error' }); }
+        try { await this.reactionHandler.handleReactionAdd(socket, data, callback); } catch (error) { logger.error('[REACTION_ADD] Error:', error); callback?.({ success: false, error: 'Internal server error', code: 'INTERNAL_ERROR' }); }
       });
 
       socket.on(CLIENT_EVENTS.REACTION_REMOVE, async (data, callback) => {
-        try { await this.reactionHandler.handleReactionRemove(socket, data, callback); } catch (error) { logger.error('[REACTION_REMOVE] Error:', error); callback?.({ success: false, error: 'Internal server error' }); }
+        try { await this.reactionHandler.handleReactionRemove(socket, data, callback); } catch (error) { logger.error('[REACTION_REMOVE] Error:', error); callback?.({ success: false, error: 'Internal server error', code: 'INTERNAL_ERROR' }); }
       });
 
       socket.on(CLIENT_EVENTS.REACTION_REQUEST_SYNC, async (messageId, callback) => {

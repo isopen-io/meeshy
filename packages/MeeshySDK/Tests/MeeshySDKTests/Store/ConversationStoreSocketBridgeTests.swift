@@ -88,6 +88,7 @@ final class ConversationStoreSocketBridgeTests: XCTestCase {
             store: ConversationStore, categoryStore: UserCategoryStore, currentUserId: String? = "me",
             onReadingModePreferenceChanged: (@Sendable (String, String) -> Void)? = nil,
             servedPreferences: ServedPreferencesFeed = ServedPreferencesFeed([]),
+            joined: PreferencesSnapshot? = nil,
             watermarkStore: ConversationPreferencesWatermarkStore = .inMemory()
         ) {
             bridge = ConversationStoreSocketBridge(
@@ -95,6 +96,7 @@ final class ConversationStoreSocketBridgeTests: XCTestCase {
                 categoryStore: categoryStore,
                 currentUserId: { currentUserId },
                 fetchChangedPreferences: { changedSince in servedPreferences.serve(changedSince: changedSince) },
+                servedLists: { _ in joined },
                 watermarkStore: watermarkStore
             )
             bridge.activate(
@@ -425,6 +427,32 @@ final class ConversationStoreSocketBridgeTests: XCTestCase {
         signal.send(())
         _ = await waitUntil { feed.asked.count >= count }
         await env.bridge.awaitPendingEvents()
+    }
+
+    /// #26646 — les listes jointes à la lecture des préférences suffisent : aucune route unitaire ne part.
+    func test_didReconnect_withTheListsJoined_readsNoUnitRoute() async {
+        let store = makeStore()
+        await store.hydrate(makeConv(id: "c1"))
+        let writer = MockCategoryWriter()
+        let categories = UserCategoryStore(service: writer)
+        let feed = ServedPreferencesFeed([])
+        let row = APIConversationPreferences(
+            isPinned: true, version: 5, conversationId: "c1", updatedAt: Date(timeIntervalSince1970: 1_700_000_500))
+        let env = BridgeEnv(
+            store: store, categoryStore: categories, servedPreferences: feed,
+            joined: PreferencesSnapshot(
+                preferences: .defaults,
+                categories: [ConversationCategory(id: "cat-1", name: "Work", color: nil, icon: nil, order: 0, isExpanded: true)],
+                conversations: [row]))
+
+        env.didReconnect.send(())
+
+        let pinned = await waitUntil { await store.conversation(id: "c1")?.userState.isPinned == true }
+        let listed = await categories.categories().map(\.id)
+        XCTAssertTrue(pinned)
+        XCTAssertEqual(listed, ["cat-1"])
+        XCTAssertEqual(writer.listCallCount, 0)
+        XCTAssertEqual(feed.asked.count, 0)
     }
 
     /// L'iPhone dormait quand le web a épinglé et archivé « c1 ». La passerelle

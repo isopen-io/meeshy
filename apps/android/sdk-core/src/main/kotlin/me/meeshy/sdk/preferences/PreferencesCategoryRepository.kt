@@ -19,6 +19,9 @@ import me.meeshy.sdk.net.apiCallUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
+/** Thrown when a preference revalidation fails; carries the API error message. */
+internal class PreferenceSyncException(message: String) : Exception(message)
+
 /**
  * Lecture cache-first et écriture optimiste des blocs audio, message, vidéo, document et application
  * (`GET` / `PATCH me/preferences/{categorie}`). Le dernier instantané durable est servi tout de suite,

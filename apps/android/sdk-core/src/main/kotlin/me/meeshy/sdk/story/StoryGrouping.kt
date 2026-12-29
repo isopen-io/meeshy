@@ -57,6 +57,7 @@ private fun ApiPostMedia.toFeedMedia(): FeedMedia {
         alt = alt,
         captionLanguage = captionLanguage,
         captionTranslations = flatCaptionTranslations,
+        imageVariants = imageVariants.orEmpty(),
     )
 }
 

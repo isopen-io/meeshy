@@ -232,6 +232,43 @@ final class PreferenceServiceTests: XCTestCase {
         XCTAssertNil(mock.lastRequest?.queryItems)
     }
 
+    /// Le fil du contrat C20 : chaque bloc est le `data` de sa route, un bloc absent reste absent.
+    func test_getPreferencesSnapshot_readsTheJoinedBlocks_andLeavesTheMissingOnesOut() async throws {
+        mock.stubWire("/me/preferences", json: #"""
+        {"success":true,"data":{
+        "included":{"translation-display":{"defaultRules":[{"source":"en","target":"fr","kind":"*","engine":"*"}]},
+        "consents":{"consents":[]},"conversations":[]}}}
+        """#)
+
+        let snapshot = try await service.getPreferencesSnapshot()
+
+        XCTAssertEqual(mock.lastRequest?.queryItems,
+                       [URLQueryItem(name: "include", value: "categories,conversations,consents,translation-display")])
+        XCTAssertEqual(snapshot.translationRules, [.init(source: "en", target: "fr")])
+        XCTAssertEqual(snapshot.consents, [])
+        XCTAssertEqual(snapshot.conversationPreferences(changedSince: nil)?.count, 0)
+        XCTAssertNil(snapshot.everyCategory)
+    }
+
+    func test_getPreferencesSnapshot_fromAnOlderGateway_carriesNoBlock() async throws {
+        mock.stub("/me/preferences", result: APIResponse(
+            success: true, data: PreferencesSnapshot(preferences: makeUserPreferences()), error: nil))
+
+        let snapshot = try await service.getPreferencesSnapshot()
+
+        XCTAssertTrue(snapshot.carriesNoBlock)
+    }
+
+    /// Une liste jointe est une première page : pleine, elle ne prouve pas qu'elle est entière.
+    func test_snapshot_aFullPage_leavesTheRestToTheUnitRoute() {
+        let old = Date(timeIntervalSince1970: 1_000)
+        let rows = (0..<100).map { _ in APIConversationPreferences(isPinned: true, version: 1, updatedAt: old) }
+        let snapshot = PreferencesSnapshot(preferences: makeUserPreferences(), categories: nil, conversations: rows)
+
+        XCTAssertNil(snapshot.conversationPreferences(changedSince: nil))
+        XCTAssertEqual(snapshot.conversationPreferences(changedSince: old.addingTimeInterval(1))?.count, 0)
+    }
+
     func testGetAllPreferencesWithCustomValues() async throws {
         var prefs = makeUserPreferences()
         prefs.privacy.showOnlineStatus = false

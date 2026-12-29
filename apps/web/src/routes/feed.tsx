@@ -20,7 +20,7 @@ import { StoryRail, type StoryRailProps } from '@/components/story-rail';
 import { apiDeps } from '@/lib/api/deps';
 import { FEED_PAGE_SIZE } from '@/lib/api/feed';
 import type { FeedPost } from '@/lib/api/feed-pages';
-import { refreshFeedAction, useFeed } from '@/lib/api/query';
+import { pullFeedAction, useFeed } from '@/lib/api/query';
 import { sessionStore } from '@/lib/api/session';
 import { resolveViewer } from '@/lib/api/viewer';
 import { contentPostQueryOptions } from '@/lib/api/content-card';
@@ -325,7 +325,7 @@ export default function FeedScreen() {
   const listingSessionId = useListingSessionId();
   const onPullRefresh = useCallback(() => {
     noteListingRefresh(listingSessionId);
-    return refreshFeedAction();
+    return pullFeedAction();
   }, [listingSessionId]);
   const pull = usePullToRefresh({ root: frame, onRefresh: onPullRefresh, threshold: PULL_THRESHOLD });
   /* LE FEED POSITIONNÉ SUR UNE PUBLICATION (#21307) — `?post=<id>`, posé par

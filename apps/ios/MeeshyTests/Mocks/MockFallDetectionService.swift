@@ -19,10 +19,12 @@ final class MockFallDetectionService: FallDetectionServiceProviding, @unchecked 
     private var reports: [Date] = []
     private var consentUpdates: [FallConsentUpdate] = []
     private var answers = 0
+    private var consentReads = 0
     private var personUpdates: [Bool] = []
 
     var reportCalls: [Date] { lock.withLock { reports } }
     var updateConsentCalls: [FallConsentUpdate] { lock.withLock { consentUpdates } }
+    var consentSettingsCount: Int { lock.withLock { consentReads } }
     var answerOkCount: Int { lock.withLock { answers } }
     var updatePersonSettingsCalls: [Bool] { lock.withLock { personUpdates } }
 
@@ -41,7 +43,10 @@ final class MockFallDetectionService: FallDetectionServiceProviding, @unchecked 
         return try result.get()
     }
 
-    func consentSettings() async throws -> FallConsentSettings { try consentSettingsResult.get() }
+    func consentSettings() async throws -> FallConsentSettings {
+        lock.withLock { consentReads += 1 }
+        return try consentSettingsResult.get()
+    }
 
     func updateConsent(_ update: FallConsentUpdate) async -> FallConsentOutcome {
         lock.withLock { consentUpdates.append(update) }

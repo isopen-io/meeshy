@@ -21,9 +21,9 @@ import { createTypingStore } from './typing-store';
 
 /**
  * **UNE RECONNEXION NE RELIT DE LA FAMILLE `['friends']` QUE CE QU'UN ÉVÉNEMENT A PU LUI FAIRE MANQUER** (#26647) —
- * les demandes et les cercles, que `friend-request:*` et `relation:level-raised` nourrissent. Les suggestions (une
- * fournée par jour) et les bloqués (mes propres gestes) n'ont rien manqué : ils gardent leur fenêtre de cinq minutes,
- * comme sur iOS et Android, où aucune reconnexion ne les relit.
+ * les demandes et les cercles, que `friend-request:*` et `relation:level-raised` nourrissent, et les bloqués, que
+ * `user:blocked-by-me` tient (#19366). Les suggestions (une fournée par jour) n'ont rien manqué : elles gardent leur
+ * fenêtre de cinq minutes, comme sur iOS et Android, où aucune reconnexion ne les relit.
  *
  * Le banc est celui de l'application : son `QueryClient`, sa connexion, ses ports et ses décodeurs. On compte les `GET`.
  */
@@ -56,9 +56,11 @@ const READS: readonly (readonly [name: string, matches: (request: HttpRequest) =
 ];
 
 const FED = ['demandes en attente', 'contacts', 'cercles', 'montée de cercle'] as const;
-const UNFED = ['suggestions', 'bloqués'] as const;
-const reads = (fed: number, unfed: number): Record<string, number> =>
-  Object.fromEntries([...FED.map((name) => [name, fed]), ...UNFED.map((name) => [name, unfed])]);
+const reads = (fed: number, blocked: number, suggestions: number): Record<string, number> => ({
+  ...Object.fromEntries(FED.map((name) => [name, fed])),
+  'bloqués': blocked,
+  suggestions,
+});
 
 function fakeSocket() {
   const handlers = new Map<string, Set<SocketHandler>>();
@@ -165,26 +167,36 @@ async function openedFriends() {
 }
 
 describe('la vue Amis après une coupure (#26647)', () => {
-  test('la reconnexion relit les demandes et les cercles une fois, ni les suggestions ni les bloqués', async () => {
+  test('la reconnexion relit les demandes, les cercles et les bloqués une fois, jamais les suggestions', async () => {
     const app = await openedFriends();
-    expect(app.count()).toEqual(reads(1, 1));
+    expect(app.count()).toEqual(reads(1, 1, 1));
     await app.authenticate();
     app.count();
 
     app.drop();
-    app.after(20_000);
+    app.after(2_000);
     await app.authenticate();
 
-    expect(app.count()).toEqual(reads(1, 0));
+    expect(app.count()).toEqual(reads(1, 1, 0));
   });
 
-  test('la première connexion, juste après l’ouverture, ne redemande pas ce qui vient d’être lu et que rien n’annonce', async () => {
+  test('la première connexion, juste après l’ouverture, ne redemande ni les suggestions ni les bloqués qui viennent d’être lus', async () => {
     const app = await openedFriends();
     app.count();
 
     await app.authenticate();
 
-    expect(app.count()).toEqual(reads(1, 0));
+    expect(app.count()).toEqual(reads(1, 0, 0));
+  });
+
+  test('une connexion lente à s’établir relit les bloqués : un blocage fait ailleurs a pu passer avant elle', async () => {
+    const app = await openedFriends();
+    app.count();
+
+    app.after(11_000);
+    await app.authenticate();
+
+    expect(app.count()).toEqual(reads(1, 1, 0));
   });
 
   test('une demande qui arrive en direct retire toujours la personne des suggestions', async () => {
@@ -194,12 +206,12 @@ describe('la vue Amis après une coupure (#26647)', () => {
 
     await app.fire(SERVER_EVENTS.FRIEND_REQUEST_NEW, { friendRequestId: pending.id, senderId: LEA, receiverId: ME });
 
-    expect(app.count()).toEqual(reads(1, 1));
+    expect(app.count()).toEqual(reads(1, 1, 1));
   });
 });
 
-describe('la fenêtre ordinaire des suggestions et des bloqués (#26647)', () => {
-  test('passées cinq minutes, le retour à l’écran les relit, et la reconnexion qui suit ne les double pas', async () => {
+describe('la fenêtre ordinaire des suggestions (#26647)', () => {
+  test('passées cinq minutes, le retour à l’écran les relit, et la reconnexion qui suit ne les double pas ; les bloqués se relisent avec elle', async () => {
     const app = await openedFriends();
     await app.authenticate();
     app.drop();
@@ -209,10 +221,10 @@ describe('la fenêtre ordinaire des suggestions et des bloqués (#26647)', () =>
     await app.focus();
     await app.authenticate();
 
-    expect(app.count()).toEqual(reads(1, 1));
+    expect(app.count()).toEqual(reads(1, 1, 1));
   });
 
-  test('passées cinq minutes hors réseau, le retour du réseau les relit sans attendre une connexion qui ne revient pas', async () => {
+  test('passées cinq minutes hors réseau, le retour du réseau les relit sans attendre une connexion qui ne revient pas ; les bloqués l’attendent', async () => {
     const app = await openedFriends();
     await app.authenticate();
     onlineManager.setOnline(false);
@@ -222,7 +234,7 @@ describe('la fenêtre ordinaire des suggestions et des bloqués (#26647)', () =>
 
     await app.comeOnline();
 
-    expect(app.count()).toEqual(reads(0, 1));
+    expect(app.count()).toEqual(reads(0, 0, 1));
   });
 });
 
@@ -232,10 +244,9 @@ describe('la fenêtre ordinaire des suggestions et des bloqués (#26647)', () =>
  * Une branche neuve fait tomber ce cliquet ; la réparation est de décider si un événement la nourrit.
  */
 describe('chaque branche de la famille `friends` est rattrapée, ou garde sa fenêtre avec sa raison', () => {
-  const CAUGHT_UP: readonly string[] = ['requests', 'relations'];
+  const CAUGHT_UP: readonly string[] = ['requests', 'relations', 'blocked'];
   const KEEPS_ITS_WINDOW: ReadonlyMap<string, string> = new Map([
     ['suggestions', 'une fournée par jour ; la vue Amis et la bande retirent d’elles-mêmes qui est entré dans les demandes ou les cercles'],
-    ['blocked', 'seuls mes gestes l’écrivent, au toucher ; le web n’écoute aucun événement de blocage'],
   ]);
 
   const WEB_SRC = new URL('../../', import.meta.url);

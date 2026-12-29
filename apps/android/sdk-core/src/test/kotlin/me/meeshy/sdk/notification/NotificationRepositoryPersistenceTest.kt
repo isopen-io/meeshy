@@ -71,7 +71,8 @@ class NotificationRepositoryPersistenceTest {
         is CacheResult.Fresh -> value
         is CacheResult.Stale -> value
         is CacheResult.Syncing -> value.orEmpty()
-        else -> emptyList()
+        is CacheResult.Failed -> value.orEmpty()
+        CacheResult.Empty -> emptyList()
     }.map { it.id }
 
     @Test
@@ -121,6 +122,9 @@ class NotificationRepositoryPersistenceTest {
 
         repo.notificationsStream().test {
             assertThat(awaitItem().ids()).containsExactly("a", "b")
+            val failed = awaitItem()
+            assertThat(failed).isInstanceOf(CacheResult.Failed::class.java)
+            assertThat(failed.ids()).containsExactly("a", "b")
             expectNoEvents()
             cancelAndIgnoreRemainingEvents()
         }

@@ -132,11 +132,8 @@ internal fun rememberStoryStickerCapabilities(
     val context = LocalContext.current
     var packsAsked by remember(packStore) { mutableStateOf(false) }
     LaunchedEffect(packStore) {
-        launch {
-            packStore.refresh()
-            packsAsked = true
-        }
-        launch { packStore.loadCatalogue() }
+        packStore.refresh()
+        packsAsked = true
     }
     val lift = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
         uri?.let { scope.launch { context.sayLift(kit.images.liftIntoLibrary(it)) } }
@@ -163,6 +160,7 @@ internal fun rememberStoryStickerCapabilities(
         posesPacks = true,
         construction = StickerConstruction(library = shelf, openedAt = openedAt, instants = true),
         shop = {
+            StickerShopReading(packStore::loadCatalogue)
             StickerPackShopPage(catalogue, packState, onToggle = { slug ->
                 scope.launch { packStore.setInstalled(slug, !packStore.state.value.isInstalled(slug)) }
             }, imageModel = imageModel)
@@ -170,6 +168,12 @@ internal fun rememberStoryStickerCapabilities(
         entryContent = { entry, modifier -> StickerEntryArt(entry, library, modifier) },
         gif = gif,
     )
+}
+
+/** La Boutique se lit quand son onglet se montre, jamais à l'ouverture du panneau : l'étagère n'en a pas besoin (#26655). */
+@Composable
+internal fun StickerShopReading(load: suspend () -> Unit) {
+    LaunchedEffect(Unit) { load() }
 }
 
 /** Le dessin d'une entrée non-emoji des Favoris et des Récents : un film de Mee, un gabarit, une vignette de Mes stickers. */

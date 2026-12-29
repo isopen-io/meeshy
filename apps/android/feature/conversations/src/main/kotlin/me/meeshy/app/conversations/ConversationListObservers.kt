@@ -113,12 +113,14 @@ internal class ConversationListObservers(
 
     private fun observeStoryGroups() {
         scope.launch {
-            storyRepository.storiesStream(onSyncError = { }).collect { result ->
+            // Une panne laisse les anneaux déjà montrés : ils se relisent avec les stories, jamais par la liste.
+            storyRepository.storiesStream().collect { result ->
                 val posts = when (result) {
                     is CacheResult.Fresh -> result.value
                     is CacheResult.Stale -> result.value
                     is CacheResult.Syncing -> result.value
                     CacheResult.Empty -> null
+                    is CacheResult.Failed -> result.value
                 } ?: return@collect
                 val groups = posts.toStoryGroups(currentUserId = state.value.currentUserId)
                 state.update { it.copy(storyGroups = groups) }

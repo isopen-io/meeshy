@@ -109,6 +109,8 @@ public actor UserCategoryStore {
     private var readsInFlight = 0
     private var heardDuringReads: [CategoryRemoteEvent] = []
     private var session = 0
+    /// La dernière annonce : une liste demandée avant elle, par une autre lecture, a pu être calculée sans elle.
+    private var lastHeardAt: Date?
 
     // MARK: - Init
 
@@ -137,6 +139,11 @@ public actor UserCategoryStore {
     /// Relit la liste. Une annonce arrivée pendant la lecture est rejouée sur la réponse, que rien ne relira tant que le
     /// socket écoute (#26646) ; une réponse demandée par un compte fermé depuis est jetée.
     public func hydrate() async throws {
+        try await hydrate(since: .distantPast) { nil }
+    }
+
+    /// `joined` : la liste qu'une lecture partie après `instant` a rapportée avec elle (#26646) ; `nil`, la route.
+    func hydrate(since instant: Date, joined: @Sendable @concurrent () async -> [ConversationCategory]?) async throws {
         let openedIn = session
         let alreadyHeard = heardDuringReads.count
         readsInFlight += 1
@@ -144,7 +151,8 @@ public actor UserCategoryStore {
             readsInFlight -= 1
             if readsInFlight == 0 { heardDuringReads = [] }
         }
-        let fresh = try await service.listCategories()
+        let shared = lastHeardAt.map { $0 >= instant } ?? false ? nil : await joined()
+        let fresh = if let shared { shared } else { try await service.listCategories() }
         guard session == openedIn else { return }
         categoriesById = Dictionary(fresh.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         heardDuringReads.dropFirst(alreadyHeard).forEach { integrate($0) }
@@ -164,6 +172,7 @@ public actor UserCategoryStore {
     public func reset() {
         session += 1
         heardDuringReads = []
+        lastHeardAt = nil
         categoriesById.removeAll()
         publish()
     }
@@ -247,6 +256,7 @@ public actor UserCategoryStore {
 
     public func applyRemote(_ event: CategoryRemoteEvent) {
         if readsInFlight > 0 { heardDuringReads.append(event) }
+        lastHeardAt = Date()
         integrate(event)
         publish()
     }

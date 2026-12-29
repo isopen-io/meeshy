@@ -58,7 +58,7 @@ class KeptReadMountedClientTest {
             val api = MeeshyApi.create(
                 MeeshyConfig(apiBaseUrl = server.url("/api/v1/").toString(), socketUrl = "x"),
                 store,
-                extraContributors = listOf(KeptReadModule.providesKeptReadContributor(memory)),
+                extraContributors = listOf(KeptReadModule.providesKeptReadContributor(memory) { KeptReadShelf.NONE }),
             )
             runBlocking { block(gateway, store, memory) { api.posts.getFeed(limit = 30).data } }
         } finally {

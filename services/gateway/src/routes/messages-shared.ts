@@ -17,6 +17,8 @@ export interface MessageParams {
 export type MessagesRouteDeps = {
   prisma: FastifyInstance['prisma'];
   requiredAuth: ReturnType<typeof createUnifiedAuthMiddleware>;
+  /** Compte OU invité : une lecture que le fil sert aux deux. */
+  readerAuth: ReturnType<typeof createUnifiedAuthMiddleware>;
   attachmentService: AttachmentService;
   translationService: FastifyInstance['translationService'];
   socketIOHandler: FastifyInstance['socketIOHandler'];

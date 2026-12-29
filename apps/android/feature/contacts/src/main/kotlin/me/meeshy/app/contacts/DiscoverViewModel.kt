@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import me.meeshy.sdk.cache.CacheResult
 import me.meeshy.sdk.feedback.FeedbackToastCenter
 import me.meeshy.sdk.friend.BlockCache
 import me.meeshy.sdk.friend.BlockStatusProvider
@@ -195,11 +196,11 @@ class DiscoverViewModel @Inject constructor(
                     it.copy(
                         rows = suggestionRowsFor(snapshot.users),
                         isLoading = snapshot.isLoading,
-                        errorMessage = null,
+                        errorMessage = (result as? CacheResult.Failed)?.error?.message,
                         isShowingSuggestions = true,
                     )
                 }
-                suggestionsRepository.markSeen(snapshot.users)
+                if (result !is CacheResult.Failed) suggestionsRepository.markSeen(snapshot.users)
             }
         }
     }
