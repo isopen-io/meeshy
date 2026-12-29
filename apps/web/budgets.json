@@ -159,11 +159,11 @@
       }
     },
     "background_track_audio": {
-      "pattern": "^assets/background-track-audio-[A-Za-z0-9_-]+\\.js$",
+      "pattern": "^assets/(background-track-audio|use-library-sound)-[A-Za-z0-9_-]+\\.js$",
       "kb": {
         "value": 2,
         "status": "CIBLE -- MESUREE PAR #6903, NON ARBITREE",
-        "source": "NOUVEAU le 2026-09-18 par #6903 : 0,61 Ko gzip -9 -- `src/components/background-track-audio.tsx` -- LE SON DE FOND D'UNE SCENE, SITE UNIQUE extrait de `routes/story-scene-layer.tsx` (qui le consommait seul jusqu'ici) pour etre PARTAGE avec le lecteur des Reels (`reel-scene-stage.tsx`, chunk ci-dessus) : deux hotes qui rejouent une piste de fond alignee sur l'horloge de la scene, jamais deux implementations. Les DEUX hotes l'importent STATIQUEMENT (un import ordinaire, pas `import()`) -- PAS de `dynamic_only` ici, a la difference des chunks voisins : ce n'est pas SON import qui doit rester paresseux, ce sont ceux de `reel-scene-stage.tsx` et `story-scene-layer.tsx` (deja gardes chacun de son cote) qui le sont, et Rollup le sort de lui-meme en chunk PARTAGE parce que deux entrees asynchrones distinctes le referencent. Arrondi au Ko SUPERIEUR (1) + 1 Ko de marge, meme discipline que les chunks voisins."
+        "source": "Releve du 2026-12-30 (#6924, `bun run build` puis `node scripts/measure-weight.mjs`) : 1,62 Ko, plafond 2 INCHANGE. Le reel compose lit desormais le son de bibliotheque comme la story : `use-library-sound.ts` a les deux memes hotes que la piste, le constructeur les range dans un seul morceau et le nomme d apres lui ; le motif accepte les deux noms. AVANT -- NOUVEAU le 2026-09-18 par #6903 : 0,61 Ko gzip -9 -- `src/components/background-track-audio.tsx` -- LE SON DE FOND D'UNE SCENE, SITE UNIQUE extrait de `routes/story-scene-layer.tsx` (qui le consommait seul jusqu'ici) pour etre PARTAGE avec le lecteur des Reels (`reel-scene-stage.tsx`, chunk ci-dessus) : deux hotes qui rejouent une piste de fond alignee sur l'horloge de la scene, jamais deux implementations. Les DEUX hotes l'importent STATIQUEMENT (un import ordinaire, pas `import()`) -- PAS de `dynamic_only` ici, a la difference des chunks voisins : ce n'est pas SON import qui doit rester paresseux, ce sont ceux de `reel-scene-stage.tsx` et `story-scene-layer.tsx` (deja gardes chacun de son cote) qui le sont, et Rollup le sort de lui-meme en chunk PARTAGE parce que deux entrees asynchrones distinctes le referencent. Arrondi au Ko SUPERIEUR (1) + 1 Ko de marge, meme discipline que les chunks voisins."
       }
     },
     "story_studio": {
