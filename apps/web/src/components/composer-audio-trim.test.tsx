@@ -50,6 +50,26 @@ async function mountTrim(audio: DecodedAudio = tenSeconds()) {
 const slide = (input: HTMLInputElement | null, value: number) => typeInto(input, String(value));
 
 describe('couper un audio en attente', () => {
+  test('#26814 — tant que le son se lit, un cercle tient la place des outils ; il part avec eux, ou avec l’échec', async () => {
+    const decoding: ((audio: DecodedAudio | null) => void)[] = [];
+    const open = async () => {
+      const host = document.createElement('div');
+      document.body.appendChild(host);
+      const root = createRoot(host);
+      mounted.push({ root, host });
+      await act(async () => root.render(<ComposerAudioTrim attachment={vocal()} decode={() => new Promise((resolve) => decoding.push(resolve))} onDone={() => undefined} onCancel={() => undefined} />));
+      return host;
+    };
+    const [read, unreadable] = [await open(), await open()];
+    const ring = (host: HTMLElement) => host.querySelector('[data-audio-trim-reading] [data-kit-progress-ring]');
+    expect(ring(read)?.getAttribute('data-form')).toBe('indeterminate');
+    await act(async () => (decoding[0]?.(tenSeconds()), decoding[1]?.(null)));
+    expect(ring(read)).toBeNull();
+    expect(read.querySelectorAll('[data-audio-tool]')).toHaveLength(5);
+    expect(ring(unreadable)).toBeNull();
+    expect(unreadable.querySelector('[role="alert"]')).not.toBeNull();
+  });
+
   test('début à 3 s, fin à 7 s : la pièce rendue dure 4 s', async () => {
     const { host, done } = await mountTrim();
     slide(host.querySelector<HTMLInputElement>('[data-audio-trim-start]'), 3);

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { MeeshyButton } from '@/components/kit/meeshy-button';
+import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { AUDIO_GAIN, audioEditUntouched, defaultAudioCut, editedWav, keptAudioSeconds, MINIMUM_AUDIO_CUT, untouchedAudioEdit, volumePercent, type AudioEdit } from '@/lib/media/audio-edit';
@@ -265,6 +266,11 @@ export default function ComposerAudioTrim({
         <h2 className="text-body font-semibold">{translate(lang, 'story.studio.audioTrim.title')}</h2>
         <CompactAudioPlayer src={url} label={attachment.name} waveId={attachment.localId} language={lang} presentation={audioPresentationOf({ audioKind: attachment.audioKind, originalName: attachment.name })} preload="metadata" showsSpeed={false} onElement={bindPlayer} />
         {failed ? <p role="alert" className="text-caption">{translate(lang, 'story.studio.retouch.failed')}</p> : null}
+        {edit === null && !failed ? (
+          <span data-audio-trim-reading="" className="grid min-h-11 place-items-center">
+            <MeeshyProgressRing progress={null} label={translate(lang, 'media.buffering')} />
+          </span>
+        ) : null}
         {edit !== null ? (
           <div className="flex gap-2" role="group" aria-label={translate(lang, 'story.studio.audioTrim.title')}>
             {AUDIO_TOOLS.map((name) => (
