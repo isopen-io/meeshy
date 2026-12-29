@@ -1,3 +1,4 @@
+import type { AccountHold } from '@/lib/api/account-hold';
 import { forwardBodyOf, type ForwardResult, type ForwardSource } from '@/lib/api/forward';
 import type { ApiFailure, ApiResult } from '@/lib/api/http';
 import { canSendPlaintext, E2EE_PLAINTEXT_WITHHELD } from '@/lib/end-to-end-regime-ledger';
@@ -70,6 +71,8 @@ export type SendRunSnapshot = {
 };
 
 export type SendSheetPorts = {
+  /** Le compte pour qui ces ports parlent (#8682) : parti, ils sont morts pour toujours. Absent : un témoin sans compte. */
+  readonly owner?: Pick<AccountHold, 'signal' | 'held'>;
   readonly online: () => boolean;
   readonly openDirect: (userId: string) => Promise<ApiResult<{ readonly id: string }>>;
   readonly openGroup: (params: { readonly userIds: readonly string[]; readonly title: string }) => Promise<ApiResult<{ readonly id: string }>>;
@@ -198,11 +201,15 @@ export function createSendRun(params: {
   };
   const setStatus = (key: string, status: TargetStatus): void => publishState({ ...state, statuses: { ...state.statuses, [key]: status } });
 
+  /** Un progrès qui ne change aucun statut s'écrit AUSSI : interrompu ici, l'envoi repris ne refait ni l'étape finie, ni l'identifiant parti. */
+  const noteProgress = (): void => params.onProgress?.(snapshot());
+
   const clientIdFor = (slot: string): string => {
     const known = clientIds.get(slot);
     if (known !== undefined) return known;
     const fresh = ports.newClientMessageId();
     clientIds.set(slot, fresh);
+    noteProgress();
     return fresh;
   };
 
@@ -346,6 +353,7 @@ export function createSendRun(params: {
         if (step === undefined) continue;
         await playStep(key, index, step);
         completed.set(key, index + 1);
+        noteProgress();
       }
       const conversationId = conversations.get(key);
       setStatus(key, { state: 'sent', ...(conversationId === undefined ? {} : { conversationId }) });

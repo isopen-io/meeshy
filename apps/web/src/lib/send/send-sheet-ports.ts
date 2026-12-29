@@ -164,6 +164,7 @@ export function createSendSheetPorts(params: SendSheetPortsParams): SendSheetPor
   const mounted = createMountedPieces();
 
   return {
+    owner,
     online: params.online ?? browserOnline,
     openDirect: owned(async (userId: string) => {
       const result = await createDirectConversation(deps, userId);

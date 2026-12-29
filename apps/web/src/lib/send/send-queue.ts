@@ -1,3 +1,5 @@
+import { whileHeld } from '@/lib/api/identity-bound';
+
 import { idbDeviceRecords } from './device-records';
 import type { SendPayload, SendPlanEntry } from './send-sheet-plan';
 import { createSendRun, pendingKeysOf, type SendRun, type SendRunSnapshot, type SendSheetPorts } from './send-sheet-run';
@@ -45,6 +47,9 @@ export type QueuedSend = {
   readonly run: SendRun;
   readonly labels: Readonly<Record<string, string>>;
 };
+
+/** Un envoi adopté, et le compte pour qui ses ports parlent. */
+type LiveSend = QueuedSend & { readonly owner: SendSheetPorts['owner'] };
 
 export type SendQueue = {
   /** Écrit l'envoi, puis le joue à son tour. */
@@ -108,7 +113,7 @@ export function createSendQueue(params: {
   const newId = params.newId ?? randomId;
   const schedule = params.schedule ?? defaultSchedule;
   const stored = new Map<string, StoredSendJob>();
-  const live = new Map<string, QueuedSend>();
+  const live = new Map<string, LiveSend>();
   const listeners = new Set<() => void>();
   let chain: Promise<void> = Promise.resolve();
   let writing: Promise<void> = Promise.resolve();
@@ -141,11 +146,11 @@ export function createSendQueue(params: {
   }
 
   const mine = (queued: QueuedSend): boolean => queued.viewerId === params.activeViewer();
-  const activeJobs = (): readonly QueuedSend[] => [...live.values()].filter(mine);
+  const activeJobs = (): readonly LiveSend[] => [...live.values()].filter(mine);
 
   const settle = (id: string, run: SendRun, snapshot: SendRunSnapshot): void => {
     const job = stored.get(id);
-    if (job === undefined) return;
+    if (job === undefined || live.get(id)?.run !== run) return;
     if (pendingKeysOf(run.getState()).length === 0) stored.delete(id);
     else stored.set(id, { ...job, snapshot });
     persist();
@@ -158,8 +163,13 @@ export function createSendQueue(params: {
     finished.slice(0, Math.max(0, finished.length - KEPT_FINISHED)).forEach((queued) => live.delete(queued.id));
   };
 
-  const enqueue = (work: () => Promise<void>): Promise<void> => {
-    const next = chain.then(work, work);
+  /* Le compte parti, son tour finit : la réponse qu'il attendait ne se règle jamais, et la file est à tous (#8682). */
+  const enqueue = (queued: LiveSend, work: () => Promise<void>): Promise<void> => {
+    const turn = async (): Promise<void> => {
+      if (queued.owner?.held() === false || live.get(queued.id) !== queued) return;
+      await whileHeld(work(), queued.owner);
+    };
+    const next = chain.then(turn, turn);
     chain = next.then(
       () => undefined,
       () => undefined,
@@ -167,7 +177,7 @@ export function createSendQueue(params: {
     return next;
   };
 
-  const adopt = (job: StoredSendJob, ports: SendSheetPorts): QueuedSend => {
+  const adopt = (job: StoredSendJob, ports: SendSheetPorts): LiveSend => {
     const run = createSendRun({
       entries: job.entries,
       payload: job.payload,
@@ -176,7 +186,7 @@ export function createSendQueue(params: {
       ...(job.snapshot === undefined ? {} : { resume: job.snapshot }),
       onProgress: (snapshot) => settle(job.id, run, snapshot),
     });
-    const queued: QueuedSend = { id: job.id, viewerId: job.viewerId, run, labels: job.labels };
+    const queued: LiveSend = { id: job.id, viewerId: job.viewerId, run, labels: job.labels, owner: ports.owner };
     live.set(job.id, queued);
     return queued;
   };
@@ -197,21 +207,31 @@ export function createSendQueue(params: {
   };
 
   /** Rejoue un envoi du compte actif : les échecs rejouables et la file d'abord, puis ce qui n'a jamais été joué. */
-  const replay = (queued: QueuedSend): Promise<void> =>
-    enqueue(async () => {
+  const replay = (queued: LiveSend): Promise<void> =>
+    enqueue(queued, async () => {
       if (!mine(queued)) return;
       await queued.run.retryFailed();
       await queued.run.start();
     });
 
+  /** Les ports d'un compte parti ne servent plus, même s'il revient : ses envois quittent la mémoire, et se reprennent sur l'appareil. */
+  const retireDeparted = (): void =>
+    [...live.values()]
+      .filter((queued) => stored.has(queued.id) && queued.owner?.held() === false)
+      .forEach((queued) => live.delete(queued.id));
+
   /** Adopte les envois du compte actif que le stockage tient encore. */
   const wake = async (): Promise<void> => {
     await loadOnce();
+    retireDeparted();
     const viewer = params.activeViewer();
     if (viewer === null) return;
     const rows = [...stored.values()].filter((row) => row.viewerId === viewer && !live.has(row.id)).sort((a, b) => a.createdAt - b.createdAt);
-    await Promise.all(rows.map(async (row) => adopt(row, await params.portsFor(row.language))));
-    if (rows.length > 0) notify();
+    const ready = await Promise.all(rows.map(async (row) => ({ row, ports: await params.portsFor(row.language) })));
+    /* Un autre réveil a pu adopter l'envoi, ou le compte partir, pendant que les ports se chargeaient. */
+    const adoptable = ready.filter(({ row, ports }) => stored.has(row.id) && !live.has(row.id) && ports.owner?.held() !== false);
+    adoptable.forEach(({ row, ports }) => adopt(row, ports));
+    if (adoptable.length > 0) notify();
   };
 
   async function flush(): Promise<void> {
@@ -228,7 +248,7 @@ export function createSendQueue(params: {
       persist();
       const queued = adopt(full, ports);
       notify();
-      void enqueue(() => queued.run.start()).then(armRetry);
+      void enqueue(queued, () => queued.run.start()).then(armRetry);
       return queued;
     },
     resume: flush,
