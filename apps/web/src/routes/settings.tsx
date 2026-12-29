@@ -56,6 +56,7 @@ import {
   SettingsPanelFallback,
 } from '@/routes/settings-sections';
 import { flushSync } from 'react-dom';
+import { versionLabel } from '@/lib/brand';
 import { crossfadeTheme } from '@/lib/view/theme-crossfade';
 
 /**
@@ -301,7 +302,7 @@ function SettingsHome() {
               media: <MediaSection language={language} />,
               interfaceFeatures: <InterfaceFeaturesSection language={language} deviceTranslation={deviceTranslation} showAdmin={peutAdministrer} />,
               dataStorage: <DataSection language={language} />,
-              about: <AboutSection language={language} version={__APP_VERSION__} />,
+              about: <AboutSection language={language} version={versionLabel(__APP_VERSION__, __SHELL_BUILD_NUMBER__)} />,
               session: (
                 <>
                   {sessionUser === null ? null : <SwitchAccountButton language={language} onPress={() => setSwitchingAccount(true)} />}

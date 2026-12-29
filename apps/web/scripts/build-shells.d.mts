@@ -55,6 +55,10 @@ export declare function resolveShellBuildNumber(
   options: Readonly<{ readonly env: ShellBuildNumberEnv; readonly commitCount: number; readonly shallow: boolean }>,
 ): number;
 
+export declare function shellBundleEnv(
+  options: Readonly<{ readonly env: Readonly<Record<string, string | undefined>>; readonly apiBase: string; readonly buildNumber: number | null }>,
+): Record<string, string | undefined>;
+
 export declare function stripGradleComments(gradleText: string): string;
 
 export declare function auditAndroidVersionCodeForm(gradleText: string): readonly string[];

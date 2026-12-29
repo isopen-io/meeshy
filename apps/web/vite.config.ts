@@ -13,6 +13,7 @@ import { withoutDocumentComments } from './src/lib/build-document-comments.js';
 import { declaredBuildFlag } from './src/lib/build-flag.js';
 import { loadedPreloadDeps } from './src/lib/build-preload-deps.js';
 import { lighterPreloadIndexLists, preloadTableByCoOccurrence } from './src/lib/build-preload-index-order.js';
+import { shownShellBuildNumber } from './src/lib/shell-build-number.js';
 import { shellApiOrigin, withApiPreconnect } from './src/lib/net/shell-preconnect.js';
 import { withRuntimeConfigPrefetch } from './src/lib/api/runtime-config.js';
 import { adminReach } from './vite/admin-reach.js';
@@ -501,6 +502,8 @@ export default defineConfig({
      */
     __FIXTURES__: JSON.stringify(declaredDataSource !== 'gateway'),
     __APP_VERSION__: JSON.stringify(appVersion),
+    /* #6263 — le `versionCode` / `CFBundleVersion` de la coque, `null` sur le web. */
+    __SHELL_BUILD_NUMBER__: JSON.stringify(shownShellBuildNumber(process.env)),
     /* #12654 — la révision du bundle, de la MÊME `VCS_REF` que le Dockerfile
        écrit dans `dist/build-info.json` : le contrôleur de mise à jour compare
        les deux. Absente (build local) ⇒ `null`, jamais une valeur fabriquée. */

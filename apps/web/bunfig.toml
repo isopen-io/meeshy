@@ -30,6 +30,8 @@
 # le litteral de construction corrige. Les temoins comparent au SYMBOLE, pas a
 # une chaine ecrite.
 "__APP_VERSION__" = "\"0.0.0-test\""
+# `__SHELL_BUILD_NUMBER__` — `null` hors coque, donc sous `bun test` (#6263).
+"__SHELL_BUILD_NUMBER__" = "null"
 "__API_PROXY_TARGET__" = "\"https://proxy.test\""
 # `__BUILD_COMMIT__` — `null` sous `bun test`, comme un build local sans `VCS_REF` (#12654).
 "__BUILD_COMMIT__" = "null"

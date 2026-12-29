@@ -158,6 +158,9 @@ declare const __FIXTURES__: boolean;
  */
 declare const __APP_VERSION__: string;
 
+/** Le numéro de build de la coque (#6263) ; `null` sur le web et sous `bun test`. */
+declare const __SHELL_BUILD_NUMBER__: number | null;
+
 /** `__API_PROXY_TARGET__` — la passerelle du proxy de dev (#8287), `vite.config.ts`. */
 declare const __API_PROXY_TARGET__: string;
 
