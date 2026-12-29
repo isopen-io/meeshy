@@ -220,4 +220,87 @@ describe('ReactiveHandler', () => {
 
     expect(stateManager.setAgentHistory).toHaveBeenCalledWith('conv1', expect.any(Array));
   });
+
+  it('does not let the 300s purge timer keep the process alive', async () => {
+    const triageResponse = JSON.stringify({
+      shouldRespond: true,
+      responses: [{ asUserId: 'bot-alice', urgency: 'medium', isGreeting: false,
+        needsElaboration: false, suggestedTopic: 'React' }],
+    });
+    const genResponse = JSON.stringify({
+      messages: [{ asUserId: 'bot-alice', content: 'React est vraiment top pour les interfaces',
+        replyToId: 'msg-trigger', wordCount: 7, isGreeting: false }],
+    });
+    const llm = makeLlm([triageResponse, genResponse]);
+    const queue = makeDeliveryQueue();
+    const handler = new ReactiveHandler(llm, makePersistence(), makeStateManager(), queue);
+
+    const setTimeoutSpy = jest.spyOn(global, 'setTimeout');
+    try {
+      await handler.handleInterpellation({
+        conversationId: 'conv1',
+        triggerMessage: makeTriggerMessage(),
+        mentionedUserIds: ['bot-alice'],
+        replyToUserId: undefined,
+        targetUserIds: ['bot-alice'],
+        interpellationType: 'mention',
+      });
+
+      expect(setTimeoutSpy).toHaveBeenCalledTimes(1);
+      expect(setTimeoutSpy.mock.calls[0][1]).toBe(300_000);
+      const purgeTimer = setTimeoutSpy.mock.results[0].value as NodeJS.Timeout;
+      expect(purgeTimer.hasRef()).toBe(false);
+    } finally {
+      setTimeoutSpy.mockRestore();
+    }
+
+    expect(llm.chat).toHaveBeenCalledTimes(2);
+    expect(queue.enqueue).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a seen msgId deduplicated until the 300s purge, then reprocesses it', async () => {
+    jest.useFakeTimers();
+    try {
+      const triageResponse = JSON.stringify({
+        shouldRespond: true,
+        responses: [{ asUserId: 'bot-alice', urgency: 'medium', isGreeting: false,
+          needsElaboration: false, suggestedTopic: 'React' }],
+      });
+      const genResponse = JSON.stringify({
+        messages: [{ asUserId: 'bot-alice', content: 'React est vraiment top pour les interfaces',
+          replyToId: 'msg-trigger', wordCount: 7, isGreeting: false }],
+      });
+      const llm = makeLlm([triageResponse, genResponse, triageResponse, genResponse]);
+      const queue = makeDeliveryQueue();
+      const handler = new ReactiveHandler(llm, makePersistence(), makeStateManager(), queue);
+      const input = {
+        conversationId: 'conv1',
+        triggerMessage: makeTriggerMessage(),
+        mentionedUserIds: ['bot-alice'],
+        replyToUserId: undefined,
+        targetUserIds: ['bot-alice'],
+        interpellationType: 'mention' as const,
+      };
+
+      await handler.handleInterpellation(input);
+      expect(llm.chat).toHaveBeenCalledTimes(2);
+      expect(queue.enqueue).toHaveBeenCalledTimes(1);
+
+      await handler.handleInterpellation(input);
+      expect(llm.chat).toHaveBeenCalledTimes(2);
+      expect(queue.enqueue).toHaveBeenCalledTimes(1);
+
+      jest.advanceTimersByTime(299_999);
+      await handler.handleInterpellation(input);
+      expect(llm.chat).toHaveBeenCalledTimes(2);
+      expect(queue.enqueue).toHaveBeenCalledTimes(1);
+
+      jest.advanceTimersByTime(1);
+      await handler.handleInterpellation(input);
+      expect(llm.chat).toHaveBeenCalledTimes(4);
+      expect(queue.enqueue).toHaveBeenCalledTimes(2);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
 });
