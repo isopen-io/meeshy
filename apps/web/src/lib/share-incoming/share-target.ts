@@ -13,6 +13,8 @@
  * envoyer, et la loi dit ce qui se publie.
  */
 export const SHARE_PATH = '/share';
+/** L'arrivée d'un partage que le worker n'a pas pu lire ou ranger (#26812). */
+export const SHARE_FAILED_PATH = '/share?failed=1';
 
 export const SHARE_TARGET: {
   action: string;

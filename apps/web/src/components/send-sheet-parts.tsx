@@ -3,6 +3,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import type { PublishFormat, SendPayload } from '@/lib/send/send-sheet-plan';
 
 import { currentInterfaceLanguage } from '@/lib/interface-language';
+import { firstFrameSrc } from '@/lib/media/local-media';
 import { servedRingOf, useRingDesign } from '@/lib/profile-decor/author-ring';
 import { usePeekersIn } from '@/lib/view/use-conversation-peeking';
 import { usePeekSpoken } from '@/lib/view/use-peek-spoken';
@@ -11,6 +12,7 @@ import { AvatarPeekBadge } from './avatar-peek-badge';
 import { Glyph, GlyphSvg } from './glyph';
 import type { GlyphName } from './glyphs';
 import { SEND_SHEET_GLYPHS } from './glyphs-send-sheet';
+import { MeeshyProgressRing } from './kit/meeshy-progress-ring';
 import { PeerAvatar } from './peer-avatar';
 import type { PreviewView, RecipientRow, StatusView } from './send-sheet-model';
 import { BUTTON, GLYPH_SIZE } from './ui-chrome';
@@ -68,7 +70,7 @@ function useFileThumb(payload: SendPayload): string | undefined {
 function PreviewThumb({ view, thumbUrl }: { readonly view: PreviewView; readonly thumbUrl: string | undefined }) {
   const tile = 'size-14 shrink-0 overflow-hidden rounded-tile object-cover';
   if (thumbUrl !== undefined && view.kind === 'video') {
-    return <video src={thumbUrl} muted playsInline preload="metadata" className={tile} aria-hidden="true" />;
+    return <video src={firstFrameSrc(thumbUrl)} muted playsInline preload="metadata" className={tile} aria-hidden="true" />;
   }
   if (thumbUrl !== undefined) return <img src={thumbUrl} alt="" className={tile} />;
   const glyph = KIND_GLYPH[view.kind];
@@ -363,6 +365,7 @@ export function StatusLine({
         {entry.label}
       </span>
       <span className="inline-flex shrink-0 items-center gap-1 text-caption font-medium" style={{ color: TONE_INK[view.tone] }}>
+        {view.tone === 'sending' ? <MeeshyProgressRing progress={null} label={null} diameter={16} tint={{ solid: 'currentColor' }} /> : null}
         {view.tone === 'sent' ? <Glyph name="check" size={GLYPH_SIZE.sm} /> : null}
         {view.tone === 'failed' ? <Glyph name="warningCircle" size={GLYPH_SIZE.sm} /> : null}
         {view.tone === 'queued' ? <Glyph name="clock" size={GLYPH_SIZE.sm} /> : null}

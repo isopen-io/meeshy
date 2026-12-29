@@ -4,6 +4,7 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { Message } from '@/lib/api/types';
 import type { NoticeKey, SavableMedia } from '@/lib/media/save-piece';
 
+import type { ShownPayload } from './arriving-file';
 import type { SendPayload } from './send-sheet-plan';
 
 /**
@@ -34,8 +35,10 @@ export type SendSheetSource = {
 export type SheetKeep = { readonly label: string; readonly run: (leaving: SendPayload) => void };
 
 export type SendSheetRequest = {
-  readonly payload: SendPayload;
+  readonly payload: ShownPayload;
   readonly intent: SendSheetIntent;
+  /** Les fichiers partagés qu'on n'a pas reçus, par leur nom (#26812). */
+  readonly lost?: readonly string[];
   /** La légende déjà écrite — le texte qu'une autre app a joint à ses fichiers (D9). */
   readonly caption?: string;
   /** « Plus d’options… » : la feuille système, avec l’adresse à partager. */

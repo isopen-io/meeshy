@@ -76,9 +76,19 @@ export async function runImageJob(job: ImageJob, env: ImageJobEnv): Promise<Blob
 
 export type ImageJobHost = { readonly receive: (request: ImageJobRequest) => Promise<void> };
 
-/** La colle du worker : une demande entre, UNE réponse sort sous le même identifiant — même en panne. */
+/**
+ * La colle du worker : une demande entre, UNE réponse sort sous le même identifiant — même en panne.
+ *
+ * L'UNE APRÈS L'AUTRE (#26812) : une photo se décode en pleine taille avant d'être réduite, et cent
+ * photos partagées d'un coup rempliraient la mémoire d'un téléphone si elles l'étaient ensemble.
+ */
 export function createImageJobHost(params: { readonly env: ImageJobEnv; readonly post: (reply: ImageJobReply) => void }): ImageJobHost {
+  let tail: Promise<void> = Promise.resolve();
   return {
-    receive: async ({ id, job }) => params.post({ id, blob: await runImageJob(job, params.env) }),
+    receive: ({ id, job }) => {
+      const work = async (): Promise<void> => params.post({ id, blob: await runImageJob(job, params.env) });
+      tail = tail.then(work, work);
+      return tail;
+    },
   };
 }

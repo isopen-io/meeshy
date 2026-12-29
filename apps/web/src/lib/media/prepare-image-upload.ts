@@ -122,7 +122,8 @@ async function converted(file: File, port: ImagePort): Promise<File | null> {
 export type ImagePreparer = {
   readonly prepare: (file: File) => Promise<File>;
   readonly transcode: (file: File) => Promise<File | null>;
-  readonly prepareUploads: (pending: readonly PendingUpload[]) => Promise<readonly PendingUpload[]>;
+  /** `onPrepared` : appelé à chaque pièce prête, dans l'ordre où elles le deviennent. */
+  readonly prepareUploads: (pending: readonly PendingUpload[], onPrepared?: (piece: PendingUpload) => void) => Promise<readonly PendingUpload[]>;
 };
 
 export function createImagePreparer(port: ImagePort): ImagePreparer {
@@ -137,7 +138,14 @@ export function createImagePreparer(port: ImagePort): ImagePreparer {
   return {
     prepare,
     transcode: (file) => converted(file, port).catch(() => null),
-    prepareUploads: (pending) => Promise.all(pending.map(async (piece) => ({ ...piece, file: await prepare(piece.file) }))),
+    prepareUploads: (pending, onPrepared) =>
+      Promise.all(
+        pending.map(async (piece) => {
+          const ready = { ...piece, file: await prepare(piece.file) };
+          onPrepared?.(ready);
+          return ready;
+        }),
+      ),
   };
 }
 

@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test';
 
 import { ROUTES } from '@/routes/route-table';
 
-import { SHARE_PATH, SHARE_TARGET } from './share-target';
+import { SHARE_FAILED_PATH, SHARE_PATH, SHARE_TARGET } from './share-target';
 
 /**
  * LA PWA S'INSCRIT DANS LA FEUILLE DE PARTAGE DU SYSTÈME (#8884) — et les cinq
@@ -30,6 +30,7 @@ describe('le share_target du manifeste', () => {
 
   test('l’adresse est celle que le worker intercepte', () => {
     expect(lire('public', 'sw-share-target.js')).toContain(`const SHARE_PATH = '${SHARE_PATH}';`);
+    expect(lire('public', 'sw-share-target.js')).toContain(`const SHARE_FAILED_PATH = '${SHARE_FAILED_PATH}';`);
   });
 
   test('vite/pwa.ts le publie dans le manifeste et charge le worker, sans le précacher', () => {

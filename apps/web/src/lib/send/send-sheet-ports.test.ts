@@ -7,9 +7,11 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 import { canSendPlaintext, endToEndRegimeLedger } from '@/lib/end-to-end-regime-ledger';
 import { createImagePreparer, type ImagePort } from '@/lib/media/prepare-image-upload';
 
+import { createSendProgressStore } from './send-progress';
 import { planSend, type SendPayload } from './send-sheet-plan';
 import { createSendSheetPorts } from './send-sheet-ports';
 import { createSendRun } from './send-sheet-run';
+import { sharedPieceId } from './shared-piece-id';
 
 beforeAll(() => {
   ensureHappyDomRegistered();
@@ -112,6 +114,65 @@ describe('uploadFiles — un partage de 100 fichiers et 5 Go (#12974)', () => {
   });
 });
 
+describe('un partage montre ce qui se prépare et ce qui part, fichier par fichier (#26812)', () => {
+  const photo = (name: string): File => new File([new Uint8Array(4)], name, { type: 'image/jpeg' });
+
+  test('chaque fichier se compresse, puis attend son tour à zéro ; la fin efface tout', async () => {
+    const progress = createSendProgressStore();
+    const [a, b] = [photo('a.jpg'), photo('b.jpg')];
+    let compress: () => void = () => {};
+    const compressing = new Promise<void>((resolve) => (compress = resolve));
+    const seen: Array<ReturnType<typeof progress.getState>['pieces']> = [];
+    const { deps } = scripted(() => {
+      seen.push(progress.getState().pieces);
+      return { ok: true, data: { attachments: [{ id: 'att-1' }, { id: 'att-2' }] } };
+    });
+    const prepare = createImagePreparer((() => compressing.then(() => null)) as ImagePort);
+    const upload = createSendSheetPorts({ language: 'fr', deps, prepare, progress }).uploadFiles([a, b]);
+    await Promise.resolve();
+    expect(progress.getState().pieces[sharedPieceId(a)]).toMatchObject({ sent: 0, total: 4, isPreparing: true });
+    expect(progress.getState().pieces[sharedPieceId(b)]).toMatchObject({ sent: 0, total: 4, isPreparing: true });
+    compress();
+    await upload;
+    expect(Object.values(seen[0] ?? {}).map((piece) => piece.isPreparing)).toEqual([undefined, undefined]);
+    expect(progress.getState()).toMatchObject({ pieces: {}, fractions: {} });
+  });
+
+  test('un partage refusé ne laisse aucun cercle derrière lui', async () => {
+    const progress = createSendProgressStore();
+    const { deps } = scripted(() => ({ ok: false, status: 503, error: 'indisponible' }));
+    const passThrough = createImagePreparer((() => Promise.resolve(null)) as ImagePort);
+    const result = await createSendSheetPorts({ language: 'fr', deps, prepare: passThrough, progress }).uploadFiles([photo('a.jpg')]);
+    expect(result.ok).toBe(false);
+    expect(progress.getState().pieces).toEqual({});
+  });
+
+  test('une publication aussi : compression, octets, puis plus rien', async () => {
+    const progress = createSendProgressStore();
+    const file = photo('a.jpg');
+    const seen: unknown[] = [];
+    const fetchImpl = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      seen.push(progress.getState().pieces[sharedPieceId(file)]);
+      if (init?.method === 'POST') return new Response(null, { status: 201, headers: { Location: '/api/v1/uploads/up-1' } });
+      return new Response(JSON.stringify({ success: true, data: { media: { id: 'pm-1', fileUrl: 'f', mimeType: 'image/jpeg' } } }), { status: 200, headers: { 'Upload-Offset': '4' } });
+    }) as typeof fetch;
+    const ports = createSendSheetPorts({
+      language: 'fr',
+      prepare: createImagePreparer((async () => {
+        seen.push(progress.getState().pieces[sharedPieceId(file)]);
+        return null;
+      }) as ImagePort),
+      media: { source: 'gateway', base: 'https://up.test', credential: () => ({ kind: 'registered', token: 'jwt' }), fetchImpl },
+      progress,
+    });
+    await ports.uploadMedia(file);
+    expect(seen[0]).toMatchObject({ isPreparing: true });
+    expect(seen[1]).toMatchObject({ sent: 0, total: 4 });
+    expect(seen[1]).not.toMatchObject({ isPreparing: true });
+    expect(progress.getState().pieces).toEqual({});
+  });
+});
+
 /**
  * #26656 — « RÉESSAYER » UN PARTAGE NE REMONTE QUE CE QUI MANQUE. Les réponses
  * sont l'enveloppe de la passerelle, lue par le vrai transport : `failed` nomme
@@ -137,7 +198,7 @@ describe('uploadFiles — le réessai d’un partage ne remonte que ce qui manqu
       const attachments = answer.kept.map((name) => ({ id: `att-${name}`, originalName: name }));
       return reply(200, { success: true, data: { attachments, ...(answer.failed === undefined ? {} : { failed: answer.failed }) } });
     }) as typeof fetch;
-    const deps: ConversationsDeps = { source: 'gateway', transport: createHttpTransport({ base: '', fetchImpl }) };
+    const deps: ConversationsDeps = { source: 'gateway', transport: createHttpTransport({ base: '', fetchImpl, uploadFetchImpl: (url, init) => fetchImpl(url, init as RequestInit) }) };
     return { uploads, messages, ports: createSendSheetPorts({ language: 'fr', deps, prepare: passThrough, online: () => true }) };
   };
   const refusedB: Answer = { kept: ['a.pdf', 'c.pdf'], failed: [{ index: 1, code: 'PROCESSING_FAILED' }] };

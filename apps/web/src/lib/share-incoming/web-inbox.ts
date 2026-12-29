@@ -19,7 +19,7 @@ export const SHARE_KEY = 'current';
 /** Un partage qui attend plus longtemps (connexion, onglet oublié) n'est plus celui que l'utilisateur pense envoyer. */
 export const SHARE_MAX_AGE_MS = 60 * 60 * 1000;
 
-type StoredShare = { readonly receivedAt: number; readonly files: readonly File[]; readonly text: string; readonly title: string; readonly url: string };
+type StoredShare = { readonly receivedAt: number; readonly files: readonly File[]; readonly text: string; readonly title: string; readonly url: string; readonly lost?: readonly string[] };
 
 const isStoredShare = (value: unknown): value is StoredShare => {
   if (typeof value !== 'object' || value === null) return false;
@@ -30,7 +30,8 @@ const isStoredShare = (value: unknown): value is StoredShare => {
     record['files'].every((file) => file instanceof File) &&
     typeof record['text'] === 'string' &&
     typeof record['title'] === 'string' &&
-    typeof record['url'] === 'string'
+    typeof record['url'] === 'string' &&
+    (record['lost'] === undefined || (Array.isArray(record['lost']) && record['lost'].every((name) => typeof name === 'string')))
   );
 };
 
@@ -89,4 +90,4 @@ export function takeWebShare(
   });
 }
 
-const incomingOf = ({ files, text, title, url }: StoredShare): IncomingShare => ({ files, text, title, url });
+const incomingOf = ({ files, text, title, url, lost = [] }: StoredShare): IncomingShare => ({ files, text, title, url, ...(lost.length === 0 ? {} : { lost }) });
