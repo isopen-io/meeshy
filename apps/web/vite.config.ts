@@ -810,8 +810,9 @@ export default defineConfig({
            * LE (i) DES NOTES (#17587) — `info-hint.tsx` sert les écrans d'entrée ET les réglages : seul, il devenait un
            * chunk de plus, et chaque écran qui le cite allongeait la table de préchargement du socle (première peinture
            * mesurée à 97,06 Ko > 97). Il voyage avec son unique dépendance, le glyphe, déjà partagé par les mêmes écrans.
+           * Le liseré d'un bouton couvert par une scène (#25082) l'y rejoint : ses deux hôtes, le fil et le réel, lisent le glyphe.
            */
-          if (/\/components\/(glyph|info-hint)\.tsx$/.test(id)) return 'glyph';
+          if (/\/components\/(glyph|info-hint|covered-focus-ring)\.tsx$/.test(id)) return 'glyph';
           /**
            * LA LOI DU NIVEAU ET DE LA FRAPPE (#9706) — `levels`, `level-steps`,
            * `level-wire`, `mint` et `rarity` (`@meeshy/shared/utils/game`)
@@ -880,6 +881,16 @@ export default defineConfig({
              la famille : 89,02 → 88,99 Ko à la première peinture. `imager-door.ts` n'en est PAS : un groupe nommé entraîne
              ses dépendances, et le coordinateur des lecteurs y entrerait (mesuré : 92,55 Ko). */
           if (/\/components\/glyphs-(content|export)-card\.tsx?$|\/lib\/export\/imager-kind\.ts$/.test(id)) return 'card-glyphs';
+          /* LES RÈGLES D'UN OBJET DE SCÈNE QUI S'OUVRE (#26804) — lien, mention, carte : quatre morceaux, donc quatre noms dans
+             la table de préchargement de l'entrée. `opening-law` dit si une scène s'ouvre : le fil le lit, hors ligne aussi,
+             sans rien du dessin. `scene-law` porte ce dessin, pour la scène et l'atelier. `content-link` et son `object-id` ont
+             leur propre nom : l'appel et le partage les lisent. Nommé `scene-openings`, le premier était avalé par
+             `scene-law` et le fil gardait le dessin hors ligne (mesuré : 1 139 Ko au lieu de 1 136). */
+          if (/\/utils\/(content-link|object-id)\.[jt]s$/.test(id)) return 'content-link';
+          if (/\/utils\/scene-link\.[jt]s$|\/lib\/canvas\/scene-(mention|openings)\.ts$/.test(id)) return 'opening-law';
+          if (/\/utils\/scene-(link-pose|content-card|sticker-style)\.[jt]s$|\/lib\/canvas\/link-face\.ts$|\/components\/glyphs-scene-link\.ts$/.test(id)) return 'scene-law';
+          /* LA FRISE ET LES DURÉES DE L'ATELIER (#26804) — sans dépendance, lues par l'atelier et ses panneaux seuls. */
+          if (/\/lib\/stories\/studio-timeline\.ts$|\/utils\/story-limits\.[jt]s$/.test(id)) return 'studio-timing';
           /**
            * LES LOIS MINUSCULES (#26091) — des modules purs, sans import, de moins de 200 octets chacun, lus par les écrans
            * (`vite/small-laws.ts`). Rolldown en faisait autant de morceaux, donc autant de noms dans la table de

@@ -4,7 +4,8 @@ import { sceneContentOf } from '@meeshy/shared/utils/scene-content-card';
 
 import { objectMediaSrc, type SceneCarrier } from '@/lib/canvas/carrier';
 import type { CanvasObject } from '@/lib/canvas/document';
-import { isDrawnSticker, linkFaceOf, placeCardOf, sceneLinkAddress } from '@/lib/canvas/link-face';
+import { isDrawnSticker, linkFaceOf, placeCardOf } from '@/lib/canvas/link-face';
+import { sceneLinkAddress } from '@/lib/canvas/scene-openings';
 import { sceneSideOf } from '@/lib/canvas/link-face-style';
 import { STICKER_MIN_PX, stickerWidthFraction } from '@/lib/canvas/sticker';
 import { stickerRenditions } from '@/lib/canvas/sticker-rendition';

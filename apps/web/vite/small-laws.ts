@@ -21,6 +21,7 @@ export const SMALL_LAWS: readonly string[] = [
   'api/whole-reads',
   'api/write-turns',
   'canvas/fit',
+  'canvas/units',
   'e2ee/peer-device-key',
   'export/publication-image-store',
   'institutional-href',

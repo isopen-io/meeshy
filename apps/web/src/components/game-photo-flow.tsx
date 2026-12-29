@@ -300,7 +300,7 @@ export function GamePhotoFlow({ moment, env, onClose, flameDays = null, author: 
           {gameText('game.photo.referral.options')}
         </legend>
         <label className="flex items-center gap-3" style={{ minHeight: 44, color: GAME_INK }}>
-          <input type="checkbox" data-photo-with-link="" checked={withLink} onChange={(event) => setWithLink(event.currentTarget.checked)} className="size-5 accent-[var(--color-ios-brand)]" />
+          <input type="checkbox" data-photo-with-link="" checked={withLink} onChange={(event) => setWithLink(event.currentTarget.checked)} className="size-5 accent-(--color-ios-brand)" />
           <span className="text-body">{gameText('game.photo.referral.with_link')}</span>
         </label>
         {flameDays === null || flameDays <= 0 ? null : (
@@ -311,7 +311,7 @@ export function GamePhotoFlow({ moment, env, onClose, flameDays = null, author: 
               checked={withFlame && withLink}
               disabled={!withLink}
               onChange={(event) => setWithFlame(event.currentTarget.checked)}
-              className="size-5 accent-[var(--color-ios-brand)]"
+              className="size-5 accent-(--color-ios-brand)"
             />
             <span className="text-body">{gameText('game.photo.referral.with_flame')}</span>
           </label>

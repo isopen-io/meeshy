@@ -1,7 +1,8 @@
-import { isSafeSceneLinkUrl, SCENE_LINK_URL_SLOT } from '@meeshy/shared/utils/scene-link';
 import { SCENE_LINK_HOST_SLOT } from '@meeshy/shared/utils/scene-content-card';
 import { sceneLinkShownTitle } from '@meeshy/shared/utils/scene-link-pose';
 import { SCENE_LINK_STYLES, sceneLinkDisplayHost, type SceneLinkStyle } from '@meeshy/shared/utils/scene-sticker-style';
+
+import { sceneLinkAddress, slotsOf, templateOf, type SceneStickerPayload } from './scene-openings';
 
 /**
  * **CE QU'UN LIEN POSÉ SUR UNE SCÈNE MONTRE** (#25082, #26804) — sa forme, le
@@ -15,26 +16,11 @@ import { SCENE_LINK_STYLES, sceneLinkDisplayHost, type SceneLinkStyle } from '@m
  */
 export type SceneLinkFace = { readonly form: SceneLinkStyle; readonly host: string; readonly title?: string };
 
-export type SceneStickerPayload = Readonly<Record<string, unknown>>;
-
-const LINK_FAMILY = 'link.';
 const PLACE_CARD_TEMPLATE = 'location.card';
 
 const textOf = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
 
-const slotsOf = (payload: SceneStickerPayload): SceneStickerPayload =>
-  typeof payload.slots === 'object' && payload.slots !== null ? (payload.slots as SceneStickerPayload) : {};
-
-const templateOf = (payload: SceneStickerPayload): string => (typeof payload.templateId === 'string' ? payload.templateId : '');
-
 const isLinkStyle = (templateId: string): templateId is SceneLinkStyle => (SCENE_LINK_STYLES as readonly string[]).includes(templateId);
-
-/** L'adresse que le toucher peut ouvrir ; `null` : pas un lien, ou une adresse refusée. */
-export function sceneLinkAddress(payload: SceneStickerPayload): string | null {
-  if (!templateOf(payload).startsWith(LINK_FAMILY)) return null;
-  const url = slotsOf(payload)[SCENE_LINK_URL_SLOT];
-  return typeof url === 'string' && isSafeSceneLinkUrl(url) ? url : null;
-}
 
 /** `null` : une forme que ce lecteur ne dessine pas, son repli 🔗 reste. */
 export function linkFaceOf(payload: SceneStickerPayload): SceneLinkFace | null {

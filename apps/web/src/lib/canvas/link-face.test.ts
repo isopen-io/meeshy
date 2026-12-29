@@ -2,7 +2,8 @@ import { describe, expect, test } from 'bun:test';
 
 import { SCENE_LINK_STYLES } from '@meeshy/shared/utils/scene-sticker-style';
 
-import { linkFaceOf, placeCardOf, sceneLinkAddress } from './link-face';
+import { linkFaceOf, placeCardOf } from './link-face';
+import { sceneLinkAddress } from './scene-openings';
 
 /** Ce qu'un sticker de lien ou de lieu montre (#25082, #26804). */
 const POST = '66f0c0ffee0000000000c0de';
