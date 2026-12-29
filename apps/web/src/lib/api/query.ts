@@ -13,6 +13,7 @@ import { cachedCardSeed } from './card-caches';
 import { ApiError, currentOwnerCredential } from './client';
 import { performCommentGesture, type CommentGestureRequest, type CommentGestureResult } from './comment-gestures';
 import { onlyPreviewed, repliesInfiniteOptions } from './comment-replies';
+import { appReactionReplay, replayAppReactions } from './app-reaction-replay';
 import { appRowGestures } from './app-row-gestures';
 import { performRowAction } from './conversation-actions';
 import { conversationQuery, conversationsQuery, refreshConversations } from './conversations';
@@ -417,8 +418,11 @@ export function discardSendAction(params: { readonly conversationId: string; rea
  * message (`message-menu.tsx`) et son hôte (`routes/thread.tsx`) appellent —
  * jamais une seconde écriture du plan optimiste.
  */
-export function reactAction(conversationId: string, messageId: string, emoji: string): Promise<PerformReactionResult> {
-  return performReaction({ conversationId, messageId, emoji, deps: { ...apiDeps, queryClient: appQueryClient } });
+export async function reactAction(conversationId: string, messageId: string, emoji: string): Promise<PerformReactionResult> {
+  const result = await performReaction({ conversationId, messageId, emoji, deps: { ...apiDeps, queryClient: appQueryClient, replay: appReactionReplay() } });
+  /* La passerelle répond de nouveau : ce qui attendait part derrière (#5868), une panne 5xx ne lève aucun `online`. */
+  if (result.ok && result.notice === undefined) void replayAppReactions().catch(() => undefined);
+  return result;
 }
 
 /**

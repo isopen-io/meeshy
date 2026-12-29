@@ -6,6 +6,7 @@ import * as reactionsEndpoints from '@meeshy/shared/api/endpoints/reactions';
 import { fixtureAddReaction, fixtureRemoveReaction } from './fixtures-reactions';
 import { patchThreadMessages } from './messages';
 import { mineOf, reactionStore } from './reaction-store';
+import { beginReaction, type PendingReaction, type ReactionReplayQueue } from './reaction-replay';
 import { outcomeOf } from './outcome';
 import type { ConversationsDeps } from './conversations';
 import type { ApiResult } from './http';
@@ -87,7 +88,26 @@ export function reactionOutcome(result: ApiResult<unknown>): ReactionOutcome {
 
 export type PerformReactionDeps = ConversationsDeps & {
   readonly queryClient: QueryClient;
+  /** La file de reprise du compte tenu (#5868) ; `null` : un invité n'en a pas. */
+  readonly replay?: ReactionReplayQueue | null;
 };
+
+/** L'appel d'UN geste — partagé par le toucher et par son rejeu. */
+export function sendReaction(deps: ConversationsDeps, { messageId, emoji, plan }: PendingReaction): Promise<ApiResult<unknown>> {
+  return plan === 'add' ? addReaction(deps, { messageId, emoji }) : removeReaction(deps, { messageId, emoji });
+}
+
+/** L'état VISIBLE d'un geste : « mien », et le compte quand `counted` — un rejeu confirmé était déjà compté. */
+export function showReaction(queryClient: QueryClient, { conversationId, messageId, emoji, plan }: PendingReaction, { counted }: { readonly counted: boolean }): void {
+  if (counted) {
+    /* `patchThreadMessages` (#6972, étape 1) — le SITE UNIQUE qui patche un fil. */
+    patchThreadMessages(queryClient, conversationId, (messages) => applyReactionDelta(messages, { messageId, emoji, delta: plan === 'add' ? 1 : -1 }), {
+      relative: true,
+    });
+  }
+  if (plan === 'add') reactionStore.getState().add(messageId, emoji);
+  else reactionStore.getState().remove(messageId, emoji);
+}
 
 /**
  * ANNONCÉE, PAS AVALÉE (revue #5814, défaut majeur 3) — avant ce correctif,
@@ -98,12 +118,8 @@ export type PerformReactionDeps = ConversationsDeps & {
  * texte à annoncer bien que l'issue reste `ok` (l'optimiste RESTE, ce n'est
  * PAS un échec) — sans quoi l'appelant ne peut pas distinguer les deux.
  *
- * NE PROMET PAS DE RENVOI (revue-correction #5814, défaut majeur 1) — le
- * libellé disait « sera renvoyée à la reconnexion » alors qu'AUCUN code ne
- * rejoue quoi que ce soit (la file de reprise est l'issue compagnon #5868,
- * OUVERTE, non livrée ce lot) : le produit affirmait un comportement qu'il
- * n'a pas. Le texte ne dit plus que ce que `performReaction` fait réellement
- * — l'optimiste reste posé, hors ligne, sans promesse de rejeu.
+ * Un membre la voit repartir seule au retour du réseau (`reaction-replay.ts`,
+ * #5868) ; un invité n'a pas de file. Le libellé ne promet donc pas de renvoi.
  */
 export const REACTION_PENDING_MESSAGE = 'Réaction non confirmée — hors ligne';
 
@@ -116,8 +132,8 @@ export type PerformReactionResult =
  * (cache des messages + `reactionStore`) → appel réseau → issue :
  *
  *  - `refused` (plafond) : AUCUN appel, aucune écriture — annonce le refus.
- *  - `kept` (hors ligne/5xx, D-26 F4) : l'optimiste RESTE (pas d'outbox ce
- *    lot — issue compagnon « file de reprise »).
+ *  - `kept` (hors ligne/5xx, D-26 F4) : l'optimiste RESTE et le geste entre
+ *    dans la file de reprise (#5868).
  *  - `rolledBack` (4xx) : le delta ET « mien » sont DÉFAITS — annonce l'échec.
  *    EXCEPTION : un `remove` refusé en 404 n'est pas défait — la passerelle
  *    confirme que la réaction n'existe pas, l'optimiste (déjà retiré) reste
@@ -138,31 +154,28 @@ export async function performReaction(params: {
 
   if (plan === 'refused') return { ok: false, message: REACTION_LIMIT_REACHED_MESSAGE };
 
-  const delta: 1 | -1 = plan === 'add' ? 1 : -1;
-  /* `patchThreadMessages` (#6972, étape 1) — le SITE UNIQUE qui patche un fil
-     (`api/messages.ts`) : la forme de la page n'est plus recopiée ici. */
-  const applyDelta = (d: 1 | -1) =>
-    patchThreadMessages(deps.queryClient, conversationId, (messages) => applyReactionDelta(messages, { messageId, emoji, delta: d }), {
-      relative: true,
-    });
-
-  applyDelta(delta);
-  if (plan === 'add') reactionStore.getState().add(messageId, emoji);
-  else reactionStore.getState().remove(messageId, emoji);
+  const gesture: PendingReaction = { conversationId, messageId, emoji, plan };
+  const pending = beginReaction(deps.replay, gesture);
+  showReaction(deps.queryClient, gesture, { counted: true });
 
   let result: ApiResult<unknown>;
   try {
-    result = plan === 'add' ? await addReaction(deps, { messageId, emoji }) : await removeReaction(deps, { messageId, emoji });
+    result = await sendReaction(deps, gesture);
   } catch {
     // panne réseau — TRANSIENT (kept) : l'optimiste RESTE, mais ANNONCÉ
     // (revue #5814, défaut majeur 3) — un silence complet ici est
     // indiscernable d'une confirmation.
+    pending.keep();
     return { ok: true, notice: REACTION_PENDING_MESSAGE };
   }
 
   const outcome = reactionOutcome(result);
+  if (outcome === 'kept') {
+    pending.keep();
+    return { ok: true, notice: REACTION_PENDING_MESSAGE };
+  }
+  pending.settle();
   if (outcome === 'confirmed') return { ok: true };
-  if (outcome === 'kept') return { ok: true, notice: REACTION_PENDING_MESSAGE };
 
   if (outcome === 'rolledBack') {
     // UN RETRAIT REFUSÉ EN 404 NE SE ROLLBACK PAS (revue-correction #5814,
@@ -181,14 +194,14 @@ export async function performReaction(params: {
       reactionStore.getState().remove(messageId, emoji);
       return { ok: true };
     }
-    applyDelta((-delta) as 1 | -1);
-    if (plan === 'add') reactionStore.getState().remove(messageId, emoji);
-    else reactionStore.getState().add(messageId, emoji);
+    showReaction(deps.queryClient, { ...gesture, plan: plan === 'add' ? 'remove' : 'add' }, { counted: true });
     return { ok: false, message: 'Réaction impossible' };
   }
 
   // `unchanged` : réponse 200 sur un AJOUT — la réaction existait déjà côté
   // serveur (session précédente) : le +1 optimiste double-compterait.
-  if (plan === 'add') applyDelta(-1);
+  if (plan === 'add') {
+    patchThreadMessages(deps.queryClient, conversationId, (messages) => applyReactionDelta(messages, { messageId, emoji, delta: -1 }), { relative: true });
+  }
   return { ok: true };
 }

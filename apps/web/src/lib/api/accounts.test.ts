@@ -9,6 +9,7 @@ import {
   type PreservedSession,
 } from './accounts';
 import { profileEditsStorageKey } from './profile-edits';
+import { reactionReplayStorageKey } from './reaction-replay';
 import { rowGesturesStorageKey } from './row-gestures';
 import { createAppQueryClient } from './query-client';
 import { createSessionStore, type SessionStorage, type SessionUser } from './session';
@@ -333,6 +334,17 @@ describe('les données locales d’un compte déconnecté', () => {
     purgeAccountLocalData({ storage, userId: 'a1', keys: [...storage.raw.keys()] });
 
     expect([...storage.raw.keys()]).toEqual([rowGesturesStorageKey('b2')]);
+  });
+
+  test('ses réactions en attente partent avec lui (#5868), jamais celles d’un autre compte', () => {
+    const storage = memoryStorage({
+      [reactionReplayStorageKey('a1')]: '[]',
+      [reactionReplayStorageKey('b2')]: '[]',
+    });
+
+    purgeAccountLocalData({ storage, userId: 'a1', keys: [...storage.raw.keys()] });
+
+    expect([...storage.raw.keys()]).toEqual([reactionReplayStorageKey('b2')]);
   });
 
   test('ses éditions de profil en attente partent avec lui (#6325), jamais celles d’un autre compte', () => {

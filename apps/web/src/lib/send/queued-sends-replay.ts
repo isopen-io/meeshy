@@ -39,12 +39,16 @@ import type { SocketClient } from '../net/socket';
  * Un rejeu de trop ne coûte rien : `flush` est idempotent (`replaying ??=`),
  * FIFO, s'arrête à la première coupure, et relit `online` à chaque entrée.
  */
-const flushBothQueues = (): void => {
+const flushQueues = (): void => {
   void import('./outbox-durability-instance')
     .then(({ outboxDurability }) => outboxDurability.flush())
     .catch(() => undefined);
   void import('./send-queue-instance')
     .then(({ sendQueue }) => sendQueue.flush())
+    .catch(() => undefined);
+  /* Les réactions posées sans réseau (#5868) repartent sur le même signal. */
+  void import('../api/app-reaction-replay')
+    .then(({ replayAppReactions }) => replayAppReactions())
     .catch(() => undefined);
 };
 
@@ -53,7 +57,7 @@ export function bindQueuedSendsReplay(params: {
   /** TÉMOIN seulement — la production prend les deux files de l'application. */
   readonly flush?: () => void;
 }): () => void {
-  const { socket, flush = flushBothQueues } = params;
+  const { socket, flush = flushQueues } = params;
   const onAuthenticated = (): void => flush();
   socket.on<unknown>(SERVER_EVENTS.AUTHENTICATED, onAuthenticated);
   return () => socket.off<unknown>(SERVER_EVENTS.AUTHENTICATED, onAuthenticated);
