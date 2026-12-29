@@ -9,6 +9,7 @@ import { PUBLICATION_CHANNEL } from './publication-kind';
 import type { PublishChoice } from './publication-layout';
 import { buildStoryCanvasEffectsPages, studioMediaIds, type StudioReadyAsset } from './story-document';
 import { studioFailureKey, type StudioDoor, type StudioPage, type StudioUploadState } from './studio-page';
+import { studioPageComposition } from './studio-page-composition';
 import { isWrittenLayer, mentionOfLayer } from './studio-text';
 import { pagesWithinStoryDuration } from './studio-timeline';
 
@@ -127,48 +128,6 @@ function resolvePages(pages: readonly StudioPage[], settled: ReadonlyMap<string,
   return unresolved ? null : resolved;
 }
 
-/** Une page RÉGLÉE, telle que `buildStoryCanvasEffectsPages` la lit — l'ADRESSE
- * (identité serveur) est le seul point qui varie d'une page à l'autre. */
-function pageCompositionInput({ page, background, overlay, sound }: ResolvedPage) {
-  return {
-    id: page.id,
-    texts: page.texts,
-    ...(page.duration !== undefined ? { duration: page.duration } : {}),
-    ...(page.opening !== undefined ? { opening: page.opening } : {}),
-    ...(page.closing !== undefined ? { closing: page.closing } : {}),
-    ...(background !== undefined && page.background !== null
-      ? {
-          background: {
-            source: background,
-            mediaType: page.background.mediaType,
-            ...(page.background.aspectRatio !== undefined ? { aspectRatio: page.background.aspectRatio } : {}),
-            ...(page.background.frame !== undefined ? { frame: page.background.frame } : {}),
-            ...(page.background.filter !== undefined ? { filter: page.background.filter } : {}),
-            // LES ÉDITIONS DE BASE (#9136) partent comme l'aperçu les montre
-            // (`studio-preview.ts`) — sans elles, rouvrir une publication pour
-            // la modifier (#9317) défaisait sa coupe et son recadrage.
-            ...(page.background.trim !== undefined ? { trim: page.background.trim } : {}),
-            ...(page.background.muted !== undefined ? { muted: page.background.muted } : {}),
-            ...(page.background.crop !== undefined ? { crop: page.background.crop } : {}),
-          },
-        }
-      : {}),
-    ...(overlay !== undefined && page.overlay !== null
-      ? {
-          overlay: {
-            source: overlay,
-            mediaType: page.overlay.mediaType,
-            ...(page.overlay.aspectRatio !== undefined ? { aspectRatio: page.overlay.aspectRatio } : {}),
-            pose: page.overlay.pose,
-            ...(page.overlay.timing !== undefined ? { timing: page.overlay.timing } : {}),
-            ...(page.overlay.filter !== undefined ? { filter: page.overlay.filter } : {}),
-          },
-        }
-      : {}),
-    ...(sound !== undefined && page.sound !== null ? { sound: { source: sound, plane: page.sound.plane } } : {}),
-  };
-}
-
 /**
  * **CE QU'UNE PUBLICATION PORTE** (#7707) — le canal `scene` en émet
  * PLUSIEURS pour une story (une par page publiable), le canal `document` une
@@ -215,7 +174,7 @@ export type StudioPublishPlan =
  * matière ne produit aucune scène). Les légendes partent PAGE PAR PAGE, chacune
  * adressée par SON `postMediaId` (#6944). */
 function publicationOf(group: readonly ResolvedPage[], layout: MosaicLayoutMode | null): readonly StudioPublication[] {
-  const storyEffects = buildStoryCanvasEffectsPages(group.map(pageCompositionInput), layout);
+  const storyEffects = buildStoryCanvasEffectsPages(group.map(({ page, ...at }) => studioPageComposition(page, at)), layout);
   if (storyEffects === null) return [];
   const media = group.flatMap(({ page, background, overlay }) => [
     { postMediaId: background?.postMediaId, asset: page.background },
