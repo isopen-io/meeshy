@@ -137,6 +137,23 @@ class AttachmentDownloadCenterTest {
     }
 
     @Test
+    fun `un transfert tres court ne vibre jamais sa fin avant son depart`() = blocking {
+        server.enqueue(MockResponse().setBody(okio.Buffer().write(body)))
+        val slowToStart = AttachmentDownloadCenter(
+            fetcher = MediaFetcher(cache, MediaFileDownloader(OkHttpClient()), scope),
+            cache = cache,
+            scope = scope,
+            haptics = DownloadHaptics {
+                if (it == DownloadHaptic.LIGHT) Thread.sleep(500)
+                haptics += it
+            },
+        )
+        slowToStart.start(url, body.size.toLong(), category, DownloadOrigin.MANUAL)
+        eventually { haptics.size == 2 }
+        assertThat(haptics).containsExactly(DownloadHaptic.LIGHT, DownloadHaptic.SUCCESS).inOrder()
+    }
+
+    @Test
     fun `un echec reseau d'un tap vibre en erreur`() = blocking {
         server.enqueue(MockResponse().setResponseCode(500))
         center.start(url, 10, category, DownloadOrigin.MANUAL)
