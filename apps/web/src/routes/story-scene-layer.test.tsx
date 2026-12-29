@@ -4,7 +4,9 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import type { SceneClockHandle } from '@/components/scene-clock';
+import type { ApiResult, HttpTransport } from '@/lib/api/http';
 import type { ProtectedMediaDeps } from '@/lib/api/protected-media';
+import { scriptedGateway } from '@/test-support/scripted-transport';
 import { parseCanvasDocument, type CanvasDocument } from '@/lib/canvas/document';
 import type { SceneFootprintParams } from '@/lib/stories/footprint';
 import type { ReaderCardFraming } from '@/lib/stories/framing';
@@ -342,6 +344,204 @@ describe('StorySceneLayer — le son de fond', () => {
       }),
     );
     await waitForElement(el, '[data-scene-sound-unavailable]');
+    expect(heard.at(-1)).toBe(true);
+  });
+});
+
+describe('StorySceneLayer — le son de fond de BIBLIOTHÈQUE (#6924)', () => {
+  function libraryDocument(objects: readonly unknown[], sound: Record<string, unknown> = { source: { t: 'library', soundId: 'lib-1' }, volume: 0.4 }): CanvasDocument {
+    const doc = parseCanvasDocument({ v: 3, scenes: [{ id: 's1', objects }], sound });
+    if (doc === null) throw new Error('vecteur invalide');
+    return doc;
+  }
+
+  /** Le fichier protégé est servi par `fetch` authentifié, comme en production. */
+  const mediaDepsServantAudio = (): ProtectedMediaDeps => ({
+    credential: () => ({ kind: 'registered', token: 'jeton-de-test' }),
+    fetchImpl: (() => Promise.resolve(new Response(new Blob(['octets'], { type: 'audio/x-m4a' }), { status: 200 }))) as typeof fetch,
+    createObjectURL: () => 'blob:meeshy/library-track',
+    revokeObjectURL: () => {},
+  });
+
+  const videoBackground = { ...fitBackground, payload: { postMediaId: 'pano', mediaType: 'video/mp4', transform: { videoFitMode: 'fit' } } };
+
+  async function unavailableFor(reply: ApiResult<unknown>, objects: readonly unknown[] = [fitBackground, text(0.92)]) {
+    const heard: boolean[] = [];
+    const gateway = scriptedGateway({ 'GET /api/v1/sounds/lib-1': reply });
+    const el = await mount(
+      layer({
+        document: libraryDocument(objects),
+        soundDeps: gateway.deps,
+        mediaDeps: mediaDepsServantAudio(),
+        onSoundAvailability: (available) => heard.push(available),
+      }),
+    );
+    const rootEl = await waitForElement(el, '[data-scene-sound-unavailable]');
+    return { heard, el, rootEl };
+  }
+
+  test('un fond de BIBLIOTHÈQUE est chargé par `GET /sounds/:id` puis joué comme une piste embarquée', async () => {
+    const heard: boolean[] = [];
+    const gateway = scriptedGateway({
+      'GET /api/v1/sounds/lib-1': { ok: true, status: 200, data: { id: 'lib-1', title: 'Pluie', fileUrl: '/api/v1/static/x.m4a' } },
+    });
+    const el = await mount(
+      layer({
+        document: libraryDocument([fitBackground, text(0.92)]),
+        soundDeps: gateway.deps,
+        mediaDeps: mediaDepsServantAudio(),
+        muted: true,
+        onSoundAvailability: (available) => heard.push(available),
+      }),
+    );
+    const audio = (await waitForElement(el, '[data-scene-sound-track]')) as HTMLAudioElement;
+    expect(audio.getAttribute('src')).toBe('blob:meeshy/library-track');
+    expect(audio.getAttribute('src')).not.toContain('/api/v1/static/');
+    expect(audio.muted).toBe(true);
+    expect(audio.volume).toBeCloseTo(0.4, 5);
+    expect(heard.at(-1)).toBe(true);
+    expect(gateway.calls().map((c) => `${c.method} ${c.path}`)).toEqual(['GET /api/v1/sounds/lib-1']);
+  });
+
+  test('le volume et les `bounds` du document sont appliqués à la piste de bibliothèque', async () => {
+    const durations: number[] = [];
+    const el = await mount(
+      layer({
+        document: libraryDocument([fitBackground, text(0.92)], { source: { t: 'library', soundId: 'lib-1' }, volume: 0.4, bounds: { start: 2, end: 6 } }),
+        soundDeps: scriptedGateway({
+          'GET /api/v1/sounds/lib-1': { ok: true, status: 200, data: { id: 'lib-1', fileUrl: '/api/v1/static/x.m4a' } },
+        }).deps,
+        mediaDeps: mediaDepsServantAudio(),
+        onDurationKnown: (ms) => durations.push(ms),
+      }),
+    );
+    const audio = (await waitForElement(el, '[data-scene-sound-track]')) as HTMLAudioElement;
+    Object.defineProperty(audio, 'duration', { value: 20, configurable: true });
+    Object.defineProperty(audio, 'currentTime', { value: 0, configurable: true, writable: true });
+    act(() => {
+      audio.dispatchEvent(new window.Event('loadedmetadata'));
+    });
+    expect(audio.currentTime).toBe(2);
+    expect(audio.volume).toBeCloseTo(0.4, 5);
+    expect(durations).toContain(4000);
+  });
+
+  test('la piste de bibliothèque suit l’horloge de la scène, comme une piste embarquée', async () => {
+    let clock: SceneClockHandle | null = null;
+    const el = await mount(
+      layer({
+        document: libraryDocument([fitBackground, text(0.92)]),
+        soundDeps: scriptedGateway({
+          'GET /api/v1/sounds/lib-1': { ok: true, status: 200, data: { id: 'lib-1', fileUrl: '/api/v1/static/x.m4a' } },
+        }).deps,
+        mediaDeps: mediaDepsServantAudio(),
+        onClock: (c) => (clock = c),
+      }),
+    );
+    await waitForElement(el, '[data-scene-player]');
+    const audio = (await waitForElement(el, '[data-scene-sound-track]')) as HTMLAudioElement;
+    if (clock === null) throw new Error('horloge jamais remise');
+    const held: SceneClockHandle = clock;
+    Object.defineProperty(audio, 'duration', { value: 20, configurable: true });
+    act(() => held.seek(4));
+    expect(audio.currentTime).toBeCloseTo(4, 5);
+  });
+
+  test('pendant le chargement, aucune balise `<audio>` ; le bouton muet est déjà annoncé', async () => {
+    const heard: boolean[] = [];
+    let resolveSound: ((result: ApiResult<unknown>) => void) | null = null;
+    const pending = new Promise<ApiResult<unknown>>((resolve) => {
+      resolveSound = resolve;
+    });
+    const transport = (async () => ({ ok: false, status: 0, error: 'jamais appelé' })) as unknown as HttpTransport;
+    transport.request = (async () => pending) as HttpTransport['request'];
+    const el = await mount(
+      layer({
+        document: libraryDocument([fitBackground, text(0.92)]),
+        soundDeps: { source: 'gateway' as const, transport },
+        mediaDeps: mediaDepsServantAudio(),
+        onSoundAvailability: (available) => heard.push(available),
+      }),
+    );
+    expect(el.querySelector('audio')).toBeNull();
+    expect(heard).toContain(true);
+    if (resolveSound === null) throw new Error('transport jamais consulté');
+    const resolve = resolveSound;
+    await act(async () => {
+      resolve({ ok: true, status: 200, data: { id: 'lib-1', fileUrl: '/api/v1/static/x.m4a' } });
+    });
+    const audio = await waitForElement(el, '[data-scene-sound-track]');
+    expect(audio.getAttribute('src')).toBe('blob:meeshy/library-track');
+  });
+
+  test('un `soundId` vide ne déclenche aucun appel et aucun bouton', async () => {
+    const heard: boolean[] = [];
+    const gateway = scriptedGateway({});
+    const el = await mount(
+      layer({
+        document: libraryDocument([fitBackground, text(0.92)], { source: { t: 'library', soundId: '' } }),
+        soundDeps: gateway.deps,
+        onSoundAvailability: (available) => heard.push(available),
+      }),
+    );
+    expect(el.querySelector('audio')).toBeNull();
+    expect(gateway.calls()).toHaveLength(0);
+    expect(heard.at(-1)).toBe(false);
+  });
+
+  test('401 ⇒ `refused`, aucune balise, bouton retiré', async () => {
+    const { heard, el, rootEl } = await unavailableFor({ ok: false, status: 401, error: 'Authentication required' });
+    expect(rootEl.getAttribute('data-scene-sound-unavailable')).toBe('refused');
+    expect(el.querySelector('audio')).toBeNull();
+    expect(heard.at(-1)).toBe(false);
+  });
+
+  test('403 ⇒ `refused`, aucune balise, bouton retiré', async () => {
+    const { heard, el, rootEl } = await unavailableFor({ ok: false, status: 403, error: 'This sound is private' });
+    expect(rootEl.getAttribute('data-scene-sound-unavailable')).toBe('refused');
+    expect(el.querySelector('audio')).toBeNull();
+    expect(heard.at(-1)).toBe(false);
+  });
+
+  test('404 ⇒ `missing`, aucune balise, bouton retiré', async () => {
+    const { heard, el, rootEl } = await unavailableFor({ ok: false, status: 404, error: 'Sound not found' });
+    expect(rootEl.getAttribute('data-scene-sound-unavailable')).toBe('missing');
+    expect(el.querySelector('audio')).toBeNull();
+    expect(heard.at(-1)).toBe(false);
+  });
+
+  test('410 ⇒ `muted`, aucune balise, bouton retiré', async () => {
+    const { heard, el, rootEl } = await unavailableFor({ ok: false, status: 410, error: 'Sound is no longer available' });
+    expect(rootEl.getAttribute('data-scene-sound-unavailable')).toBe('muted');
+    expect(el.querySelector('audio')).toBeNull();
+    expect(heard.at(-1)).toBe(false);
+  });
+
+  test('réseau tombé (statut 0) ⇒ `offline`, aucune balise, bouton retiré', async () => {
+    const { heard, el, rootEl } = await unavailableFor({ ok: false, status: 0, error: 'Réseau indisponible' });
+    expect(rootEl.getAttribute('data-scene-sound-unavailable')).toBe('offline');
+    expect(el.querySelector('audio')).toBeNull();
+    expect(heard.at(-1)).toBe(false);
+  });
+
+  test('réponse décodée sans `fileUrl` ⇒ `missing`, aucune balise, bouton retiré', async () => {
+    const { heard, el, rootEl } = await unavailableFor({ ok: true, status: 200, data: { id: 'lib-1', title: 'Pluie' } });
+    expect(rootEl.getAttribute('data-scene-sound-unavailable')).toBe('missing');
+    expect(el.querySelector('audio')).toBeNull();
+    expect(heard.at(-1)).toBe(false);
+  });
+
+  test('réponse malformée ⇒ `missing`, aucune balise, bouton retiré', async () => {
+    const { heard, el, rootEl } = await unavailableFor({ ok: true, status: 200, data: { title: 'sans identifiant' } });
+    expect(rootEl.getAttribute('data-scene-sound-unavailable')).toBe('missing');
+    expect(el.querySelector('audio')).toBeNull();
+    expect(heard.at(-1)).toBe(false);
+  });
+
+  test('CONTRASTE — bibliothèque refusée MAIS fond vidéo non coupé ⇒ le bouton RESTE', async () => {
+    const { heard, el, rootEl } = await unavailableFor({ ok: false, status: 404, error: 'Sound not found' }, [videoBackground, text(0.92)]);
+    expect(rootEl.getAttribute('data-scene-sound-unavailable')).toBe('missing');
+    expect(el.querySelector('[data-scene-sound-track]')).toBeNull();
     expect(heard.at(-1)).toBe(true);
   });
 });

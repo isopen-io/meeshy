@@ -18,9 +18,9 @@ import { isVideoObject } from '@/lib/feed/scene-motion';
  *    la voie d'un son EMPRUNTÉ à une bibliothèque, sans identité de post) ;
  * 2. `CanvasV3.sound` (`canvas-v3.ts:BackgroundSoundSchema`), au niveau du
  *    DOCUMENT — `source.t === 'original'` élit le premier média AUDIO du
- *    porteur ; `'library'` reste HORS PÉRIMÈTRE (question 9.2 de la
- *    spécification : la bibliothèque de sons n'est pas encore branchée à ce
- *    lecteur) et rend `null`, jamais une piste inventée.
+ *    porteur ; `'library'` rend `null` ICI, faute d'adresse : c'est
+ *    `libraryBackgroundSound` qui la déclare, et l'hôte qui la charge
+ *    (`useLibraryTrack`, #6924).
  *
  * `null` sur toute scène sans son de fond — jamais une source devinée.
  */
@@ -87,6 +87,22 @@ export function electBackgroundTrack(params: {
     loop: false,
     ...(bounds !== undefined ? { bounds } : {}),
   };
+}
+
+export type LibraryBackgroundSound = {
+  readonly soundId: string;
+  readonly volume: number;
+  readonly bounds?: BackgroundTrackBounds;
+};
+
+/** Le son de BIBLIOTHÈQUE que le document déclare (#6924), ou `null`. */
+export function libraryBackgroundSound(document: CanvasDocument): LibraryBackgroundSound | null {
+  const sound = document.sound;
+  if (!isRecord(sound) || !isRecord(sound.source) || sound.source.t !== 'library') return null;
+  const soundId = sound.source.soundId;
+  if (typeof soundId !== 'string' || soundId === '') return null;
+  const bounds = isRecord(sound.bounds) ? boundsOf(sound.bounds.start, sound.bounds.end) : undefined;
+  return { soundId, volume: clampVolume(finiteNumber(sound.volume)), ...(bounds !== undefined ? { bounds } : {}) };
 }
 
 /**

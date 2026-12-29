@@ -126,6 +126,21 @@ export async function loadMySounds(
   return { ...result, data: { sounds, nextCursor: nextCursorOf(result.pagination) } };
 }
 
+/**
+ * `GET sounds.byId` — UN son de la bibliothèque, celui qu'un document déclare
+ * en fond (#6924). `null` ⇒ réponse illisible : rien à jouer.
+ */
+export async function loadSoundById(deps: MySoundsDeps, soundId: string, signal?: AbortSignal): Promise<ApiResult<MySound | null>> {
+  if (__FIXTURES__ && deps.source === 'fixtures') return { ok: true, status: 200, data: null };
+  const result = await deps.transport.request<unknown>({
+    method: 'GET',
+    path: soundsEndpoints.byId(soundId),
+    ...(signal === undefined ? {} : { signal }),
+  });
+  if (!result.ok) return result;
+  return { ...result, data: decodeMySound(result.data) };
+}
+
 type PageContext = { readonly pageParam: string | null; readonly signal?: AbortSignal };
 
 export function mySoundsQueryOptions(deps: MySoundsDeps) {

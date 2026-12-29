@@ -2,10 +2,13 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, 
 
 import { BackgroundTrackAudio } from '@/components/background-track-audio';
 import type { SceneClockHandle } from '@/components/scene-clock';
+import { apiDeps } from '@/lib/api/deps';
+import type { MySoundsDeps } from '@/lib/api/my-sounds';
 import type { ProtectedMediaDeps, ProtectedMediaUnavailableReason } from '@/lib/api/protected-media';
 import { objectMediaIdentity, objectMediaSrc } from '@/lib/canvas/carrier';
-import { electBackgroundTrack, sceneHasAudibleBackgroundVideo, sceneHasControllableSound } from '@/lib/canvas/background-sound';
-import type { CanvasDocument } from '@/lib/canvas/document';
+import { electBackgroundTrack, libraryBackgroundSound, sceneHasAudibleBackgroundVideo, sceneHasControllableSound } from '@/lib/canvas/background-sound';
+import { backgroundAudioOf, type CanvasDocument } from '@/lib/canvas/document';
+import { useLibraryTrack } from '@/lib/canvas/use-library-sound';
 import { backgroundMedia, declaredAspect } from '@/lib/feed/scene-framing';
 import { isVideoObject } from '@/lib/feed/scene-motion';
 import { thumbHashPlaceholder } from '@/lib/media/thumbhash';
@@ -86,6 +89,8 @@ export type StorySceneLayerProps = {
    * telle quelle. Sans elle, « la piste protégée est refusée » ne s'éprouve
    * qu'en laissant partir un vrai `fetch`. */
   readonly mediaDeps?: ProtectedMediaDeps;
+  /** Le transport de `GET /sounds/:id` (#6924) — injectable pour les témoins. */
+  readonly soundDeps?: MySoundsDeps;
   /** L'horloge du moteur, relayée au lecteur qui porte le segment qu'on
    * parcourt au doigt (#7879) — la piste de fond l'écoute aussi. */
   readonly onClock?: (clock: SceneClockHandle) => void;
@@ -126,6 +131,7 @@ export function StorySceneLayer({
   onSoundAvailability,
   measure = sceneFootprint,
   mediaDeps,
+  soundDeps = apiDeps,
   onClock,
   durationSeconds,
   onPlaybackProgressing,
@@ -218,15 +224,22 @@ export function StorySceneLayer({
   /**
    * CE QU'IL RESTE À COUPER, une fois le transport CONSULTÉ (#7015, seconde
    * revue). `sceneHasControllableSound` répond d'après le DOCUMENT ; quand la
-   * piste élue est définitivement indisponible (`soundUnavailable`), le seul
+   * piste élue est définitivement indisponible (`unavailable`), le seul
    * son qui joue encore est la vidéo de fond non coupée. Sans ce repli, le
    * chrome montait son `SoundToggle` (`story.tsx` § `showsSound`) au-dessus
    * d'une scène sans `<audio>` : on tape, et il ne se passe JAMAIS rien.
    */
   const audibleVideo = useMemo(() => sceneHasAudibleBackgroundVideo({ document, sceneIndex }), [document, sceneIndex]);
-  const soundAvailable = soundUnavailable === null ? declaredSound : audibleVideo;
   const backdropHash = scene === undefined ? undefined : readerBackdropHash(scene, story);
-  const track = electBackgroundTrack({ document, sceneIndex, carrier });
+  // Un objet audio posé en fond par l'auteur prime sur le son du document.
+  const librarySound = useMemo(
+    () => (scene !== undefined && backgroundAudioOf(scene.objects) === undefined ? libraryBackgroundSound(document) : null),
+    [document, scene],
+  );
+  const library = useLibraryTrack(librarySound, soundDeps);
+  const track = electBackgroundTrack({ document, sceneIndex, carrier }) ?? library.track;
+  const unavailable = soundUnavailable ?? library.reason;
+  const soundAvailable = unavailable === null ? declaredSound || librarySound !== null : audibleVideo;
 
   useEffect(() => {
     onSoundAvailability(soundAvailable);
@@ -313,7 +326,7 @@ export function StorySceneLayer({
     <div
       className="pointer-events-none absolute inset-0"
       data-story-scene-layer
-      {...(soundUnavailable !== null ? { 'data-scene-sound-unavailable': soundUnavailable } : {})}
+      {...(unavailable !== null ? { 'data-scene-sound-unavailable': unavailable } : {})}
     >
       {placeholderSrc !== undefined ? (
         // eslint-disable-next-line jsx-a11y/alt-text

@@ -169,7 +169,7 @@ const UNAVAILABLE = (reason: ProtectedMediaUnavailableReason): ProtectedMediaRes
  * refusée), 404 (fichier absent), 410 (coupé par la modération). Tout autre
  * statut (503 de la garde `mutedAt`, par exemple) dégrade en `missing` — ni
  * une identité en cause, ni une coupure réseau, ni une modération connue. */
-function reasonForStatus(status: number): ProtectedMediaUnavailableReason {
+export function reasonForStatus(status: number): ProtectedMediaUnavailableReason {
   if (status === 401 || status === 403) return 'refused';
   if (status === 410) return 'muted';
   return 'missing';
