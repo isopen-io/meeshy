@@ -238,6 +238,19 @@ void import('@/lib/api/translation-rules').then(({ syncTranslationRules }) => {
   if (apiDeps.source === 'gateway') syncTranslationRules({ sessionStore, queryClient: appQueryClient, deps: apiDeps, page: document });
 });
 
+/* Le thème choisi sur un autre appareil (#6334), relu à la connexion et au retour au premier plan. */
+void Promise.all([import('@/lib/remote-theme-sync'), import('@/lib/api/app-preferences')]).then(
+  ([{ syncRemoteTheme }, { appPreferencesQueryOptions, patchAppPreferences }]) => {
+    if (apiDeps.source !== 'gateway') return;
+    syncRemoteTheme({
+      sessionStore,
+      page: document,
+      fetchTheme: async () => (await appQueryClient.fetchQuery({ ...appPreferencesQueryOptions(apiDeps), staleTime: 60_000 })).theme,
+      pushTheme: async (theme) => (await patchAppPreferences(apiDeps, { theme })).ok,
+    });
+  },
+);
+
 /* Le réglage du compte, posé pour les lecteurs qui n'emportent pas la loi (`/story`). */
 void import('@/lib/view/account-display-languages').then(({ syncAccountDisplayLanguages }) => syncAccountDisplayLanguages());
 

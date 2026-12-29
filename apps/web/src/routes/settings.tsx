@@ -1,12 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { LiveAnnouncement } from '@/components/live-announcement';
-import { lazy, Suspense, useState, type ComponentType } from 'react';
+import { lazy, Suspense, useEffect, useState, type ComponentType } from 'react';
 
 import { adminIdentityQueryOptions } from '@/lib/api/admin';
 import { canEnterAdmin } from '@/lib/admin/sections';
 import { preferenceActionDeps } from '@/lib/api/app-preference-deps';
 import { performPreferenceEdit } from '@/lib/api/app-preferences-actions';
-import type { ThemeMode } from '@/lib/api/app-preferences';
 import { accountSwitcher, accountVault, signOutOfThisDevice } from '@/lib/api/device-accounts';
 import { apiDeps } from '@/lib/api/deps';
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -25,7 +24,8 @@ import { AGENT_PANEL, MEDIA_PANEL, NOTIFICATIONS_PANEL, PRIVACY_PANEL, VOICE_PAN
 import { annexUnfoldedFor } from '@/lib/settings/strata';
 import { settingRequestedIn } from '@/lib/view/setting-focus';
 import { requestSettingFocus, useSettingFocusFromAddress } from '@/lib/view/use-setting-focus';
-import { currentThemePreference, setThemePreference, type ThemePreference } from '@/lib/scheme';
+import { noteThemeSynced, themeModeOf } from '@/lib/remote-theme-sync';
+import { currentThemePreference, setThemePreference, subscribeThemePreference, type ThemePreference } from '@/lib/scheme';
 import { href, navigate } from '@/routes/route-table';
 import { AccountSwitcherSheet, SwitchAccountButton } from '@/routes/settings-accounts';
 import { loadE2eeDevicesPanel, loadLicencesPanel, loadPacksPanel, loadSecurityPanel, loadVoletsPanel } from '@/routes/settings-panel-modules';
@@ -170,7 +170,6 @@ const PANELS: Readonly<Record<string, ComponentType>> = {
   [AGENT_PANEL]: SettingsAgentVolet,
 };
 
-const THEME_MODE: Readonly<Record<ThemePreference, ThemeMode>> = { system: 'auto', light: 'light', dark: 'dark' };
 
 /**
  * Le volet demandé, lu sur l'adresse à chaque rendu — le routeur rend l'écran
@@ -213,6 +212,7 @@ function SettingsHome() {
   const { online, sessionUser, enabled, view, edit, toggle, notice, setNotice } = useSettingsPreferences(language);
 
   const [theme, setTheme] = useState<ThemePreference>(currentThemePreference);
+  useEffect(() => subscribeThemePreference(setTheme), []);
   const [interfaceChoice, setInterfaceChoice] = useState<InterfaceLanguage | null>(interfaceLanguageChoice);
   const [confirming, setConfirming] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
@@ -228,7 +228,9 @@ function SettingsHome() {
       flushSync(() => setTheme(preference));
     });
     if (!enabled) return;
-    void performPreferenceEdit({ patch: { theme: THEME_MODE[preference] }, deps: preferenceActionDeps() }).then((outcome) => {
+    if (sessionUser !== null) noteThemeSynced(sessionUser.id, false);
+    void performPreferenceEdit({ patch: { theme: themeModeOf(preference) }, deps: preferenceActionDeps() }).then((outcome) => {
+      if (sessionUser !== null && outcome.status === 'saved') noteThemeSynced(sessionUser.id, true);
       if (outcome.status === 'refused') setNotice(translate(language, 'settings.theme.sync_error'));
     });
   };
