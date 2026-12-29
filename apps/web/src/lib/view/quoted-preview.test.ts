@@ -127,9 +127,9 @@ describe('quotedPreviewOf — un média SANS légende se cite par son genre (#75
     expect(result.media?.durationLabel).toBe('0:12');
   });
 
-  test('un DOCUMENT sans légende cite « Fichier », et n’invente aucune durée', () => {
+  test('un DOCUMENT sans légende cite son NOM (#6122), et n’invente aucune durée', () => {
     const result = preview(quoted({ attachments: [DOCUMENT] }));
-    expect(result.text).toBe('Fichier');
+    expect(result.text).toBe('contrat.pdf');
     expect(result.media?.kind).toBe('file');
     expect(result.media?.durationLabel).toBeNull();
   });
@@ -574,5 +574,74 @@ describe('#17441 — la citation d’un avis se dit dans la langue du lecteur', 
   test('un message ordinaire qui porterait une clé d’avis n’est pas un avis', () => {
     const text = quoted({ messageType: 'text', content: 'Salut', originalLanguage: 'en', notice: { kind: 'member-left', actor: { participantId: 'p-b', displayName: 'Bob' } } } as Partial<Message>);
     expect(cite(text).text).toBe('Salut');
+  });
+});
+
+/**
+ * #6122 — UNE CITATION SANS TEXTE DIT CE QUE LA PIÈCE PORTE : le nom d'un
+ * fichier, la transcription d'un vocal dans la langue du lecteur. Jamais
+ * pour une pièce protégée : ni nom, ni durée, ni transcription.
+ */
+describe('quotedPreviewOf — une citation sans texte dit ce que la pièce porte (#6122)', () => {
+  const vocalTraduit = attachment({
+    id: 'a-vocal-fr',
+    mimeType: 'audio/mp4',
+    fileName: 'note.m4a',
+    originalName: 'note.m4a',
+    fileUrl: 'https://cdn.meeshy.me/note.m4a',
+    duration: 12_000,
+    transcription: {
+      type: 'audio',
+      transcribedText: 'Hello world',
+      language: 'en',
+      confidence: 0.9,
+      source: 'whisper',
+    },
+    translations: {
+      fr: {
+        type: 'audio',
+        transcription: 'Bonjour le monde',
+        createdAt: new Date('2026-09-23T09:00:00.000Z'),
+      },
+    },
+  });
+
+  test('un vocal cité sans texte montre sa transcription française pour un lecteur [de, fr] — rang ≠ 1', () => {
+    const result = preview(quoted({ attachments: [vocalTraduit] }), ['de', 'fr']);
+    expect(result.text).toBe('Bonjour le monde');
+    expect(result.media?.kind).toBe('audio');
+    expect(result.media?.durationLabel).toBe('0:12');
+  });
+
+  test('un fichier sans aucun nom retombe sur « Fichier »', () => {
+    const piece = attachment({ id: 'a-anonyme', mimeType: 'application/pdf', fileName: '', originalName: '' });
+    expect(preview(quoted({ attachments: [piece] })).text).toBe('Fichier');
+  });
+
+  test('sans originalName, le nom servi est fileName', () => {
+    const piece = attachment({
+      id: 'a-note',
+      mimeType: 'application/pdf',
+      fileName: 'note.pdf',
+      originalName: '',
+      fileUrl: 'https://cdn.meeshy.me/note.pdf',
+    });
+    expect(preview(quoted({ attachments: [piece] })).text).toBe('note.pdf');
+  });
+
+  test('une pièce protégée ne fuit ni nom, ni durée, ni transcription', () => {
+    const secret = attachment({
+      ...vocalTraduit,
+      id: 'a-vocal-secret',
+      isViewOnce: true,
+    } as Partial<Attachment>);
+    const result = preview(quoted({ attachments: [secret] }));
+    expect(result.text).toBe('Audio');
+    expect(result.text).not.toContain('Bonjour');
+    expect(result.media?.durationLabel).toBeNull();
+    expect(result.media?.thumbnailSrc).toBeNull();
+
+    const fichierSecret = attachment({ ...DOCUMENT, isViewOnce: true } as Partial<Attachment>);
+    expect(preview(quoted({ attachments: [fichierSecret] })).text).toBe('Fichier');
   });
 });

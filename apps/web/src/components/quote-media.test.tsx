@@ -170,8 +170,8 @@ const MEDIA = [
   },
   {
     nom: 'document',
-    libelle: 'Fichier',
-    piece: attachment({ id: 'a-doc', mimeType: 'application/pdf', fileUrl: 'https://cdn.meeshy.me/contrat.pdf' }),
+    libelle: 'contrat.pdf',
+    piece: attachment({ id: 'a-doc', mimeType: 'application/pdf', fileName: 'contrat.pdf', originalName: 'contrat.pdf', fileUrl: 'https://cdn.meeshy.me/contrat.pdf' }),
     vignette: null,
     duree: null,
   },
@@ -180,7 +180,7 @@ const MEDIA = [
 describe('Quote — répondre à un média SANS légende ne cite plus le vide (#7556)', () => {
   for (const [peau, render] of SKINS) {
     for (const media of MEDIA) {
-      test(`${peau} — une ${media.nom} citée dit son genre`, () => {
+      test(`${peau} — une ${media.nom} citée dit ce qu’elle est`, () => {
         const quote = quoteOf(render(replyTo({ ...BASE, id: 'm-quoted', attachments: [media.piece] })));
         expect(quote).toContain(media.libelle);
         expect(quote).toContain(`data-quote-media="${media.piece.mimeType.split('/')[0] === 'application' ? 'file' : media.piece.mimeType.split('/')[0]}"`);

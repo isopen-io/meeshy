@@ -1,6 +1,6 @@
 import { quotableNoticeKind, quotedNoticeText } from '@meeshy/shared/utils/quotable-notice';
 
-import { served } from '@/lib/api/prism';
+import { served, servedTranscript, transcriptionTextOf } from '@/lib/api/prism';
 import { contactCardLabelOf } from '@/lib/contact-card/label';
 import { attachmentSrc } from '@/lib/api/media-url';
 import { thumbHashPlaceholder } from '@/lib/media/thumbhash';
@@ -324,6 +324,32 @@ function quotedNoticeOf(params: {
   return quotedNoticeText({ metadata, viewerId: viewerId ?? '', language: interfaceLanguage });
 }
 
+/**
+ * CE QU'UNE PIÈCE DIT D'ELLE-MÊME quand le message cité n'a pas de texte
+ * (#6122) : la transcription d'un vocal, dans la langue où sa piste se joue
+ * (`servedTranscript`, la même élection que `quotedAudioOf`), ou le nom d'un
+ * fichier. `null` sur une pièce protégée ou muette : le libellé du genre suffit.
+ * Un nom de fichier n'a pas de langue ; une carte de visite dit déjà son contact.
+ */
+function pieceTextOf(params: {
+  readonly piece: QuotedRepresentative | undefined;
+  readonly media: QuotedMedia | null;
+  readonly readerLanguages: readonly string[];
+  readonly fallbackLanguage: string;
+}): { readonly text: string; readonly language: string } | null {
+  const { piece, media, readerLanguages, fallbackLanguage } = params;
+  if (piece === undefined || 'vanished' in piece || quotedIsProtected(piece.attachment)) return null;
+  if (media?.kind === 'audio') {
+    /* Sans transcription, `servedTranscript` retombe sur le nom du fichier : « note.m4a » ne dit rien d'un vocal. */
+    if (!transcriptionTextOf(piece.attachment.transcription)) return null;
+    const { text, language } = servedTranscript({ preferredLanguages: readerLanguages, attachment: piece.attachment, fallbackLanguage });
+    return text.trim() === '' ? null : { text, language };
+  }
+  if (media?.kind !== 'file') return null;
+  const name = piece.attachment.originalName || piece.attachment.fileName;
+  return name ? { text: name, language: '' } : null;
+}
+
 export function quotedPreviewOf(params: {
   readonly quoted: Pick<
     Message,
@@ -379,9 +405,10 @@ export function quotedPreviewOf(params: {
      alors qu'annoncer la langue du CONTENU ferait lire « Photo » avec la
      voix de la langue d'origine du message. */
   if (rendered.text === '') {
+    const said = pieceTextOf({ piece, media, readerLanguages, fallbackLanguage: quoted.originalLanguage });
     return {
-      text: media?.label ?? '',
-      language: '',
+      text: said?.text ?? media?.label ?? '',
+      language: said?.language ?? '',
       media,
       inventory: attachmentSegments(quoted.attachments, interfaceLanguage),
       isProtected: false,
