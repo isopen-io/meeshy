@@ -194,8 +194,9 @@ export async function chargerPostsProches(
   // #16894 — un blocage écarte l'auteur ET ce qui voyage avec ses posts.
   const served = await readerSeparatedFrom(prisma, params.viewerUserId, reader);
   const separatedIds = separatedIdsOf(served);
-  // #24047 — sous une recherche, les auteurs séparés sont écartés DANS `$geoNear` :
-  // filtrés à la seule relecture, `hasMore` dirait qu'un auteur bloqué a publié `q`.
+  // #24047, #20206 — les auteurs séparés sont écartés DANS `$geoNear`, avec
+  // ou sans recherche : filtrés à la seule relecture, après `$skip`/`$limit`,
+  // la page se raccourcirait et `hasMore` dirait qu'un auteur bloqué a publié.
   const restriction = q === undefined
     ? null
     : nearbySearchRawClause(q, await searchableAuthorIds(prisma, params.viewerUserId, q));
@@ -203,7 +204,7 @@ export async function chargerPostsProches(
   const command = {
     aggregate: 'Post',
     pipeline: [
-      geoNearStage(lat, lng, radiusKm, now, restriction ? separatedIds : [], restriction),
+      geoNearStage(lat, lng, radiusKm, now, separatedIds, restriction),
       { $skip: cursor },
       { $limit: limit + 1 },
       { $project: { _id: 1, distanceMeters: 1 } },
