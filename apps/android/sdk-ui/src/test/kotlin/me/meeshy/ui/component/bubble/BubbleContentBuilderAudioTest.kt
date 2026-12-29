@@ -52,6 +52,9 @@ class BubbleContentBuilderAudioTest {
 
     private fun audios(message: ApiMessage) = BubbleContentBuilder.build(message, currentUserId = "me", preferences = prefs).audios
 
+    /** Un vocal que la passerelle dit ordinaire : une pièce muette sur sa protection n'offre aucune traduction. */
+    private fun plainVoice() = voice(isBlurred = false)
+
     private fun read(message: ApiMessage, language: String, chosen: String? = null): BubbleContent {
         TranslationDisplaySettings.reset()
         val offer = TranslationOffer(TranslationDisplaySettings.Settings(), language, listOf(language), canRequest = true)
@@ -60,7 +63,7 @@ class BubbleContentBuilderAudioTest {
 
     @Test
     fun `#26779 la marque cede aux drapeaux du lecteur, et le geste reste au message`() {
-        val content = read(message(voice()), language = "en")
+        val content = read(message(plainVoice()), language = "en")
 
         assertThat(content.translation).isEqualTo(TranslationAction.Translate("en", TranslationAction.State.READY))
         assertThat(content.markedTranslation).isEqualTo(TranslationAction.None)
@@ -68,7 +71,7 @@ class BubbleContentBuilderAudioTest {
 
     @Test
     fun `#26779 le retour a l'original cede aussi, une fois la voix traduite servie`() {
-        val content = read(message(voice()), language = "en", chosen = "en")
+        val content = read(message(plainVoice()), language = "en", chosen = "en")
 
         assertThat(content.translation).isEqualTo(TranslationAction.ShowOriginal)
         assertThat(content.markedTranslation).isEqualTo(TranslationAction.None)
@@ -76,12 +79,12 @@ class BubbleContentBuilderAudioTest {
 
     @Test
     fun `#26779 une langue sans voix, un vocal avec un texte et une note talkie gardent leur marque`() {
-        val written = message(voice()).copy(content = "Bonjour")
+        val written = message(plainVoice()).copy(content = "Bonjour")
         listOf(
-            read(message(voice()), language = "es"),
-            read(message(voice()), language = "de"),
+            read(message(plainVoice()), language = "es"),
+            read(message(plainVoice()), language = "de"),
             read(written, language = "en"),
-            read(message(voice().copy(audioKind = "talkie")), language = "en"),
+            read(message(plainVoice().copy(audioKind = "talkie")), language = "en"),
         ).forEach { content ->
             assertThat(content.translation).isInstanceOf(TranslationAction.Translate::class.java)
             assertThat(content.markedTranslation).isEqualTo(content.translation)
