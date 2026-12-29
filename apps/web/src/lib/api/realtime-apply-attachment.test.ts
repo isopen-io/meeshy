@@ -9,6 +9,7 @@ import { maskedAttachment } from '@meeshy/shared/utils/attachment-protection';
 import { Attachments } from '@/components/attachment-blocks';
 import { countingQueryFn, localMessage, threadOf, threadPages } from '@/test-support/thread-cache';
 
+import { mediaHubConversationKey } from './media-hub-cache';
 import { messagesQueryKey } from './messages';
 import { applyMessageAttachmentUpdated, isAttachmentUpdated } from './realtime-apply';
 import type { Attachment, Message } from './types';
@@ -60,6 +61,17 @@ const cachedAudioMessage = (attachment: Record<string, unknown>): Message =>
 const attachmentOf = (client: QueryClient, conversationId: string, messageId: string): Record<string, unknown> => {
   const message = threadOf(client, conversationId)?.messages.find((m) => m.id === messageId);
   return (message?.attachments?.[0] ?? {}) as unknown as Record<string, unknown>;
+};
+
+/** La pièce telle que l'index des médias la sert — la copie que `ThreadMediaViewer` relit. */
+const hubAttachmentOf = (client: QueryClient, conversationId: string, messageId: string): Record<string, unknown> => {
+  const data = client.getQueryData<{ readonly pages: readonly { readonly messages: readonly Message[] }[] }>(mediaHubConversationKey(conversationId));
+  const message = data?.pages.flatMap((p) => [...p.messages]).find((m) => m.id === messageId);
+  return (message?.attachments?.[0] ?? {}) as unknown as Record<string, unknown>;
+};
+
+const seedHub = (client: QueryClient, messages: readonly Message[]): void => {
+  client.setQueryData(mediaHubConversationKey('c-a'), threadPages(messages));
 };
 
 describe('isAttachmentUpdated (#7017) — décodage FAIL-CLOSED', () => {
@@ -493,5 +505,86 @@ describe('la transcription demandée arrive sans rechargement (#10742)', () => {
     client.setQueryData(messagesQueryKey('c-a'), threadPages([cachedAudioMessage(socketAttachment({ transcription: { type: 'audio', text: 'Hola', language: 'es' } }))]));
     applyMessageAttachmentUpdated(client, { conversationId: 'c-a', messageId: 'm-audio', attachment: socketAttachment({ transcription: null }) });
     expect(attachmentOf(client, 'c-a', 'm-audio').transcription).toEqual({ type: 'audio', text: 'Hola', language: 'es' });
+  });
+});
+
+/**
+ * #9280 — L'INDEX DES MÉDIAS REÇOIT LE MÊME ENRICHISSEMENT QUE LE FIL.
+ *
+ * `ThreadMediaViewer` sert ses pages depuis l'index (`useMediaHubIndex`), pas
+ * depuis le fil : un puits qui ne patchait que `patchThreadMessages` laissait
+ * la visionneuse ouverte sur une copie périmée — la transcription demandée
+ * n'y apparaissait jamais au retour sur la page.
+ */
+describe('#9280 — message:attachment-updated enrichit aussi l’index des médias', () => {
+  test('la transcription Whisper atterrit dans l’index comme dans le fil', () => {
+    const client = new QueryClient();
+    client.setQueryData(messagesQueryKey('c-a'), threadPages([cachedAudioMessage(socketAttachment({}))]));
+    seedHub(client, [cachedAudioMessage(socketAttachment({}))]);
+
+    applyMessageAttachmentUpdated(client, {
+      conversationId: 'c-a',
+      messageId: 'm-audio',
+      attachment: socketAttachment({ transcription: { type: 'audio', text: 'Hola', language: 'es' } }),
+    });
+
+    expect(hubAttachmentOf(client, 'c-a', 'm-audio').transcription).toEqual({ type: 'audio', text: 'Hola', language: 'es' });
+    expect(attachmentOf(client, 'c-a', 'm-audio').transcription).toEqual({ type: 'audio', text: 'Hola', language: 'es' });
+  });
+
+  test('un index sans le message, ou sans la pièce, n’est pas touché', () => {
+    const client = new QueryClient();
+    client.setQueryData(messagesQueryKey('c-a'), threadPages([cachedAudioMessage(socketAttachment({}))]));
+    const other = localMessage({
+      id: 'm-other',
+      conversationId: 'c-a',
+      messageType: 'audio',
+      attachments: [socketAttachment({ id: 'a-other' })],
+    } as unknown as Partial<Message>);
+    seedHub(client, [other]);
+
+    applyMessageAttachmentUpdated(client, {
+      conversationId: 'c-a',
+      messageId: 'm-audio',
+      attachment: socketAttachment({ transcription: { type: 'audio', text: 'Hola', language: 'es' } }),
+    });
+
+    expect(hubAttachmentOf(client, 'c-a', 'm-audio')).toEqual({});
+    expect(hubAttachmentOf(client, 'c-a', 'm-other').transcription).toBeNull();
+    expect(attachmentOf(client, 'c-a', 'm-audio').transcription).toEqual({ type: 'audio', text: 'Hola', language: 'es' });
+  });
+
+  test('la protection ne descend pas dans l’index, et la transcription y arrive quand même', () => {
+    const client = new QueryClient();
+    client.setQueryData(messagesQueryKey('c-a'), threadPages([cachedAudioMessage(socketAttachment({ isViewOnce: true }))]));
+    seedHub(client, [cachedAudioMessage(socketAttachment({ isViewOnce: true }))]);
+
+    applyMessageAttachmentUpdated(client, {
+      conversationId: 'c-a',
+      messageId: 'm-audio',
+      attachment: socketAttachment({ isViewOnce: false, isBlurred: false, effectFlags: 0, transcription: { type: 'audio', text: 'Hola', language: 'es' } }),
+    });
+
+    const servie = hubAttachmentOf(client, 'c-a', 'm-audio');
+    expect(maskedAttachment(servie as never)).toBe(true);
+    expect(servie.isViewOnce).toBe(true);
+    expect(servie.transcription).toEqual({ type: 'audio', text: 'Hola', language: 'es' });
+  });
+
+  test('un null dans la charge ne dégrade pas la transcription déjà tenue par l’index, et les traductions y greffent', () => {
+    const client = new QueryClient();
+    const transcription = { type: 'audio', text: 'Hola', language: 'es' };
+    client.setQueryData(messagesQueryKey('c-a'), threadPages([cachedAudioMessage(socketAttachment({ transcription }))]));
+    seedHub(client, [cachedAudioMessage(socketAttachment({ transcription }))]);
+
+    applyMessageAttachmentUpdated(client, {
+      conversationId: 'c-a',
+      messageId: 'm-audio',
+      attachment: socketAttachment({ transcription: null, translations: { fr: { type: 'audio', transcription: 'Bonjour' } } }),
+    });
+
+    const servie = hubAttachmentOf(client, 'c-a', 'm-audio');
+    expect(servie.transcription).toEqual(transcription);
+    expect(servie.translations).toEqual({ fr: { type: 'audio', transcription: 'Bonjour' } });
   });
 });

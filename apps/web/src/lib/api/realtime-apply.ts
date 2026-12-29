@@ -19,6 +19,7 @@ import type { OutboxState } from '@/lib/send/outbox-store';
 
 import { patchConversation } from './conversations';
 import { mergeLastMessageCard, offerLastMessage } from './list-preview';
+import { patchMediaHubMessages } from './media-hub-cache';
 import {
   cachedThreadConversationIds,
   findCachedThreadMessage,
@@ -487,9 +488,7 @@ export function applyMessageAttachmentUpdated(queryClient: QueryClient, data: At
   const attachmentId = attachmentIdOf(data.attachment);
   if (attachmentId === undefined) return;
 
-  const attachments = findCachedThreadMessage(queryClient, data.conversationId, data.messageId)?.attachments;
-  if (attachments === undefined || !attachments.some((a) => a.id === attachmentId)) return;
-
+  const holds = (message: Message | undefined): boolean => message?.attachments?.some((a) => a.id === attachmentId) === true;
   const incoming = data.attachment as Record<string, unknown>;
   /* Fusionnée SUR la rangée reçue, jamais sur un instantané : une relecture en
      vol rejoue cette écriture sur sa réponse (#18914). */
@@ -498,8 +497,14 @@ export function applyMessageAttachmentUpdated(queryClient: QueryClient, data: At
       ? message
       : { ...message, attachments: message.attachments.map((a) => (a.id === attachmentId ? mergedAttachment(a, incoming) : a)) };
 
-  patchThreadMessages(queryClient, data.conversationId, (messages) =>
-    messages.map((m) => (m.id === data.messageId ? enriched(m) : m)),
+  if (holds(findCachedThreadMessage(queryClient, data.conversationId, data.messageId))) {
+    patchThreadMessages(queryClient, data.conversationId, (messages) =>
+      messages.map((m) => (m.id === data.messageId ? enriched(m) : m)),
+    );
+  }
+  /* L'index des médias sert les pages de la visionneuse : une page balayée puis démontée y relit le résultat (#9280). */
+  patchMediaHubMessages(queryClient, data.conversationId, (messages) =>
+    messages.some((m) => m.id === data.messageId && holds(m)) ? messages.map((m) => (m.id === data.messageId ? enriched(m) : m)) : messages,
   );
 }
 

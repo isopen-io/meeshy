@@ -29,7 +29,11 @@ export function patchMediaHubMessages(
     { queryKey: mediaHubConversationKey(conversationId) },
     (data) => {
       if (data === undefined || !Array.isArray(data.pages)) return data;
-      return { ...data, pages: data.pages.map((page) => ({ ...page, messages: updater(page.messages) })) };
+      const pages = data.pages.map((page) => {
+        const messages = updater(page.messages);
+        return messages === page.messages ? page : { ...page, messages };
+      });
+      return pages.every((page, index) => page === data.pages[index]) ? data : { ...data, pages };
     },
   );
 }

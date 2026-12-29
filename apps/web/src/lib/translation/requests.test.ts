@@ -425,6 +425,8 @@ describe('Quand l’appareil traduit', () => {
    `message:attachment-updated` ; la page ne se relit que si le cache ne les tient pas. */
 describe('la fin d’une demande et la page du fil (#26651)', () => {
   const THREAD = JSON.stringify(['conversations', 'c1', 'messages']);
+  /** L'index d'où la visionneuse sert ses pages se relit avec le fil (#9280). */
+  const HUB = JSON.stringify(['conversation-media-hub', 'c1']);
   const inFrench = { targetLanguage: 'fr', translatedContent: 'Bonjour' };
   const hold = (queryClient: QueryClient, message: Record<string, unknown>): void =>
     void queryClient.setQueryData(['conversations', 'c1', 'messages'], {
@@ -460,19 +462,28 @@ describe('la fin d’une demande et la page du fil (#26651)', () => {
     const { api, threads, graceElapses } = await asked();
     api.receive(ready());
     graceElapses();
-    expect(threads).toEqual([THREAD]);
+    expect(threads).toEqual([THREAD, HUB]);
   });
 
   test('la traduction existait déjà : la réponse la dit prête, le fil se relit sans attendre', async () => {
     const { threads } = await asked({ replies: { POST: () => ({ ok: true, data: ready() }) } });
-    expect(threads).toEqual([THREAD]);
+    expect(threads).toEqual([THREAD, HUB]);
   });
 
   test('le message n’est pas en cache : la page est marquée périmée tout de suite', async () => {
     const { api, threads, queryClient } = await asked();
     queryClient.removeQueries({ queryKey: ['conversations'] });
     api.receive(ready());
-    expect(threads).toEqual([THREAD]);
+    expect(threads).toEqual([THREAD, HUB]);
+  });
+
+  test('#9280 — à la conclusion d’une traduction non tenue, l’invalidation couvre le fil ET l’index des médias', async () => {
+    const { api, threads, graceElapses } = await asked();
+    api.receive(ready());
+    graceElapses();
+    expect(threads).toContain(THREAD);
+    expect(threads).toContain(HUB);
+    expect(threads).toHaveLength(2);
   });
 
   test('un vocal attend son texte ET sa piste', async () => {
@@ -482,7 +493,7 @@ describe('la fin d’une demande et la page du fil (#26651)', () => {
     const spoken = ready({ stages: [{ kind: 'text', state: 'ready' }, { kind: 'voice', state: 'ready' }] as TranslationRequest['stages'] });
     api.receive(spoken);
     graceElapses();
-    expect(threads).toEqual([THREAD]);
+    expect(threads).toEqual([THREAD, HUB]);
 
     const other = await asked();
     hold(other.queryClient, voice({ url: '/api/v1/attachments/file/fr.mp3' }));
