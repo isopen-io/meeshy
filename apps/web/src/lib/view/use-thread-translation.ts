@@ -29,9 +29,13 @@ import { servedMessageLanguage, translatedLanguagesOf } from './message';
 import { useConversationTranslationOffer } from './use-conversation-translation-offer';
 import { useConversationTranslationDisplay } from './use-conversation-display-languages';
 import { useTranslationSettings } from './use-display-languages';
+import { isOfferedByVoiceFlags } from './voice-version';
 
 /** Demander une traduction ne sert qu'au geste : chargé hors du fil, au repos, pour que le premier geste réponde aussitôt. */
 const loadRequest = () => import('./message-translation-request');
+
+/** Le même objet à chaque fois : une suite garde sa marque tant que ses actions sont les mêmes (`withSuiteMarks`). */
+const NOTHING_TO_MARK: TranslationAction = { action: 'none' };
 
 const chosenOf = (messageId: string): string | undefined => translationChoiceStore.getState().byContent.get(messageId);
 
@@ -148,7 +152,16 @@ export function useThreadTranslation(params: {
     () => ({ ...settings, canRequest, isOnline, show, explore: openTranslationSheet, hasAccount }),
     [settings, canRequest, isOnline, show, hasAccount],
   );
-  /* Une nouvelle identité à chaque choix et à chaque demande qui change d'état : le fil élit alors ses porteurs à nouveau. */
-  const translationOf = useCallback((message: Message) => actionOf(message), [actionOf, chosen, requested]);
+  const displayed = useMemo(() => displayPrism(settings), [settings]);
+  /* Une nouvelle identité à chaque choix et à chaque demande qui change d'état : le fil élit alors ses porteurs à nouveau.
+     Un vocal dont le lecteur offre déjà la langue ne porte pas la marque de sa suite : elle passe au texte qui en a besoin. */
+  const translationOf = useCallback(
+    (message: Message): TranslationAction => {
+      const action = actionOf(message);
+      const isOffered = isOfferedByVoiceFlags({ message, action, chosen: chosenOf(message.id), languages: displayed });
+      return isOffered ? NOTHING_TO_MARK : action;
+    },
+    [actionOf, displayed, chosen, requested],
+  );
   return { host, translationOf, conversationOffer };
 }

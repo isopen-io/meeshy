@@ -1,4 +1,5 @@
 import Foundation
+import MeeshySDK
 import Testing
 @testable import MeeshyUI
 
@@ -23,6 +24,33 @@ struct VoiceTranscriptLawVectorTests {
             let tracks = try #require(input["tracks"] as? [String])
             let expected = try #require(vector["expected"] as? [String])
             #expect(VoiceTranscriptLaw.languages(origin: input["origin"] as? String, tracks: tracks) == expected, "\(label)")
+        }
+    }
+
+    @Test func flagsOffer() throws {
+        let vectors = try Self.vectors("voice-flags-offer")
+        #expect(vectors.count >= 14, "jamais de vert silencieux")
+        for vector in vectors {
+            let label = vector["_label"] as? String ?? "?"
+            let input = try #require(vector["input"] as? JSON)
+            let languages = try #require(input["languages"] as? [String])
+            let expected = try #require(vector["expected"] as? Bool)
+            let action = try Self.action(input["action"])
+            #expect(VoiceTranscriptLaw.flagsOffer(action, heard: input["heard"] as? String, languages: languages) == expected, "\(label)")
+        }
+    }
+
+    private static func action(_ raw: Any?) throws -> TranslationAction {
+        let read = try #require(raw as? JSON)
+        switch read["action"] as? String {
+        case "none":
+            return TranslationAction.none
+        case "show-original":
+            return TranslationAction.showOriginal
+        default:
+            let language = try #require(read["language"] as? String)
+            let state = try #require(TranslationAction.State(rawValue: read["state"] as? String ?? ""))
+            return TranslationAction.translate(language: language, state: state)
         }
     }
 

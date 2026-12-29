@@ -197,6 +197,22 @@ test('choisir au pied d’une suite montre toute la suite dans cette langue', as
   expect([...translationChoiceStore.getState().byContent]).toEqual([['m-0', 'fr'], ['m-1', 'fr']]);
 });
 
+test('un vocal dont le lecteur offre déjà la langue laisse la marque de la suite au texte, et suit quand même son geste (#26779)', async () => {
+  const text = row('m-0', { originalLanguage: 'es' });
+  const voice = row('m-1', {
+    content: '',
+    originalLanguage: 'es',
+    translations: [],
+    attachments: [{ id: 'a-1', mimeType: 'audio/mp4', fileUrl: '/a-1', transcription: { type: 'audio', transcribedText: 'Hola', language: 'es' }, translations: { fr: { type: 'audio', transcription: 'Bonjour', url: '/fr' } } }],
+  } as never);
+  const api = await mount({ messages: [text, voice] });
+  const marks = () => [text, voice].map((message) => api().translationOf(message).action);
+  expect(marks()).toEqual(['translate', 'none']);
+  act(() => api().host.show(text, 'fr', ['m-0', 'm-1']));
+  expect([...translationChoiceStore.getState().byContent]).toEqual([['m-0', 'fr'], ['m-1', 'fr']]);
+  expect(marks()).toEqual(['show-original', 'none']);
+});
+
 describe('demander ce qui manque', () => {
   const real = sessionStore.getState().session;
   let restoreTransport: RendreGlobal = () => {};

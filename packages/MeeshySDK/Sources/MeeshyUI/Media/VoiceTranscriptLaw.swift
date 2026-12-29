@@ -1,9 +1,10 @@
 import Foundation
 import MeeshySDK
 
-/// **La transcription d'un vocal** (#26780) : les langues que sa rangée de drapeaux offre, et ce qu'on en lit quand elle
-/// est longue. Miroir de `packages/shared/utils/voice-transcript.ts` (jumeau Kotlin : `VoiceTranscriptLaw`), éprouvé par
-/// les vecteurs `voice-languages` et `transcript-fold`. Toute évolution touche les trois.
+/// **La transcription d'un vocal** (#26780) : les langues que sa rangée de drapeaux offre, ce que ces drapeaux rendent
+/// inutile, et ce qu'on lit d'elle quand elle est longue. Miroir de `packages/shared/utils/voice-transcript.ts` (jumeau
+/// Kotlin : `VoiceTranscriptLaw`), éprouvé par les vecteurs `voice-languages`, `voice-flags-offer` et `transcript-fold`.
+/// Toute évolution touche les trois.
 nonisolated public enum VoiceTranscriptLaw {
 
     /// Au-delà, une transcription se replie. En unités UTF-16 : un compte de mots ne dirait rien du chinois ni du thaï.
@@ -26,6 +27,24 @@ nonisolated public enum VoiceTranscriptLaw {
         var offered: Set<String> = [MeeshyUser.normalizeLanguageForDedup(origin)]
         let translated = sorted.filter { offered.insert($0.key).inserted }.map { $0.code }
         return translated.isEmpty ? [] : [origin] + translated
+    }
+
+    /// Un drapeau du lecteur fait déjà ce que ferait la marque du message : elle s'efface, une langue ne se montre pas deux
+    /// fois sous un même vocal. Une langue sans piste n'a pas de drapeau au lecteur, et le drapeau de l'original n'y ramène
+    /// que d'une piste traduite : la marque reste alors, seule à le faire.
+    /// - Parameters:
+    ///   - heard: la langue de la version qu'on entend ; inconnue, le retour à l'original n'est pas offert.
+    ///   - languages: la rangée de drapeaux du lecteur, telle que `languages(origin:tracks:)` la rend.
+    public static func flagsOffer(_ action: TranslationAction, heard: String?, languages: [String]) -> Bool {
+        switch action {
+        case .none:
+            return false
+        case .showOriginal:
+            guard let heard else { return false }
+            return languages.dropFirst().contains { MeeshyUser.isSameLanguage($0, heard) }
+        case .translate(let language, _, _, _):
+            return languages.contains { MeeshyUser.isSameLanguage($0, language) }
+        }
     }
 
     /// Ce qui se lit de la transcription repliée ; courte, elle se rend telle quelle.

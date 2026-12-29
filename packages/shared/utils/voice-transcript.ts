@@ -1,12 +1,13 @@
-import { normalizeLanguageForDedup } from './language-normalize.js';
+import { isSameLanguage, normalizeLanguageForDedup } from './language-normalize.js';
+import type { TranslationAction } from './translation-display.js';
 
 /**
  * LA TRANSCRIPTION D'UN VOCAL (#26780) — les langues que sa rangée de drapeaux
- * offre, et ce qu'on en lit quand elle est longue. Lois pures, à l'identique
- * sur les trois clients : `VoiceTranscriptLaw.swift` (MeeshyUI) et
- * `VoiceTranscriptLaw.kt` (`:core:model`) rejouent les mêmes vecteurs
- * (`fixtures/reading-modes/voice-languages.vectors.json` et
- * `transcript-fold.vectors.json`).
+ * offre, ce que ces drapeaux rendent inutile, et ce qu'on lit d'elle quand elle
+ * est longue. Lois pures, à l'identique sur les trois clients :
+ * `VoiceTranscriptLaw.swift` (MeeshyUI) et `VoiceTranscriptLaw.kt`
+ * (`:core:model`) rejouent les mêmes vecteurs (`fixtures/reading-modes/` :
+ * `voice-languages`, `voice-flags-offer` et `transcript-fold`).
  */
 
 /** Au-delà, une transcription se replie. En unités UTF-16 : un compte de mots ne dirait rien du chinois ni du thaï. */
@@ -40,6 +41,27 @@ export function voiceLanguages({ origin, tracks }: VoiceLanguagesInput): readonl
   const spoken = normalizeLanguageForDedup(origin);
   const translated = sorted.filter(({ key }, i) => key !== spoken && key !== sorted[i - 1]?.key).map(({ code }) => code);
   return translated.length === 0 ? [] : [origin, ...translated];
+}
+
+export type VoiceFlagsInput = {
+  /** Ce que la marque du message propose. */
+  readonly action: TranslationAction;
+  /** La langue de la version qu'on entend ; inconnue, le retour à l'original n'est pas offert. */
+  readonly heard: string | null | undefined;
+  /** La rangée de drapeaux du lecteur, telle que `voiceLanguages` la rend. */
+  readonly languages: readonly string[];
+};
+
+/**
+ * Un drapeau du lecteur fait déjà ce que ferait la marque du message : elle
+ * s'efface, une langue ne se montre pas deux fois sous un même vocal. Une langue
+ * sans piste n'a pas de drapeau au lecteur, et le drapeau de l'original n'y
+ * ramène que d'une piste traduite : la marque reste alors, seule à le faire.
+ */
+export function voiceFlagsOffer({ action, heard, languages }: VoiceFlagsInput): boolean {
+  if (action.action === 'translate') return languages.some((code) => isSameLanguage(code, action.language));
+  if (action.action === 'none' || heard === null || heard === undefined) return false;
+  return languages.slice(1).some((code) => isSameLanguage(code, heard));
 }
 
 const isBlank = (char: string): boolean => char.trim() === '';

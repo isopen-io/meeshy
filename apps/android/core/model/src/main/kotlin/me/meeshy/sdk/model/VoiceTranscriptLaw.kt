@@ -1,11 +1,13 @@
 package me.meeshy.sdk.model
 
 import me.meeshy.sdk.lang.LanguageCodeNormalizer
+import me.meeshy.sdk.translation.TranslationAction
 
 /**
- * **La transcription d'un vocal** (#26780) : les langues que sa rangée de drapeaux offre, et ce qu'on en lit quand elle est
- * longue. Miroir de `packages/shared/utils/voice-transcript.ts` (jumeau Swift : `VoiceTranscriptLaw`), éprouvé par les
- * vecteurs `voice-languages` et `transcript-fold`. Toute évolution touche les trois.
+ * **La transcription d'un vocal** (#26780) : les langues que sa rangée de drapeaux offre, ce que ces drapeaux rendent
+ * inutile, et ce qu'on lit d'elle quand elle est longue. Miroir de `packages/shared/utils/voice-transcript.ts` (jumeau
+ * Swift : `VoiceTranscriptLaw`), éprouvé par les vecteurs `voice-languages`, `voice-flags-offer` et `transcript-fold`.
+ * Toute évolution touche les trois.
  */
 public object VoiceTranscriptLaw {
 
@@ -28,6 +30,22 @@ public object VoiceTranscriptLaw {
             .filter { LanguageCodeNormalizer.normalizeForDedup(it) != spoken }
         return if (translated.isEmpty()) emptyList() else listOf(origin) + translated
     }
+
+    /**
+     * Un drapeau du lecteur fait déjà ce que ferait la marque du message : elle s'efface, une langue ne se montre pas deux
+     * fois sous un même vocal. Une langue sans piste n'a pas de drapeau au lecteur, et le drapeau de l'original n'y ramène
+     * que d'une piste traduite : la marque reste alors, seule à le faire.
+     *
+     * [heard] est la langue de la version qu'on entend, [offered] la rangée de drapeaux telle que [languages] la rend.
+     */
+    public fun flagsOffer(action: TranslationAction, heard: String?, offered: List<String>): Boolean = when (action) {
+        TranslationAction.None -> false
+        TranslationAction.ShowOriginal -> heard != null && offered.drop(1).any { isSame(it, heard) }
+        is TranslationAction.Translate -> offered.any { isSame(it, action.language) }
+    }
+
+    private fun isSame(one: String, other: String): Boolean =
+        LanguageCodeNormalizer.normalizeForDedup(one) == LanguageCodeNormalizer.normalizeForDedup(other)
 
     /** Ce qui se lit de la transcription repliée ; courte, elle se rend telle quelle. */
     public fun fold(segments: List<String>): Folded {

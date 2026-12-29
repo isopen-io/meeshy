@@ -25,6 +25,7 @@ import me.meeshy.sdk.model.AudioTranscriptionBlock
 import me.meeshy.sdk.model.AudioTranscriptionReveal
 import me.meeshy.sdk.model.MessageTranscriptionSegment
 import me.meeshy.sdk.model.VoiceTranscriptLaw
+import me.meeshy.sdk.translation.TranslationAction
 import me.meeshy.ui.R
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.MeeshySkeletonBox
@@ -48,6 +49,10 @@ internal fun BubbleAudio.offeredLanguages(isChoiceOffered: Boolean): List<String
     } else {
         VoiceTranscriptLaw.languages(originalLanguage, translatedLanguages)
     }
+
+/** Un drapeau de ce lecteur fait déjà le geste de traduction du message (#26779). */
+internal fun BubbleAudio.offers(translation: TranslationAction): Boolean =
+    VoiceTranscriptLaw.flagsOffer(translation, heard = playedLanguage, offered = offeredLanguages(isChoiceOffered = true))
 
 /** Ce que le lecteur prête à sa transcription : sa posture et ses encres. */
 internal class VoiceTranscriptLook(val chrome: AudioPlayerChrome, val ink: Color, val accent: Color)

@@ -82,7 +82,7 @@ internal fun BubbleFooterRow(
 ) {
     val metaColor = if (content.isOutgoing) onColor.copy(alpha = 0.7f) else MeeshyTheme.tokens.textMuted
     val identityName = content.senderName?.takeIf { content.showSenderName && !content.isOutgoing }
-    if (onShowLanguage != null && content.translation != TranslationAction.None && translationTakesOwnLine()) {
+    if (onShowLanguage != null && content.markedTranslation != TranslationAction.None && translationTakesOwnLine()) {
         Column(modifier) {
             BubbleFooterMark(content, onColor, metaColor, onShowLanguage, onTranslate)
             BubbleFooterRow(content, onColor, onSenderTap = onSenderTap, onShowReadStatus = onShowReadStatus)
@@ -226,7 +226,7 @@ private fun BubbleMetaLeading(
 @Composable
 private fun BubbleFooterMark(content: BubbleContent, onColor: Color, metaColor: Color, onShowLanguage: (String?) -> Unit, onTranslate: (() -> Unit)?) {
     TranslationActionMark(
-        action = content.translation,
+        action = content.markedTranslation,
         onToggle = onShowLanguage,
         tint = metaColor,
         statusInk = onColor.takeIf { content.isOutgoing },

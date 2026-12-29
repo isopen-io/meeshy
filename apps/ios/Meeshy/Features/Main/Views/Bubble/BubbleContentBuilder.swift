@@ -650,7 +650,8 @@ extension BubbleContent {
     private static func translation(
         of message: Message, action: TranslationAction, served: String, suiteMark: TranslationSuite.Mark?, voices: [MessageTranslatedAudio]
     ) -> Translation {
-        Translation(activeLangCode: served, originalLangCode: message.originalLanguage, action: action, suiteMark: suiteMark,
+        Translation(activeLangCode: served, originalLangCode: message.originalLanguage,
+                    action: VoiceTranslationMark.shown(action, of: message, served: served, voices: voices), suiteMark: suiteMark,
                     listens: listens(to: action, of: message, served: served, voices: voices))
     }
 

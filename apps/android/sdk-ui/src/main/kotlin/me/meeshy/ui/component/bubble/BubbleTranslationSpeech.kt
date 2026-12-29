@@ -26,7 +26,7 @@ internal fun rememberSpokenProvenance(content: BubbleContent): String? {
 internal fun rememberTranslationActions(content: BubbleContent, callbacks: BubbleCallbacks): List<BubbleAccessibilityAction> {
     val onShow = callbacks.onShowLanguage
     val onExplore = callbacks.onTranslate
-    val action = if (onShow != null && content.offersTranslation) content.translation else TranslationAction.None
+    val action = if (onShow != null && content.offersTranslation) content.markedTranslation else TranslationAction.None
     val offers = rememberTranslationSpokenOffers(action, canExplore = onExplore != null, listens = content.listensToTranslation)
     return remember(offers, onShow, onExplore) {
         offers.map { offer ->

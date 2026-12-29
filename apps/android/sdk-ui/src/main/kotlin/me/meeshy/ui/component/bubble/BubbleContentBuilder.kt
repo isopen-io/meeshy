@@ -200,6 +200,7 @@ public object BubbleContentBuilder {
             isShowingOriginal = isShowingOriginal,
             originalText = if (isTranslated && !isShowingOriginal && !viewOnceSealed) message.content else null,
             translation = translation,
+            isTranslationOfferedByReader = message.content.isBlank() && audios.any { it.offers(translation) },
             listensToTranslation = message.listensTo(translation, activeCode),
             originalLanguage = originalCode,
             textLanguage = activeCode.takeIf { noticeText == null && text.isNotBlank() },

@@ -8,8 +8,10 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import me.meeshy.sdk.model.reading.ReadingVectors
+import me.meeshy.sdk.translation.TranslationAction
 import org.junit.Test
 
 /** Les langues d'un vocal et le repli de sa transcription (#26780), rejoués sur les vecteurs communs. Sur divergence, le TypeScript a raison. */
@@ -28,6 +30,21 @@ class VoiceTranscriptLawVectorsTest {
     @Test
     fun `les langues offertes sous un vocal`() = replay("voice-languages", atLeast = 11) { input ->
         json(VoiceTranscriptLaw.languages(input["origin"]?.jsonPrimitive?.contentOrNull, input.strings("tracks")))
+    }
+
+    @Test
+    fun `les drapeaux du lecteur font deja le geste de la marque`() = replay("voice-flags-offer", atLeast = 14) { input ->
+        val action = action(input.getValue("action").jsonObject)
+        JsonPrimitive(VoiceTranscriptLaw.flagsOffer(action, input["heard"]?.jsonPrimitive?.contentOrNull, input.strings("languages")))
+    }
+
+    private fun action(raw: JsonObject): TranslationAction = when (raw["action"]?.jsonPrimitive?.contentOrNull) {
+        "none" -> TranslationAction.None
+        "show-original" -> TranslationAction.ShowOriginal
+        else -> TranslationAction.Translate(
+            language = raw.getValue("language").jsonPrimitive.content,
+            state = TranslationAction.State.entries.first { it.wire == raw.getValue("state").jsonPrimitive.content },
+        )
     }
 
     @Test

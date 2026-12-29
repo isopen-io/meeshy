@@ -259,6 +259,22 @@ for (const [skin, row] of Object.entries(SKINS))
       expect(said()).toBe('Traduction de la voix…');
     });
 
+    test('sous un vocal, les drapeaux du lecteur suffisent : la marque ne montre pas la même langue une seconde fois', async () => {
+      const track = { type: 'audio', transcription: 'À demain', url: 'https://cdn.meeshy.me/fr.m4a', createdAt: AT.toISOString() };
+      const voice = (fr: object) =>
+        messageOf({ content: '', translations: [], attachments: [{ id: 'a-1', mimeType: 'audio/webm', fileUrl: '/a.webm', originalName: 'a.webm', transcription: { type: 'audio', text: 'See you tomorrow', language: 'en' }, translations: { fr } }] } as unknown as Partial<Message>);
+      const flagsOf = (host: HTMLElement) => host.querySelector('[data-voice-languages]');
+      for (const chosen of [undefined, 'fr']) {
+        const { host, toggle } = await show({ message: voice(track), ...(chosen === undefined ? {} : { chosen }) });
+        expect(flagsOf(host)?.textContent).toContain('🇫🇷');
+        expect(toggle()).toBeNull();
+        await mounter.unmountAll();
+      }
+      const { host, said } = await show({ message: voice({ ...track, url: '' }) });
+      expect(flagsOf(host)).toBeNull();
+      expect(said()).toBe('Voir en français');
+    });
+
     test('hors ligne, la demande gardée attend le réseau : le toucher ne relance rien, et l’état s’efface au retour du réseau', async () => {
       const { journal, toggle, said, hold, network } = await show({ message: bare(), chosen: 'fr', host: { isOnline: false } });
       begin();
