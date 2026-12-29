@@ -1,8 +1,11 @@
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 
+import { translate } from '@/lib/i18n-catalog';
+import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { previewUrlFor } from '@/lib/send/attachment-preview-url';
 import type { PendingAttachment } from '@/lib/send/attachments';
 
+import { Glyph } from './glyph';
 import { MeeshyProgressRing } from './kit/meeshy-progress-ring';
 
 /** LA BANDE DES PIÈCES EN ATTENTE — une seule géométrie pour le plateau et pour la place qu'il prend avant d'arriver. */
@@ -18,11 +21,6 @@ export const PENDING_FACE_CLASS = 'relative grid size-14 place-items-center over
 export const PENDING_FACE_STYLE: CSSProperties = { backgroundColor: 'color-mix(in srgb, var(--accent) 12%, transparent)' };
 export const PENDING_NAME_CLASS = 'mt-1 block truncate text-check';
 export const PENDING_RING_DIAMETER = 40;
-
-/** Le plateau arrive pendant qu'on écrit ou qu'on survole avec un fichier, jamais avec l'écran. */
-export const warmComposerTray = (): void => {
-  import('./composer-tray').catch(() => undefined);
-};
 
 /**
  * LA PLACE DES PIÈCES CHOISIES, AVANT LE PLATEAU (#26812) — le plateau vit dans
@@ -46,6 +44,33 @@ export function PendingTilesOpening({ pending }: { readonly pending: readonly Pe
           </span>
         </div>
       ))}
+    </div>
+  );
+}
+
+/**
+ * LE VOILE D'UN ÉCRAN QUI SE CHARGE (#26812) — un cercle, et ✕ qui en sort même
+ * si l'écran n'arrive jamais (réseau coupé). `children` : ce qu'on en voit déjà.
+ */
+export function OpeningVeil({ name, onCancel, children = null }: { readonly name?: string | undefined; readonly onCancel: () => void; readonly children?: ReactNode }) {
+  const language = currentInterfaceLanguage();
+  const loading = translate(language, 'media.buffering');
+  return (
+    <div data-studio-opening="" aria-busy="true" className="fixed inset-0 z-50 grid place-items-center overflow-hidden bg-media-backdrop">
+      {children}
+      <span className="z-10 col-start-1 row-start-1">
+        <MeeshyProgressRing progress={null} label={name ?? loading} busyText={loading} diameter={48} tone="deep" scrim />
+      </span>
+      <button
+        type="button"
+        data-studio-opening-cancel=""
+        onClick={onCancel}
+        aria-label={translate(language, 'common.close')}
+        className="btn-press absolute z-10 grid size-11 place-items-center rounded-full text-on-media focus-visible:outline-2"
+        style={{ insetInlineStart: 12, top: 'max(12px, env(safe-area-inset-top))', backgroundColor: 'var(--color-scrim)', outlineColor: 'var(--color-on-media)' }}
+      >
+        <Glyph name="x" size={16} />
+      </button>
     </div>
   );
 }

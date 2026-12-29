@@ -8,8 +8,7 @@ import type { PickedSticker } from '@/components/composer-sticker-sheet';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { FEED_GLYPHS } from '@/components/glyphs-feed';
 import { MentionFieldPanel } from '@/components/mention-suggestions';
-import { PendingTilesOpening, warmComposerTray } from '@/components/pending-tiles-opening';
-import { StudioOpening } from '@/components/studio-opening';
+import { OpeningVeil, PendingTilesOpening } from '@/components/piece-opening';
 import { dailyGestureLimitText, type DailyGestureLimit } from '@/lib/api/daily-gesture-limit';
 import { COMMENT_MAX_LENGTH } from '@/lib/api/publication-comments';
 import { MAX_POST_MEDIA } from '@meeshy/shared/types/attachment';
@@ -64,7 +63,13 @@ import { recordingSupported, useRecorder, type RecorderEngine, type RecorderStat
 /** LE PLATEAU DES PIÈCES (#9167) — celui du composeur de message, chargé à la
  * première pièce jointe : ses vignettes portent « Éditer » et ouvrent la MÊME
  * retouche en série (`composer-retouch.tsx`). */
-const ComposerTray = lazy(() => import('@/components/composer-tray'));
+const loadComposerTray = () => import('@/components/composer-tray');
+const ComposerTray = lazy(loadComposerTray);
+
+/** Le plateau arrive pendant qu'on écrit ou qu'on survole avec un fichier, jamais avec l'écran. */
+const warmComposerTray = (): void => {
+  loadComposerTray().catch(() => undefined);
+};
 
 /** LA CAMÉRA (#9736) — le studio de capture du composeur de message, chargé au premier appui. */
 const ComposerCapture = lazy(() => import('@/components/composer-retouch').then((m) => ({ default: m.ComposerCapture })));
@@ -731,7 +736,7 @@ export function CommentComposer({
       {question}
       {capturing
         ? createPortal(
-            <Suspense fallback={<StudioOpening onCancel={() => setCapturing(false)} />}>
+            <Suspense fallback={<OpeningVeil onCancel={() => setCapturing(false)} />}>
               <ComposerCapture
                 onCancel={() => setCapturing(false)}
                 onDone={(file) => {

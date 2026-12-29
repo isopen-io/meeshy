@@ -35,7 +35,7 @@ import { impact, warning } from '@/lib/view/haptics';
 import { MeeshyButton } from './kit/meeshy-button';
 import { MeeshyGlassButton, MeeshyGlassButtonFace } from './kit/meeshy-glass-button';
 import { MeeshyProgressRing } from './kit/meeshy-progress-ring';
-import { PENDING_FACE_CLASS, PENDING_FACE_STYLE, PENDING_NAME_CLASS, PENDING_RING_DIAMETER, PENDING_STRIP_CLASS, PENDING_STRIP_STYLE } from './pending-tiles-opening';
+import { PENDING_FACE_CLASS, PENDING_FACE_STYLE, PENDING_NAME_CLASS, PENDING_RING_DIAMETER, PENDING_STRIP_CLASS, PENDING_STRIP_STYLE } from './piece-opening';
 import { StudioOpening } from './studio-opening';
 
 /**

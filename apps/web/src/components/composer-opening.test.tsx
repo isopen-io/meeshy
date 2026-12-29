@@ -9,7 +9,7 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 
 import { CommentComposer } from './comment-composer';
 import { Composer } from './composer';
-import { PendingTilesOpening } from './pending-tiles-opening';
+import { PendingTilesOpening } from './piece-opening';
 
 /**
  * #26812 — **UNE PIÈCE CHOISIE SE VOIT AU MOMENT DU CHOIX.** Le plateau arrive
