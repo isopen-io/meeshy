@@ -1,5 +1,4 @@
 import SwiftUI
-import ImageIO
 import AVFoundation
 import MeeshySDK
 import MeeshyUI
@@ -11,19 +10,21 @@ import MeeshyUI
 /// Ce qui dépasse les plafonds communs (D10) est marqué : le bouton Envoyer dit
 /// quoi faire, et « Retirer les N derniers » le fait d'un geste.
 ///
+/// Une pièce qui se copie a déjà sa tuile, son aperçu dès que l'app hôte en
+/// donne un, et l'anneau de ce qui est fait (#26812).
+///
 /// Les vignettes sont décodées RÉDUITES (ImageIO, 160 px) depuis le fichier
 /// copié : l'extension de partage vit sous un plafond mémoire, et une photo de
 /// 48 Mpx décodée entière le crèverait à elle seule.
 struct ShareIncomingStrip: View {
     let media: [ShareIncomingMedia]
+    let loads: ShareIncomingLoads
     /// Les pièces au-delà de ce rang dépassent les plafonds.
     let fittingCount: Int
     let accentColor: String
     let isDark: Bool
     let onRemove: (String) -> Void
     let onMove: (String, Int) -> Void
-
-    private var theme: ThemeManager { ThemeManager.shared }
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
@@ -32,53 +33,15 @@ struct ShareIncomingStrip: View {
             // de l'extension.
             LazyHStack(spacing: MeeshySpacing.sm) {
                 ForEach(Array(media.enumerated()), id: \.element.id) { index, piece in
-                    tile(piece, index: index)
+                    ShareIncomingTile(
+                        piece: piece, rank: index + 1, isOver: index >= fittingCount,
+                        isRemovable: media.count > 1, loads: loads, accentColor: accentColor,
+                        onRemove: { onRemove(piece.id) }, onMove: { onMove(piece.id, $0) }
+                    )
                 }
             }
             .padding(.vertical, MeeshySpacing.xs)
         }
-    }
-
-    private func tile(_ piece: ShareIncomingMedia, index: Int) -> some View {
-        let isOver = index >= fittingCount
-        return ZStack(alignment: .topTrailing) {
-            ShareIncomingThumbnail(piece: piece, accentColor: accentColor)
-                .frame(width: 72, height: 72)
-                .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.sm))
-                .overlay(
-                    RoundedRectangle(cornerRadius: MeeshyRadius.sm)
-                        .stroke(isOver ? MeeshyColors.error : Color.clear, lineWidth: 2)
-                )
-                .overlay(alignment: .bottomLeading) {
-                    Text("\(index + 1)")
-                        .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .semibold))
-                        .foregroundStyle(Color.white)
-                        .padding(.horizontal, MeeshySpacing.xs)
-                        .background(Capsule().fill(Color.black.opacity(0.55)))
-                        .padding(MeeshySpacing.xxs)
-                        .accessibilityHidden(true)
-                }
-                .opacity(isOver ? 0.6 : 1)
-            if media.count > 1 {
-                // Disque de verre du kit, posé sur la vignette (ton `.deep`, sur média) ; sa cible s'étend à 44.
-                // Masqué à VoiceOver : la tuile porte déjà l'action « Retirer ».
-                MeeshyGlassButton(systemImage: "xmark", label: ShareSheetCopy.remove, size: .s32, tone: .deep,
-                                  action: { onRemove(piece.id) })
-                    .offset(x: MeeshySpacing.xs, y: -MeeshySpacing.xs)
-                    .accessibilityHidden(true)
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(spokenLabel(piece, index: index, isOver: isOver))
-        .accessibilityAction(named: Text(ShareSheetCopy.moveForward)) { onMove(piece.id, -1) }
-        .accessibilityAction(named: Text(ShareSheetCopy.moveBackward)) { onMove(piece.id, 1) }
-        .accessibilityAction(named: Text(ShareSheetCopy.remove)) { onRemove(piece.id) }
-    }
-
-    private func spokenLabel(_ piece: ShareIncomingMedia, index: Int, isOver: Bool) -> String {
-        var parts = [ShareSheetCopy.pieceNumber(index + 1), Self.kindLabel(piece.kind)]
-        if isOver { parts.append(ShareSheetCopy.overLimit) }
-        return parts.joined(separator: ", ")
     }
 
     static func kindLabel(_ kind: AttachmentKind) -> String {
@@ -91,17 +54,90 @@ struct ShareIncomingStrip: View {
     }
 }
 
-/// La vignette d'une pièce copiée : réduite pour une image ou une vidéo, un glyphe sinon.
+/// Une pièce : sa vignette, son rang, sa croix, et l'anneau tant qu'elle se copie.
+/// Elle seule suit l'avancée des copies : la feuille ne se redessine pas à chaque
+/// pour cent.
+private struct ShareIncomingTile: View {
+    let piece: ShareIncomingMedia
+    let rank: Int
+    let isOver: Bool
+    let isRemovable: Bool
+    @ObservedObject var loads: ShareIncomingLoads
+    let accentColor: String
+    let onRemove: () -> Void
+    let onMove: (Int) -> Void
+
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            ShareIncomingThumbnail(piece: piece, preview: loads.previews[piece.id], accentColor: accentColor)
+                .overlay { loadingRing }
+                .frame(width: 72, height: 72)
+                .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.sm))
+                .overlay(
+                    RoundedRectangle(cornerRadius: MeeshyRadius.sm)
+                        .stroke(isOver ? MeeshyColors.error : Color.clear, lineWidth: 2)
+                )
+                .overlay(alignment: .bottomLeading) {
+                    Text("\(rank)")
+                        .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .semibold))
+                        .foregroundStyle(Color.white)
+                        .padding(.horizontal, MeeshySpacing.xs)
+                        .background(Capsule().fill(Color.black.opacity(0.55)))
+                        .padding(MeeshySpacing.xxs)
+                        .accessibilityHidden(true)
+                }
+                .opacity(isOver ? 0.6 : 1)
+            if isRemovable {
+                // Disque de verre du kit, posé sur la vignette (ton `.deep`, sur média) ; sa cible s'étend à 44.
+                // Masqué à VoiceOver : la tuile porte déjà l'action « Retirer ».
+                MeeshyGlassButton(systemImage: "xmark", label: ShareSheetCopy.remove, size: .s32, tone: .deep,
+                                  action: onRemove)
+                    .offset(x: MeeshySpacing.xs, y: -MeeshySpacing.xs)
+                    .accessibilityHidden(true)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spokenLabel)
+        .accessibilityValue(piece.isReady ? "" : ShareSheetCopy.copying(loads.fractions[piece.id]))
+        .accessibilityAddTraits(piece.isReady ? [] : .updatesFrequently)
+        .accessibilityAction(named: Text(ShareSheetCopy.moveForward)) { onMove(-1) }
+        .accessibilityAction(named: Text(ShareSheetCopy.moveBackward)) { onMove(1) }
+        .accessibilityAction(named: Text(ShareSheetCopy.remove), onRemove)
+    }
+
+    /// Même anneau que la pièce jointe d'une conversation (`AttachmentLoadingTile`).
+    @ViewBuilder
+    private var loadingRing: some View {
+        if !piece.isReady {
+            MeeshyProgressRing(progress: loads.fractions[piece.id], label: nil,
+                               diameter: MeeshyControlSize.tapTarget, scrim: true)
+        }
+    }
+
+    private var spokenLabel: String {
+        var parts = [ShareSheetCopy.pieceNumber(rank), ShareIncomingStrip.kindLabel(piece.kind)]
+        if isOver { parts.append(ShareSheetCopy.overLimit) }
+        return parts.joined(separator: ", ")
+    }
+}
+
+/// La vignette d'une pièce : réduite pour une image ou une vidéo, un glyphe sinon.
+/// Avant la copie, l'aperçu de l'app hôte tient la place.
 struct ShareIncomingThumbnail: View {
     let piece: ShareIncomingMedia
+    var preview: UIImage?
     let accentColor: String
+
+    /// Deux décodages à la fois, les tuiles visibles d'abord : cent pièces
+    /// prêtes ensemble ne se décodent pas ensemble (#26812).
+    private static let decodes = LatestFirstGate(limit: 2)
 
     @State private var image: UIImage?
 
     var body: some View {
         ZStack {
             Color(hex: accentColor).opacity(MeeshyOpacity.light)
-            if let image {
+            if let image = image ?? preview {
                 Image(uiImage: image).resizable().aspectRatio(contentMode: .fill)
             } else {
                 Image(systemName: Self.symbol(for: piece.kind))
@@ -109,14 +145,17 @@ struct ShareIncomingThumbnail: View {
                     .foregroundStyle(Color(hex: accentColor))
             }
         }
-        .task(id: piece.id) {
-            guard let url = piece.fileURL else { return }
-            switch piece.kind {
-            case .image: image = await Self.downsampled(url, maxPixel: 160)
-            case .video: image = await Self.videoPoster(url, maxPixel: 160)
-            default: return
-            }
-        }
+        .task(id: piece.fileURL) { image = await Self.decoded(piece) ?? image }
+    }
+
+    private static func decoded(_ piece: ShareIncomingMedia) async -> UIImage? {
+        guard let url = piece.fileURL, piece.kind == .image || piece.kind == .video,
+              await decodes.enter() else { return nil }
+        let image = piece.kind == .image
+            ? await downsampled(url, maxPixel: 160)
+            : await videoPoster(url, maxPixel: 160)
+        await decodes.leave()
+        return image
     }
 
     static func symbol(for kind: AttachmentKind) -> String {

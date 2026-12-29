@@ -509,6 +509,7 @@ targets:
       - path: Meeshy/Features/Share/ShareDurationRow.swift
       # #12985 — le reflet de la mémoire du bout en bout que l'app dépose.
       - path: Meeshy/Features/Share/EndToEndShareMemory.swift
+      - path: Meeshy/Features/Share/ShareIncomingLoads.swift
       - path: Meeshy/Features/Share/ShareIncomingStrip.swift
       - path: Meeshy/Features/Share/ShareRecipient.swift
       - path: Meeshy/Features/Share/ShareRecipientRow.swift
@@ -708,6 +709,10 @@ targets:
       # (`ShareItemRepresentationTests`, `ShareItemLoaderTests`).
       - path: MeeshyShareExtension/ShareItemRepresentation.swift
       - path: MeeshyShareExtension/ShareItemLoader.swift
+      # #26812 — l'arrivée des pièces une à une : la file, la part copiée, l'aperçu.
+      - path: MeeshyShareExtension/ShareIntake.swift
+      - path: MeeshyShareExtension/ShareCopyTrace.swift
+      - path: MeeshyShareExtension/ShareItemPreview.swift
       # LOT-03 — la planification et les liens profonds des widgets, purs :
       # compilés dans le bundle de tests pour que leur contrat soit exécutable
       # sans l'extension (WidgetKit + Foundation uniquement).

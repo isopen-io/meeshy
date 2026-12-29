@@ -350,13 +350,19 @@ struct ShareSheetView: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: MeeshySpacing.md) {
-                if let compose = actions.onCompose {
+                if let compose = actions.onCompose, model.studioHasMatter {
                     MeeshyButton(ShareSheetCopy.studioShort, kind: .outline, size: .s50, width: .fill, tint: accent,
                                  action: { close(); compose() })
                 }
                 MeeshyButton(ShareSheetCopy.openMeeshy, kind: .accent, size: .s50, width: .fill, tint: accent,
                              action: prompt.onOpenApp)
                 .accessibilityIdentifier("share.sheet.open-app")
+            }
+            .disabled(model.isPreparing)
+            if model.isPreparing {
+                Text(ShareSheetCopy.preparing)
+                    .font(MeeshyFont.relative(MeeshyFont.footnoteSize))
+                    .foregroundStyle(theme.textMuted)
             }
         }
         .padding(MeeshySpacing.xl)

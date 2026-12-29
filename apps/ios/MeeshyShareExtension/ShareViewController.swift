@@ -32,7 +32,8 @@ final class ShareViewController: UIViewController {
     /// laisse la feuille se fermer.
     private var relayAttempted = false
 
-    private var loading: Task<Void, Never>?
+    /// Les fichiers arrivent APRÈS l'ouverture de l'écran (#26812).
+    private var intake: ShareIntake?
     /// « Enregistrer » en cours (#22723) : la fermeture l'attend, sans quoi
     /// les copies seraient effacées avant que Photos ne les lise.
     private var saving: Task<Void, Never>?
@@ -41,13 +42,17 @@ final class ShareViewController: UIViewController {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
 
-        // Les chargements partent ICI, sur le MainActor : aucun fournisseur
-        // (non `Sendable`) ne traverse de fil, seul ce qu'ils rendent (#11064).
-        let loads = ShareItemLoader.start(inputProviders, shareId: shareId)
-        loading = Task { @MainActor [weak self] in
-            let gathered = await loads.gather()
-            self?.installInterface(content: gathered.content, media: gathered.media, failures: gathered.failures)
-        }
+        // L'écran D'ABORD, une tuile par fichier ; les copies ensuite (#26812).
+        // Elles partent ICI, sur le MainActor : aucun fournisseur (non
+        // `Sendable`) ne traverse de fil, seul ce qu'ils rendent (#11064).
+        let intake = ShareIntake(providers: inputProviders, shareId: shareId)
+        self.intake = intake
+        let model = installInterface(opening: intake.opening)
+        model.onIncomingRemoved = { [weak intake] ids in intake?.remove(ids) }
+        intake.start(
+            adopt: { [weak self] staged, id in self?.dispatcher?.adopt(staged, as: id) },
+            update: { [weak model] update in model?.receive(update) }
+        )
     }
 
     private var inputProviders: [NSItemProvider] {
@@ -56,15 +61,9 @@ final class ShareViewController: UIViewController {
 
     // MARK: - Composition de l'écran
 
-    private func installInterface(
-        content: String?,
-        media: [ShareStagedMedia],
-        failures: [ShareMediaStagingError]
-    ) {
+    private func installInterface(opening incoming: ShareIncoming) -> ShareSheetViewModel {
         let session = ShareSession.resolveLive()
-        let mediaRoot = ShareMediaStaging.mediaRootURL()
-        let incoming = ShareExtensionIncoming.make(text: content, media: media, mediaRoot: mediaRoot, failures: failures)
-        let dispatcher = ExtensionShareDispatcher(shareId: shareId, session: session, staged: media)
+        let dispatcher = ExtensionShareDispatcher(shareId: shareId, session: session)
         self.dispatcher = dispatcher
         let model = ShareSheetViewModel(
             subject: .incoming(incoming),
@@ -73,32 +72,34 @@ final class ShareViewController: UIViewController {
             currentUserId: { session?.userId ?? "" },
             presence: { _ in nil }
         )
+        mount(model, actions: hostActions(for: model, dispatcher: dispatcher, session: session))
+        return model
+    }
 
+    /// Les gestes de l'extension. L'écran retient ceux qui emportent les fichiers
+    /// tant qu'ils se copient, et retire ceux qui n'ont plus de matière.
+    private func hostActions(
+        for model: ShareSheetViewModel, dispatcher: ExtensionShareDispatcher, session: ShareSession?
+    ) -> ShareSheetHostActions {
         var actions = ShareSheetHostActions()
         actions.navigationTitle = ShareSheetCopy.sendWithMeeshy
         actions.ownsItsSheet = false
         // « Modifier dans le studio » (#5056, vue `2a`) : l'extension ne compose
         // pas — elle DÉCRIT (les fichiers sont déjà copiés) et rend la main.
-        // Une préparation échouée le retire : composer une pièce qui n'a pas été
-        // copiée ouvrirait un studio vide.
-        if failures.isEmpty {
-            actions.onCompose = { [weak self, weak model] in
-                guard let self, let model else { return }
-                self.handOffToStudio(subject: model.subject, media: dispatcher.keptMedia(of: model.subject), ownerUserId: session?.userId)
-            }
+        actions.onCompose = { [weak self, weak model] in
+            guard let self, let model else { return }
+            self.handOffToStudio(subject: model.subject, media: dispatcher.keptMedia(of: model.subject), ownerUserId: session?.userId)
         }
         // « Enregistrer » (#22723) : les images et vidéos déjà copiées partent
-        // dans Photos. Le plan ne l'offre que pour des visuels ; l'action n'est
-        // branchée que si la copie a eu lieu.
-        if !ShareExtensionIncoming.photoLibraryItems(media, mediaRoot: mediaRoot).isEmpty {
-            actions.onSave = { [weak self, weak model] in
-                guard let self, let model else { return }
-                self.saveToPhotos(ShareExtensionIncoming.photoLibraryItems(dispatcher.keptMedia(of: model.subject), mediaRoot: mediaRoot))
-            }
+        // dans Photos. Le plan ne l'offre que pour des visuels.
+        actions.onSave = { [weak self, weak model] in
+            guard let self, let model else { return }
+            self.saveToPhotos(ShareExtensionIncoming.photoLibraryItems(
+                dispatcher.keptMedia(of: model.subject), mediaRoot: ShareMediaStaging.mediaRootURL()))
         }
         // « Ajouter au Kernel » (#26192) : l'extension n'a pas de coffre — elle
         // décrit ce qui est gardé à l'écran, et l'app demande le code.
-        if let session, ExtensionShareDirectory(session: session).offersKernel, !incoming.media.isEmpty || incoming.text != nil {
+        if let session, ExtensionShareDirectory(session: session).offersKernel {
             actions.kernelKeep = ShareKernelKeep(title: ShareSheetCopy.keepInKernel, symbol: ShareSheetCopy.keepInKernelSymbol) { [weak self] subject in
                 guard let self else { return }
                 self.relayToApp(ShareRelayHandoff(
@@ -120,7 +121,10 @@ final class ShareViewController: UIViewController {
                 ))
             })
         }
+        return actions
+    }
 
+    private func mount(_ model: ShareSheetViewModel, actions: ShareSheetHostActions) {
         // La fermeture part au tour suivant : « Enregistrer » ferme la feuille
         // AVANT d'appeler son action, et l'enregistrement doit être armé quand
         // `finish` décide du sort des copies.
@@ -236,6 +240,8 @@ final class ShareViewController: UIViewController {
             }
             return
         }
+        // Aucune copie ne doit écrire dans un dossier qu'on efface.
+        intake?.stop()
         if !handedOff, !relayAttempted, let relay = dispatcher?.relayHandoff(createdAt: Date()) {
             relayAttempted = true
             relayToApp(relay)
@@ -247,7 +253,6 @@ final class ShareViewController: UIViewController {
     }
 
     private func complete() {
-        loading?.cancel()
         completionGate.fireOnce { [weak self] in
             self?.extensionContext?.completeRequest(returningItems: nil, completionHandler: nil)
         }

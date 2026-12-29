@@ -131,4 +131,22 @@ final class ShareItemRepresentationTests: XCTestCase {
     func test_fileExtension_withNothingUsable_isBin() {
         XCTAssertEqual(ShareMediaStaging.fileExtension(sourceExtension: "", mime: "application/octet-stream"), "bin")
     }
+
+    // MARK: - Ce qu'une tuile annonce avant son fichier (#26812)
+
+    func test_announcedMime_namesTheFamily_evenForAnAbstractType() {
+        XCTAssertEqual(ShareItemRepresentation.media(typeIdentifier: "public.heic").announcedMime, "image/heic")
+        XCTAssertEqual(ShareItemRepresentation.media(typeIdentifier: "public.image").announcedMime, "image/jpeg")
+        XCTAssertEqual(ShareItemRepresentation.media(typeIdentifier: "public.movie").announcedMime, "video/mp4")
+        XCTAssertEqual(ShareItemRepresentation.file(typeIdentifier: "com.adobe.pdf").announcedMime, "application/pdf")
+    }
+
+    func test_onlyAFile_hasATile() {
+        XCTAssertTrue(ShareItemRepresentation.media(typeIdentifier: "public.jpeg").isPiece)
+        XCTAssertTrue(ShareItemRepresentation.file(typeIdentifier: "com.adobe.pdf").isPiece)
+        for other in [ShareItemRepresentation.fileURL, .link, .text, .unsupported] {
+            XCTAssertFalse(other.isPiece)
+            XCTAssertNil(other.announcedMime)
+        }
+    }
 }
