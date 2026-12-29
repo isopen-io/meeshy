@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useStore } from 'zustand/react';
 
 import { ConfirmDialog } from '@/components/confirm-dialog';
@@ -32,6 +33,7 @@ import { useParams } from '@/lib/router';
 import { impact, success, warning } from '@/lib/view/haptics';
 import { leaveToOriginOnceClosed } from '@/lib/view/header-back';
 import { useTapGate } from '@/lib/view/tap-gate';
+import { useTopModalHost } from '@/lib/view/top-modal-host';
 import { LinksGlyph, LinksHeader, LinksLoadError, LinksMoreButton, LinksOfflineNotice, SHARE_TINT, ShareLinkDetailSkeleton, ShareLinkRefused } from '@/routes/links-parts';
 import { LinkActiveRow } from '@/routes/links-active-row';
 import { LinksCodeSheet } from '@/routes/links-code-sheet';
@@ -176,6 +178,7 @@ export default function ShareLinkScreen() {
   );
 
   const editing = useShareLinkEditing();
+  const announcements = useTopModalHost();
   const [showingCode, setShowingCode] = useState(false);
   const [showingMore, setShowingMore] = useState(false);
   const now = new Date();
@@ -288,7 +291,11 @@ export default function ShareLinkScreen() {
           )}
         </div>
       </main>
-      <LiveAnnouncement text={sharing.announcer.text} tone={sharing.announcer.tone} quiet={sharing.announcer.quiet} marker="links" />
+      {/* Dans la modale du dessus quand une fiche est ouverte : sous elle, un refus ne se lit ni ne s'entend. */}
+      {createPortal(
+        <LiveAnnouncement text={sharing.announcer.text} tone={sharing.announcer.tone} quiet={sharing.announcer.quiet} marker="links" anchoring="fixed" />,
+        announcements,
+      )}
     </div>
   );
 }

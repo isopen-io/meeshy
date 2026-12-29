@@ -1,3 +1,4 @@
+import { stubPrototype } from '@/test-support/prototype-patch';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -476,6 +477,26 @@ describe('supprimer un lien de partage, pendant l’attente de la passerelle', (
        elle. La confirmation se ferme donc, la fiche reste, et l'échec se dit. */
     expect(host.querySelector('[data-confirm-dialog="deleteShareLink"]')).toBeNull();
     expect(host.querySelector('[data-share-link-layout]')).not.toBeNull();
-    expect(host.querySelector('[data-links-announcement]')?.getAttribute('data-announce-tone')).toBe('error');
+    expect(document.querySelector('[data-links-announcement]')?.getAttribute('data-announce-tone')).toBe('error');
+  });
+
+  test('feuille « Modifier » ouverte, hors ligne : le refus de « Désactiver » s’annonce DANS la feuille, seule à se lire', async () => {
+    const query = document.querySelectorAll;
+    document.querySelectorAll = ((selector: string) => query.call(document, selector === 'dialog:modal' ? 'dialog[open]' : selector)) as Document['querySelectorAll'];
+    const restorePopover = stubPrototype(HTMLElement.prototype, 'showPopover', () => undefined);
+    screenRestores.push(restorePopover, () => {
+      document.querySelectorAll = query;
+    });
+    const host = await mountShareLinkDetail('mshy_annonces_2b91');
+    await screenMounter.click(host.querySelector<HTMLButtonElement>('[data-share-link-action="edit"] button'));
+    for (let attempt = 0; attempt < 10 && document.querySelector('[data-link-edit-form]') === null; attempt += 1) await screenMounter.settle();
+    const sheet = document.querySelector('[data-link-edit-form]')?.closest('dialog');
+    expect(sheet?.hasAttribute('open')).toBe(true);
+    screenRestores.push(stubOnline(false));
+    await screenMounter.click([...(sheet?.querySelectorAll('button') ?? [])].find((button) => button.textContent?.trim() === 'Désactiver') ?? null);
+    await screenMounter.settle();
+    const said = document.querySelector('[data-links-announcement]');
+    expect(said?.getAttribute('data-announce-tone')).toBe('error');
+    expect(sheet?.contains(said)).toBe(true);
   });
 });
