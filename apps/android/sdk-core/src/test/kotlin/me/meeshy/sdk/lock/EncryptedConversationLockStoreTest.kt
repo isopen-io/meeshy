@@ -1,6 +1,10 @@
 package me.meeshy.sdk.lock
 
+import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.runTest
+import me.meeshy.sdk.model.lock.ConversationShelter
 import me.meeshy.sdk.model.security.InMemorySecureStore
 import org.junit.Test
 
@@ -95,5 +99,198 @@ class EncryptedConversationLockStoreTest {
         sut.acknowledgeLostLocks()
 
         assertThat(sut.sealsContentOf("c1")).isFalse()
+    }
+
+    // Les chats rangés dans le Kernel (#26785)
+
+    private val served = MutableStateFlow(true)
+
+    private fun kernelStore(vault: InMemorySecureStore = InMemorySecureStore()) =
+        EncryptedConversationLockStore(vault, served).apply {
+            setMasterPin("123456")
+            setLock("c1", "1111")
+            setLock("c2", "2222")
+        }
+
+    @Test
+    fun `seul un chat protege se range dans le Kernel, et il garde son verrou`() {
+        val sut = kernelStore()
+
+        assertThat(sut.moveToKernel("libre")).isFalse()
+        assertThat(sut.moveToKernel("c1")).isTrue()
+        assertThat(sut.shelter).isEqualTo(ConversationShelter(protectedIds = setOf("c2"), kernelIds = setOf("c1")))
+        assertThat(sut.isLocked("c1")).isTrue()
+        assertThat(sut.lockedConversationIds).containsExactly("c1", "c2")
+    }
+
+    @Test
+    fun `un rangement que le coffre refuse n'a pas eu lieu`() {
+        val vault = InMemorySecureStore()
+        kernelStore(vault)
+        val refusing = EncryptedConversationLockStore(
+            object : me.meeshy.sdk.model.security.SecureStore by vault {
+                override fun put(key: String, value: String, account: String?): Boolean = false
+            },
+            served,
+        )
+
+        assertThat(refusing.moveToKernel("c1")).isFalse()
+        assertThat(refusing.shelter.protectedIds).containsExactly("c1", "c2")
+    }
+
+    @Test
+    fun `le rangement survit au lancement suivant`() {
+        val vault = InMemorySecureStore()
+        kernelStore(vault).moveToKernel("c1")
+
+        assertThat(EncryptedConversationLockStore(vault, served).shelter.kernelIds).containsExactly("c1")
+    }
+
+    @Test
+    fun `un Kernel que le serveur ne sert plus rend ses chats aux chats proteges, en direct`() = runTest {
+        val sut = kernelStore().apply { moveToKernel("c1") }
+
+        sut.shelterFlow.test {
+            assertThat(awaitItem().kernelIds).containsExactly("c1")
+            served.value = false
+            assertThat(awaitItem()).isEqualTo(ConversationShelter(protectedIds = setOf("c1", "c2")))
+        }
+        assertThat(sut.verifyLock("c1", "1111")).isTrue()
+    }
+
+    @Test
+    fun `lever le verrou d'un chat le sort aussi du Kernel`() {
+        val sut = kernelStore().apply { moveToKernel("c1") }
+
+        sut.removeLock("c1")
+        sut.setLock("c1", "3333")
+
+        assertThat(sut.shelter).isEqualTo(ConversationShelter(protectedIds = setOf("c1", "c2")))
+    }
+
+    @Test
+    fun `tout deverrouiller ne sort rien du Kernel`() {
+        val sut = kernelStore().apply { moveToKernel("c1") }
+
+        sut.removeLocksOutsideKernel()
+
+        assertThat(sut.shelter).isEqualTo(ConversationShelter(kernelIds = setOf("c1")))
+        assertThat(sut.isLocked("c2")).isFalse()
+        sut.removeMasterPin()
+        assertThat(sut.hasMasterPin()).isTrue()
+    }
+
+    @Test
+    fun `un Kernel detruit rend tout ce qu'il rangeait`() {
+        val sut = kernelStore().apply { moveToKernel("c1") }
+
+        sut.releaseKernelConversations()
+
+        assertThat(sut.shelter).isEqualTo(ConversationShelter(protectedIds = setOf("c1", "c2")))
+    }
+
+    @Test
+    fun `la deconnexion efface le rangement et le code des chats proteges`() {
+        val vault = InMemorySecureStore()
+        val sut = kernelStore(vault).apply {
+            moveToKernel("c1")
+            setProtectedCode("nuage")
+        }
+
+        sut.resetForLogout()
+
+        assertThat(vault.keys()).isEmpty()
+        assertThat(sut.shelter).isEqualTo(ConversationShelter())
+        assertThat(sut.asksProtectedCode.value).isFalse()
+    }
+
+    // Un coffre qui ne s'énumère plus
+
+    @Test
+    fun `une entree abimee ne rend pas les chats proteges a la liste`() {
+        val vault = InMemorySecureStore(unlistable = true)
+        val sut = kernelStore(vault).apply { moveToKernel("c1") }
+        val reopened = EncryptedConversationLockStore(vault, served)
+
+        assertThat(sut.shelter).isEqualTo(ConversationShelter(protectedIds = setOf("c2"), kernelIds = setOf("c1")))
+        assertThat(reopened.shelterFor(listOf("libre", "c1", "c2")))
+            .isEqualTo(ConversationShelter(protectedIds = setOf("c2"), kernelIds = setOf("c1")))
+        reopened.removeMasterPin()
+        assertThat(reopened.hasMasterPin()).isTrue()
+    }
+
+    @Test
+    fun `un verrou illisible compte comme pose`() {
+        val vault = InMemorySecureStore(unlistable = true, unreadableKeys = setOf("lock_c9"))
+
+        assertThat(EncryptedConversationLockStore(vault, served).shelterFor(listOf("c9", "libre")).protectedIds)
+            .containsExactly("c9")
+    }
+
+    @Test
+    fun `un coffre perdu en entier ne vide pas la liste`() {
+        val sut = EncryptedConversationLockStore(InMemorySecureStore(allUnreadable = true), served)
+
+        assertThat(sut.shelterFor(listOf("c1", "c2"))).isEqualTo(ConversationShelter())
+    }
+
+    // Le code des chats protégés (#26798)
+
+    @Test
+    fun `le code des chats proteges se garde sans jamais se lire`() {
+        val vault = InMemorySecureStore()
+        val sut = store(vault)
+
+        assertThat(sut.setProtectedCode("Nuage bleu")).isTrue()
+
+        assertThat(sut.asksProtectedCode.value).isTrue()
+        assertThat(sut.isProtectedCode("nuage bleu ")).isTrue()
+        assertThat(sut.isProtectedCode("nuage")).isFalse()
+        assertThat(vault.keys().mapNotNull { vault.get(it) }.none { it.contains("uage") }).isTrue()
+        assertThat(store(vault).isProtectedCode("nuage bleu")).isTrue()
+    }
+
+    @Test
+    fun `un code trop court ou refuse garde l'ancien`() {
+        val sut = store().apply { setProtectedCode("nuage") }
+
+        assertThat(sut.setProtectedCode("ab")).isFalse()
+
+        assertThat(sut.isProtectedCode("nuage")).isTrue()
+        assertThat(store(InMemorySecureStore(failWrites = true)).setProtectedCode("nuage")).isFalse()
+    }
+
+    @Test
+    fun `une fois pose il ne se change qu'avec le code PIN principal`() {
+        val sut = store()
+        assertThat(sut.guardsProtectedCode()).isFalse()
+        sut.setProtectedCode("nuage")
+        assertThat(sut.guardsProtectedCode()).isFalse()
+
+        sut.setMasterPin("123456")
+
+        assertThat(sut.guardsProtectedCode()).isTrue()
+    }
+
+    @Test
+    fun `il part avec le code PIN principal`() {
+        val sut = store().apply {
+            setMasterPin("123456")
+            setProtectedCode("nuage")
+        }
+
+        sut.removeMasterPin()
+
+        assertThat(sut.asksProtectedCode.value).isFalse()
+        assertThat(sut.isProtectedCode("nuage")).isFalse()
+    }
+
+    @Test
+    fun `un code illisible se lit comme pose et ne reconnait rien`() {
+        val sut = store(InMemorySecureStore(unreadableKeys = setOf("protected_code", "master_pin")))
+
+        assertThat(sut.asksProtectedCode.value).isTrue()
+        assertThat(sut.guardsProtectedCode()).isTrue()
+        assertThat(sut.isProtectedCode("nuage")).isFalse()
     }
 }

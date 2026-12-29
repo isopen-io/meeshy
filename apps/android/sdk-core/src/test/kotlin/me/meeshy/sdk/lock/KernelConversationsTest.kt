@@ -1,0 +1,85 @@
+package me.meeshy.sdk.lock
+
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Test
+
+/** Un chat rangé dans le Kernel s'ouvre derrière son code, pour une ouverture (#26785). */
+class KernelConversationsTest {
+
+    private val served = MutableStateFlow(true)
+    private val locks = InMemoryConversationLockStore(served).apply {
+        setMasterPin("123456")
+        setLock("c1", "1111")
+        setLock("c2", "2222")
+    }
+    private val session = ConversationUnlockSessionStore()
+    private val kernel = KernelConversations(locks, session)
+
+    private fun opens(id: String) = session.admits(id, locks.isLocked(id))
+
+    @Test
+    fun `ranger un chat oublie le code deja accepte`() {
+        session.unlock("c1")
+
+        assertThat(kernel.moveIn("c1")).isTrue()
+        assertThat(opens("c1")).isFalse()
+    }
+
+    @Test
+    fun `du Kernel il s'ouvre sans son code, pour une seule ouverture`() {
+        kernel.moveIn("c1")
+
+        assertThat(kernel.admit("c1")).isTrue()
+        assertThat(opens("c1")).isTrue()
+        kernel.closed("c1")
+        assertThat(opens("c1")).isFalse()
+    }
+
+    @Test
+    fun `un chat que le Kernel ne range pas ne s'ouvre jamais sans son code`() {
+        assertThat(kernel.admit("c1")).isFalse()
+        assertThat(opens("c1")).isFalse()
+    }
+
+    @Test
+    fun `fermer un chat ouvert par son code ne le redemande pas`() {
+        session.unlock("c2")
+
+        kernel.closed("c2")
+
+        assertThat(opens("c2")).isTrue()
+    }
+
+    @Test
+    fun `sorti du Kernel il redevient protege et redemande son code`() {
+        kernel.moveIn("c1")
+        kernel.admit("c1")
+
+        kernel.takeOut("c1")
+
+        assertThat(locks.shelter.protectedIds).containsExactly("c1", "c2")
+        assertThat(opens("c1")).isFalse()
+        assertThat(locks.verifyLock("c1", "1111")).isTrue()
+    }
+
+    @Test
+    fun `un Kernel detruit rend tout et referme ce qu'il avait ouvert`() {
+        kernel.moveIn("c1")
+        kernel.admit("c1")
+
+        kernel.release()
+
+        assertThat(locks.shelter.kernelIds).isEmpty()
+        assertThat(locks.shelter.protectedIds).containsExactly("c1", "c2")
+        assertThat(opens("c1")).isFalse()
+    }
+
+    @Test
+    fun `sans verrou ou sans Kernel rien ne se range`() {
+        assertThat(kernel.moveIn("libre")).isFalse()
+        served.value = false
+        assertThat(kernel.moveIn("c1")).isFalse()
+        assertThat(locks.shelter.protectedIds).containsExactly("c1", "c2")
+    }
+}

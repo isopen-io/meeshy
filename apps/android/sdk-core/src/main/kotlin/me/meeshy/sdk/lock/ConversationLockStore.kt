@@ -1,9 +1,12 @@
 package me.meeshy.sdk.lock
 
 import java.security.MessageDigest
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import me.meeshy.sdk.model.lock.ConversationShelter
+import me.meeshy.sdk.model.security.InMemorySecureStore
+import me.meeshy.sdk.model.security.SecureStore
 
 /**
  * Hashes a PIN for storage — never persist a PIN in plaintext. Port of iOS
@@ -39,6 +42,18 @@ interface ConversationLockStore {
      */
     val masterPinConfigured: StateFlow<Boolean>
 
+    /**
+     * Ce qui quitte la liste (#26785) : les chats protégés, et ceux que le Kernel de cet appareil range. Un Kernel que le
+     * serveur ne sert plus n'en range aucun : ils redeviennent protégés, avec leur code.
+     */
+    val shelter: ConversationShelter
+
+    /** Suit [shelter] en direct : verrou posé ou levé, rangement, Kernel servi ou non. */
+    val shelterFlow: Flow<ConversationShelter>
+
+    /** Un code cache « Chats protégés » (#26798). Illisible, il compte comme posé. */
+    val asksProtectedCode: StateFlow<Boolean>
+
     /** Reactive count of locked conversations — always `lockedConversationIdsFlow.value.size`. */
     val lockCount: StateFlow<Int>
 
@@ -49,7 +64,7 @@ interface ConversationLockStore {
     /** No-op while any conversation is still locked — see [forceRemoveMasterPin]. */
     fun removeMasterPin()
 
-    /** Bypasses the [removeMasterPin] guard — for unlock-all / logout wipe. */
+    /** Bypasses the [removeMasterPin] guard — for unlock-all / logout wipe. Le code des chats protégés part avec lui. */
     fun forceRemoveMasterPin()
 
     /**
@@ -72,8 +87,38 @@ interface ConversationLockStore {
 
     fun setLock(conversationId: String, pin: String)
     fun verifyLock(conversationId: String, pin: String): Boolean
+
+    /** Sans verrou, le chat quitte aussi le Kernel. */
     fun removeLock(conversationId: String)
     fun removeAllLocks()
+
+    /** « Déverrouiller tout » ne sort rien du Kernel : ce qu'il range ne se voit que derrière son code. */
+    fun removeLocksOutsideKernel()
+
+    /**
+     * Les chats de [conversationIds] à tenir hors de la liste, même quand le coffre ne s'énumère plus (une entrée abîmée
+     * suffit) : chacun se lit alors seul, et ce qui ne se lit pas compte comme protégé.
+     */
+    fun shelterFor(conversationIds: Collection<String>): ConversationShelter
+
+    /** Seul un chat protégé s'y range, et seulement si ce serveur sert le Kernel. `false` : rien n'a changé. */
+    fun moveToKernel(conversationId: String): Boolean
+
+    /** Il redevient protégé, avec son code. */
+    fun removeFromKernel(conversationId: String)
+
+    /** Le Kernel de cet appareil n'existe plus : tout ce qu'il rangeait redevient protégé. */
+    fun releaseKernelConversations()
+
+    /** Changer ou retirer le code demande alors d'abord le code PIN principal. */
+    fun guardsProtectedCode(): Boolean
+
+    /** `false` : code trop court, ou refusé par le coffre. L'ancien reste. */
+    fun setProtectedCode(code: String): Boolean
+    fun removeProtectedCode()
+
+    /** Le texte tapé dans la recherche est-il ce code ? */
+    fun isProtectedCode(text: String): Boolean
 
     /**
      * Logout = full wipe (port of iOS `resetForLogout`). Neither the master PIN
@@ -86,60 +131,8 @@ interface ConversationLockStore {
     }
 }
 
-/** Volatile lock store — for tests and previews. */
-class InMemoryConversationLockStore : ConversationLockStore {
-    private var masterPinHash: String? = null
-    private val lockHashes = mutableMapOf<String, String>()
-    private val _lockedConversationIdsFlow = MutableStateFlow<Set<String>>(emptySet())
-    private val _masterPinConfigured = MutableStateFlow(false)
-    private val _lockCount = MutableStateFlow(0)
-
-    override val lockedConversationIds: Set<String> get() = lockHashes.keys.toSet()
-    override val lockedConversationIdsFlow: StateFlow<Set<String>> = _lockedConversationIdsFlow.asStateFlow()
-    override val masterPinConfigured: StateFlow<Boolean> = _masterPinConfigured.asStateFlow()
-    override val lockCount: StateFlow<Int> = _lockCount.asStateFlow()
-
-    private fun publishLocks() {
-        _lockedConversationIdsFlow.value = lockHashes.keys.toSet()
-        _lockCount.value = lockHashes.size
-    }
-
-    override fun hasMasterPin(): Boolean = masterPinHash != null
-
-    override fun setMasterPin(pin: String) {
-        masterPinHash = PinHasher.hash(pin)
-        _masterPinConfigured.value = true
-    }
-
-    override fun verifyMasterPin(pin: String): Boolean =
-        masterPinHash != null && masterPinHash == PinHasher.hash(pin)
-
-    override fun removeMasterPin() {
-        if (lockHashes.isEmpty()) forceRemoveMasterPin()
-    }
-
-    override fun forceRemoveMasterPin() {
-        masterPinHash = null
-        _masterPinConfigured.value = false
-    }
-
-    override fun isLocked(conversationId: String): Boolean = lockHashes.containsKey(conversationId)
-
-    override fun setLock(conversationId: String, pin: String) {
-        lockHashes[conversationId] = PinHasher.hash(pin)
-        publishLocks()
-    }
-
-    override fun verifyLock(conversationId: String, pin: String): Boolean =
-        lockHashes[conversationId] == PinHasher.hash(pin)
-
-    override fun removeLock(conversationId: String) {
-        lockHashes.remove(conversationId)
-        publishLocks()
-    }
-
-    override fun removeAllLocks() {
-        lockHashes.clear()
-        publishLocks()
-    }
-}
+/** Volatile lock store — for tests and previews : la logique du vrai, sur un coffre en mémoire. */
+class InMemoryConversationLockStore(
+    kernelServed: StateFlow<Boolean> = MutableStateFlow(false),
+    vault: SecureStore = InMemorySecureStore(),
+) : ConversationLockStore by EncryptedConversationLockStore(vault, kernelServed)
