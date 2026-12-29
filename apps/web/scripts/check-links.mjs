@@ -35,7 +35,8 @@
  *  6. la création : pas de slug, bouton désactivé tant qu'aucune conversation
  *     n'est choisie, aucun DM proposé, « compte requis » éteint ses voisins, une
  *     limite hors bornes se refuse SOUS son champ, puis le lien créé REMPLACE
- *     l'écran et se lit en tête de liste au retour ;
+ *     l'écran et se lit en tête de liste au retour ; le supprimer passe par la
+ *     confirmation partagée, qu'« Annuler » ferme sans effet (#7858) ;
  *  7. hors ligne, la liste reste lisible et le dit, et « Désactiver » ne change
  *     rien et le dit ;
  *  8. aucune erreur de page.
@@ -476,10 +477,38 @@ try {
       check(((await shownLinks(page))[0] ?? '').startsWith('mshy_recette_'), `${label} : au retour, le lien créé est EN TÊTE`);
       check((await textsOf(page, '[data-share-links-stat] strong'))[0] === '6', `${label} : et le compte des liens monte`);
 
+      /* LA SUPPRESSION PASSE PAR LA CONFIRMATION PARTAGÉE (#7858) : même prise que
+         Réglages › Déconnexion et Découvrir › Débloquer, sur le lien jetable. */
+      await page.click('[data-share-link^="mshy_recette_"] a');
+      await page.waitForSelector('[data-share-link-hero]');
+      const askDelete = async () => {
+        await page.click('[data-links-more]:visible');
+        await page.click('[data-links-more-action="delete"]');
+        await page.waitForSelector('dialog[open][data-confirm-dialog="deleteShareLink"]');
+        await page.waitForSelector('[data-links-more-sheet]', { state: 'detached' });
+        await page.waitForTimeout(300);
+      };
+      await askDelete();
+      await assertInks(label, 'la confirmation de suppression', page, {
+        titre: '[data-confirm-dialog="deleteShareLink"] h2',
+        corps: '[data-confirm-dialog="deleteShareLink"] p',
+        annuler: '[data-confirm-dialog="deleteShareLink"] [data-confirm="cancel"]',
+        supprimer: '[data-confirm-dialog="deleteShareLink"] [data-confirm="confirm"]',
+      });
+      await capture(page, `suppression-${slug}`);
+      await page.click('[data-confirm-dialog="deleteShareLink"] [data-confirm="cancel"]');
+      await page.waitForSelector('[data-confirm-dialog="deleteShareLink"]', { state: 'detached' });
+      check((await page.$('[data-share-link-hero]')) !== null, `${label} : « Annuler » ferme la confirmation sans supprimer`);
+      await askDelete();
+      await page.click('[data-confirm-dialog="deleteShareLink"] [data-confirm="confirm"]');
+      await page.waitForURL('**/links/share');
+      await page.waitForFunction(() => document.querySelector('[data-share-link^="mshy_recette_"]') === null);
+      check((await shownLinks(page)).length === 5, `${label} : confirmer supprime le lien et rend la liste sans lui`);
+
       // ------------------------------------------------ 7. hors ligne
       await context.setOffline(true);
       await page.waitForSelector('[data-links-offline]');
-      check((await shownLinks(page)).length === 6, `${label} : hors ligne, la liste reste lisible et le dit`);
+      check((await shownLinks(page)).length === 5, `${label} : hors ligne, la liste reste lisible et le dit`);
       await assertInks(label, 'hors ligne', page, { annonce: '[data-links-offline] .text-caption' });
       await page.click(`[data-share-link="${ANNONCES}"] a`);
       await page.waitForSelector('[data-share-link-action="edit"] button');
