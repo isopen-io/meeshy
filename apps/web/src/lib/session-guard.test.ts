@@ -574,3 +574,20 @@ describe('« Mes conversations » depuis l’en-tête : /chats exige un compte, 
     expect(resolveRouteAccess({ sessionStatus: 'anonymous', source: 'gateway', routeKey: 'login' })).toBe('allow');
   });
 });
+
+/**
+ * LA DÉSINSCRIPTION DES INVITATIONS (#19321) — le lien de l'e-mail s'ouvre
+ * pour un NON-INSCRIT, par définition : exiger une session ici rendrait la
+ * désinscription impossible à qui elle sert. Publique, comme `revokeSessions`.
+ */
+describe('invitationOptOut — publique, sans session requise (#19321)', () => {
+  test('la route est déclarée à son adresse', () => {
+    expect(ROUTES.invitationOptOut.pattern).toBe('/invitations/opt-out');
+  });
+
+  for (const sessionStatus of ['anonymous', 'guest', 'authenticated'] as const) {
+    test(`${sessionStatus} ⇒ allow`, () => {
+      expect(resolveRouteAccess({ sessionStatus, source: 'gateway', routeKey: 'invitationOptOut' })).toBe('allow');
+    });
+  }
+});

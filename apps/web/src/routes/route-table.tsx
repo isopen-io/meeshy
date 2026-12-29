@@ -236,6 +236,13 @@ const withRevokeSessionsCatalog = <Screen,>(screen: Promise<Screen>) =>
     import('@/lib/i18n-revoke-sessions-catalog').then((m) => m.loadRevokeSessionsCatalog(currentInterfaceLanguage())),
   ]).then(([loaded]) => loaded);
 
+/* LE LIEN « NE PLUS RECEVOIR D'INVITATION » (#19321) — la page et son catalogue en parallèle. */
+const withInvitationOptOutCatalog = <Screen,>(screen: Promise<Screen>) =>
+  Promise.all([
+    screen,
+    import('@/lib/i18n-invitation-opt-out-catalog').then((m) => m.loadInvitationOptOutCatalog(currentInterfaceLanguage())),
+  ]).then(([loaded]) => loaded);
+
 const withKernelCatalog = <Screen,>(screen: Promise<Screen>) =>
   Promise.all([screen, import('@/lib/i18n-kernel').then((m) => m.loadKernelCatalog(currentInterfaceLanguage()))]).then(([loaded]) => loaded);
 
@@ -465,6 +472,8 @@ export const ROUTES = {
      (`revokeAllSessionsPageUrl`, `utils/email-secret-link.ts`), jeton dans le
      fragment ; PUBLIC, comme la suppression de compte. */
   revokeSessions: { pattern: '/auth/revoke-sessions', screen: () => withRevokeSessionsCatalog(import('@/routes/revoke-sessions')) },
+  /* `invitationOptOutUrl` (passerelle, `services/referrals/emailInvitations.ts`) ; PUBLIC : l'invité n'a pas de compte. */
+  invitationOptOut: { pattern: '/invitations/opt-out', screen: () => withInvitationOptOutCatalog(import('@/routes/invitation-opt-out')) },
   verifyEmailChange: { pattern: '/settings/verify-email-change', screen: () => import('@/routes/verify-email-change') },
   /* MY KERNEL (#21480) — le lien des alertes d'échecs de code
      (`kernel-effects.ts`), jeton dans le fragment ; sous session, au clic. */
