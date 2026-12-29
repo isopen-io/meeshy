@@ -26,7 +26,7 @@ function rig(options: { readonly onRequest?: (url: string) => void } = {}) {
       ? new Response(JSON.stringify({ success: true, data: { attachments: [{ id: 'att-1', fileName: 'photo.png', originalName: 'photo.png', mimeType: 'image/png', fileSize: 10 }] } }), { status: 200 })
       : new Response(JSON.stringify({ success: true, data: { id: 'm1', conversationId: 'c-a', senderId: 'u-a', createdAt: '2026-12-30T10:00:00.000Z' } }), { status: 200 });
   }) as typeof fetch;
-  const transport = createHttpTransport({ base: '', fetchImpl: answer, uploadFetchImpl: (url, init) => answer(url, init), timeoutMs: 0 });
+  const transport = createHttpTransport({ base: '', fetchImpl: answer, uploadFetchImpl: (url) => answer(url), timeoutMs: 0 });
   const outbox = createOutboxStore();
   const deps: SendDeps = { source: 'gateway', transport, queryClient: new QueryClient(), outbox, online: true };
   return { urls, outbox, deps };
