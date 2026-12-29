@@ -1,9 +1,10 @@
-import { lazy, Suspense } from 'react';
 import { useStore } from 'zustand/react';
 
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { closeSendSheet, sendSheetStore, type SendSheetRequest } from '@/lib/send/send-sheet-store';
 import { appContentFirst } from '@/lib/view/content-first';
+import { chunkView } from '@/lib/view/retryable-chunk';
+import { OptionalChunk } from '@/components/optional-chunk';
 
 /**
  * L'HÔTE DE LA FEUILLE D'ENVOI (#8884) — monté UNE fois par la coquille : toute
@@ -22,12 +23,12 @@ const loadSheet = () =>
     import('@/lib/i18n-send-sheet-catalog').then(({ loadSendSheetCatalog }) => loadSendSheetCatalog(currentInterfaceLanguage())),
   ]).then(([module]) => ({ default: module.SendSheetScreen }));
 
-const LazySendSheet = lazy(loadSheet);
+const LazySendSheet = chunkView(loadSheet);
 
 /* LA FILE D'ENVOI DURABLE (#10948) et son toast : chargés APRÈS la première peinture, par UNE seule frontière dynamique —
    chaque `import()` de l'entrée y paie sa liste de dépendances (#10974). Au lancement, la file relit ce qui n'était pas
    parti (IndexedDB) et le rejoue ; une file vide ne charge aucun port réseau. */
-const LazySendQueue = lazy(() =>
+const LazySendQueue = chunkView(() =>
   appContentFirst.shown.then(() => import('./send-toast-host')).then(({ SendToastHost, startSendQueue, startOutboxDurability }) => {
     startSendQueue();
     /* Les envois du fil posés hors ligne (#14698) : relus et rejoués par la même frontière. */
@@ -57,14 +58,14 @@ export function SendSheetHost({ queue = true }: { readonly queue?: boolean } = {
   return (
     <>
       {queue ? (
-        <Suspense fallback={null}>
+        <OptionalChunk>
           <LazySendQueue />
-        </Suspense>
+        </OptionalChunk>
       ) : null}
       {request === null ? null : (
-        <Suspense fallback={null}>
+        <OptionalChunk>
           <LazySendSheet key={idOf(request)} request={request} onClose={onClose} />
-        </Suspense>
+        </OptionalChunk>
       )}
     </>
   );

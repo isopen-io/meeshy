@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useStore } from 'zustand/react';
 
 import { callStore } from '@/lib/calls/call-store';
@@ -27,8 +27,10 @@ import {
   type BannerPhase,
   type TopBandSlots,
 } from '@/lib/view/top-band';
+import { chunkView } from '@/lib/view/retryable-chunk';
 
 import { CallResumeSlot } from './call-layer';
+import { OptionalChunk } from './optional-chunk';
 
 /**
  * LE MINI-LECTEUR (#9256) : le vocal que le lecteur plein écran jouait quand
@@ -36,7 +38,7 @@ import { CallResumeSlot } from './call-layer';
  * au-dessus de la racine iOS. Rien n'est chargé tant qu'aucune lecture n'a été
  * confiée.
  */
-const MiniAudioPlayerHost = lazy(() =>
+const MiniAudioPlayerHost = chunkView(() =>
   Promise.all([import('./mini-audio-player'), loadInterfaceCatalog(currentInterfaceLanguage())]).then(([m]) => {
     reportMiniPlayerReady();
     return m;
@@ -47,7 +49,7 @@ const MiniAudioPlayerHost = lazy(() =>
  * LA BANNIÈRE DU JOUEUR (#9494) : son chunk et le catalogue du jeu, chargés
  * quand elle a sa place — jamais avec la première peinture.
  */
-const PlayerBannerHost = lazy(() => import('./player-banner').then(async (m) => (await m.loadPlayerBannerCatalog(), m)));
+const PlayerBannerHost = chunkView(() => import('./player-banner').then(async (m) => (await m.loadPlayerBannerCatalog(), m)));
 
 const occupants = (slots: TopBandSlots): string =>
   (['call', 'audio', 'player'] as const).filter((slot) => slots[slot]).join(' ');
@@ -120,9 +122,9 @@ export function TopBand({
           className={audioPhase === 'leaving' ? 'top-band-audio-leaving' : 'top-band-audio-shown'}
           {...(audioPhase === 'leaving' ? { inert: true, 'aria-hidden': 'true' as const, onAnimationEnd: onAudioExited } : {})}
         >
-          <Suspense fallback={null}>
+          <OptionalChunk>
             <MiniAudioPlayerHost />
-          </Suspense>
+          </OptionalChunk>
         </div>
       )}
       {banner === 'gone' ? null : (
@@ -134,9 +136,9 @@ export function TopBand({
               ? { inert: true, 'aria-hidden': 'true' as const, className: 'player-banner-slot-leaving' }
               : {})}
         >
-          <Suspense fallback={null}>
+          <OptionalChunk>
             <PlayerBannerHost />
-          </Suspense>
+          </OptionalChunk>
         </div>
       )}
     </div>
