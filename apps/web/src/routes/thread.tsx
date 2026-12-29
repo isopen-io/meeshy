@@ -1,6 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { useVirtualizer } from '@tanstack/react-virtual';
 import { useStore } from 'zustand/react';
 
 import '@/routes/thread-styles';
@@ -81,8 +80,8 @@ import { chromeStyleVars, sceneStyleVars } from '@/lib/reading-mode/metrics';
 import { backdropStyleVars } from '@/lib/view/thread-backdrop';
 import { useThreadChromeSignals } from '@/lib/view/use-thread-chrome-signals';
 import { useThreadInsets } from '@/lib/view/use-thread-insets';
-import { threadRowEstimateOf, useHeadAnchor, useOlderMessages } from '@/lib/view/use-older-messages';
-import { threadRowKeyOf } from '@/lib/view/use-arrival-motion';
+import { useThreadVirtualizer } from '@/lib/view/use-thread-virtualizer';
+import { useOlderMessages } from '@/lib/view/use-older-messages';
 import { useNewerMessages } from '@/lib/view/use-newer-messages';
 import { useReadTracking } from '@/lib/view/use-read-tracking';
 import { AfterReadSeenContext, useAfterReadConsumption } from '@/lib/view/use-after-read-consumption';
@@ -355,37 +354,8 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
     nothingToSummarize: useMemo(() => hasNothingToSummarize(messages), [messages]),
   });
 
-  /**
-   * LA VIRTUALISATION DU FIL — la seule chose qui tienne un fil de cinq cents
-   * messages sur une WebView Android d'entrée de gamme (#5446).
-   *
-   * Sans elle, cinq cents bulles sont cinq cents sous-arbres montés, mesurés et
-   * repeints à chaque défilement. Le symptôme n'est pas une erreur : c'est un
-   * fil qui met deux secondes à s'ouvrir puis saccade — exactement la lenteur
-   * que la charte du dépôt classe comme un BUG, pas comme une dette.
-   *
-   * `measureElement` plutôt qu'une hauteur fixe : les bulles n'ont PAS de
-   * hauteur commune (un mot contre un paragraphe, une image, un vocal, un
-   * séparateur de jour porté par la cellule). Une estimation fixe ferait sauter
-   * la barre de défilement à chaque mesure réelle — le défaut le plus visible
-   * d'une virtualisation naïve, et celui qu'un banc de bulles identiques ne
-   * révèle jamais.
-   *
-   * Le positionnement est un `translateY`, jamais un `top` : la même discipline
-   * que la Lentille — seuls `transform` et `opacity` bougent.
-   */
   const scroller = useRef<HTMLElement | null>(null);
-  /* L'ANCRE D'UNE PAGE PRÉFIXÉE est tenue par le virtualiseur lui-même, au
-     rendu qui l'insère (#9216, #9219) — doc-comment de `useOlderMessages`. */
-  const anchorTo = useHeadAnchor(placed[0]?.message.id);
-  const virtualizer = useVirtualizer({
-    count: placed.length,
-    getScrollElement: () => scroller.current,
-    estimateSize: (index) => threadRowEstimateOf({ mode: reading.readingDecision.mode, head: placed[index]?.head ?? false }),
-    overscan: 6,
-    getItemKey: (index) => (placed[index] === undefined ? index : threadRowKeyOf(placed[index].message)),
-    anchorTo,
-  });
+  const virtualizer = useThreadVirtualizer({ scroller, placed, mode: reading.readingDecision.mode });
 
   /**
    * LA SCÈNE DU FIL (#5648) — l'ÉLECTION d'une rangée au défilement soutenu
