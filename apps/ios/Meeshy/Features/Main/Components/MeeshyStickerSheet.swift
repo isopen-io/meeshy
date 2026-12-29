@@ -132,6 +132,13 @@ struct MeeshyStickerSheet: View {
         StickerSceneLinkPreview { url in await SceneContentCardProvider.shared.facts(about: url) }
     }
 
+    /// Une personne à épingler (#26805) ; `nil` hors d'une scène : l'onglet Mention n'y paraît pas.
+    private var sceneMentionPick: (@MainActor (UserSearchResult, SceneMentionVariant) -> Void)? {
+        guard destination.posesSceneLinks else { return nil }
+        let choose = destination.onChoice
+        return { choose(.mention($0, $1)) }
+    }
+
     /// Les packs installés servis à la vue, là où la destination sait envoyer une référence et qu'au moins un
     /// pack est sur l'étagère ; sinon `nil`, et la feuille garde ses sources d'hier.
     private var revisionShelf: StickerRevisionShelf? {
@@ -155,7 +162,7 @@ struct MeeshyStickerSheet: View {
             .stickerNearbyPlacesProvided()
             .stickerSheetDieCut(destination.diesCut)
             .stickerSceneLinksProvided(destination.posesSceneLinks ? sceneLinkPreview : nil)
-            .stickerSceneMentionsProvided(destination.posesSceneLinks ? { choose(.mention($0, $1)) } : nil)
+            .stickerSceneMentionsProvided(sceneMentionPick)
             .meeStickersProvided { choose(.mee($0)) }
             .meeInstantsProvided { choose(.instant($0, slots: $1, live: $2)) }
             .stickerVivantsProvided { choose(.vivant($0, slots: $1)) }
