@@ -43,7 +43,7 @@ import { loadInterfaceCatalog } from '../src/lib/i18n-catalog';
 import { LANDING_LANGUAGES } from '../src/landing/landing-languages';
 import { ACCOUNT_DELETION_GUIDE_KEYS, translateAccountDeletionGuide } from '../src/lib/i18n-account-deletion-guide';
 import { accountDeletionDocumentFile, deletionGuideDocument } from '../src/institutional/deletion-guide-document';
-import { pruneUnusedCustomProperties } from './lib/prune-custom-properties.mjs';
+import { leanScriptlessDocument } from './lib/prune-dead-rules.mjs';
 import { readChunkManifest } from './lib/chunk-manifest.mjs';
 import { resolveDistDir } from './lib/resolve-dist-dir.mjs';
 
@@ -131,9 +131,8 @@ function document(route: SitePage, page: ContentPage, sheet: string): string {
      titres qui ne la portent pas déjà. Un onglet qui bégaie le nom du produit
      est le premier signe qu'un gabarit a été appliqué sans être lu. */
   const title = page.title.includes('Meeshy') ? page.title : `${page.title} · Meeshy`;
-  /* La table des jetons arrive entière dans la feuille inlinée ; seules les
-     propriétés que le document LIT voyagent, comme sur la landing (#21170). */
-  return pruneUnusedCustomProperties(`<!doctype html>
+  /* La feuille est commune aux neuf pages : chacune ne garde que les règles qui la peignent et les jetons qu'elle lit (#21170). */
+  return leanScriptlessDocument(`<!doctype html>
 <html lang="fr" class="dark">
 <head>
 <meta charset="utf-8">
@@ -330,7 +329,7 @@ console.log(`  ${' '.repeat(13)}${String(Math.round((total / 1024) * 100) / 100)
 const deletionSheet = `${sheet}\n${readFileSync(join(HERE, '../src/styles/deletion-guide.css'), 'utf8')}`;
 for (const language of LANDING_LANGUAGES) {
   await loadInterfaceCatalog(language);
-  const html = pruneUnusedCustomProperties(
+  const html = leanScriptlessDocument(
     deletionGuideDocument({
       language,
       origin: ORIGIN,
