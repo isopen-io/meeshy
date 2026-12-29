@@ -1,8 +1,10 @@
 import '@/styles/kit-motion.css';
 import '@/styles/live-announcement.css';
-import { useMemo } from 'react';
+import { useMemo, type Ref } from 'react';
+import { createPortal } from 'react-dom';
 
 import { useLayerPresence } from '@/lib/view/layer-presence';
+import { useCoveringModalCarrier } from '@/lib/view/top-modal-host';
 import type { AnnouncementTone } from '@/lib/view/use-live-announcer';
 
 /**
@@ -126,33 +128,49 @@ const TONE_STYLE: Readonly<Record<AnnouncementTone, { readonly color: string; re
 
 const DEFAULT_BOTTOM = 'calc(env(safe-area-inset-bottom, 0px) + 20px)';
 
-export function LiveAnnouncement({
-  text,
-  tone,
-  marker,
-  bottomOffset = DEFAULT_BOTTOM,
-  quiet = false,
-  anchoring = 'absolute',
-}: {
+type LiveAnnouncementProps = {
   readonly text: string;
   readonly tone: AnnouncementTone;
   readonly marker: AnnouncementMarker;
   readonly bottomOffset?: string;
   readonly quiet?: boolean;
   readonly anchoring?: 'absolute' | 'fixed';
-}) {
+};
+
+/** Une fiche modale recouvre l'écran et le rend inerte : l'annonce passe dedans tant qu'elle est ouverte, et revient ensuite (#7858). */
+export function LiveAnnouncement(props: LiveAnnouncementProps) {
+  const { anchor, carrier } = useCoveringModalCarrier<HTMLParagraphElement & HTMLSpanElement>();
+  if (carrier === null) return <Region {...props} place={anchor} />;
+  return (
+    <>
+      <span ref={anchor} hidden />
+      {createPortal(<Region {...props} anchoring="fixed" />, carrier)}
+    </>
+  );
+}
+
+function Region({
+  text,
+  tone,
+  marker,
+  bottomOffset = DEFAULT_BOTTOM,
+  quiet = false,
+  anchoring = 'absolute',
+  place,
+}: LiveAnnouncementProps & { readonly place?: Ref<HTMLParagraphElement> }) {
   const shown = useMemo(() => (text === '' ? null : { text, tone }), [text, tone]);
   const presence = useLayerPresence(shown, ANNOUNCE_EXIT_MS);
   const held = presence.value;
   if (held === null || quiet) {
     return (
-      <p role="status" aria-live="polite" {...MARKERS[marker]} className="sr-only">
+      <p ref={place} role="status" aria-live="polite" {...MARKERS[marker]} className="sr-only">
         {quiet ? text : null}
       </p>
     );
   }
   return (
     <p
+      ref={place}
       role="status"
       aria-live="polite"
       {...MARKERS[marker]}
