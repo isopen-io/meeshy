@@ -161,6 +161,7 @@ function makeSocialEvents() {
 async function buildApp(): Promise<{ app: FastifyInstance; socialEvents: ReturnType<typeof makeSocialEvents> }> {
   const app = Fastify({ logger: false });
   const prisma = {
+    post: { findFirst: async () => null },
     postMention: {
       findMany: (...args: any[]) => mockPostMentionFindMany(...args),
       deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }),

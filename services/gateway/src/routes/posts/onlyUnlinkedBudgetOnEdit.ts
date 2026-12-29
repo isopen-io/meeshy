@@ -1,19 +1,21 @@
 import type { FastifyInstance } from 'fastify';
-import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import type { PostVisibility, PrismaClient } from '@meeshy/shared/prisma/client';
 import type { ChosenLinkDb } from '../../services/posts/chosenRecipientLinks';
-import { carriesAnotherAudience } from '../../services/posts/repostEditAudience';
+import { editedAudience } from '../../services/posts/repostEditAudience';
 import { spendOnlyUnlinkedBudget, type OnlyUnlinkedVerdict } from './onlyUnlinkedBudget';
 
 /**
- * #14105 — à l'édition, seuls les choisis AJOUTÉS à un post ONLY original comptent
- * au plafond des choisis sans lien ; une liste EXCEPT qui devient ONLY n'était
- * pas une liste de choisis. Une republication n'en compte aucun : sa liste est
- * celle de sa source, jamais celle que l'auteur envoie (#7422).
+ * #14105 — à l'édition, seuls les choisis AJOUTÉS à un post ONLY comptent au
+ * plafond des choisis sans lien ; une liste EXCEPT qui devient ONLY n'était pas
+ * une liste de choisis. Le compte porte sur la liste qui sera ÉCRITE
+ * (`editedAudience`), pas sur celle que le client envoie : une republication
+ * l'hérite de sa source (#7422), et n'en est quitte que si un AUTRE l'a choisie.
+ * Une audience plus large que la source lève ici, avant tout débit.
  */
 export async function spendOnlyUnlinkedBudgetOnEdit(
   fastify: FastifyInstance,
   prisma: ChosenLinkDb & Pick<PrismaClient, 'post'>,
-  params: { postId: string; authorId: string; update: { visibility?: string; visibilityUserIds?: string[] } }
+  params: { postId: string; authorId: string; update: { visibility?: PostVisibility; visibilityUserIds?: string[] } }
 ): Promise<OnlyUnlinkedVerdict> {
   const allowed = { allowed: true, retryAfter: 0, unlinked: 0 };
   if (params.update.visibility === undefined && params.update.visibilityUserIds === undefined) return allowed;
@@ -21,14 +23,14 @@ export async function spendOnlyUnlinkedBudgetOnEdit(
     where: { id: params.postId, authorId: params.authorId },
     select: { visibility: true, visibilityUserIds: true, authorId: true, repostOfId: true, snapshotAuthorId: true },
   });
-  const visibility = params.update.visibility ?? stored?.visibility;
-  if (!stored || visibility !== 'ONLY' || carriesAnotherAudience(stored)) return allowed;
-  const storedChosen = stored.visibility === 'ONLY' ? stored.visibilityUserIds ?? [] : [];
+  if (!stored || (params.update.visibility ?? stored.visibility) !== 'ONLY') return allowed;
+  const written = await editedAudience(prisma, stored, params.update);
+  if (written.chosenByAnother) return allowed;
   return spendOnlyUnlinkedBudget({
     fastify,
     prisma,
     authorId: params.authorId,
-    chosenIds: params.update.visibilityUserIds ?? storedChosen,
-    previouslyChosen: storedChosen,
+    chosenIds: written.list ?? stored.visibilityUserIds ?? [],
+    previouslyChosen: stored.visibility === 'ONLY' ? stored.visibilityUserIds ?? [] : [],
   });
 }

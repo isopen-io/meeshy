@@ -383,10 +383,9 @@ export const CreatePostSchema = z.object({
   // ne part (`REEL_NOT_QUALIFIED`).
   alsoAsReel: z.boolean().optional(),
 }).refine((data) => {
-  // Une republication HÉRITE la liste de sa source (`PostService.createPost`,
-  // `repostVisibilityInheritsAudienceList`) : ce que le client envoie est
-  // remplacé, et il ne peut plus la lire — elle n'est servie qu'à l'auteur de
-  // la source (#7407). L'exiger refuserait la republication qu'on autorise.
+  // Une republication HÉRITE la liste de sa source (`repostAudienceList`), que
+  // son auteur ne peut pas lire (#7407) : l'exiger refuserait la republication
+  // qu'on autorise. Une source sans liste est jugée là, avec elle.
   if (data.repostOfId?.trim()) return true;
   if ((data.visibility === 'EXCEPT' || data.visibility === 'ONLY') && (!data.visibilityUserIds || data.visibilityUserIds.length === 0)) {
     return false;

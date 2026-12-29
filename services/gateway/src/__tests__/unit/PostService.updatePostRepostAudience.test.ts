@@ -4,7 +4,7 @@
  * #7422 — la porte d'ÉDITION applique la loi d'audience des republications,
  * comme les deux portes de création (`createPost`, `repostPost`) : même
  * audience ou plus restreinte, jamais plus large, et la liste `EXCEPT`/`ONLY`
- * vient toujours de la SOURCE immédiate, jamais du client.
+ * ne dépasse jamais celle de la SOURCE immédiate : le client peut resserrer, pas élargir.
  *
  * `findFirst` est dispatché par id : la première lecture charge la
  * republication éditée, la seconde (quand elle a lieu) sa source.
@@ -151,31 +151,52 @@ describe('updatePost — loi d’audience d’une republication (#7422)', () => 
     expect(writtenData()).toMatchObject({ visibilityUserIds: ['source-only-1', 'source-only-2'] });
   });
 
-  it('EXCEPT demandée : la liste écrite est celle de la source, pas celle du client', async () => {
+  it('EXCEPT demandée : les exclusions de la source ET celles du client', async () => {
     arrange({
       repost: { visibility: 'EXCEPT', visibilityUserIds: ['repost-own'] },
       source: { visibility: 'EXCEPT', visibilityUserIds: ['except-source'] },
     });
     await service.updatePost(REPST_ID, AUTHOR, { visibility: PostVisibility.EXCEPT, visibilityUserIds: ['client-1', 'client-2'] });
-    expect(writtenData()).toMatchObject({ visibility: 'EXCEPT', visibilityUserIds: ['except-source'] });
+    expect(writtenData()).toMatchObject({ visibility: 'EXCEPT', visibilityUserIds: ['except-source', 'client-1', 'client-2'] });
   });
 
-  it('EXCEPT conservée, seule la liste envoyée : la liste reste celle de la source', async () => {
+  it('EXCEPT conservée, seule la liste envoyée : elle s’ajoute à celle de la source', async () => {
     arrange({
       repost: { visibility: 'EXCEPT', visibilityUserIds: ['repost-own'] },
       source: { visibility: 'EXCEPT', visibilityUserIds: ['except-source'] },
     });
     await service.updatePost(REPST_ID, AUTHOR, { visibilityUserIds: ['client-1'] });
-    expect(writtenData()).toMatchObject({ visibilityUserIds: ['except-source'] });
+    expect(writtenData()).toMatchObject({ visibilityUserIds: ['except-source', 'client-1'] });
   });
 
-  it('source PUBLIC en ONLY : la liste vient encore de la source', async () => {
+  it.each(['ONLY', 'EXCEPT'] as const)('source PUBLIC en %s : la liste du client est un resserrement, l’ancienne liste de la source ne compte pas', async (visibility) => {
     arrange({
       repost: { visibility: 'PUBLIC', visibilityUserIds: [] },
-      source: { visibility: 'PUBLIC', visibilityUserIds: ['public-source-only'] },
+      source: { visibility: 'PUBLIC', visibilityUserIds: ['stale-source'] },
     });
-    await service.updatePost(REPST_ID, AUTHOR, { visibility: PostVisibility.ONLY, visibilityUserIds: ['client-1'] });
-    expect(writtenData()).toMatchObject({ visibility: 'ONLY', visibilityUserIds: ['public-source-only'] });
+    await service.updatePost(REPST_ID, AUTHOR, { visibility, visibilityUserIds: ['client-1'] });
+    expect(writtenData()).toMatchObject({ visibility, visibilityUserIds: ['client-1'] });
+  });
+
+  it('source PUBLIC, passage en EXCEPT sans aucune exclusion : refusé, jamais « tout le monde » en silence', async () => {
+    arrange({ repost: { visibility: 'PUBLIC' }, source: { visibility: 'PUBLIC', visibilityUserIds: ['stale-source'] } });
+    await expectWidening({ visibility: PostVisibility.EXCEPT });
+  });
+
+  it('source PUBLIC, EXCEPT vidé par une liste vide : refusé', async () => {
+    arrange({ repost: { visibility: 'EXCEPT', visibilityUserIds: ['excluded-1'] }, source: { visibility: 'PUBLIC' } });
+    await expectWidening({ visibilityUserIds: [] });
+  });
+
+  it('source EXCEPT sans exclusion, exclusions du republieur vidées : refusé', async () => {
+    arrange({ repost: { visibility: 'EXCEPT', visibilityUserIds: ['excluded-1'] }, source: { visibility: 'EXCEPT', visibilityUserIds: [] } });
+    await expectWidening({ visibilityUserIds: [] });
+  });
+
+  it('source EXCEPT, audience renvoyée sans liste : les exclusions du republieur restent', async () => {
+    arrange({ repost: { visibility: 'EXCEPT', visibilityUserIds: ['mine'] }, source: { visibility: 'EXCEPT', visibilityUserIds: ['except-source'] } });
+    await service.updatePost(REPST_ID, AUTHOR, { visibility: PostVisibility.EXCEPT });
+    expect(writtenData()).toMatchObject({ visibilityUserIds: ['except-source', 'mine'] });
   });
 
   it('source supprimée : FRIENDS est refusé', async () => {

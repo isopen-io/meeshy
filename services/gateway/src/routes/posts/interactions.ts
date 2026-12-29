@@ -19,6 +19,8 @@ import {
 } from './socialRateLimit';
 import { resolveInteractionTarget } from '../../services/posts/postVisibility';
 import { idlePostRemovalSeparated } from '../../services/posts/idlePostRemovalGate';
+import { OnlyUnlinkedBudgetRefused, refuseOnlyUnlinkedBudget } from './onlyUnlinkedBudget';
+import { withOnlyUnlinkedBudget } from './onlyUnlinkedBudgetOnCreate';
 import { registerPinRoutes } from './interactions-pin';
 import { mayRepostSource } from '../../services/posts/moderationHold';
 import { DailyGestureLimitReached } from '../../services/engagement/DailyGestureGate';
@@ -887,16 +889,15 @@ export function registerInteractionRoutes(
         kind: 'repostPost',
         replayCost: 'diverges',
         op: async () => {
-          const r = await postService.repostPost(
-            postId,
-            authContext.registeredUser.id,
-            {
+          const authorId = authContext.registeredUser.id;
+          const visibility = data.visibility as PostVisibility | undefined;
+          const r = await withOnlyUnlinkedBudget({ fastify, prisma, authorId, visibility, repostOfId: postId }, () =>
+            postService.repostPost(postId, authorId, {
               targetType: data.targetType as PostType | undefined,
               content: data.content,
               isQuote: data.isQuote,
-              visibility: data.visibility as PostVisibility | undefined,
-            },
-          );
+              visibility,
+            }));
           if (!r) throw new Error('POST_NOT_FOUND');
           return r as RepostResult & { id: string };
         },
@@ -970,6 +971,7 @@ export function registerInteractionRoutes(
       if (error instanceof MutationInFlight) {
         return sendConflict(reply, 'Repost already in flight', { code: 'MUTATION_IN_FLIGHT' });
       }
+      if (error instanceof OnlyUnlinkedBudgetRefused) return refuseOnlyUnlinkedBudget(reply, error.verdict);
       if (error instanceof Error && (error as any).statusCode === 403) {
         return sendForbidden(reply, error.message);
       }

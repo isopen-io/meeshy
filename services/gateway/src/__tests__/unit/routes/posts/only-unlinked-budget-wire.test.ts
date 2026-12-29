@@ -105,6 +105,12 @@ jest.mock('../../../../services/CacheStore', () => ({
 const mockSpendOnlyUnlinkedBudget = jest.fn<any>();
 const mockReleaseOnlyUnlinkedBudget = jest.fn<any>().mockResolvedValue(undefined);
 
+// Lire la source est jugé ailleurs (`moderationHold.test.ts`) ; ici, elle est lisible.
+jest.mock('../../../../services/posts/moderationHold', () => ({
+  ...(jest.requireActual('../../../../services/posts/moderationHold') as object),
+  mayRepostSource: async () => true,
+}));
+
 jest.mock('../../../../routes/posts/onlyUnlinkedBudget', () => ({
   ...(jest.requireActual('../../../../routes/posts/onlyUnlinkedBudget') as object),
   spendOnlyUnlinkedBudget: (...args: any[]) => mockSpendOnlyUnlinkedBudget(...args),
@@ -226,6 +232,31 @@ describe('POST /posts — plafond des choisis sans lien (#14105)', () => {
     await app.close();
   });
 
+  const SOURCE = '507f1f77bcf86cd799439066';
+  const republier = async (source: Record<string, unknown>) => {
+    mockSpendOnlyUnlinkedBudget.mockReset().mockResolvedValue(PASSE);
+    const app = await buildApp({
+      prisma: { post: { findFirst: async () => ({ id: SOURCE, authorId: '507f1f77bcf86cd799439077', visibilityUserIds: [], moderationHiddenAt: null, deletedAt: null, ...source }) } },
+    });
+    const res = await app.inject({ method: 'POST', url: '/posts', payload: { type: 'POST', content: 'Hi', visibility: 'ONLY', visibilityUserIds: CHOISIS, repostOfId: SOURCE } });
+    await app.close();
+    return res;
+  };
+
+  it.each([
+    ['PUBLIC d’un autre : la liste est celle du republieur', { visibility: 'PUBLIC' }, CHOISIS],
+    ['ONLY à soi : la liste écrite est la sienne', { authorId: USER_ID, visibility: 'ONLY', visibilityUserIds: [CHOISIS[1]] }, [CHOISIS[1]]],
+  ])('republier une source %s, elle se compte (#7422)', async (_titre, source, chosenIds) => {
+    await republier(source);
+    expect(mockSpendOnlyUnlinkedBudget).toHaveBeenCalledWith(expect.objectContaining({ authorId: USER_ID, chosenIds }));
+  });
+
+  it('republier une source ONLY d’un AUTRE ne débite rien : il n’a choisi personne (#7422)', async () => {
+    const res = await republier({ visibility: 'ONLY', visibilityUserIds: CHOISIS });
+    expect(res.statusCode).toBe(201);
+    expect(mockSpendOnlyUnlinkedBudget).not.toHaveBeenCalled();
+  });
+
   it('un post qui n’est pas ONLY ne consulte pas le seau', async () => {
     mockSpendOnlyUnlinkedBudget.mockReset().mockResolvedValue(REFUS);
     const app = await buildApp();
@@ -261,11 +292,42 @@ describe('PUT /posts/:postId — plafond des choisis sans lien (#14105)', () => 
     await app.close();
   });
 
-  it('une REPUBLICATION éditée ne débite rien : sa liste est celle de sa source, pas celle du client (#7422)', async () => {
+  const SOURCE_ID = '507f1f77bcf86cd799439066';
+  const prismaForRepost = (source: Record<string, unknown>, row: Record<string, unknown> = {}) => {
+    const base = prismaFor({ repostOfId: SOURCE_ID, ...row });
+    const edited = base.post.findFirst;
+    return {
+      post: {
+        ...base.post,
+        findFirst: jest.fn<any>(async (args: { where: { id: string } }) =>
+          args.where.id === SOURCE_ID
+            ? { authorId: '507f1f77bcf86cd799439077', moderationHiddenAt: null, deletedAt: null, originalRepostOfId: null, visibilityUserIds: [], ...source }
+            : edited(args)),
+      },
+    };
+  };
+
+  it('republication d’une source ONLY d’un AUTRE : sa liste est héritée, rien n’est débité (#7422)', async () => {
     mockSpendOnlyUnlinkedBudget.mockReset().mockResolvedValue(PASSE);
-    const app = await buildApp({ prisma: prismaFor({ repostOfId: '507f1f77bcf86cd799439066' }) });
+    const app = await buildApp({ prisma: prismaForRepost({ visibility: 'ONLY', visibilityUserIds: CHOISIS }) });
     await app.inject({ method: 'PUT', url: `/posts/${POST_ID}`, payload: { visibilityUserIds: CHOISIS } });
     expect(mockSpendOnlyUnlinkedBudget).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it('republication de SA PROPRE source ONLY : la liste réellement écrite se compte (#7422)', async () => {
+    mockSpendOnlyUnlinkedBudget.mockReset().mockResolvedValue(PASSE);
+    const app = await buildApp({ prisma: prismaForRepost({ authorId: USER_ID, visibility: 'ONLY', visibilityUserIds: CHOISIS }) });
+    await app.inject({ method: 'PUT', url: `/posts/${POST_ID}`, payload: { visibilityUserIds: [CHOISIS[0]] } });
+    expect(mockSpendOnlyUnlinkedBudget).toHaveBeenCalledWith(expect.objectContaining({ chosenIds: CHOISIS, previouslyChosen: [CHOISIS[0]] }));
+    await app.close();
+  });
+
+  it('source PUBLIC d’un autre : la liste vient du republieur, elle se compte (#7422)', async () => {
+    mockSpendOnlyUnlinkedBudget.mockReset().mockResolvedValue(PASSE);
+    const app = await buildApp({ prisma: prismaForRepost({ visibility: 'PUBLIC' }, { visibility: 'PUBLIC', visibilityUserIds: [] }) });
+    await app.inject({ method: 'PUT', url: `/posts/${POST_ID}`, payload: { visibility: 'ONLY', visibilityUserIds: CHOISIS } });
+    expect(mockSpendOnlyUnlinkedBudget).toHaveBeenCalledWith(expect.objectContaining({ chosenIds: CHOISIS, previouslyChosen: [] }));
     await app.close();
   });
 

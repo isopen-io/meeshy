@@ -74,7 +74,8 @@ import { logError, logWarn } from '../../utils/logger.js';
 import { isBlockedWithAny } from '../../utils/blocking';
 import { mayPublishInCommunity } from '../../services/posts/communityFeed';
 import { MEDIA_NOT_CLAIMED, MediaNotClaimedError } from '../../services/posts/unpublishableMedia';
-import { OnlyUnlinkedBudgetRefused, refuseOnlyUnlinkedBudget, releaseOnlyUnlinkedBudget, spendOnlyUnlinkedBudget } from './onlyUnlinkedBudget';
+import { OnlyUnlinkedBudgetRefused, refuseOnlyUnlinkedBudget, releaseOnlyUnlinkedBudget } from './onlyUnlinkedBudget';
+import { withOnlyUnlinkedBudget } from './onlyUnlinkedBudgetOnCreate';
 import { spendOnlyUnlinkedBudgetOnEdit } from './onlyUnlinkedBudgetOnEdit';
 
 /**
@@ -412,10 +413,6 @@ export function registerCoreRoutes(
       if (creation.communityId !== undefined && !(await mayPublishInCommunity(prisma, creation.communityId, authorId))) {
         return sendForbidden(reply, 'Not allowed to publish in this community', { code: 'COMMUNITY_POST_FORBIDDEN' });
       }
-      // #14105 — un post ONLY original : ses choisis sans lien comptent au plafond
-      // quotidien, débités DANS l'opération journalisée (une création rejouée ne
-      // recompte rien) et rendus si l'écriture échoue.
-      const countsOnlyUnlinked = creation.visibility === 'ONLY' && !creation.repostOfId?.trim();
       type CreatedPost = Awaited<ReturnType<typeof postService.createPost>>;
       let companionReel: (CreatedPost & { id: string }) | undefined;
       // #9603 — le verdict du journal dit si la publication vient d'être
@@ -431,16 +428,12 @@ export function registerCoreRoutes(
         // Rejouer sur un résultat disparu fabriquerait un doublon (contenu
         // supprimé qui ressuscite), d'où le 410 rendu par le catch de la route.
         replayCost: 'diverges',
-        op: async () => {
-          const spent = countsOnlyUnlinked
-            ? await spendOnlyUnlinkedBudget({ fastify, prisma, authorId, chosenIds: creation.visibilityUserIds ?? [] })
-            : null;
-          if (spent && !spent.allowed) throw new OnlyUnlinkedBudgetRefused(spent);
-          return publish().catch(async (error: unknown) => {
-            if (spent) await releaseOnlyUnlinkedBudget({ fastify, authorId, unlinked: spent.unlinked });
-            throw error;
-          });
-        },
+        op: () => withOnlyUnlinkedBudget({
+          fastify, prisma, authorId,
+          visibility: creation.visibility ?? 'PUBLIC',
+          visibilityUserIds: creation.visibilityUserIds,
+          repostOfId: creation.repostOfId?.trim(),
+        }, publish),
         onDuplicate: async (resultId) => {
           const replayed = await postService.getPostById(resultId, authContext.registeredUser.id);
           return replayed ? (replayed as unknown as CreatedPost & { id: string }) : null;

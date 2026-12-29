@@ -216,6 +216,33 @@ describe('createPost — loi d\'audience de la republication', () => {
     },
   );
 
+  it.each([
+    ['PUBLIC', ['stale'], 'EXCEPT', ['mine'], ['mine']],
+    ['PUBLIC', ['stale'], 'ONLY', ['mine'], ['mine']],
+    ['PUBLIC', ['stale'], 'ONLY', undefined, []],
+    ['EXCEPT', ['theirs'], 'EXCEPT', ['mine'], ['theirs', 'mine']],
+    ['EXCEPT', ['theirs'], 'EXCEPT', undefined, ['theirs']],
+    ['ONLY', ['theirs'], 'ONLY', ['mine'], ['theirs']],
+  ])('#7422 — source %s (%j) republiée en %s avec %j : la liste écrite est %j', async (source, sourceList, requested, mine, written) => {
+    prisma.post.findFirst.mockResolvedValue(makeSource({ visibility: source, visibilityUserIds: sourceList }));
+
+    await service.createPost({ visibility: requested as never, visibilityUserIds: mine, repostOfId: 'source-1', content: 'hop' }, 'user-2');
+
+    expect(prisma.post.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ visibility: requested, visibilityUserIds: written }) }),
+    );
+  });
+
+  it('#7422 — source PUBLIC republiée en EXCEPT sans exclusion : refusée, par les deux portes', async () => {
+    prisma.post.findFirst.mockResolvedValue(makeSource({ visibility: 'PUBLIC', visibilityUserIds: ['stale'] }));
+
+    await expect(service.createPost({ visibility: 'EXCEPT', repostOfId: 'source-1', content: 'hop' }, 'user-2'))
+      .rejects.toMatchObject({ statusCode: 403, code: 'REPOST_AUDIENCE_WIDENING' });
+    await expect(service.repostPost('source-1', 'user-2', { visibility: 'EXCEPT' }))
+      .rejects.toMatchObject({ statusCode: 403, code: 'REPOST_AUDIENCE_WIDENING' });
+    expect(prisma.post.create).not.toHaveBeenCalled();
+  });
+
   it('leaves an ordinary creation (no repostOfId) untouched by the law', async () => {
     await service.createPost(
       { visibility: PostVisibility.PUBLIC, content: 'un post normal' },

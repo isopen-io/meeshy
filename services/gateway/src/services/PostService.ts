@@ -4,7 +4,7 @@ import type { Prisma } from '@meeshy/shared/prisma/client';
 import { PostVisibility, PostType } from '@meeshy/shared/prisma/client';
 import { PostReactionService } from './PostReactionService';
 import type { MobileTranscription } from './posts/mobile-transcription';
-import { editedAudienceList } from './posts/repostEditAudience';
+import { editedAudienceList, repostAudienceList } from './posts/repostEditAudience';
 import { repostCommunityId } from './posts/repostCommunity';
 import { PostAudioService } from './posts/PostAudioService';
 import { NOT_DELETED } from './posts/postIncludes';
@@ -26,10 +26,7 @@ import { qualifiesAsReel } from '@meeshy/shared/utils/reel-composition';
 import { isPrivilegedPlatformRole } from '@meeshy/shared/utils/platform-privilege';
 import { ephemeralExpiresAt } from './posts/ephemeralPosts';
 import { type RepostPassage } from './posts/postVisibility';
-import {
-  isRepostVisibilityAllowed,
-  repostVisibilityInheritsAudienceList,
-} from '@meeshy/shared/utils/repost-audience';
+import { isRepostVisibilityAllowed } from '@meeshy/shared/utils/repost-audience';
 import { buildViewerVisibilityFilter } from './posts/viewerAudience';
 import { MediaService } from './MediaService';
 import type { MediaStorage, MediaDuplicateResult } from './storage/MediaStorage';
@@ -268,15 +265,9 @@ export class PostService {
         ?? (sourcePost.repostOfId as string | null)
         ?? sourcePost.id;
 
-      // `EXCEPT`/`ONLY` : la portée EST la liste. Elle vient de la SOURCE,
-      // jamais de la requête — « même audience » avec une liste plus longue
-      // est plus large.
-      if (repostVisibilityInheritsAudienceList(data.visibility as PostVisibility)) {
-        data = {
-          ...data,
-          visibilityUserIds: (sourcePost.visibilityUserIds ?? []) as string[],
-        };
-      }
+      // `EXCEPT`/`ONLY` : la portée EST la liste. La source la borne, la requête
+      // ne peut que resserrer (`repostAudienceList`, #7422).
+      data = { ...data, visibilityUserIds: repostAudienceList(sourcePost, data.visibility as PostVisibility, data.visibilityUserIds) };
     }
 
     // Règle produit (directive user 2026-08-02, étendue par la directive durée
@@ -1696,11 +1687,9 @@ export class PostService {
     }
 
     // `EXCEPT`/`ONLY` ne se lisent pas sans leur liste : « même audience »
-    // avec une liste plus longue est plus LARGE. La liste vient donc de
-    // l'original, jamais de la requête.
-    const effectiveVisibilityUserIds = repostVisibilityInheritsAudienceList(requestedVisibility)
-      ? ((original.visibilityUserIds ?? []) as string[])
-      : [];
+    // avec une liste plus longue est plus LARGE. Ce geste n'en porte aucune :
+    // celle de l'original, ou un refus quand `EXCEPT` n'exclurait personne.
+    const effectiveVisibilityUserIds = repostAudienceList(original, requestedVisibility, undefined);
 
     // Reposter crée un POST, quel que soit le type de l'original (2026-08-19).
     //
