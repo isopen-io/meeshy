@@ -46,7 +46,7 @@ import { MediaGrid } from './media-grid';
 import { AttachmentReactionBadge } from './attachment-reaction-badge';
 import { AudioSpeedSlot, audioSpeedShown } from './audio-speed-slot';
 import { AudioRemainingCounter, MeeshyAudioCapsule } from './kit/meeshy-audio-capsule';
-import { AudioWaveCounter, MeeshyAudioPlayRing } from './kit/meeshy-audio-play-ring';
+import { AudioWaveCounter, MeeshyAudioPlayRing, fullscreenDoor, meeshyAudioPlayRingPhaseOf } from './kit/meeshy-audio-play-ring';
 import { MeeshyTalkieSpectrum } from './kit/meeshy-talkie-spectrum';
 import { VoiceFileName, VoiceKindHeading, VoiceTranscribeZone, VoiceOriginLine } from './voice-bubble-parts';
 import { VoiceConsentNotice } from './voice-consent-notice';
@@ -269,6 +269,9 @@ function VoiceAttachment({
     onExpand();
   };
   useAudioFullscreenRequest(attachment.id, expand);
+  /* UNE SEULE PORTE (#25404) : au repos, un fichier son s'ouvre par son titre ; dès qu'il avance, par son pourcentage. Un vocal n'a pas de titre. */
+  const titleCanOpen = presentation.heading === 'file';
+  const door = fullscreenDoor({ titleCanOpen, percentIsWritten: !titleCanOpen || isPlaying || progress > 0, hasFullscreen: true, inFullscreen: false });
   /**
    * LA LANGUE SERVIE EST TOUJOURS ANNONCÉE (revue-correction #7017).
    *
@@ -340,7 +343,7 @@ function VoiceAttachment({
         {...(trackSrc === '' ? {} : { src: trackSrc })}
       />
       {presentation.heading === null ? null : (
-        <VoiceKindHeading heading={presentation.heading} fileName={presentation.fileName} originalName={attachment.originalName ?? ''} language={uiLanguage} />
+        <VoiceKindHeading heading={presentation.heading} fileName={presentation.fileName} originalName={attachment.originalName ?? ''} language={uiLanguage} {...(door === 'title' ? { onOpen: expand } : {})} />
       )}
       <div className="flex items-end gap-2.5">
         <MeeshyAudioPlayRing
@@ -349,12 +352,12 @@ function VoiceAttachment({
           progress={progress}
           restingFraction={restingFraction}
           fallbackDuration={seconds}
-          phase={isError ? 'failed' : waiting && isPlaying ? 'buffering' : 'ready'}
+          phase={meeshyAudioPlayRingPhaseOf({ failed: isError, waiting, isPlaying })}
           toggleLabel={translate(uiLanguage, isError ? 'media.playback.failed' : isPlaying ? 'media.audio.pause' : 'media.audio.play')}
           progressLabel={translate(uiLanguage, 'media.audio.position')}
           expandLabel={translate(uiLanguage, 'media.viewer.open_fullscreen')}
           onToggle={playToggle}
-          onExpand={expand}
+          {...(door === 'percent' ? { onExpand: expand } : {})}
           toggleData={VOICE_PLAY_DATA}
           percentData={VOICE_EXPAND_DATA}
           {...(consumptionPercent >= 1 ? { data: { 'data-consumption': String(consumptionPercent) } } : {})}

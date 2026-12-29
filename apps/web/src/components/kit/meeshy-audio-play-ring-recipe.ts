@@ -4,6 +4,30 @@ export type MeeshyAudioPlayRingSize = 'compact' | 'row' | 'large';
 export type MeeshyAudioPlayRingSurface = 'tint' | 'ink' | 'frosted';
 export type MeeshyAudioPlayRingPhase = 'ready' | 'buffering' | 'failed';
 
+/**
+ * L'ÉTAT DU MÉDIA ÉLIT LE SEUL CONTRÔLE MONTÉ (#25404, jumelle de `MediaPlayControlFace`) : réessayer, l'attente, la
+ * lecture. Le web lit un son en flux : ni « à télécharger », ni transfert à compter.
+ */
+export const meeshyAudioPlayRingPhaseOf = (state: { readonly failed: boolean; readonly waiting: boolean; readonly isPlaying: boolean }): MeeshyAudioPlayRingPhase =>
+  state.failed ? 'failed' : state.waiting && state.isPlaying ? 'buffering' : 'ready';
+
+/** En plein écran, le pourcentage se lit ; il ne se touche pas (jumelle d'`AudioProgressRingRecipe.percentIsInteractive`). */
+export const percentIsInteractive = (place: { readonly inFullscreen: boolean }): boolean => !place.inFullscreen;
+
+export type AudioFullscreenDoor = 'percent' | 'title' | 'absent';
+
+/** UNE SEULE PORTE VISIBLE VERS LE PLEIN ÉCRAN : le pourcentage dès qu'il parle, sinon le titre qui ouvre. */
+export const fullscreenDoor = (host: {
+  readonly titleCanOpen: boolean;
+  readonly percentIsWritten: boolean;
+  readonly hasFullscreen: boolean;
+  readonly inFullscreen: boolean;
+}): AudioFullscreenDoor => {
+  if (!host.hasFullscreen || host.inFullscreen) return 'absent';
+  if (host.percentIsWritten) return 'percent';
+  return host.titleCanOpen ? 'title' : 'absent';
+};
+
 export const MEESHY_AUDIO_PLAY_RING = {
   compact: { disc: 24, ring: 32, stroke: 2.5, glyph: 11, percent: 9 },
   row: { disc: 34, ring: 44, stroke: 3, glyph: 13, percent: 10 },

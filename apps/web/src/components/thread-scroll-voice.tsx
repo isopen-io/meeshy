@@ -7,7 +7,7 @@ import { coordinateNativeMedia } from '@/lib/view/native-media-coordination';
 import type { UnreadVoice } from '@/lib/view/unread-below';
 import { useElementPlayback } from '@/lib/view/use-element-playback';
 
-import { MeeshyAudioPlayRing } from './kit/meeshy-audio-play-ring';
+import { MeeshyAudioPlayRing, meeshyAudioPlayRingPhaseOf } from './kit/meeshy-audio-play-ring';
 
 /**
  * LE VOCAL NON LU S'ÉCOUTE DEPUIS LA PASTILLE (#21803, iOS `onPlayAudio` de
@@ -30,7 +30,7 @@ export function ThreadScrollVoice({ voice, language }: { readonly voice: UnreadV
         isPlaying={isPlaying}
         progress={progress}
         fallbackDuration={voice.durationSeconds}
-        phase={failed ? 'failed' : waiting && isPlaying ? 'buffering' : 'ready'}
+        phase={meeshyAudioPlayRingPhaseOf({ failed, waiting, isPlaying })}
         size="compact"
         surface="ink"
         tint="var(--accent-ink, var(--color-ios-on-brand))"

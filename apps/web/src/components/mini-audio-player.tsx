@@ -32,7 +32,7 @@ import { waveformOf } from '@/lib/view/voice-wave';
 
 import { Glyph } from './glyph';
 import { AudioRemainingCounter } from './kit/meeshy-audio-capsule';
-import { MeeshyAudioPlayRing } from './kit/meeshy-audio-play-ring';
+import { MeeshyAudioPlayRing, meeshyAudioPlayRingPhaseOf } from './kit/meeshy-audio-play-ring';
 import { MeeshyTalkieSpectrum } from './kit/meeshy-talkie-spectrum';
 
 /**
@@ -185,7 +185,7 @@ export function MiniAudioPlayer({ carried, onClose, onOpen, onExpand, concealed 
             isPlaying={isPlaying}
             progress={progress}
             fallbackDuration={totalSeconds}
-            phase={isFailed ? 'failed' : waiting && isPlaying ? 'buffering' : 'ready'}
+            phase={meeshyAudioPlayRingPhaseOf({ failed: isFailed, waiting, isPlaying })}
             size="compact"
             surface="ink"
             tint="var(--ios-on-brand)"

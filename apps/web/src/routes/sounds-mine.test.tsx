@@ -300,6 +300,7 @@ const stubAudio = (host: HTMLElement) => {
   };
 };
 
+const ringOf = (host: HTMLElement, id: string) => host.querySelector(`li[data-my-sound="${id}"] [data-kit-play-ring]`);
 const thumb = (host: HTMLElement, id: string) => host.querySelector<HTMLButtonElement>(`li[data-my-sound="${id}"] [data-my-sound-preview]`);
 
 describe('SoundsMineView — la vignette joue le son', () => {
@@ -313,12 +314,17 @@ describe('SoundsMineView — la vignette joue le son', () => {
     expect(audio.log).toEqual([`play ${attachmentSrc('/api/v1/static/a.m4a')}`]);
     expect(thumb(host, 'a')?.getAttribute('data-my-sound-preview')).toBe('buffering');
     expect(thumb(host, 'a')?.getAttribute('aria-label')).toBe('Préparation…');
-    expect(thumb(host, 'a')?.querySelector('[data-kit-progress-ring][data-form="indeterminate"]')).not.toBeNull();
+    expect(ringOf(host, 'a')?.querySelector('[data-kit-play-ring-sweep]')).not.toBeNull();
 
     await audio.emit('playing');
     expect(thumb(host, 'a')?.getAttribute('data-my-sound-preview')).toBe('playing');
     expect(thumb(host, 'a')?.getAttribute('aria-label')).toBe('Arrêter');
-    expect(thumb(host, 'a')?.querySelector('[data-kit-progress-ring][data-form="determinate"]')).not.toBeNull();
+    expect(ringOf(host, 'a')?.hasAttribute('data-playing')).toBe(true);
+    Object.defineProperty(host.querySelector('audio')!, 'duration', { configurable: true, value: 10 });
+    Object.defineProperty(host.querySelector('audio')!, 'currentTime', { configurable: true, value: 4 });
+    await audio.emit('timeupdate');
+    expect(ringOf(host, 'a')?.querySelector('[data-kit-play-ring-percent]')?.textContent).toContain('40');
+    expect(ringOf(host, 'a')?.querySelector('[data-kit-play-ring-sweep]')).toBeNull();
 
     await mounter.click(thumb(host, 'a'));
     expect(audio.log.at(-1)).toBe('pause');
@@ -372,6 +378,17 @@ describe('SoundsMineView — la vignette joue le son', () => {
     seed(sound('a', { fileUrl: null }));
     const host = await mountScreen();
     expect(thumb(host, 'a')).toBeNull();
+  });
+});
+
+describe('SoundsMineView — la prévisualisation monte l’anneau du kit (#25404)', () => {
+  test('la vignette est l’anneau du kit, pas un bouton redessiné localement', async () => {
+    seed(sound('a'));
+    const host = await mountScreen();
+    const ring = host.querySelector('li[data-my-sound="a"] [data-kit-play-ring]');
+    expect(ring).not.toBeNull();
+    expect(ring?.querySelector('[data-kit-play-ring-toggle]')).not.toBeNull();
+    expect(ring?.querySelector('[data-my-sound-preview="idle"]')).not.toBeNull();
   });
 });
 
