@@ -137,9 +137,10 @@ final class ExtensionShareDirectoryTests: XCTestCase {
         let cached = await directory.cachedConversations()
         let fresh = try await directory.freshConversations(currentUserId: "me")
         let found = await directory.search("projet", currentUserId: "me")
+        let foundIds = await MainActor.run { found.conversations.map(\.id) }
 
         XCTAssertEqual(cached.map(\.id), ["conv:\(other)"])
         XCTAssertEqual(fresh.map(\.id), ["conv:\(other)"])
-        XCTAssertEqual(found.conversations.map(\.id), ["conv:\(other)"])
+        XCTAssertEqual(foundIds, ["conv:\(other)"])
     }
 }
