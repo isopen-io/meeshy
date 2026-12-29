@@ -114,7 +114,7 @@ struct ComposerRecentsPage: View {
 
     @State private var stickers: [StoryStickerLibraryItem] = []
     @State private var contacts: [ComposerContactRow] = []
-    @State private var busy: String?
+    @State private var busy: Set<String> = []
     /// La tuile suit la taille du texte : « Toutes » ne se tronque pas.
     @ScaledMetric(relativeTo: .body) private var tile: CGFloat = 52
 
@@ -189,7 +189,7 @@ struct ComposerRecentsPage: View {
             ForEach(capped(contacts, limit)) { row in
                 Button { pick(row) } label: {
                     MeeshyAvatar(name: row.name, context: .custom(tile), accentColor: DynamicColorGenerator.colorForName(row.name), avatarURL: nil)
-                        .opacity(busy == row.id ? 0.5 : 1)
+                        .opacity(busy.contains(row.id) ? 0.5 : 1)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(row.name)
@@ -224,9 +224,8 @@ struct ComposerRecentsPage: View {
     }
 
     private func pick(_ asset: PHAsset) {
-        guard busy == nil, let media = sources.media, let plain = sources.plain else { return }
+        guard let media = sources.media, let plain = sources.plain else { return }
         guard !sources.attachedAssetIds.contains(asset.localIdentifier) else { return }
-        sources.onInteraction()
         let linked = sources.linked
         run(asset.localIdentifier) {
             guard await media.deliver(asset, linked: linked, plain: plain) else {
@@ -245,8 +244,7 @@ struct ComposerRecentsPage: View {
     }
 
     private func pick(_ row: ComposerContactRow) {
-        guard busy == nil, let onContact = sources.onContact else { return }
-        sources.onInteraction()
+        guard let onContact = sources.onContact else { return }
         run(row.id) {
             guard await ComposerRecentContact.join(row, with: onContact) == .gone else { return }
             contacts.removeAll { $0.id == row.id }
@@ -255,12 +253,13 @@ struct ComposerRecentsPage: View {
         }
     }
 
-    /// Une pièce à la fois : un double toucher ne la joint pas deux fois.
+    /// Un double toucher ne joint pas deux fois la même pièce ; une pièce lente à venir n'arrête pas les autres.
     private func run(_ id: String, _ work: @escaping () async -> Void) {
-        busy = id
+        guard busy.insert(id).inserted else { return }
+        sources.onInteraction()
         Task {
             await work()
-            busy = nil
+            busy.remove(id)
         }
     }
 }
@@ -273,14 +272,14 @@ private struct ComposerRecentAssetTiles: View {
     let side: CGFloat
     let tint: Color
     let attached: [String]
-    let busy: String?
+    let busy: Set<String>
     let onTap: (PHAsset) -> Void
 
     var body: some View {
         ForEach(Array(model.assets.prefix(limit ?? RecentMediaStrip.headSampleCount)), id: \.localIdentifier) { asset in
             ComposerRecentAssetTile(asset: asset, model: model, side: side, tint: tint,
                                     rank: attached.firstIndex(of: asset.localIdentifier).map { $0 + 1 },
-                                    isBusy: busy == asset.localIdentifier) { onTap(asset) }
+                                    isBusy: busy.contains(asset.localIdentifier)) { onTap(asset) }
         }
     }
 }
@@ -298,6 +297,12 @@ private struct ComposerRecentAssetTile: View {
 
     @State private var thumbnail: UIImage?
     @Environment(\.displayScale) private var displayScale
+
+    private var spokenState: String {
+        if isBusy { return AttachmentPreparationStage.loading.spokenLabel }
+        return rank == nil ? ""
+            : String(localized: "composer.recent.alreadyAttached", defaultValue: "Déjà dans les pièces jointes", bundle: .main)
+    }
 
     var body: some View {
         CardBounceButton(action: onTap) {
@@ -320,16 +325,16 @@ private struct ComposerRecentAssetTile: View {
                         .padding(MeeshySpacing.xxs)
                 }
             }
-            .opacity(isBusy ? 0.5 : 1)
+            .overlay {
+                if isBusy { MeeshyProgressRing(progress: nil, label: nil, diameter: MeeshyIconSize.xxxl, scrim: true, tone: .deep) }
+            }
         }
         .buttonStyle(.plain)
         .modifier(ElasticPress())
         .accessibilityLabel(asset.mediaType == .video
             ? String(localized: "composer.a11y.recentVideo", defaultValue: "Vidéo récente", bundle: .main)
             : String(localized: "composer.a11y.recentPhoto", defaultValue: "Photo récente", bundle: .main))
-        .accessibilityValue(rank != nil
-            ? String(localized: "composer.recent.alreadyAttached", defaultValue: "Déjà dans les pièces jointes", bundle: .main)
-            : "")
+        .accessibilityValue(spokenState)
         .task(id: asset.localIdentifier) {
             let px = side * displayScale
             for await box in model.thumbnails(for: asset, size: CGSize(width: px, height: px)) {

@@ -40,6 +40,7 @@ extension StickerPickerView {
                         .buttonBorderShape(.capsule)
                         .frame(minHeight: 32)
                         .accessibilityLabel(liftA11y)
+                        .disabled(isLifting)
                     }
                     PasteButton(supportedContentTypes: StoryPasteStarter.contentTypes) { providers in
                         Task { libraryItems = await stickerLibrary.paste(providers) }
@@ -55,24 +56,17 @@ extension StickerPickerView {
                 // détourage fantôme après chaque geste.
                 guard let liftSelection, let stickerLibrary else { return }
                 defer { self.liftSelection = nil }
-                guard let data = try? await PickedMedia.loadImageData(liftSelection) else { return }
-                // `nil` du détourage = aucun sujet trouvé : c'est l'APP qui le
+                // `nil` du détourage = aucun sujet trouvé, ou photo illisible (octets vides) : c'est l'APP qui le
                 // dit à l'utilisateur (elle possède le toast), la grille
                 // reste simplement inchangée.
+                let data = (try? await PickedMedia.loadImageData(liftSelection)) ?? Data()
+                guard !Task.isCancelled else { return }
                 if let updated = await stickerLibrary.lift(imageData: data) {
                     libraryItems = updated
                 }
             }
-            if libraryItems.isEmpty {
-                Text(String(
-                    localized: "story.sticker.library.empty",
-                    defaultValue: "Collez une image pour commencer votre bibliothèque",
-                    bundle: .module
-                ))
-                .font(MeeshyFont.relative(12))
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .center)
-                .padding(.vertical, 24)
+            if libraryItems.isEmpty, !isLifting {
+                LibraryStickerEmptyNote()
             } else {
                 // **Plus de défilement intérieur** (#5012) : les sections se
                 // parcourent dans UN défilement, et une grille bornée à 200 pt
@@ -80,6 +74,7 @@ extension StickerPickerView {
                 Group {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 5),
                               spacing: 8) {
+                        if isLifting { LibraryStickerLiftingTile() }
                         ForEach(libraryItems) { item in
                             LibraryStickerButton(item: item, usage: usage, onSelect: onLibraryStickerSelected)
                                 .accessibilityIdentifier(StickerAccessibilityID.library(item.id))
@@ -90,6 +85,36 @@ extension StickerPickerView {
             }
         }
         .padding(.top, MeeshySpacing.sm)
+    }
+
+    /// Du choix de la photo au sticker rangé : sa case paraît tout de suite, avec son anneau (#26812).
+    private var isLifting: Bool { liftSelection != nil }
+}
+
+/// « Mes stickers » encore vide : le geste qui la remplit.
+struct LibraryStickerEmptyNote: View {
+    var body: some View {
+        Text(String(
+            localized: "story.sticker.library.empty",
+            defaultValue: "Collez une image pour commencer votre bibliothèque",
+            bundle: .module
+        ))
+        .font(MeeshyFont.relative(12))
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, alignment: .center)
+        .padding(.vertical, 24)
+    }
+}
+
+/// La case d'un sticker qu'on détoure : la place qu'il prendra, et l'anneau du kit tant que la photo se lit et se découpe.
+struct LibraryStickerLiftingTile: View {
+    var body: some View {
+        MeeshyProgressRing(
+            progress: nil,
+            label: String(localized: "story.sound.library.preparing", defaultValue: "Préparation…", bundle: .module),
+            diameter: MeeshyIconSize.xxxl)
+            .frame(width: LibraryStickerThumbnail.side, height: LibraryStickerThumbnail.side)
+            .background(Color.secondary.opacity(MeeshyOpacity.light), in: RoundedRectangle(cornerRadius: MeeshyRadius.sm))
     }
 }
 
@@ -114,7 +139,7 @@ extension StickerPickerView {
 struct LibraryStickerThumbnail: View {
     let item: StoryStickerLibraryItem
 
-    private static let side: CGFloat = 52
+    static let side: CGFloat = 52
 
     private var decoded: AnimatedImageDecoder.Decoded? {
         guard let bytes = item.animatedData else { return nil }

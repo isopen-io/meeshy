@@ -37,15 +37,18 @@ struct OnboardingProfileCard: View {
                 VStack(spacing: MeeshySpacing.lg) {
                     preview
                     if !profile.failedSlots.isEmpty { failureNotice }
+                    if profile.pickUnreadable { failureLabel(ProfileEditImageCopy.retouchFailed) }
                     ProfileDecorEntry(user: account, onOpenShop: nil, onPickBanner: { bannerItem = $0 })
                 }
             }
         )
         .onReceive(AuthManager.shared.$currentUser) { account = $0 }
-        .modifier(OnboardingProfilePicker(item: $avatarItem, image: $avatarForEditor, format: .avatar) { edited in
+        .modifier(OnboardingProfilePicker(profile: profile, slot: .avatar, format: .avatar,
+                                          item: $avatarItem, image: $avatarForEditor) { edited in
             Task { await profile.choose(edited, for: .avatar) }
         })
-        .modifier(OnboardingProfilePicker(item: $bannerItem, image: $bannerForEditor, format: .banner) { edited in
+        .modifier(OnboardingProfilePicker(profile: profile, slot: .banner, format: .banner,
+                                          item: $bannerItem, image: $bannerForEditor) { edited in
             Task { await profile.choose(edited, for: .banner) }
         })
     }
@@ -77,34 +80,42 @@ struct OnboardingProfileCard: View {
     /// toucher l'avatar n'ouvre que le sien, et rien n'enchaîne sur la bannière.
     private var preview: some View {
         let banner = profile.banner.shown
-        let bannerUploading = profile.banner.isUploading
+        let bannerStage = stage(.banner)
         let name = model.userDisplayName
         let avatarURL = model.userAvatarURL
         let avatar = profile.avatar.shown
-        let avatarUploading = profile.avatar.isUploading
+        let avatarStage = stage(.avatar)
         let dark = isDark
         let owner = account
         return VStack(spacing: MeeshySpacing.sm) {
             ZStack(alignment: .bottom) {
                 PhotosPicker(selection: $bannerItem, matching: .images) {
-                    OnboardingProfileBannerTile(image: banner, account: owner, isUploading: bannerUploading, isDark: dark)
+                    OnboardingProfileBannerTile(image: banner, account: owner, stage: bannerStage, isDark: dark)
                 }
                 .buttonStyle(.plain)
-                .disabled(profile.banner.isUploading)
+                .disabled(bannerStage != nil)
                 .accessibilityLabel(String(localized: "onboarding.profile.banner.pick", bundle: .main))
                 .accessibilityIdentifier("onboarding.profile.banner")
                 .padding(.bottom, EntityBannerLayout.avatarOverlap(footprint: OnboardingProfileAvatarTile.size))
                 PhotosPicker(selection: $avatarItem, matching: .images) {
                     OnboardingProfileAvatarTile(name: name, avatarURL: avatarURL, image: avatar,
-                                                ring: ProfileOwnAvatar.ring(of: owner), isUploading: avatarUploading, isDark: dark)
+                                                ring: ProfileOwnAvatar.ring(of: owner), stage: avatarStage, isDark: dark)
                 }
                 .buttonStyle(.plain)
-                .disabled(profile.avatar.isUploading)
+                .disabled(avatarStage != nil)
                 .accessibilityLabel(String(localized: "onboarding.profile.avatar.pick", bundle: .main))
                 .accessibilityIdentifier("onboarding.profile.avatar")
             }
             identity
         }
+    }
+
+    /// Ce que l'anneau d'une image dit : elle se lit, ou elle part ; `nil` au repos.
+    private func stage(_ slot: ProfileImageSlot) -> String? {
+        guard profile.isBusy(slot) else { return nil }
+        return profile.image(for: slot).isUploading
+            ? String(localized: "onboarding.profile.uploading", bundle: .main)
+            : AttachmentPreparationStage.loading.spokenLabel
     }
 
     private var identity: some View {
@@ -124,9 +135,7 @@ struct OnboardingProfileCard: View {
 
     private var failureNotice: some View {
         HStack(spacing: MeeshySpacing.sm) {
-            Label(String(localized: "onboarding.profile.failed", bundle: .main), systemImage: "exclamationmark.circle.fill")
-                .font(MeeshyFont.relative(MeeshyFont.subheadSize))
-                .foregroundStyle(MeeshyColors.error)
+            failureLabel(String(localized: "onboarding.profile.failed", bundle: .main))
             Spacer(minLength: MeeshySpacing.sm)
             Button {
                 Task { await profile.retryFailed() }
@@ -141,6 +150,12 @@ struct OnboardingProfileCard: View {
             .accessibilityIdentifier("onboarding.profile.retry")
         }
     }
+
+    private func failureLabel(_ text: String) -> some View {
+        Label(text, systemImage: "exclamationmark.circle.fill")
+            .font(MeeshyFont.relative(MeeshyFont.subheadSize))
+            .foregroundStyle(MeeshyColors.error)
+    }
 }
 
 // MARK: - La bannière et l'avatar
@@ -148,7 +163,8 @@ struct OnboardingProfileCard: View {
 private struct OnboardingProfileBannerTile: View {
     let image: UIImage?
     let account: MeeshyUser?
-    let isUploading: Bool
+    /// Ce qui se prépare sur l'image, en toutes lettres ; `nil` au repos.
+    let stage: String?
     let isDark: Bool
 
     var body: some View {
@@ -160,7 +176,7 @@ private struct OnboardingProfileBannerTile: View {
                 if let frame = ProfileOwnBanner.frame(of: account) { BannerFrameView(design: frame).equatable() }
             }
             .overlay(alignment: .topTrailing) {
-                if isUploading { OnboardingProfileProgress().padding(MeeshySpacing.sm) }
+                if let stage { OnboardingProfileProgress(label: stage).padding(MeeshySpacing.sm) }
             }
             .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.lg))
             .contentShape(RoundedRectangle(cornerRadius: MeeshyRadius.lg))
@@ -193,7 +209,8 @@ private struct OnboardingProfileAvatarTile: View {
     let avatarURL: String?
     let image: UIImage?
     let ring: AvatarRingDesign?
-    let isUploading: Bool
+    /// Ce qui se prépare sur l'image, en toutes lettres ; `nil` au repos.
+    let stage: String?
     let isDark: Bool
 
     var body: some View {
@@ -205,7 +222,7 @@ private struct OnboardingProfileAvatarTile: View {
             }
             .avatarRing(ring, avatarSize: Self.size)
             .overlay {
-                if isUploading { OnboardingProfileProgress() }
+                if let stage { OnboardingProfileProgress(label: stage) }
             }
             .overlay(alignment: .bottomTrailing) { badge }
             .contentShape(Circle())
@@ -233,14 +250,12 @@ private struct OnboardingProfileAvatarTile: View {
     }
 }
 
-/// L'envoi en cours : une pastille discrète, jamais un voile sur l'image.
+/// La lecture de l'image choisie, puis son envoi : l'anneau du kit, jamais un voile sur l'image.
 private struct OnboardingProfileProgress: View {
+    let label: String
+
     var body: some View {
-        ProgressView()
-            .tint(.white)
-            .padding(MeeshySpacing.xs)
-            .background(Circle().fill(Color.black.opacity(0.45)))
-            .accessibilityLabel(String(localized: "onboarding.profile.uploading", bundle: .main))
+        MeeshyProgressRing(progress: nil, label: label, diameter: MeeshyIconSize.xxxl, scrim: true, tone: .deep)
     }
 }
 
@@ -248,9 +263,11 @@ private struct OnboardingProfileProgress: View {
 
 /// Annuler la retouche ne pose aucune image et n'envoie rien (#17251).
 private struct OnboardingProfilePicker: ViewModifier {
+    let profile: OnboardingProfileModel
+    let slot: ProfileImageSlot
+    let format: EntityImageFormat
     @Binding var item: PhotosPickerItem?
     @Binding var image: UIImage?
-    let format: EntityImageFormat
     let onAccept: (UIImage) -> Void
 
     func body(content: Content) -> some View {
@@ -258,8 +275,8 @@ private struct OnboardingProfilePicker: ViewModifier {
             .adaptiveOnChange(of: item) { _, newItem in
                 guard let newItem else { return }
                 Task {
-                    guard let data = try? await PickedMedia.loadImageData(newItem),
-                          let picked = UIImage(data: data) else { return }
+                    let picked = await profile.read(slot) { await EntityImageIntake.image(from: newItem) }
+                    if picked == nil { item = nil }
                     image = picked
                 }
             }

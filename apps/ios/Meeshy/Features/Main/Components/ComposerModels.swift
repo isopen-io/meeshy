@@ -27,6 +27,14 @@ extension ComposerAttachmentType {
     }
 }
 
+/// Où en est une pièce dont le fichier n'est pas encore là (#26812) : elle paraît au choix, et sa tuile dit ce qui
+/// se prépare.
+struct ComposerPiecePreparation: Equatable {
+    var stage: AttachmentPreparationStage = .loading
+    /// La part mesurée ; `nil`, l'anneau tourne.
+    var fraction: Double? = nil
+}
+
 struct ComposerAttachment: Identifiable, Equatable {
     let id: String
     let type: ComposerAttachmentType
@@ -38,6 +46,10 @@ struct ComposerAttachment: Identifiable, Equatable {
     /// Le sticker que cette image REPRÉSENTE (#23513) : posé par la porte
     /// sticker d'un commentaire, il part comme sticker, pas comme photo.
     var sticker: MessageSticker? = nil
+    /// La vignette de la SOURCE, montrée avant que le fichier n'arrive.
+    var preview: UIImage? = nil
+    /// Non nil : la pièce se prépare encore, elle n'a pas de fichier à envoyer.
+    var preparation: ComposerPiecePreparation? = nil
 
     /// **Égales seulement si ELLES SONT les mêmes** (#9743). Comparer le seul
     /// identifiant faisait tenir pour inchangée une pièce dont le fichier
@@ -47,7 +59,7 @@ struct ComposerAttachment: Identifiable, Equatable {
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.id == rhs.id && lhs.url == rhs.url && lhs.size == rhs.size
             && lhs.duration == rhs.duration && lhs.type == rhs.type && lhs.name == rhs.name
-            && lhs.sticker == rhs.sticker
+            && lhs.sticker == rhs.sticker && lhs.preview === rhs.preview && lhs.preparation == rhs.preparation
     }
 
     // Convenience factories

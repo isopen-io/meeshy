@@ -40,6 +40,21 @@ public nonisolated enum EntityImageFormat: Equatable, Hashable, Sendable {
     }
 }
 
+/// **L'image choisie, remise à l'éditeur** (#26812) : lue et réduite hors du fil
+/// principal. Une photo de quarante-huit mégapixels décodée en entier coûte près
+/// de 200 Mo pour un avatar qui n'en montrera qu'une fraction.
+public nonisolated enum EntityImageIntake {
+    /// Le plus grand côté remis à l'éditeur, en pixels.
+    public static let editorPixel: CGFloat = 3072
+
+    /// `nil` : ces octets ne sont pas une image lisible.
+    @concurrent
+    public static func image(from data: Data) async -> UIImage? {
+        ImageDownsampler.thumbnail(data: data, maxPixelSize: editorPixel, decodeImmediately: true)
+            .map { UIImage(cgImage: $0) }
+    }
+}
+
 /// Ce qu'une retouche d'image d'identité rend : une image, ou rien.
 public enum EntityImageEditOutcome {
     case edited(UIImage)

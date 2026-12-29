@@ -42,9 +42,12 @@ nonisolated struct FileImportRequest: Identifiable, Sendable {
     let urls: [URL]
     /// Les éléments sortis du Kernel, en mémoire jusqu'à leur seule copie (#22449).
     var kernelExits: [KernelPickedItem] = []
+    /// Les tuiles posées au choix de ces fichiers (#26812).
+    var tileIds: [String] = []
 
-    /// Les tuiles de la zone qui attendaient ces pièces : la copie admise les remplace.
     var kernelArrivalIds: [String] { kernelExits.compactMap(\.arrivalId) }
+    /// Les tuiles de la zone qui attendent ces pièces : la copie admise les remplace.
+    var awaitedTileIds: [String] { tileIds + kernelArrivalIds }
 }
 
 nonisolated enum ComposerFileImporter {

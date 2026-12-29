@@ -94,6 +94,16 @@ final class PreparingAttachment: ObservableObject, Identifiable {
     /// Le pourcentage de la tuile : la part mesurée, sinon celle de l'étape.
     var shownFraction: Double? { progress ?? stage.fraction }
 
+    /// La pièce a quitté la zone avant d'être prête (✕, décochée), ou sa copie est entrée par une autre voie.
+    private(set) var isWithdrawn = false
+
+    /// Ceux qui attendaient reprennent, sans pièce ni message d'erreur ; un fichier fini trop tard est jeté.
+    func withdraw() {
+        guard prepared == nil, !isWithdrawn else { return }
+        isWithdrawn = true
+        resumeWaiters(.failure(.withdrawn))
+    }
+
     /// Suspend until the preparation reaches a terminal state. Multiple
     /// callers can wait concurrently — all are resumed with the same result.
     /// If the preparation has already finished, the continuation resumes
@@ -102,6 +112,7 @@ final class PreparingAttachment: ObservableObject, Identifiable {
         if case .ready = stage, let prep = prepared {
             return .success(prep)
         }
+        if isWithdrawn { return .failure(.withdrawn) }
         if case .failed(let message) = stage {
             return .failure(.preparationFailed(message))
         }
@@ -111,29 +122,38 @@ final class PreparingAttachment: ObservableObject, Identifiable {
     }
 
     fileprivate func finish(_ prep: PreparedAttachment) {
+        guard !isWithdrawn else {
+            FileManager.default.removeItemLogging(at: prep.fileURL, context: "withdrawn attachment preparation")
+            return
+        }
         self.prepared = prep
         self.stage = .ready
-        let pending = waiters
-        waiters.removeAll()
-        for waiter in pending { waiter.resume(returning: .success(prep)) }
+        resumeWaiters(.success(prep))
     }
 
-    fileprivate func fail(_ message: String) {
-        fail_internal(message)
+    /// Une pièce illisible le DIT, par son nom ou par sa nature.
+    fileprivate func failUnreadable(named name: String? = nil) {
+        fail_internal(FileImportIssue.unreadable(fileName: name ?? MediaKindLabel.name(MediaKindLabel.kind(for: kind))).message)
     }
 
     /// Internal hook used by the unit tests to drive the state machine
     /// without spinning up the full preparation pipeline.
     internal func fail_internal(_ message: String) {
         self.stage = .failed(message)
+        resumeWaiters(.failure(.preparationFailed(message)))
+    }
+
+    private func resumeWaiters(_ result: Result<PreparedAttachment, AttachmentPreparationError>) {
         let pending = waiters
         waiters.removeAll()
-        for waiter in pending { waiter.resume(returning: .failure(.preparationFailed(message))) }
+        for waiter in pending { waiter.resume(returning: result) }
     }
 }
 
 enum AttachmentPreparationError: Error, Sendable {
     case preparationFailed(String)
+    /// La pièce n'est plus attendue : rien à dire à personne.
+    case withdrawn
 }
 
 // MARK: - Service
@@ -153,6 +173,8 @@ final class AttachmentPreparationService {
     nonisolated deinit {}
     static let shared = AttachmentPreparationService()
     private let log = MeeshyLog.logger(.attachmentPrep)
+    /// Cent photos choisies d'un coup ne se lisent pas toutes en mémoire à la fois.
+    private let lane = BoundedLane()
 
     init() {}
 
@@ -180,6 +202,24 @@ final class AttachmentPreparationService {
         prep.stage = .loading
         Task { [weak self] in
             await self?.runPickedImageData(data, prep: prep, context: context)
+        }
+        return prep
+    }
+
+    /// Une image déposée ou collée : la tuile paraît avant la lecture du
+    /// fichier (#26812), que le service consomme et supprime.
+    func prepareImageFile(at url: URL, named name: String,
+                          context: MediaContext = .message,
+                          accentColor: String = MeeshyColors.brandPrimaryHex) -> PreparingAttachment {
+        let prep = PreparingAttachment(kind: .image, accentColor: accentColor)
+        Task { [weak self] in
+            guard let self else { return }
+            await lane.run {
+                let data = await OutgoingAttachmentRules.readAttachmentFileBytes(url)
+                FileManager.default.removeItemLogging(at: url, context: "ingested image source", logger: self.log)
+                guard let data, !prep.isWithdrawn else { return prep.failUnreadable(named: name) }
+                await self.runPickedImageData(data, prep: prep, context: context, named: name)
+            }
         }
         return prep
     }
@@ -247,15 +287,26 @@ final class AttachmentPreparationService {
             accentColor: resolvedColor
         )
         prep.stage = .loading
+        Task { await Self.showLibraryTile(of: item, on: prep) }
         Task { [weak self] in
             guard let self else { return }
-            if isVideo {
-                await self.loadPickerVideo(item: item, prep: prep, context: context)
-            } else {
-                await self.loadPickerImage(item: item, prep: prep, context: context)
+            await lane.run {
+                guard !prep.isWithdrawn else { return }
+                if isVideo {
+                    await self.loadPickerVideo(item: item, prep: prep, context: context)
+                } else {
+                    await self.loadPickerImage(item: item, prep: prep, context: context)
+                }
             }
         }
         return prep
+    }
+
+    /// La vignette que la photothèque tient déjà, dès le choix : un média resté
+    /// dans iCloud ne laisse pas une tuile vide le temps de son téléchargement.
+    private static func showLibraryTile(of item: PhotosPickerItem, on prep: PreparingAttachment) async {
+        guard let tile = await ComposerSceneIntakePreview.tile(of: item), prep.thumbnail == nil else { return }
+        prep.thumbnail = tile
     }
 
     // MARK: - Private: Image pipeline
@@ -295,7 +346,7 @@ final class AttachmentPreparationService {
             }.value
         } catch {
             log.error("image write failed: \(error.localizedDescription)")
-            prep.fail("Échec d'écriture de l'image")
+            prep.failUnreadable()
             return
         }
 
@@ -326,6 +377,11 @@ final class AttachmentPreparationService {
                                      sourceURL: URL,
                                      deleteSource: Bool,
                                      context: MediaContext) async {
+        // L'affiche vient de la SOURCE, avant la compression : c'est l'étape la
+        // plus longue, et la source peut être supprimée ensuite (#26812).
+        var poster = await Self.generateVideoThumbnail(url: sourceURL)
+        if let poster { prep.thumbnail = poster }
+
         let compressedURL: URL
         do {
             compressedURL = try await MediaCompressor.shared.compressVideo(sourceURL, context: context,
@@ -338,13 +394,15 @@ final class AttachmentPreparationService {
             compressedURL = sourceURL
         }
 
-        prep.stage = .thumbnailing
-        let thumb = await Self.generateVideoThumbnail(url: compressedURL)
-        if let thumb { prep.thumbnail = thumb }
+        if poster == nil {
+            prep.stage = .thumbnailing
+            poster = await Self.generateVideoThumbnail(url: compressedURL)
+            if let poster { prep.thumbnail = poster }
+        }
 
         prep.stage = .hashing
-        let thumbHash = thumb?.toThumbHash()
-        let thumbnailData = thumb?.jpegData(compressionQuality: 0.8)
+        let thumbHash = poster?.toThumbHash()
+        let thumbnailData = poster?.jpegData(compressionQuality: 0.8)
         let durationMs = await Self.videoDurationMs(url: compressedURL)
         let displaySize = await Self.videoDisplaySize(url: compressedURL)
 
@@ -378,13 +436,13 @@ final class AttachmentPreparationService {
                                  context: MediaContext) async {
         do {
             guard let data = try await PickedMedia.loadImageData(item) else {
-                prep.fail("Image illisible")
+                prep.failUnreadable()
                 return
             }
             await runPickedImageData(data, prep: prep, context: context)
         } catch {
             log.error("picker image load failed: \(error.localizedDescription)")
-            prep.fail("Échec du chargement de l'image")
+            prep.failUnreadable()
         }
     }
 
@@ -395,20 +453,21 @@ final class AttachmentPreparationService {
     /// tant qu'ils tiennent dans le budget.
     private func runPickedImageData(_ data: Data,
                                     prep: PreparingAttachment,
-                                    context: MediaContext) async {
+                                    context: MediaContext,
+                                    named name: String? = nil) async {
         let policy = context.storedOutgoingImagePolicy()
         let preview = await Task.detached(priority: .userInitiated) {
             Self.downsampledPreview(from: data).map(SendableAttachmentImage.init(image:))
         }.value
         guard let preview else {
-            prep.fail("Image illisible")
+            prep.failUnreadable(named: name)
             return
         }
         prep.thumbnail = preview.image
         prep.stage = .compressing
         guard let result = await MediaCompressor.shared.compressImageData(data, policy: policy) else {
             log.error("image preparation refused: location could not be removed")
-            prep.fail("Image illisible")
+            prep.failUnreadable(named: name)
             return
         }
         await populateImage(prep: prep, result: result, preview: preview.image)
@@ -420,7 +479,7 @@ final class AttachmentPreparationService {
         do {
             // Un FICHIER, jamais `Data` : le film ne traverse pas la mémoire (#9870).
             guard let rawURL = try await PickedMedia.loadVideoFile(item) else {
-                prep.fail("Vidéo illisible")
+                prep.failUnreadable()
                 return
             }
             prep.stage = .compressing
@@ -430,7 +489,7 @@ final class AttachmentPreparationService {
                                       context: context)
         } catch {
             log.error("picker video load failed: \(error.localizedDescription)")
-            prep.fail("Échec du chargement de la vidéo")
+            prep.failUnreadable()
         }
     }
 

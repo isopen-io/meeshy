@@ -79,6 +79,22 @@ nonisolated struct CommentLibraryLink: Equatable {
 }
 
 // ============================================================================
+// MARK: - CommentPieceSource
+// ============================================================================
+
+/// Une pièce choisie, avant toute lecture (#26812) : la tuile qui paraît
+/// aussitôt, et comment lire le reste.
+struct CommentPieceSource {
+    let piece: ComposerAttachment
+    /// La vignette que la source tient déjà ; `nil`, elle paraîtra avec le fichier.
+    var preview: @MainActor () async -> UIImage? = { nil }
+    /// Ce que la source laisse derrière elle quand la zone n'a pas de place.
+    var discard: @MainActor () -> Void = {}
+    /// Le fichier de la pièce ; `nil`, elle quitte la zone et son nom se dit.
+    let read: @MainActor () async -> (url: URL, size: Int)?
+}
+
+// ============================================================================
 // MARK: - CommentAttachmentIntake
 // ============================================================================
 
@@ -132,6 +148,7 @@ enum CommentAttachmentIntake {
         var piece = staged[index]
         piece.url = url
         piece.size = size
+        piece.preparation = nil
         var zone = staged
         zone[index] = piece
         return zone
@@ -162,6 +179,33 @@ enum CommentAttachmentIntake {
         withAnimation(MeeshyMotion.animation(.morph, reduce: false)) { staged = zone }
     }
 
+    /// **L'unique chemin d'une pièce choisie** (#26812) : sa tuile paraît
+    /// AUSSITÔT, puis les fichiers se préparent, plusieurs de front. Rend les
+    /// pièces entrées dans la zone.
+    @discardableResult
+    static func prepare(_ sources: [CommentPieceSource], into attachments: Binding<[ComposerAttachment]>,
+                        limit: Int = MAX_POST_MEDIA) -> [ComposerAttachment] {
+        let entered = admit(sources.map(\.piece), into: &attachments.wrappedValue, limit: limit)
+        let ids = Set(entered.map(\.id))
+        sources.filter { !ids.contains($0.piece.id) }.forEach { $0.discard() }
+        let kept = sources.filter { ids.contains($0.piece.id) }
+        Task { @MainActor in
+            await BoundedParallel.forEach(kept) { await fill($0, in: attachments) }
+        }
+        return entered
+    }
+
+    private static func fill(_ source: CommentPieceSource, in attachments: Binding<[ComposerAttachment]>) async {
+        let id = source.piece.id
+        guard attachments.wrappedValue.contains(where: { $0.id == id }) else { return source.discard() }
+        Task { @MainActor in
+            guard let image = await source.preview(),
+                  let index = attachments.wrappedValue.firstIndex(where: { $0.id == id }) else { return }
+            attachments.wrappedValue[index].preview = image
+        }
+        settle(source.piece, with: await source.read(), in: attachments)
+    }
+
     // MARK: - Photothèque
 
     /// Les éléments du sélecteur système entrent AUSSITÔT dans la zone, en
@@ -169,42 +213,51 @@ enum CommentAttachmentIntake {
     /// reçoit, à la pose, l'asset et la pièce de chaque élément identifié.
     static func stage(_ items: [PhotosPickerItem], into attachments: Binding<[ComposerAttachment]>,
                       limit: Int = MAX_POST_MEDIA, linked: (_ assetId: String, _ attachmentId: String) -> Void = { _, _ in }) {
-        let pairs = items.map { (item: $0, piece: placeholder(isVideo: isVideo($0))) }
-        let admitted = Set(admit(pairs.map { $0.piece }, into: &attachments.wrappedValue, limit: limit).map(\.id))
-        let kept = pairs.filter { admitted.contains($0.piece.id) }
-        for pair in kept {
-            if let assetId = pair.item.itemIdentifier { linked(assetId, pair.piece.id) }
+        let sources = items.map(source(of:))
+        let entered = Set(prepare(sources, into: attachments, limit: limit).map(\.id))
+        for (item, source) in zip(items, sources) where entered.contains(source.piece.id) {
+            if let assetId = item.itemIdentifier { linked(assetId, source.piece.id) }
         }
-        Task { @MainActor in
-            for pair in kept {
-                let file: (url: URL, size: Int)?
-                if pair.piece.type == .video {
-                    file = await stagedVideo(pair.item)
-                } else {
-                    let data = try? await PickedMedia.loadImageData(pair.item)
-                    file = await writeImage(data)
-                }
-                fill(pair.piece.id, with: file, in: attachments)
-            }
-        }
+    }
+
+    private static func source(of item: PhotosPickerItem) -> CommentPieceSource {
+        let isVideo = isVideo(item)
+        return CommentPieceSource(
+            piece: placeholder(isVideo: isVideo),
+            preview: { await ComposerSceneIntakePreview.tile(of: item) },
+            read: { isVideo ? await stagedVideo(item) : await writeImage(try? await PickedMedia.loadImageData(item)) })
+    }
+
+    // MARK: - Fichiers
+
+    /// Les fichiers choisis entrent AUSSITÔT dans la zone ; leur copie, hors du
+    /// fil principal, les remplit. Ce qu'un commentaire ne porte pas est refusé.
+    static func stage(files urls: [URL], into attachments: Binding<[ComposerAttachment]>, limit: Int = MAX_POST_MEDIA) {
+        prepare(urls.map { url in
+            CommentPieceSource(piece: placeholder(type: mediaType(of: url) ?? .file, name: url.lastPathComponent),
+                               read: { await CommentComposerStaging.copied(url) })
+        }, into: attachments, limit: limit)
     }
 
     /// Le résultat de la scène (« Éditer » sur un média récent), ou un média de la Galerie
     /// d'un hôte non lié (la réponse à une story, #23056), rejoint la zone : une pièce neuve, sans asset.
     @discardableResult
-    static func ingest(_ pick: RecentMediaPick, into staged: inout [ComposerAttachment],
+    static func ingest(_ pick: RecentMediaPick, into attachments: Binding<[ComposerAttachment]>,
                        limit: Int = MAX_POST_MEDIA) -> [ComposerAttachment] {
         switch pick {
         case .image(let image):
-            guard let data = image.jpegData(compressionQuality: 0.9) else { return [] }
-            let url = FileManager.default.temporaryDirectory.appendingPathComponent("comment_\(UUID().uuidString).jpg")
-            guard (try? data.write(to: url)) != nil else { return [] }
-            return admit([ComposerAttachment.image(url: url)], into: &staged, limit: limit)
+            return prepare([CommentPieceSource(
+                piece: placeholder(isVideo: false),
+                preview: { await ComposerSceneIntakePreview.tile(of: image) },
+                read: { await writeImage(await jpeg(of: image)) })], into: attachments, limit: limit)
         case .video(let url):
-            var piece = placeholder(isVideo: true)
-            piece.url = url
-            return admit([piece], into: &staged, limit: limit)
+            return admit([video(at: url)], into: &attachments.wrappedValue, limit: limit)
         }
+    }
+
+    @concurrent
+    nonisolated private static func jpeg(of image: UIImage) async -> Data? {
+        image.jpegData(compressionQuality: 0.9)
     }
 
     /// Un média de la grille entre dans la zone LIÉ à son asset : sa tuile se
@@ -226,17 +279,12 @@ enum CommentAttachmentIntake {
                       limit: Int = MAX_POST_MEDIA) -> ComposerAttachment? {
         switch asset.payload {
         case .video(let url):
-            var piece = placeholder(isVideo: true)
-            piece.url = url
-            return admit([piece], into: &attachments.wrappedValue, limit: limit).first
+            return admit([video(at: url)], into: &attachments.wrappedValue, limit: limit).first
         case .imageData(let data):
-            guard let piece = admit([placeholder(isVideo: false)], into: &attachments.wrappedValue, limit: limit).first else {
-                return nil
-            }
-            Task { @MainActor in
-                fill(piece.id, with: await writeImage(data), in: attachments)
-            }
-            return piece
+            return prepare([CommentPieceSource(
+                piece: placeholder(isVideo: false),
+                preview: { await ComposerSceneIntakePreview.tile(of: data) },
+                read: { await writeImage(data) })], into: attachments, limit: limit).first
         }
     }
 
@@ -248,19 +296,15 @@ enum CommentAttachmentIntake {
                       limit: Int = MAX_POST_MEDIA) {
         switch capture {
         case .video(let url):
-            var piece = placeholder(isVideo: true)
-            piece.url = url
-            admit([piece], into: &attachments.wrappedValue, limit: limit)
+            admit([video(at: url)], into: &attachments.wrappedValue, limit: limit)
         case .photo(let image, let data):
-            guard let take = CommentCapturePhoto.takeBytes(image: image, data: data),
-                  let piece = admit([placeholder(isVideo: false)], into: &attachments.wrappedValue, limit: limit).first else {
-                return
-            }
+            guard let take = CommentCapturePhoto.takeBytes(image: image, data: data) else { return }
             let policy = CommentCapturePhoto.sendingPolicy()
-            Task { @MainActor in
-                fill(piece.id, with: await writeImage(await CommentCapturePhoto.outgoing(take, policy: policy)),
-                     in: attachments)
-            }
+            prepare([CommentPieceSource(
+                piece: placeholder(isVideo: false, stage: .compressing),
+                preview: { await ComposerSceneIntakePreview.tile(of: image) },
+                read: { await writeImage(await CommentCapturePhoto.outgoing(take, policy: policy)) })],
+                    into: attachments, limit: limit)
         }
     }
 
@@ -277,20 +321,35 @@ enum CommentAttachmentIntake {
         remove(ids: attachments.wrappedValue.filter { $0.sticker != nil }.map(\.id), from: &attachments.wrappedValue)
         var staged = placeholder(isVideo: false)
         staged.sticker = CommentStickerPiece.descriptor(for: choice)
-        guard let piece = admit([staged], into: &attachments.wrappedValue, limit: limit).first else {
-            return nil
-        }
-        Task { @MainActor in
-            fill(piece.id, with: await writeImage(await CommentStickerPiece.imageData(for: choice)), in: attachments)
-        }
+        return prepare([CommentPieceSource(
+            piece: staged,
+            read: { await writeImage(await CommentStickerPiece.imageData(for: choice)) })],
+                       into: attachments, limit: limit).first
+    }
+
+    /// Une pièce sans fichier : sa tuile montre l'anneau de son étape.
+    static func placeholder(isVideo: Bool, stage: AttachmentPreparationStage = .loading) -> ComposerAttachment {
+        placeholder(type: isVideo ? .video : .image, name: MediaKindLabel.name(isVideo ? .video : .photo), stage: stage)
+    }
+
+    /// La place d'un fichier nommé. Un document reste un `.file`, que la zone
+    /// refuse en le nommant.
+    static func placeholder(type: ComposerAttachmentType, name: String,
+                            stage: AttachmentPreparationStage = .loading) -> ComposerAttachment {
+        var piece = type == .image
+            ? ComposerAttachment.image(name: name)
+            : ComposerAttachment(id: "\(type.rawValue)-\(UUID().uuidString)", type: type, name: name,
+                                 thumbnailColor: MeeshyColors.tileCoralHex)
+        piece.preparation = ComposerPiecePreparation(stage: stage)
         return piece
     }
 
-    static func placeholder(isVideo: Bool) -> ComposerAttachment {
-        isVideo
-            ? ComposerAttachment(id: "video-\(UUID().uuidString)", type: .video,
-                                 name: MediaKindLabel.name(.video), thumbnailColor: MeeshyColors.tileCoralHex)
-            : ComposerAttachment.image()
+    /// Une vidéo déjà posée dans notre `tmp` : prête.
+    private static func video(at url: URL) -> ComposerAttachment {
+        var piece = placeholder(isVideo: true)
+        piece.url = url
+        piece.preparation = nil
+        return piece
     }
 
     private static func isVideo(_ item: PhotosPickerItem) -> Bool {
@@ -318,14 +377,17 @@ enum CommentAttachmentIntake {
         return written ? (url, data.count) : nil
     }
 
-    private static func fill(_ id: String, with file: (url: URL, size: Int)?,
-                             in attachments: Binding<[ComposerAttachment]>) {
+    /// Une pièce illisible quitte la zone en le DISANT, sauf si l'auteur l'a
+    /// déjà retirée.
+    private static func settle(_ piece: ComposerAttachment, with file: (url: URL, size: Int)?,
+                               in attachments: Binding<[ComposerAttachment]>) {
         guard let file else {
-            CommentSendTrace.log("préparation : échec d'écriture, pièce retirée")
-            remove(ids: [id], from: &attachments.wrappedValue)
-            return
+            CommentSendTrace.log("préparation : échec, pièce retirée")
+            guard attachments.wrappedValue.contains(where: { $0.id == piece.id }) else { return }
+            remove(ids: [piece.id], from: &attachments.wrappedValue)
+            return ComposerIngestFeedback.showFailure(names: [piece.name])
         }
-        guard let zone = filling(attachments.wrappedValue, id: id, url: file.url, size: file.size) else {
+        guard let zone = filling(attachments.wrappedValue, id: piece.id, url: file.url, size: file.size) else {
             CommentSendTrace.log("préparation : la pièce a quitté la zone, fichier jeté")
             try? FileManager.default.removeItem(at: file.url)
             return

@@ -54,6 +54,11 @@ final class OnboardingProfileModel: ObservableObject {
     @Published private(set) var avatar = OnboardingProfileImage()
     @Published private(set) var banner = OnboardingProfileImage()
 
+    /// Les images choisies qui se lisent encore, avant leur retouche (#26812).
+    @Published private(set) var reading: Set<ProfileImageSlot> = []
+    /// La dernière image choisie n'a pas pu être ouverte.
+    @Published private(set) var pickUnreadable = false
+
     private let uploader: any ProfileImageUploading
     private let currentUser: () -> MeeshyUser?
     private let applyUser: (MeeshyUser) -> Void
@@ -88,6 +93,24 @@ final class OnboardingProfileModel: ObservableObject {
         case .avatar: return avatar
         case .banner: return banner
         }
+    }
+
+    /// Une image de profil se prépare : elle se lit, ou elle part.
+    func isBusy(_ slot: ProfileImageSlot) -> Bool {
+        reading.contains(slot) || image(for: slot).isUploading
+    }
+
+    /// L'image choisie se lit, son emplacement marqué dès le choix ; `nil` quand elle ne s'ouvre pas, et la carte le dit.
+    func read(_ slot: ProfileImageSlot, _ load: () async -> UIImage?) async -> UIImage? {
+        pickUnreadable = false
+        reading.insert(slot)
+        let picked = await load()
+        reading.remove(slot)
+        if picked == nil {
+            pickUnreadable = true
+            HapticFeedback.error()
+        }
+        return picked
     }
 
     func choose(_ image: UIImage, for slot: ProfileImageSlot) async {

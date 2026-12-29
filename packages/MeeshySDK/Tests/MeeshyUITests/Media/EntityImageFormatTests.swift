@@ -70,4 +70,32 @@ final class EntityImageFormatTests: XCTestCase {
         XCTAssertEqual(EntityImageDelivery.route(hasEditor: false), .direct)
         XCTAssertEqual(EntityImageDelivery.route(hasEditor: true), .edit)
     }
+
+    // MARK: - L'image choisie, remise à l'éditeur (#26812)
+
+    func test_intake_hugePhoto_reachesTheEditorReduced() async throws {
+        let bytes = try XCTUnwrap(makeImage(width: EntityImageIntake.editorPixel + 1000, height: 100).pngData())
+        let read = await EntityImageIntake.image(from: bytes)
+        let image = try XCTUnwrap(read)
+        XCTAssertEqual(pixelSize(image).width, EntityImageIntake.editorPixel, accuracy: 1,
+                       "Une photo de quarante-huit mégapixels ne se décode jamais en entier.")
+    }
+
+    func test_intake_unreadableBytes_giveNothing() async {
+        let image = await EntityImageIntake.image(from: Data("pas une image".utf8))
+        XCTAssertNil(image)
+    }
+
+    /// Du choix à l'éditeur, l'hôte montre l'anneau et retient un second choix.
+    func test_settingsScreens_showTheRing_fromTheChoice() throws {
+        let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Sources/MeeshyUI")
+        for screen in ["Community/CommunitySettingsScreen.swift", "Conversation/ConversationSettingsView.swift"] {
+            let code = try String(contentsOf: sources.appendingPathComponent(screen), encoding: .utf8)
+            XCTAssertTrue(code.contains("isPreparing: $isPreparingAvatar"), screen)
+            XCTAssertTrue(code.contains("isPreparing: $isPreparingBanner"), screen)
+            XCTAssertTrue(code.contains("viewModel.isUploadingAvatar || isPreparingAvatar"), screen)
+            XCTAssertTrue(code.contains("viewModel.isUploadingBanner || isPreparingBanner"), screen)
+        }
+    }
 }

@@ -374,6 +374,24 @@ final class ProfileOnceTests: XCTestCase {
                        "l'échec offre « Réessayer », sur l'image")
     }
 
+    /// #26812 — l'anneau paraît AU CHOIX, avant que l'image (iCloud, 48 Mpx) ne soit lue et ne parte.
+    func test_uploadTransferState_showsTheRing_whileThePickedImageIsRead() {
+        XCTAssertEqual(ProfileImageUploadLaw.transferState(isReading: true, isUploading: false, hasFailed: false),
+                       .downloading(progress: nil))
+        XCTAssertEqual(ProfileImageUploadLaw.transferState(isReading: true, isUploading: false, hasFailed: true),
+                       .downloading(progress: nil), "une autre image choisie remplace l'échec d'avant")
+    }
+
+    func test_pickedImage_isMarkedBeforeItIsRead_andAnUnreadableOneSaysSo() throws {
+        let persistence = try code("Meeshy/Features/Profile/Views/ProfileView+Persistence.swift")
+        let load = try XCTUnwrap(persistence.components(separatedBy: "func loadImageForEditor(").dropFirst().first)
+            .components(separatedBy: "\n    }").first ?? ""
+        let marked = try XCTUnwrap(load.range(of: "readingImages[slot] = item"))
+        let read = try XCTUnwrap(load.range(of: "EntityImageIntake.image(from: item)"))
+        XCTAssertLessThan(marked.lowerBound, read.lowerBound)
+        XCTAssertTrue(load.contains("showError(ProfileEditImageCopy.retouchFailed)"), "jamais d'échec muet")
+    }
+
     func test_uploadFailure_isSaidOnce_onTheImage_andOffersToRetry() throws {
         let persistence = try code("Meeshy/Features/Profile/Views/ProfileView+Persistence.swift")
         XCTAssertFalse(persistence.contains("FeedbackToastManager.shared.showError(failure)"), "plus de toast en double")

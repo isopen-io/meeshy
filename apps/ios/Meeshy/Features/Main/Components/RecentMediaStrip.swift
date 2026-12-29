@@ -116,7 +116,9 @@ struct RecentMediaStrip: View {
     /// « Envoyer (n) » : la sélection jointe, l'hôte envoie le message ; `nil`, l'option est absente.
     var onSendSelection: (() -> Void)? = nil
 
-    @State private var resolvingId: String?
+    /// Les médias choisis qui se résolvent (iCloud, copie) : chacun porte son anneau dès le choix (#26812).
+    @State private var resolvingIds: Set<String> = []
+    @State private var lane = BoundedLane()
     @State private var pendingJump: RecentMediaJump?
     @State private var pinchScale: CGFloat = 1
     @State private var pinchAnchor: RecentMediaPinchAnchor?
@@ -433,7 +435,7 @@ struct RecentMediaStrip: View {
             model: model,
             cell: size,
             accentColor: accentColor,
-            isResolving: resolvingId == asset.localIdentifier,
+            isResolving: resolvingIds.contains(asset.localIdentifier),
             isAttached: attachedAssetIds.contains(asset.localIdentifier),
             badge: RecentMediaBadge.of(asset.localIdentifier, attached: attachedAssetIds, selection: session.selection.ids),
             canEdit: onEdit != nil,
@@ -527,15 +529,17 @@ struct RecentMediaStrip: View {
         await model.deliver(asset, linked: onSelectAsset, plain: onSelect)
     }
 
-    /// The "Ajouter" path.
+    /// The "Ajouter" path. Un média lent à venir n'empêche pas d'en toucher un autre ; le même ne se prend qu'une fois.
     private func addSingle(_ asset: PHAsset) {
-        guard resolvingId == nil, !session.isBusy,
-              !attachedAssetIds.contains(asset.localIdentifier) else { return }
-        resolvingId = asset.localIdentifier
+        let id = asset.localIdentifier
+        guard !resolvingIds.contains(id), !session.isBusy, !attachedAssetIds.contains(id) else { return }
+        resolvingIds.insert(id)
         Task {
-            let delivered = await deliver(asset)
-            resolvingId = nil
-            if !delivered { announceResolutionFailure() }
+            await lane.run {
+                let delivered = await deliver(asset)
+                resolvingIds.remove(id)
+                if !delivered { announceResolutionFailure() }
+            }
         }
     }
 
@@ -559,21 +563,23 @@ struct RecentMediaStrip: View {
     }
 
     /// Stages every selected item in tap order, then leaves selection mode.
-    /// Sequential resolution keeps `resolvingId` meaningful (the spinner walks
-    /// through the cells as each one lands in the attachment tray).
+    /// Chaque média choisi porte son anneau aussitôt ; plusieurs se résolvent de front, et chacun rejoint la zone
+    /// d'attachement dès que son tour vient, dans l'ordre choisi (#26812).
     private func confirmSelection(then finish: (() -> Void)? = nil) {
         guard !session.selection.isEmpty, !session.isBusy else { return }
         session.isBusy = true
-        let ids = RecentMediaAttachmentLink.fresh(session.selection.ids, excluding: Set(attachedAssetIds))
+        let taken = Set(attachedAssetIds).union(resolvingIds)
+        let chosen = RecentMediaAttachmentLink.fresh(session.selection.ids, excluding: taken)
+            .compactMap { samples.asset(withId: $0) }
+        resolvingIds.formUnion(chosen.map(\.localIdentifier))
         Task {
             var failures = 0
-            for id in ids {
-                guard let asset = samples.asset(withId: id) else { continue }
-                resolvingId = id
-                let delivered = await deliver(asset)
-                if !delivered { failures += 1 }
+            await BoundedParallel.forEachInOrder(chosen) { asset in
+                await model.handover(asset, linked: onSelectAsset, plain: onSelect)
+            } deliver: { asset, hand in
+                resolvingIds.remove(asset.localIdentifier)
+                if let hand { hand() } else { failures += 1 }
             }
-            resolvingId = nil
             session.isBusy = false
             exitSelection()
             if confirmsWithHostVerb { session.selection.activate() }
@@ -588,16 +594,18 @@ struct RecentMediaStrip: View {
     /// vers la feuille « Ajouter au Kernel », tous ou aucun. Ce qu'il reste de
     /// la sélection, `RecentMediaKernelKeepExit` le dit.
     private func keepInKernel(_ assets: [PHAsset], from origin: RecentMediaKernelKeepExit.Origin) {
-        guard !assets.isEmpty, resolvingId == nil, !session.isBusy else { return }
+        guard !assets.isEmpty, resolvingIds.isEmpty, !session.isBusy else { return }
         session.isBusy = true
+        resolvingIds = Set(assets.map(\.localIdentifier))
         let owner = AuthManager.shared.activeAccountId
         Task {
             var resolved: [RecentMediaAsset] = []
-            for asset in assets {
-                resolvingId = asset.localIdentifier
-                if let media = await model.resolveForAttachment(asset) { resolved.append(media) }
+            await BoundedParallel.forEachInOrder(assets) { asset in
+                await model.resolveForAttachment(asset)
+            } deliver: { asset, media in
+                resolvingIds.remove(asset.localIdentifier)
+                if let media { resolved.append(media) }
             }
-            resolvingId = nil
             session.isBusy = false
             let exit = RecentMediaKernelKeepExit.after(origin: origin, confirmsWithHostVerb: confirmsWithHostVerb,
                                                        succeeded: resolved.count == assets.count)
@@ -618,11 +626,11 @@ struct RecentMediaStrip: View {
     /// "Éditer" from the context menu: resolves the asset then hands it to the
     /// host's editor flow (only reachable when `onEdit` is wired).
     private func edit(_ asset: PHAsset) {
-        guard let onEdit, resolvingId == nil, !session.isBusy else { return }
-        resolvingId = asset.localIdentifier
+        guard let onEdit, resolvingIds.isEmpty, !session.isBusy else { return }
+        resolvingIds = [asset.localIdentifier]
         Task {
             let pick = await model.resolve(asset)
-            resolvingId = nil
+            resolvingIds.remove(asset.localIdentifier)
             if let pick { onEdit(pick) } else { announceResolutionFailure() }
         }
     }

@@ -60,7 +60,7 @@ struct AttachmentLoadingTile: View {
         // rotor action so it no longer relies on hitting the 18pt corner button.
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(kindLabel)
-        .accessibilityValue(accessibilityStageValue)
+        .accessibilityValue(prep.stage.spokenLabel)
         .accessibilityAddTraits(isPreparing ? .updatesFrequently : [])
         .accessibilityActions {
             if let onCancel {
@@ -113,7 +113,7 @@ struct AttachmentLoadingTile: View {
     /// Le pourcentage, par-dessus la vignette (#23823) : la part mesurée d'une pièce du Kernel, ou l'étape
     /// de la préparation d'une photo ou d'une vidéo.
     private var loadingOverlay: some View {
-        MeeshyProgressRing(progress: prep.shownFraction, label: stageLabel,
+        MeeshyProgressRing(progress: prep.shownFraction, label: prep.stage.ringLabel,
                            diameter: min(size * 0.64, MeeshyControlSize.tapTarget), scrim: true)
     }
 
@@ -165,12 +165,49 @@ struct AttachmentLoadingTile: View {
 
     // MARK: - Accessibility
 
-    /// Preparation stage as a full VoiceOver phrase (the on-tile `stageLabel`
+    /// True while the attachment is still moving toward a terminal state, so
+    /// VoiceOver keeps the `.updatesFrequently` trait and re-announces stage
+    /// changes on refocus. Cleared on `.ready` / `.failed`.
+    private var isPreparing: Bool {
+        switch prep.stage {
+        case .ready, .failed: return false
+        default: return true
+        }
+    }
+
+    private var stageKey: String {
+        switch prep.stage {
+        case .loading:      return "loading"
+        case .compressing:  return "compressing"
+        case .thumbnailing: return "thumbnailing"
+        case .hashing:      return "hashing"
+        case .ready:        return "ready"
+        case .failed:       return "failed"
+        }
+    }
+}
+
+// MARK: - Les mots d'une étape
+
+extension AttachmentPreparationStage {
+    /// Ce que l'anneau dit de l'étape, partout où une pièce se prépare.
+    var ringLabel: String {
+        switch self {
+        case .loading:      return String(localized: "attachment.stage.loading", defaultValue: "Chargement en cours", bundle: .main)
+        case .compressing:  return String(localized: "attachment.stage.compressing", defaultValue: "Compression en cours", bundle: .main)
+        case .thumbnailing: return String(localized: "attachment.stage.thumbnailing", defaultValue: "Aperçu", bundle: .main)
+        case .hashing:      return String(localized: "attachment.stage.hashing", defaultValue: "Empreinte", bundle: .main)
+        case .ready:        return ""
+        case .failed:       return String(localized: "attachment.loading.error", defaultValue: "Erreur", bundle: .main)
+        }
+    }
+
+    /// Preparation stage as a full VoiceOver phrase (the ring's `ringLabel`
     /// is terse — "Preview", "Hash" — to fit the 56pt tile; VoiceOver gets the
     /// unabbreviated wording instead). Read as the accessibility *value* so it
-    /// pairs with `kindLabel` → "Photo, Compressing".
-    private var accessibilityStageValue: String {
-        switch prep.stage {
+    /// pairs with the media kind → "Photo, Compressing".
+    var spokenLabel: String {
+        switch self {
         case .loading:
             return String(localized: "attachment.loading.a11y-loading", defaultValue: "Chargement en cours", bundle: .main)
         case .compressing:
@@ -184,38 +221,6 @@ struct AttachmentLoadingTile: View {
         case .failed(let message):
             let base = String(localized: "attachment.loading.a11y-failed", defaultValue: "Échec du chargement", bundle: .main)
             return message.isEmpty ? base : "\(base) — \(message)"
-        }
-    }
-
-    /// True while the attachment is still moving toward a terminal state, so
-    /// VoiceOver keeps the `.updatesFrequently` trait and re-announces stage
-    /// changes on refocus. Cleared on `.ready` / `.failed`.
-    private var isPreparing: Bool {
-        switch prep.stage {
-        case .ready, .failed: return false
-        default: return true
-        }
-    }
-
-    private var stageLabel: String {
-        switch prep.stage {
-        case .loading:      return String(localized: "attachment.stage.loading", defaultValue: "Chargement en cours", bundle: .main)
-        case .compressing:  return String(localized: "attachment.stage.compressing", defaultValue: "Compression en cours", bundle: .main)
-        case .thumbnailing: return String(localized: "attachment.stage.thumbnailing", defaultValue: "Aperçu", bundle: .main)
-        case .hashing:      return String(localized: "attachment.stage.hashing", defaultValue: "Empreinte", bundle: .main)
-        case .ready:        return ""
-        case .failed:       return String(localized: "attachment.loading.error", defaultValue: "Erreur", bundle: .main)
-        }
-    }
-
-    private var stageKey: String {
-        switch prep.stage {
-        case .loading:      return "loading"
-        case .compressing:  return "compressing"
-        case .thumbnailing: return "thumbnailing"
-        case .hashing:      return "hashing"
-        case .ready:        return "ready"
-        case .failed:       return "failed"
         }
     }
 }

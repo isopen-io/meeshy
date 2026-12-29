@@ -117,8 +117,10 @@ extension ComposerMediaSeeding {
     /// **Une photo prise s'écrit UNE fois, octets d'origine compris** (EXIF,
     /// orientation — directive porteur 2026-09-04). Le site unique de
     /// l'écriture, que le viseur du composer et la caméra autonome partagent.
-    /// `nil` quand rien ne s'encode ou que l'écriture échoue.
-    static func writeCapturedPhoto(_ image: UIImage, original: Data?) -> (url: URL, mime: String, bytes: Data)? {
+    /// `nil` quand rien ne s'encode ou que l'écriture échoue. Hors du fil
+    /// principal (#26812) : une image collée de 12 Mpx s'encode ici.
+    @concurrent
+    nonisolated static func writeCapturedPhoto(_ image: UIImage, original: Data?) async -> (url: URL, mime: String, bytes: Data)? {
         let (octets, suffixe) = ComposerCapturePayload.bytes(original: original, fallback: image)
         guard let octets else { return nil }
         let fichier = FileManager.default.temporaryDirectory
@@ -137,7 +139,7 @@ extension ComposerMediaSeeding {
     static func seed(forTake take: CameraResult) async -> StoryComposerSeed? {
         switch take {
         case .photo(let image, let originaux):
-            guard let photo = writeCapturedPhoto(image, original: originaux),
+            guard let photo = await writeCapturedPhoto(image, original: originaux),
                   let bitmap = await StoryMediaLoader.shared.loadImage(data: photo.bytes, maxDimension: 1080)
             else { return nil }
             return StoryComposerSeed(

@@ -104,9 +104,7 @@ extension CommentsSheetView {
             }
         }
         CommentComposerIngestion.stageFiles(
-            CommentComposerIngestion.files(from: ingests),
-            accentColor: accentColor
-        ) { staged in stageCommentAttachments(staged) }
+            CommentComposerIngestion.files(from: ingests), into: $commentAttachments, accentColor: accentColor)
     }
 
     // MARK: - Comment Voice Recording (real capture — parity with conversations)

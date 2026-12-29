@@ -55,7 +55,7 @@ extension ConversationComposerState {
             item.arrivalId = id
             kernelArrivals.hold(item, as: id)
         case .failed(let id), .left(let id):
-            preparingAttachments.removeAll { $0.id == id }
+            withdrawPreparations([id])
         }
         let admitted = kernelArrivals.admit(shown: Set(preparingAttachments.map(\.id)))
         pendingFileImports += admitted.map { FileImportRequest(urls: [], kernelExits: [$0]) }
@@ -63,14 +63,29 @@ extension ConversationComposerState {
 
     /// Une tuile retirée (✕) pendant la copie : la pièce n'entre plus dans la zone.
     func awaitsKernelArrivals(of request: FileImportRequest) -> Bool {
-        let arrivals = request.kernelArrivalIds
+        let arrivals = request.awaitedTileIds
         return arrivals.isEmpty || preparingAttachments.contains { arrivals.contains($0.id) }
     }
 
-    /// La copie d'une pièce du Kernel est admise : la tuile qui l'attendait se retire, dans le même tour.
+    /// La copie d'une pièce est admise : la tuile qui l'attendait se retire, dans le même tour.
     mutating func settleKernelArrivals(of request: FileImportRequest) {
-        let arrived = Set(request.kernelArrivalIds)
-        guard !arrived.isEmpty else { return }
-        preparingAttachments.removeAll { arrived.contains($0.id) }
+        withdrawPreparations(Set(request.awaitedTileIds))
+    }
+
+    /// Des fichiers choisis : leurs tuiles paraissent AU CHOIX (#26812), une par fichier, et chaque copie remplace
+    /// la sienne sans attendre les autres.
+    mutating func importFiles(_ urls: [URL]) {
+        let arrivals = urls.map { url in
+            (url: url, tile: PreparingAttachment(kind: MessageAttachment(mimeType: MimeTypeResolver.mimeType(forURL: url)).type,
+                                                 accentColor: MeeshyColors.infoHex))
+        }
+        preparingAttachments += arrivals.map { $0.tile }
+        pendingFileImports += arrivals.map { FileImportRequest(urls: [$0.url], tileIds: [$0.tile.id]) }
+    }
+
+    /// Des tuiles quittent la zone sans leur pièce : ce qui attendait leur fin reprend.
+    mutating func withdrawPreparations(_ gone: Set<String>) {
+        preparingAttachments.filter { gone.contains($0.id) }.forEach { $0.withdraw() }
+        preparingAttachments.removeAll { gone.contains($0.id) }
     }
 }

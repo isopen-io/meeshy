@@ -67,10 +67,11 @@ struct ProfileFailedUpload {
 }
 
 /// Où en est l'envoi de ma photo ou de ma bannière, tel que le contrôle de transfert du kit le montre SUR l'image
-/// (règle 9) : l'anneau pendant l'envoi, « Réessayer » après un échec, rien au repos.
+/// (règle 9) : l'anneau dès le choix, le temps que l'image se lise (#26812), puis pendant l'envoi ; « Réessayer »
+/// après un échec, rien au repos.
 nonisolated enum ProfileImageUploadLaw {
-    static func transferState(isUploading: Bool, hasFailed: Bool) -> MeeshyMediaTransferState? {
-        if isUploading { return .downloading(progress: nil) }
+    static func transferState(isReading: Bool = false, isUploading: Bool, hasFailed: Bool) -> MeeshyMediaTransferState? {
+        if isReading || isUploading { return .downloading(progress: nil) }
         return hasFailed ? .failed : nil
     }
 }

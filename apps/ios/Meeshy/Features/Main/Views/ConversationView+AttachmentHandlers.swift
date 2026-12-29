@@ -3,7 +3,6 @@ import SwiftUI
 import UIKit
 import PhotosUI
 import AVFoundation
-import ImageIO
 import Combine
 import MeeshySDK
 import MeeshyUI
@@ -303,7 +302,7 @@ extension ConversationView {
     func handleFileImport(_ result: Result<[URL], Error>) {
         switch result {
         case .success(let urls):
-            composerState.pendingFileImports.append(FileImportRequest(urls: urls))
+            composerState.importFiles(urls)
         case .failure:
             composerState.fileImportIssue = .unreadable(fileName: nil)
         }
@@ -323,7 +322,7 @@ extension ConversationView {
     /// Le rapport d'un import terminé, remis par `ConversationFileImportPipeline`.
     func admitFileImportReport(_ report: FileImportReport) {
         report.copies.forEach { composerState.appendFilePiece($0) }
-        if let issue = report.issues.first { composerState.fileImportIssue = issue }
+        if composerState.fileImportIssue == nil { composerState.fileImportIssue = report.issues.first }
     }
 
     func appendPendingFileAttachment(tempURL: URL, fileName: String, mimeType: String, fileSize: Int, origin: ContentOrigin = .imported) {
@@ -349,7 +348,9 @@ extension ConversationView {
             case .file(let url, let name, let mime):
                 switch ComposerIngestRouter.route(mime: mime) {
                 case .image:
-                    ingestImageFile(at: url, name: name, origin: origin)
+                    let prep = AttachmentPreparationService.shared.prepareImageFile(
+                        at: url, named: name, context: .message, accentColor: accentColor)
+                    trackPreparation(prep, origin: origin)
                 case .video:
                     let prep = AttachmentPreparationService.shared.prepareVideo(
                         sourceURL: url,
@@ -376,30 +377,6 @@ extension ConversationView {
         if !textParts.isEmpty {
             composerText.notePaste()
             insertComposerText(textParts.joined(separator: "\n"))
-        }
-    }
-
-    /// Image déposée / collée : octets lus hors du main, puis remise au
-    /// pipeline de préparation standard (tuile éditable + compression +
-    /// suivi), exactement comme une capture caméra.
-    private func ingestImageFile(at url: URL, name: String, origin: ContentOrigin) {
-        Task { @MainActor in
-            let data = await OutgoingAttachmentRules.readAttachmentFileBytes(url)
-            // Le fichier nous appartient ; une fois les octets en mémoire
-            // (ou le décodage refusé), la copie disque ne sert plus.
-            try? FileManager.default.removeItem(at: url)
-            guard let data, let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(source) > 0 else {
-                // Pas de tuile fantôme : on refuse et on le dit.
-                Logger.messages.error("Ingestion image impossible (lecture ou décodage) pour \(name, privacy: .public)")
-                ComposerIngestFeedback.showFailure(names: [name])
-                return
-            }
-            let prep = AttachmentPreparationService.shared.prepareImageData(
-                data,
-                context: .message,
-                accentColor: accentColor
-            )
-            trackPreparation(prep, origin: origin)
         }
     }
 
