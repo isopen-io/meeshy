@@ -10,6 +10,7 @@ import java.io.File
 import java.nio.file.Files
 import java.util.concurrent.AbstractExecutorService
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import javax.inject.Provider
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -181,15 +182,26 @@ class LaunchRequestBudgetTest {
     private lateinit var db: MeeshyDatabase
     private lateinit var files: File
 
+    /** Les fils de la base : un par file, pour que [awaitDatabase] sache quand tout ce qui est demandé est servi. */
+    private val databaseThreads = List(2) { Executors.newSingleThreadExecutor() }
+
     @Before fun setUp() {
-        db = inMemoryDatabase()
+        val (queries, transactions) = databaseThreads
+        db = inMemoryDatabase(queries, transactions)
         files = Files.createTempDirectory("launch").toFile()
     }
 
     @After fun tearDown() {
         db.close()
+        databaseThreads.forEach { it.shutdown() }
         files.deleteRecursively()
     }
+
+    /**
+     * La base répond sur de vrais fils, que l'horloge virtuelle n'attend pas : sans cette barrière, une machine chargée
+     * compte les requêtes avant que la lecture des liens, écrite en base, n'ait ouvert celle des états.
+     */
+    private fun awaitDatabase() = databaseThreads.forEach { it.submit {}.get(DATABASE_TIMEOUT_SECONDS, TimeUnit.SECONDS) }
 
     /** Un appareil neuf qui ouvre l'application, compte retenu. */
     private suspend fun TestScope.launchedRequests(closeFriend: Boolean): List<String> {
@@ -306,7 +318,9 @@ class LaunchRequestBudgetTest {
         repeat(SETTLING_ROUNDS) {
             testScheduler.advanceTimeBy(1_000)
             testScheduler.runCurrent()
+            awaitDatabase()
         }
+        testScheduler.runCurrent()
         return gateway.lines().sorted()
     }
 
@@ -384,6 +398,7 @@ class LaunchRequestBudgetTest {
 
         const val ME = "me"
         const val SETTLING_ROUNDS = 20
+        const val DATABASE_TIMEOUT_SECONDS = 30L
 
         const val WITHOUT_LINK = 8
         const val WITH_CLOSE_FRIEND = WITHOUT_LINK + 1
