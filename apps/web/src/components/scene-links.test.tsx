@@ -50,7 +50,7 @@ afterEach(() => {
     act(() => root.unmount());
     host.remove();
   });
-  restores.splice(0).forEach((restore) => restore());
+  restores.splice(0).reverse().forEach((restore) => restore());
 });
 
 const settle = async (rounds = 4): Promise<void> => {
