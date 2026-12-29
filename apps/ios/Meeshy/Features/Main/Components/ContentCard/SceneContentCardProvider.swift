@@ -179,12 +179,13 @@ final class SceneContentCovers: SceneContentCovering {
         }
     }
 
-    /// La scène arrêtée, peinte par le composite partagé depuis les vignettes de ses médias.
+    /// La scène arrêtée, peinte par le composite partagé depuis les vignettes de ses médias, dans la version que ses
+    /// autres écrans montrent : l'original, sauf traduction voulue (`ReaderPrism.displayed`).
     private func still(of scene: ContentCard.Scene, at index: Int) async -> UIImage? {
         let slide = StoryItem(id: scene.carrierId, content: scene.content, media: scene.media,
                               storyEffects: StoryEffects(rendering: scene.document, sceneIndex: index),
                               createdAt: scene.createdAt)
-            .toRenderableSlide(preferredLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser))
+            .toRenderableSlide(preferredLanguages: ReaderPrism.displayed(for: AuthManager.shared.currentUser, as: .post))
         var loaded: [String: UIImage] = [:]
         for object in slide.effects.mediaObjects ?? [] {
             guard let media = scene.media.first(where: { $0.id == object.postMediaId }),

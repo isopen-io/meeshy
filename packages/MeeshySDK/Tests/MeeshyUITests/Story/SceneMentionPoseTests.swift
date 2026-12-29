@@ -17,7 +17,7 @@ final class SceneMentionPoseTests: XCTestCase {
 
     func test_pose_pinsThePerson_inTheChosenVariant() throws {
         let viewModel = StoryComposerViewModel()
-        let id = SceneMentionPose.pose(userId: "u-a", username: "amani", variant: try variant("neon"), on: viewModel)
+        let id = SceneMentionPose.pin(userId: "u-a", username: "amani", variant: try variant("neon"), on: viewModel)
         let badge = try XCTUnwrap(badges(viewModel).first)
         XCTAssertEqual(badge.id, id)
         XCTAssertEqual(badge.text, "@amani")
@@ -28,8 +28,8 @@ final class SceneMentionPoseTests: XCTestCase {
 
     func test_pose_theSamePersonAgain_changesTheBadgeInsteadOfAddingOne() throws {
         let viewModel = StoryComposerViewModel()
-        let first = SceneMentionPose.pose(userId: "u-a", username: "amani", variant: try variant("brand"), on: viewModel)
-        let second = SceneMentionPose.pose(userId: "u-a", username: "amani", variant: try variant("note"), on: viewModel)
+        let first = SceneMentionPose.pin(userId: "u-a", username: "amani", variant: try variant("brand"), on: viewModel)
+        let second = SceneMentionPose.pin(userId: "u-a", username: "amani", variant: try variant("note"), on: viewModel)
         XCTAssertEqual(first, second)
         XCTAssertEqual(badges(viewModel).count, 1)
         XCTAssertEqual(viewModel.references.count, 1)
@@ -40,7 +40,7 @@ final class SceneMentionPoseTests: XCTestCase {
     func test_pose_aPersonAlreadyNoted_getsTheBadge() throws {
         let viewModel = StoryComposerViewModel()
         viewModel.addReference(ComposerReference(username: "amani", userId: "u-a", display: .note))
-        XCTAssertNotNil(SceneMentionPose.pose(userId: "u-a", username: "amani", variant: try variant("dark"), on: viewModel))
+        XCTAssertNotNil(SceneMentionPose.pin(userId: "u-a", username: "amani", variant: try variant("dark"), on: viewModel))
         XCTAssertEqual(badges(viewModel).count, 1)
         XCTAssertEqual(viewModel.references.map(\.display), [.pinned])
     }
@@ -48,7 +48,7 @@ final class SceneMentionPoseTests: XCTestCase {
     func test_pose_onAFullScene_refuses_withoutDeclaringThePerson() throws {
         let viewModel = StoryComposerViewModel()
         while viewModel.canAddText { _ = viewModel.addText() }
-        XCTAssertNil(SceneMentionPose.pose(userId: "u-a", username: "amani", variant: try variant("brand"), on: viewModel))
+        XCTAssertNil(SceneMentionPose.pin(userId: "u-a", username: "amani", variant: try variant("brand"), on: viewModel))
         XCTAssertTrue(viewModel.references.isEmpty)
     }
 

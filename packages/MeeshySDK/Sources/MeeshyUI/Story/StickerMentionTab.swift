@@ -103,6 +103,8 @@ struct StickerMentionField: View {
 
     /// La même hauteur avec ou sans résultat : les variantes ne sautent pas.
     private static let peopleHeight: CGFloat = 78
+    /// L'anneau de la personne choisie, peint DERRIÈRE son avatar : ses badges restent visibles.
+    private static let chosenRing: CGFloat = 3
 
     /// Ce qu'on cherche, le « @ » de tête retiré : l'auteur le tape souvent.
     private var handle: String { query.hasPrefix("@") ? String(query.dropFirst()) : query }
@@ -114,7 +116,8 @@ struct StickerMentionField: View {
                     personButton(person)
                 }
             }
-            .padding(.vertical, 2)
+            .padding(.vertical, Self.chosenRing)
+            .padding(.horizontal, Self.chosenRing)
         }
         .frame(height: Self.peopleHeight)
     }
@@ -127,7 +130,7 @@ struct StickerMentionField: View {
         } label: {
             VStack(spacing: 4) {
                 MeeshyAvatar(name: person.displayName ?? person.username, context: .userListItem, avatarURL: person.avatar)
-                    .overlay(Circle().strokeBorder(MeeshyColors.brandPrimary, lineWidth: isChosen ? 3 : 0))
+                    .avatarCutout(isChosen ? MeeshyColors.brandPrimary : .clear, width: Self.chosenRing)
                 Text("@\(person.username)")
                     .font(MeeshyFont.relative(11, weight: isChosen ? .semibold : .regular))
                     .foregroundStyle(isChosen ? Color.primary : Color.secondary)

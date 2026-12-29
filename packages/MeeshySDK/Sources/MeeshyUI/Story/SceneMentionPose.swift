@@ -9,8 +9,8 @@ import MeeshySDK
 public enum SceneMentionPose {
 
     @discardableResult
-    public static func pose(userId: String, username: String, variant: SceneMentionVariant,
-                            on viewModel: StoryComposerViewModel) -> String? {
+    public static func pin(userId: String, username: String, variant: SceneMentionVariant,
+                           on viewModel: StoryComposerViewModel) -> String? {
         let alreadyPosed = badgeId(of: userId, on: viewModel) != nil
         guard alreadyPosed || viewModel.canAddText else { viewModel.refuse(.text); return nil }
         if !alreadyPosed {

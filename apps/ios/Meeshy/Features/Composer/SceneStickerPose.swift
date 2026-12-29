@@ -107,7 +107,7 @@ enum SceneStickerPose {
             // vient de la feuille, qui connaît l'item (un gabarit ou un item à zones garde l'échelle de référence).
             return viewModel.addSticker(reference: pick.reference, scale: pick.sceneScale)?.id
         case .mention(let person, let variant):
-            return SceneMentionPose.pose(userId: person.id, username: person.username, variant: variant, on: viewModel)
+            return SceneMentionPose.pin(userId: person.id, username: person.username, variant: variant, on: viewModel)
         }
     }
 
