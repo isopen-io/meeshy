@@ -1,7 +1,7 @@
 import type { PostVisibility, PrismaClient } from '@meeshy/shared/prisma/client';
 import { isValidObjectId } from '@meeshy/shared/utils/object-id';
-import { isRepostVisibilityAllowed } from '@meeshy/shared/utils/repost-audience';
 import { canUserConsumePost, loadPostAcl, type PostAclPrisma } from './postVisibility';
+import { repostEditWidens } from './repostEditAudience';
 import { NOT_DELETED } from './softDelete';
 import { isBlockedWithContentAuthors } from './contentAuthorBlock';
 
@@ -23,6 +23,8 @@ import { isBlockedWithContentAuthors } from './contentAuthorBlock';
 
 type HoldRow = {
   readonly authorId: string;
+  readonly visibility: PostVisibility;
+  readonly snapshotAuthorId: string | null;
   readonly moderationHiddenAt: Date | null;
   readonly moderationPriorVisibility: PostVisibility | null;
   readonly repostOfId: string | null;
@@ -37,7 +39,7 @@ type SourceRow = {
 
 export type ModerationHoldPrisma = PostAclPrisma & Pick<PrismaClient, 'user'>;
 
-const HOLD_SELECT = { authorId: true, moderationHiddenAt: true, moderationPriorVisibility: true, repostOfId: true } as const;
+const HOLD_SELECT = { authorId: true, visibility: true, snapshotAuthorId: true, moderationHiddenAt: true, moderationPriorVisibility: true, repostOfId: true } as const;
 const SOURCE_SELECT = { visibility: true, moderationHiddenAt: true, deletedAt: true, originalRepostOfId: true } as const;
 
 async function readHold(prisma: ModerationHoldPrisma, postId: string): Promise<HoldRow | null> {
@@ -76,12 +78,9 @@ export async function audienceChangeVerdict(
   const clearsPriorVisibility = row.moderationPriorVisibility !== null;
   if (params.requestedVisibility === 'PRIVATE') return { refusal: null, clearsPriorVisibility: clearsPriorVisibility && row.moderationHiddenAt === null };
   if (row.moderationHiddenAt !== null) return { refusal: 'held', clearsPriorVisibility: false };
-  if (row.repostOfId === null || !isValidObjectId(row.repostOfId)) return { refusal: null, clearsPriorVisibility };
-  const source = await readSource(prisma, row.repostOfId);
-  if (source === null) return { refusal: null, clearsPriorVisibility };
-  if (source.moderationHiddenAt !== null) return { refusal: 'held', clearsPriorVisibility: false };
-  if (source.deletedAt !== null) return { refusal: 'repost-broader', clearsPriorVisibility: false };
-  if (!isRepostVisibilityAllowed(source.visibility, params.requestedVisibility)) return { refusal: 'repost-broader', clearsPriorVisibility: false };
+  const source = row.repostOfId !== null && isValidObjectId(row.repostOfId) ? await readSource(prisma, row.repostOfId) : null;
+  if (source !== null && source.moderationHiddenAt !== null) return { refusal: 'held', clearsPriorVisibility: false };
+  if (repostEditWidens(row, source, params.requestedVisibility)) return { refusal: 'repost-broader', clearsPriorVisibility: false };
   return { refusal: null, clearsPriorVisibility };
 }
 

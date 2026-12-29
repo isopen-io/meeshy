@@ -4,6 +4,7 @@ import type { Prisma } from '@meeshy/shared/prisma/client';
 import { PostVisibility, PostType } from '@meeshy/shared/prisma/client';
 import { PostReactionService } from './PostReactionService';
 import type { MobileTranscription } from './posts/mobile-transcription';
+import { editedAudienceList } from './posts/repostEditAudience';
 import { repostCommunityId } from './posts/repostCommunity';
 import { PostAudioService } from './posts/PostAudioService';
 import { NOT_DELETED } from './posts/postIncludes';
@@ -874,9 +875,7 @@ export class PostService {
       storyEffects: (storyEffectsWithoutCredits(data.storyEffects) as any) ?? undefined,
       ...editMark(data),
     };
-    if (data.visibilityUserIds !== undefined) {
-      updateData.visibilityUserIds = data.visibilityUserIds;
-    }
+    Object.assign(updateData, await editedAudienceList(this.prisma, post, data));
 
     // Lieu à l'édition : merge NON destructif de metadata — les autres blocs
     // à autorité serveur (postReplyTo, trackingLinks…) sont préservés.

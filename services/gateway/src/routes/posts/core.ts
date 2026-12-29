@@ -44,6 +44,7 @@ import { canAccessConversation } from '../conversations/utils/access-control';
 import { mayServePostToAnonymous } from './anonymousPostGate';
 import { noteRepostInteraction, notifyRepostedAuthor, readRepostedSource, repostedAuthorToNotify } from './repostedAuthorNotification';
 import { audienceChangeVerdict, mayRepostSource } from '../../services/posts/moderationHold';
+import { RepostAudienceWideningError } from '../../services/posts/repostEditAudience';
 import { sendSuccess, sendUnauthorized, sendBadRequest, sendNotFound, sendForbidden, sendInternalError, sendError, sendGone, sendConflict } from '../../utils/response';
 import { rejectBelowAppVersionFloor as rejectBelowFloor } from '../../middleware/app-version-floor';
 import { issuesServies } from '../../utils/zod-issue-schema';
@@ -679,7 +680,7 @@ export function registerCoreRoutes(
       // de sa source.
       const audience = await audienceChangeVerdict(prisma, { postId, userId: authContext.registeredUser.id, requestedVisibility: parsed.data.visibility });
       if (audience.refusal === 'held') return sendForbidden(reply, 'This publication is held offline by moderation', { code: 'POST_MODERATION_HELD' });
-      if (audience.refusal === 'repost-broader') return sendForbidden(reply, 'A repost cannot be broader than its source', { code: 'REPOST_AUDIENCE_BROADER' });
+      if (audience.refusal === 'repost-broader') return sendForbidden(reply, 'A repost cannot be broader than its source', { code: 'REPOST_AUDIENCE_WIDENING' });
 
       // Lieu à l'édition — tri-état : absent = inchangé, null = retrait,
       // objet = remplacement validé par le MÊME parseSharedPlace que la
@@ -832,6 +833,7 @@ export function registerCoreRoutes(
       if (error instanceof Error && error.message === 'FORBIDDEN') {
         return sendForbidden(reply, 'Not authorized to edit this post', { code: 'FORBIDDEN' });
       }
+      if (error instanceof RepostAudienceWideningError) return sendForbidden(reply, 'A repost cannot be broader than its source', { code: error.code });
       // Business-rule rejections from updatePost (invalid type switch, reel
       // without media, type change on a repost) carry a 422 statusCode.
       if (error instanceof Error && (error as { statusCode?: number }).statusCode === 422) {

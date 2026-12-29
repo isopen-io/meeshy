@@ -261,11 +261,11 @@ describe('PUT /posts/:postId — plafond des choisis sans lien (#14105)', () => 
     await app.close();
   });
 
-  it('une REPUBLICATION éditée compte aussi les choisis qu’on lui ajoute', async () => {
+  it('une REPUBLICATION éditée ne débite rien : sa liste est celle de sa source, pas celle du client (#7422)', async () => {
     mockSpendOnlyUnlinkedBudget.mockReset().mockResolvedValue(PASSE);
     const app = await buildApp({ prisma: prismaFor({ repostOfId: '507f1f77bcf86cd799439066' }) });
     await app.inject({ method: 'PUT', url: `/posts/${POST_ID}`, payload: { visibilityUserIds: CHOISIS } });
-    expect(mockSpendOnlyUnlinkedBudget).toHaveBeenCalledWith(expect.objectContaining({ chosenIds: CHOISIS, previouslyChosen: [CHOISIS[0]] }));
+    expect(mockSpendOnlyUnlinkedBudget).not.toHaveBeenCalled();
     await app.close();
   });
 

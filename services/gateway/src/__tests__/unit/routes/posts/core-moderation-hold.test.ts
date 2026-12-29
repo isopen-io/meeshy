@@ -103,6 +103,7 @@ jest.mock('../../../../services/CacheStore', () => ({
 // ─── Import after mocks ───────────────────────────────────────────────────────
 
 import { registerCoreRoutes } from '../../../../routes/posts/core';
+import { RepostAudienceWideningError } from '../../../../services/posts/repostEditAudience';
 import { registerClientMutationIdHook } from '../../../../middleware/clientMutationId';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -235,6 +236,46 @@ describe('POST /posts — republier une source hors ligne (#10315)', () => {
     const res = await app.inject({ method: 'POST', url: '/posts', payload: { type: 'POST', visibility: 'PRIVATE', repostOfId: '507f1f77bcf86cd799439033' } });
     expect(res.statusCode).toBe(404);
     expect(mockCreatePost).not.toHaveBeenCalled();
+    await app.close();
+  });
+});
+
+describe('PUT /posts/:postId — élargissement d’une republication (#7422)', () => {
+  const SOURCE_ID = '507f1f77bcf86cd799439033';
+
+  /** La ligne éditée (republication FRIENDS) et sa source, dispatchées par id. */
+  const prismaForRepost = (source: Record<string, unknown> = {}) => {
+    const findFirst = jest.fn<any>().mockImplementation(async (args: { where: { id: string } }) => {
+      if (args.where.id === POST_ID) {
+        return { authorId: USER_ID, moderationHiddenAt: null, moderationPriorVisibility: null, repostOfId: SOURCE_ID, visibility: 'FRIENDS', visibilityUserIds: [] };
+      }
+      if (args.where.id === SOURCE_ID) {
+        return { visibility: 'FRIENDS', moderationHiddenAt: null, deletedAt: null, originalRepostOfId: null, ...source };
+      }
+      return null;
+    });
+    return { prisma: { post: { findFirst, updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }) } }, findFirst };
+  };
+
+  it('refuse FRIENDS → PUBLIC sous le code unifié, sans appeler le service', async () => {
+    mockUpdatePost.mockClear();
+    const { prisma } = prismaForRepost();
+    const app = await buildApp({ prisma });
+    const res = await app.inject({ method: 'PUT', url: `/posts/${POST_ID}`, payload: { visibility: 'PUBLIC' } });
+    expect(res.statusCode).toBe(403);
+    expect(res.json().code).toBe('REPOST_AUDIENCE_WIDENING');
+    expect(mockUpdatePost).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it('traduit un 403 REPOST_AUDIENCE_WIDENING du service en 403, jamais 500 (source changée entre-temps)', async () => {
+    mockUpdatePost.mockClear();
+    mockUpdatePost.mockRejectedValueOnce(new RepostAudienceWideningError('PUBLIC'));
+    const { prisma } = prismaForRepost();
+    const app = await buildApp({ prisma });
+    const res = await app.inject({ method: 'PUT', url: `/posts/${POST_ID}`, payload: { visibilityUserIds: [USER_ID] } });
+    expect(res.statusCode).toBe(403);
+    expect(res.json().code).toBe('REPOST_AUDIENCE_WIDENING');
     await app.close();
   });
 });
