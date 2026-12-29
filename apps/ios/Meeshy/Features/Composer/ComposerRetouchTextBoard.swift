@@ -76,6 +76,7 @@ final class ComposerRetouchTextBoard: ObservableObject {
     var scene: StoryComposerViewModel {
         if let model { return model }
         let neuf = StoryComposerViewModel()
+        neuf.typedLinkPose.isEnabled = false // le texte est cuit dans la photo : un lien n'y serait pas cliquable
         model = neuf
         forwarding = neuf.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
         return neuf

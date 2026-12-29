@@ -22,6 +22,8 @@ enum StickerSheetChoice {
     case catalogue(StickerCataloguePick)
     /// Un sticker choisi PAR SA RÉFÉRENCE (#23147), avec l'échelle de pose que la feuille a lue sur l'item.
     case reference(StickerReferencePick)
+    /// Une personne à épingler sur la scène, dans l'une de ses variantes (#26805) — la scène seule la reçoit.
+    case mention(UserSearchResult, SceneMentionVariant)
 }
 
 /// **La seule chose qui distingue une feuille d'une autre** : ce que devient
@@ -33,9 +35,9 @@ struct StickerSheetDestination {
     /// La conversation l'offre ; la scène d'un composer non — partir vers Réglages y
     /// laisserait la composition derrière une couverture.
     var leadsToVitrine = false
-    /// La feuille pose-t-elle des LIENS (#25072) ? Seule une scène de post, de réel ou de story le fait :
-    /// un lien y devient un sticker qu'on déplace, et qui s'ouvre à la lecture. La conversation garde ses
-    /// liens dans le texte.
+    /// La feuille pose-t-elle des LIENS et des MENTIONS (#25072, #26805) ? Seule une scène de post, de réel ou
+    /// de story le fait : ils y deviennent des stickers qu'on déplace, et qui s'ouvrent à la lecture. La
+    /// conversation garde les siens dans le texte.
     var posesSceneLinks = false
     /// Un sticker choisi ici peut-il rejoindre la bibliothèque du SERVEUR (#23150) ? Interrogée AU MOMENT de
     /// l'envoi, jamais au rendu de la feuille ; non par défaut : seule une destination qui sait que le serveur peut
@@ -125,15 +127,13 @@ struct MeeshyStickerSheet: View {
         self.installedShelf = installedShelf
     }
 
-    /// Les packs installés servis à la vue, là où la destination sait envoyer une référence et qu'au moins un
-    /// pack est sur l'étagère ; sinon `nil`, et la feuille garde ses sources d'hier.
-    /// Le titre d'une adresse, lu par le cache des aperçus de l'app (#25072).
+    /// Ce qu'une adresse annonce : la publication qu'elle ouvre, sinon le titre de sa page (#25072, #26804).
     private var sceneLinkPreview: StickerSceneLinkPreview {
-        StickerSceneLinkPreview { url in
-            await LinkPreviewStore.shared.resolvedMetadata(for: url.absoluteString)?.title
-        }
+        StickerSceneLinkPreview { url in await SceneContentCardProvider.shared.facts(about: url) }
     }
 
+    /// Les packs installés servis à la vue, là où la destination sait envoyer une référence et qu'au moins un
+    /// pack est sur l'étagère ; sinon `nil`, et la feuille garde ses sources d'hier.
     private var revisionShelf: StickerRevisionShelf? {
         guard let onReference = destination.onReference, let shelf = installedShelf.shelf, !shelf.packs.isEmpty
         else { return nil }
@@ -155,6 +155,7 @@ struct MeeshyStickerSheet: View {
             .stickerNearbyPlacesProvided()
             .stickerSheetDieCut(destination.diesCut)
             .stickerSceneLinksProvided(destination.posesSceneLinks ? sceneLinkPreview : nil)
+            .stickerSceneMentionsProvided(destination.posesSceneLinks ? { choose(.mention($0, $1)) } : nil)
             .meeStickersProvided { choose(.mee($0)) }
             .meeInstantsProvided { choose(.instant($0, slots: $1, live: $2)) }
             .stickerVivantsProvided { choose(.vivant($0, slots: $1)) }

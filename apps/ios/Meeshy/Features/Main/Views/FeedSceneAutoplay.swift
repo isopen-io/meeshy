@@ -166,6 +166,7 @@ struct PostSceneCard: View {
                     sceneFloorHex: post.storyAccentHex
                 )
                 .preferredContentLanguages(preferredContentLanguages)
+                .modifier(SceneOpeningsMount(document, accentColor: accentColor))
             }
         }
         .frame(maxWidth: Self.maxWidth)
@@ -342,6 +343,7 @@ struct ReelCardSceneBackdrop: View, Equatable {
             carrier: post.reelPlayedSceneCarrier,
             preferredContentLanguages: preferredContentLanguages
         )
+        .modifier(SceneOpeningsMount(document, accentColor: accentColor, opens: false))
         .aspectRatio(SceneShape.aspect, contentMode: .fill)
         // **Le SOL de la scène.** Le canvas ne peint un fond que si la scène
         // en déclare un (couleur, dégradé, média) ; sans lui il est

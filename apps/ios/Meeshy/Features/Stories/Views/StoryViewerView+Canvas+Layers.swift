@@ -32,7 +32,7 @@ extension StoryCardView {
         }
     }
 
-    /// Layer 6.6 — cibles de tap de la scène : pastilles de lieu et liens (#25072).
+    /// Layer 6.6 — cibles de tap de la scène : lieux, liens, cartes de publication, mentions (#26806, #26805).
     @ViewBuilder
     var sceneTapLayer: some View {
         // === Layer 6.6: Scene tap targets ===
@@ -42,10 +42,9 @@ extension StoryCardView {
         // canvas visible (frame `canvasFitSize` + scale/offset carte, même
         // ressort) pour que les cibles tombent sur ce que la scène dessine.
         if let effects = currentStory?.storyEffects {
-            let targets = StoryReaderSceneTapTargets(effects: effects, onPlace: { place in
-                pauseTimer()
-                readerFullscreenPlace = StoryReaderPlaceWrapper(place: place)
-            }, onOpenLink: { pauseTimer() })
+            let targets = StoryReaderSceneTapTargets(openings: SceneOpenings(effects: effects), willOpen: pauseTimer,
+                                                     onPlace: { readerFullscreenPlace = StoryReaderPlaceWrapper(place: $0) },
+                                                     onProfile: { selectedProfileUser = $0 })
             if targets.hasTargets {
                 targets
                     .frame(width: canvasFitSize.width, height: canvasFitSize.height)

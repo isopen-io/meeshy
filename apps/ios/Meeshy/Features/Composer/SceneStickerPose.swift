@@ -106,6 +106,8 @@ enum SceneStickerPose {
             // La référence est l'ADRESSE du sticker : la scène la rend d'abord, sans octets à attendre. L'échelle
             // vient de la feuille, qui connaît l'item (un gabarit ou un item à zones garde l'échelle de référence).
             return viewModel.addSticker(reference: pick.reference, scale: pick.sceneScale)?.id
+        case .mention(let person, let variant):
+            return SceneMentionPose.pose(userId: person.id, username: person.username, variant: variant, on: viewModel)
         }
     }
 

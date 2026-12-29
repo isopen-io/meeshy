@@ -477,7 +477,7 @@ enum CommentStickerPiece {
             return instant.stillImage(slots: slots) ?? ConversationStickerRendering.emojiImage(instant.emoji)
         case .vivant(let vivant, let slots):
             return vivant.stillImage(slots: slots) ?? ConversationStickerRendering.emojiImage(vivant.emoji)
-        case .packItem, .reference:
+        case .packItem, .reference, .mention:
             return nil
         case .catalogue(let pick):
             return pick.image
