@@ -19,6 +19,7 @@ import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interfac
 import { loadMoreRootMargin, paginationStateOf, showsAllLoadedHint } from '@/lib/lens/pagination';
 import { useUrlSharing } from '@/lib/links/use-url-sharing';
 import { useOnline } from '@/lib/net/online';
+import { ExitPresence } from '@/lib/view/exit-presence';
 import { success, warning } from '@/lib/view/haptics';
 import { PULL_THRESHOLD, pullTransform } from '@/lib/view/pull-to-refresh';
 import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
@@ -270,6 +271,7 @@ export default function AffiliateLinksScreen() {
       </li>
     ) : (
       <>
+        <ExitPresence scope="affiliate-tokens">
         {tokens.map((token) => {
           const url = affiliateLinkUrl(sharing.origin, token.token);
           return (
@@ -284,6 +286,7 @@ export default function AffiliateLinksScreen() {
             />
           );
         })}
+        </ExitPresence>
         <LensPaginationFooter
           state={paginationState}
           showsAllLoadedHint={showsAllLoadedHint(tokens.length, AFFILIATE_TOKENS_PAGE_SIZE)}

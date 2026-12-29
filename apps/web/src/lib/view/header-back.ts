@@ -1,6 +1,8 @@
 import { currentHistory, reelsExitOf } from '@/lib/reels/exit';
 import { navigate } from '@/lib/router';
 
+import { onLayerEntry } from './layer-entry';
+
 /**
  * **LE CHEVRON D'EN-TÊTE REVIENT À L'ÉCRAN D'ORIGINE** (#18318, constat N3) —
  * le retour de la pile iOS. Posé en `onClick` d'un `<Link replace>` vers le
@@ -28,4 +30,18 @@ export function leaveToOrigin(parentUrl: string): void {
     return;
   }
   navigate(parentUrl, true);
+}
+
+/**
+ * **LE MÊME RETOUR, DEPUIS UNE CONFIRMATION** (#18332) — une suppression réussie
+ * ferme sa fenêtre et quitte l'écran d'un même geste. La fenêtre rend d'abord
+ * son entrée d'historique (`use-back-dismiss.ts`) ; reculer avant elle ne ferait
+ * que la consommer, et l'écran supprimé resterait affiché.
+ */
+export function leaveToOriginOnceClosed(parentUrl: string): void {
+  if (!onLayerEntry()) {
+    leaveToOrigin(parentUrl);
+    return;
+  }
+  window.addEventListener('popstate', () => leaveToOrigin(parentUrl), { once: true });
 }

@@ -3,10 +3,18 @@ import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
+import { appQueryClient } from '@/lib/api/query-client';
+import { sessionStore, type AuthenticatedSession } from '@/lib/api/session';
 import type { ShareLinkUpdateOutcome } from '@/lib/api/link-actions';
 import type { ShareLinkStats } from '@/lib/api/link-stats';
 import type { MyShareLink, ShareLinkPatch, ShareLinkPolicy } from '@/lib/api/links';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { createRouter, navigate } from '@/lib/router';
+import { createActMounter } from '@/test-support/act-mount';
+import type { RendreGlobal } from '@/test-support/global-patch';
+import { stubOnline } from '@/test-support/navigator-online';
+
+import ShareLinkScreen from './share-link';
 import { loadInviteCatalog } from '@/lib/i18n-invite-catalog';
 import { loadLinkFamiliesCatalog } from '@/lib/i18n-link-families-catalog';
 import { typeInto } from '@/test-support/act-mount';
@@ -403,5 +411,71 @@ describe('l’édition', () => {
     const closed = mountForm({ base: link({ isActive: false, inactiveReason: 'CONVERSATION_CLOSED' }) });
     expect(closed.host.querySelector('[data-share-link-action="activate"], [data-share-link-action="disable"]')).toBeNull();
     expect(closed.host.querySelector('[data-share-link-action="delete"]')).not.toBeNull();
+  });
+});
+
+const screenMounter = createActMounter();
+const screenRestores: RendreGlobal[] = [];
+afterEach(() => {
+  screenMounter.unmountAll();
+  for (const restore of screenRestores.splice(0).reverse()) restore();
+  appQueryClient.clear();
+});
+
+async function mountShareLinkDetail(linkId: string): Promise<HTMLDivElement> {
+  const { Router } = createRouter(
+    { detail: { pattern: '/links/share/$link', screen: async () => ({ default: ShareLinkScreen }) } },
+    () => <p>absent</p>,
+  );
+  navigate(`/links/share/${linkId}`, true);
+  const host = await screenMounter.mount(<Router wrap={(children) => children} skeleton={null} />);
+  for (let attempt = 0; attempt < 40 && host.querySelector('[data-links-more]') === null; attempt += 1) await screenMounter.settle();
+  return host;
+}
+
+async function openDeleteConfirmation(host: HTMLDivElement): Promise<void> {
+  await screenMounter.click(host.querySelector<HTMLButtonElement>('[data-links-more]'));
+  await screenMounter.click(host.querySelector<HTMLButtonElement>('[data-links-more-action="delete"]'));
+  for (let attempt = 0; attempt < 10 && host.querySelector('[data-confirm-dialog="deleteShareLink"]') === null; attempt += 1) await screenMounter.settle();
+}
+
+describe('supprimer un lien de partage, pendant l’attente de la passerelle', () => {
+  beforeAll(() => {
+    sessionStore.setState({
+      session: { status: 'authenticated', token: 'jwt', sessionToken: 's', expiresAt: Number.MAX_SAFE_INTEGER, user: { id: 'u1', username: 'aissa', displayName: 'Aïssa' } } as unknown as AuthenticatedSession,
+    });
+  });
+  afterAll(() => {
+    sessionStore.setState({ session: { status: 'anonymous' } });
+  });
+
+  test('le cache vidé optimistement, la fiche et la confirmation busy restent jusqu’au résultat', async () => {
+    const host = await mountShareLinkDetail('mshy_equipe-deploiement_7f3a');
+    await openDeleteConfirmation(host);
+    const confirm = host.querySelector<HTMLButtonElement>('[data-confirm-dialog="deleteShareLink"] [data-confirm="confirm"]');
+    expect(confirm).not.toBeNull();
+    /* Clic SYNCHRONE : la suppression optimiste a déjà vidé le cache, la
+       promesse n’a pas encore répondu. La fiche et la confirmation busy
+       doivent tenir pendant cet intervalle. */
+    act(() => {
+      confirm?.click();
+    });
+    expect(host.querySelector('[data-share-link-layout]')).not.toBeNull();
+    const busy = host.querySelector<HTMLButtonElement>('[data-confirm-dialog="deleteShareLink"] [data-confirm="confirm"]');
+    expect(busy?.hasAttribute('disabled')).toBe(true);
+    expect(busy?.getAttribute('aria-busy')).toBe('true');
+  });
+
+  test('hors ligne, la fiche demeure, la confirmation se ferme et l’échec s’annonce', async () => {
+    const host = await mountShareLinkDetail('mshy_newsletter_5c21');
+    await openDeleteConfirmation(host);
+    screenRestores.push(stubOnline(false));
+    const confirm = host.querySelector<HTMLButtonElement>('[data-confirm-dialog="deleteShareLink"] [data-confirm="confirm"]');
+    await screenMounter.click(confirm);
+    /* Une fenêtre modale rend le reste inerte : l'annonce de l'échec ne s'entendrait ni ne se lirait sous
+       elle. La confirmation se ferme donc, la fiche reste, et l'échec se dit. */
+    expect(host.querySelector('[data-confirm-dialog="deleteShareLink"]')).toBeNull();
+    expect(host.querySelector('[data-share-link-layout]')).not.toBeNull();
+    expect(host.querySelector('[data-links-announcement]')?.getAttribute('data-announce-tone')).toBe('error');
   });
 });

@@ -199,4 +199,30 @@ describe('/settings/data-export — le fichier est livré, pas seulement annonc�
     expect(host.textContent).not.toContain('Export terminé');
     expect(host.textContent).toContain('Cet appareil n’a pas pu recevoir le fichier.');
   });
+
+  test('pendant la livraison, un double toucher ne part qu’une fois ; un refus rend le bouton, export conservé', async () => {
+    const answers: ((outcome: DeliverFileOutcome) => void)[] = [];
+    const deps: DataExportPageDeps = {
+      request: async () => ({ ok: true, data: SERVED }),
+      download: () => new Promise<DeliverFileOutcome>((resolve) => answers.push(resolve)),
+    };
+    const answer = (index: number, outcome: DeliverFileOutcome) => act(async () => answers[index]?.(outcome));
+    const host = await mount(<DataExportPage signedIn online language="fr" deps={deps} />);
+    const deliver = () => buttonNamed(host, 'Enregistrer le fichier');
+
+    await click(buttonNamed(host, 'Exporter'));
+    await answer(0, 'unavailable');
+    await act(async () => {
+      deliver()?.click();
+      deliver()?.click();
+    });
+    expect(answers).toHaveLength(2);
+    expect(deliver()?.hasAttribute('disabled')).toBe(true);
+    expect(deliver()?.getAttribute('aria-busy')).toBe('true');
+
+    await answer(1, 'unavailable');
+    expect(stateTitle(host)).toBe('Export prêt');
+    expect(host.textContent).toContain('Cet appareil n’a pas pu recevoir le fichier.');
+    expect(deliver()?.hasAttribute('disabled')).toBe(false);
+  });
 });

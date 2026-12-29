@@ -8,10 +8,11 @@ import { translateLinkFamilies } from '@/lib/i18n-link-families-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
 import { success } from '@/lib/view/haptics';
+import { leaveToOrigin } from '@/lib/view/header-back';
 import { AFFILIATE_TINT } from '@/routes/link-families-parts';
 import { Field, FormError, SubmitButton } from '@/routes/link-family-form';
 import { LinksGlyph, LinksHeader, LinksOfflineNotice } from '@/routes/links-parts';
-import { href, navigate } from '@/routes/route-table';
+import { href } from '@/routes/route-table';
 import { FormIntro, FormSection, RuleToggle } from '@/routes/share-link-form';
 
 /**
@@ -48,7 +49,7 @@ export default function AffiliateLinkNewScreen() {
     const outcome = await performCreateAffiliateToken({ draft, deps: { ...apiDeps, queryClient: appQueryClient, isOnline: () => navigator.onLine }, now: new Date() });
     if (outcome.status === 'created') {
       success();
-      navigate(href('affiliateLinks'), true);
+      leaveToOrigin(href('affiliateLinks'));
       return;
     }
     setSubmitting(false);
