@@ -27,6 +27,7 @@ import { LIVE_CONVERSATION, LIVE_CONVERSATION_ID, LIVE_MESSAGES } from './fixtur
 import { UNREAD_CONVERSATION, UNREAD_CONVERSATION_ID, UNREAD_MESSAGES } from './fixtures-unread';
 import { LONG_MESSAGE_CONVERSATION, LONG_MESSAGE_CONVERSATION_ID, LONG_MESSAGE_MESSAGES } from './fixtures-long-message';
 import { ARCHIVE_CONVERSATION, ARCHIVE_CONVERSATION_ID, ARCHIVE_MESSAGES } from './fixtures-archive';
+import { RIVER_LANES_CONVERSATION, RIVER_LANES_CONVERSATION_ID, RIVER_LANES_MESSAGES } from './fixtures-river-lanes';
 import { CONTENT_CARD_CONVERSATION, CONTENT_CARD_CONVERSATION_ID, CONTENT_CARD_MESSAGES } from './fixtures-content-card';
 import { PAGINATION_CONVERSATIONS } from './fixtures-pagination';
 import { FIXTURE_TRAVAIL_CATEGORY_ID } from './fixtures-categories';
@@ -434,6 +435,41 @@ const protectionBurned = message({
   createdAt: minutesAgo(6),
 });
 
+/**
+ * FLOUTÉ AVEC UNE PHOTO (#5779) — les autres témoins ne portent que du texte :
+ * sans celui-ci, une adresse d'image servie À CÔTÉ du texte masqué ne ferait
+ * rougir personne. L'adresse n'est employée nulle part ailleurs.
+ */
+const PROTECTED_PHOTO_ID = 'prot-9';
+const protectionBlurredPhoto = message({
+  id: PROTECTED_PHOTO_ID,
+  conversationId: PROTECTION_CONVERSATION_ID,
+  senderId: 'u-kwame',
+  sender: kwame,
+  content: 'La photo du nouveau badge, à garder pour nous.',
+  originalLanguage: 'fr',
+  messageType: 'image',
+  translations: [],
+  isBlurred: true,
+  createdAt: minutesAgo(3),
+  attachments: [
+    {
+      ...attachmentDefaults,
+      id: 'att-prot-9',
+      messageId: PROTECTED_PHOTO_ID,
+      fileName: 'photo-protegee.svg',
+      originalName: 'photo-protegee.svg',
+      mimeType: 'image/svg+xml',
+      fileSize: 640,
+      fileUrl: portraitStandIn('#0ea5a4', '#134e4a', 'aucune'),
+      width: 640,
+      height: 640,
+      uploadedBy: 'u-kwame',
+      createdAt: minutesAgo(3).toISOString(),
+    },
+  ],
+});
+
 /** Le dernier message de la salle — flouté : l'aperçu de LISTE a un sujet à protéger (§5.9). */
 const protectionLastMessage = message({
   id: 'prot-8',
@@ -456,6 +492,7 @@ const PROTECTION_MESSAGES: readonly Message[] = [
   protectionEphemeral,
   protectionDeleted,
   protectionBurned,
+  protectionBlurredPhoto,
   protectionLastMessage,
 ];
 
@@ -797,6 +834,7 @@ const OFF_LIST_CONVERSATIONS: readonly Conversation[] = [
   LONG_MESSAGE_CONVERSATION,
   ARCHIVE_CONVERSATION,
   CONTENT_CARD_CONVERSATION,
+  RIVER_LANES_CONVERSATION,
 ];
 
 /**
@@ -1010,6 +1048,7 @@ export const messagesOf = (conversationId: string): readonly Message[] => {
   if (conversationId === LONG_MESSAGE_CONVERSATION_ID)
     return withSent(conversationId, withConsumption(LONG_MESSAGE_MESSAGES));
   if (conversationId === ARCHIVE_CONVERSATION_ID) return withSent(conversationId, withConsumption(ARCHIVE_MESSAGES));
+  if (conversationId === RIVER_LANES_CONVERSATION_ID) return withSent(conversationId, withConsumption(RIVER_LANES_MESSAGES));
   if (conversationId === CONTENT_CARD_CONVERSATION_ID) return withSent(conversationId, withConsumption(CONTENT_CARD_MESSAGES));
   const last = CONVERSATIONS.find((c) => c.id === conversationId)?.lastMessage;
   return withSent(conversationId, last === undefined ? [] : withConsumption([last]));

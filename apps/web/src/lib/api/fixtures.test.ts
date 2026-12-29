@@ -185,6 +185,29 @@ test('BURNED_WITNESS_ID : viewOnceCount >= maxViewOnceCount (brûlé à l’arri
   expect(witness?.viewOnceCount ?? 0).toBeGreaterThanOrEqual(witness?.maxViewOnceCount ?? Infinity);
 });
 
+/**
+ * LE FLOUTÉ AVEC PIÈCE JOINTE (#5779) — `prot-2` ne porte que du texte : sans
+ * `prot-9`, aucun gate ne peut rougir si l'adresse d'une pièce floutée part À
+ * CÔTÉ du texte. Cette adresse n'est employée nulle part ailleurs dans la
+ * salle : le gate qui la cherche ne peut pas la trouver sur une autre rangée.
+ */
+test('prot-9 : flouté AVEC une image dont l’adresse n’est qu’à lui, sans déplacer le dernier message (#5779)', () => {
+  const room = messagesOf(PROTECTION_CONVERSATION_ID);
+  const witness = room.find((m) => m.id === 'prot-9');
+  const photo = witness?.attachments?.[0];
+
+  expect(witness?.isBlurred).toBe(true);
+  expect(witness?.messageType).toBe('image');
+  expect(photo?.mimeType.startsWith('image/')).toBe(true);
+  expect(photo?.fileUrl).toBeTruthy();
+  expect(room.flatMap((m) => m.attachments ?? []).filter((a) => a.fileUrl === photo?.fileUrl)).toHaveLength(1);
+  expect(JSON.stringify(room.flatMap((m) => m.sender?.avatar ?? []))).not.toContain(photo?.fileUrl ?? '');
+
+  expect(room.at(-1)?.id).toBe('prot-8');
+  const times = room.map((m) => m.createdAt.getTime());
+  expect(times).toEqual([...times].sort((a, b) => a - b));
+});
+
 test('l’aperçu de liste de la Salle sécurisée a un sujet flouté', () => {
   const room = CONVERSATIONS.find((c) => c.id === PROTECTION_CONVERSATION_ID);
   expect(room?.lastMessage?.isBlurred).toBe(true);
