@@ -41,12 +41,12 @@ afterEach(() => {
 
 const received: IncomingShare = { files: [], text: 'Bonjour', title: '', url: '' };
 
-async function mount() {
+async function mount(take: ShareEntryDeps['take'] = async () => received) {
   const opened: unknown[] = [];
   const navigations: string[] = [];
   const deps: Pick<ShareEntryDeps, 'source' | 'take' | 'open' | 'navigate'> = {
     source: 'gateway',
-    take: async () => received,
+    take,
     open: (request) => opened.push(request),
     navigate: (path) => navigations.push(path),
   };
@@ -85,6 +85,22 @@ describe('/share', () => {
     const { opened, navigations } = await mount();
     expect(opened).toEqual([]);
     expect(navigations).toEqual(['/login?next=%2Fshare']);
+  });
+
+  test('un partage nommé par le worker (#26814) : la connexion y ramène, et y retrouve le sien', async () => {
+    window.history.replaceState(null, '', '/share?s=1800000000000-a1');
+    const { navigations } = await mount();
+    expect(navigations).toEqual([`/login?next=${encodeURIComponent('/share?s=1800000000000-a1')}`]);
+  });
+
+  test('quitter la page pendant que les fichiers arrivent n’ouvre rien et ne navigue pas (#26814)', async () => {
+    signIn();
+    const { opened, navigations } = await mount((signal) => new Promise((_, reject) => signal?.addEventListener('abort', () => reject(signal.reason))));
+    act(() => root.unmount());
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(opened).toEqual([]);
+    expect(navigations).toEqual([]);
+    root = createRoot(container);
   });
 
   test('ne montre aucun texte : la feuille est l’écran', async () => {
