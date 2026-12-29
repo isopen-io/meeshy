@@ -137,30 +137,53 @@ final class ProtectedChatsCodeTests: XCTestCase {
         XCTAssertTrue(sut.isLocked(chat))
     }
 
-    // MARK: - Le code oublié
+    // MARK: - Réglages, Sécurité : derrière le code PIN principal
 
-    /// Le retirer s'offre une fois le code PIN principal juste saisi, dans « Modifier », et seulement si un code existe.
-    func test_removingAForgottenCode_isOfferedOnlyPastTheMasterPin() {
-        XCTAssertTrue(ConversationLockSheet.offersSearchCodeRemoval(in: .changeMasterPin, step: 1, asksCode: true))
-
-        XCTAssertFalse(ConversationLockSheet.offersSearchCodeRemoval(in: .changeMasterPin, step: 0, asksCode: true), "rien n'est encore prouvé")
-        XCTAssertFalse(ConversationLockSheet.offersSearchCodeRemoval(in: .changeMasterPin, step: 2, asksCode: true))
-        XCTAssertFalse(ConversationLockSheet.offersSearchCodeRemoval(in: .changeMasterPin, step: 1, asksCode: false))
-        XCTAssertFalse(ConversationLockSheet.offersSearchCodeRemoval(in: .lockConversation, step: 1, asksCode: true))
-        XCTAssertFalse(ConversationLockSheet.offersSearchCodeRemoval(in: .setupMasterPin, step: 1, asksCode: true))
-    }
-
-    /// Qui ouvre Réglages, Sécurité n'y lit pas qu'un code de recherche existe : l'écran est le même avec ou sans.
-    func test_theSecurityScreen_neverSaysThatACodeExists() throws {
-        for path in ["SecurityView.swift", "SecurityConversationLockSection.swift", "SecurityLockWords.swift"] {
+    /// Qui ouvre Réglages, Sécurité n'y lit ni qu'un code de recherche existe, ni combien de chats sont protégés, ni la
+    /// biométrie : l'écran est le même avec ou sans.
+    func test_theSecurityScreen_saysOnlyWhetherAMasterPinExists() throws {
+        for path in ["SecurityView.swift", "SecurityConversationLockSection.swift"] {
             let code = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Settings/Views/" + path))
-            for trace in ["asksProtectedCode", "ProtectedChats", "protectedCode", "SearchCode"] {
+            for trace in ["asksProtectedCode", "ProtectedChats", "protectedCode", "protectedConversationIds", "locksText", "biometric", "Biometric"] {
                 XCTAssertFalse(code.contains(trace), "\(path) : \(trace)")
             }
         }
     }
 
+    /// Une seule porte : le code PIN principal juste. Quitter l'app la referme.
+    func test_theProtections_openOnlyPastTheMasterPin_andCloseWithTheApp() throws {
+        let code = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Settings/Views/ConversationProtectionSheet.swift"))
+        XCTAssertTrue(code.contains("if let masterPin {"))
+        XCTAssertTrue(code.contains("mode: .openProtections"))
+        XCTAssertTrue(code.contains("if phase == .background { dismiss() }"))
+
+        let pad = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/ConversationLockSheet.swift"))
+        let gate = try XCTUnwrap(pad.range(of: "case .openProtections:\n            if let message = masterPinRefusal() { return shakeAndReset(message) }"))
+        XCTAssertTrue(pad[gate.upperBound...].prefix(120).contains("onMasterPin(pin)"))
+    }
+
+    /// Un code oublié se retire là, même quand plus aucun chat n'est protégé.
+    func test_theAccessCode_staysReachable_asLongAsItIsSet() {
+        XCTAssertTrue(ConversationProtectionSettings.offersChats(lockedCount: 0, asksCode: true))
+        XCTAssertTrue(ConversationProtectionSettings.offersChats(lockedCount: 2, asksCode: false))
+        XCTAssertFalse(ConversationProtectionSettings.offersChats(lockedCount: 0, asksCode: false), "rien à cacher : le réglage serait sans effet")
+    }
+
+    func test_theMasterPin_leavesOnlyOnceNoLockDependsOnIt() {
+        XCTAssertEqual(ConversationProtectionSettings.masterPinRemoval(lockedCount: 0, isOffered: true), .offered)
+        XCTAssertEqual(ConversationProtectionSettings.masterPinRemoval(lockedCount: 2, isOffered: false), .keptByLocks)
+        XCTAssertEqual(ConversationProtectionSettings.masterPinRemoval(lockedCount: 0, isOffered: false), .unavailable,
+                       "un chat rangé dans le Kernel, ou une liste pas encore lue, ne se dit pas")
+    }
+
     // MARK: - La feuille
+
+    /// Ses cartes prennent l'encre du thème : au ton par défaut du kit, leurs mots seraient blancs sur l'écran clair.
+    func test_theRowsReadInLightMode() throws {
+        for path in ["Main/Views/ProtectedChatsCodeSheet.swift", "Settings/Views/ConversationProtectionSheet.swift"] {
+            XCTAssertTrue(try AppSourceGuard.unit("Meeshy/Features/" + path).contains(".meeshyGlassTone(.theme)"), path)
+        }
+    }
 
     func test_theSheet_closesBySwipe_andKeepsItsCodeFromTheKeychainSuggestions() throws {
         let code = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ProtectedChatsCodeSheet.swift"))

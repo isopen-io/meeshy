@@ -139706,53 +139706,6 @@
         }
       }
     },
-    "conversation.lock.title.enableBiometric": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "الفتح بالقياسات الحيوية"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Biometrische Entsperrung"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Biometric unlock"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Desbloqueo biométrico"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Déverrouillage biométrique"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sblocco biometrico"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Desbloqueio biométrico"
-          }
-        }
-      }
-    },
     "search.posts.opens": {
       "extractionState": "manual",
       "localizations": {
@@ -140740,53 +140693,6 @@
         }
       }
     },
-    "conversation.lock.subtitle.confirmRemoval": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "أدخل رمز PIN الرئيسي لتأكيد الحذف"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Geben Sie Ihre Master-PIN ein, um das Entfernen zu bestätigen"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enter your master PIN to confirm removal"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Introduce tu PIN maestro para confirmar la eliminación"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Saisissez votre code PIN principal pour confirmer la suppression"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Inserisci il PIN principale per confermare l'eliminazione"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Digite seu PIN mestre para confirmar a remoção"
-          }
-        }
-      }
-    },
     "conversation.lock.subtitle.enterCodeToOpen": {
       "extractionState": "manual",
       "localizations": {
@@ -140877,53 +140783,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Digite o código de %@ para desbloqueá-la"
-          }
-        }
-      }
-    },
-    "conversation.lock.subtitle.enterCurrentMasterPin": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "أدخل رمز PIN الرئيسي الحالي"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Geben Sie Ihre aktuelle Master-PIN ein"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enter your current master PIN"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Introduce tu PIN maestro actual"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Saisissez votre code PIN principal actuel"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Inserisci il tuo PIN principale attuale"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Digite seu PIN mestre atual"
           }
         }
       }
@@ -217229,53 +217088,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Segurança"
-          }
-        }
-      }
-    },
-    "settings.security.all_conversations": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "كل المحادثات"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "alle Unterhaltungen"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "all conversations"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "todas las conversaciones"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "toutes les conversations"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "tutte le conversazioni"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "todas as conversas"
           }
         }
       }
@@ -444486,43 +444298,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "نسيت الرمز؟ الإعدادات، الأمان، «تعديل»، ثم رمز PIN الرئيسي."
+            "value": "نسيت الرمز؟ الإعدادات، الأمان، «إدارة»، ثم رمز PIN الرئيسي."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Code vergessen? Einstellungen, Sicherheit, „Bearbeiten“, dann deine Master-PIN."
+            "value": "Code vergessen? Einstellungen, Sicherheit, „Verwalten“, dann deine Master-PIN."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Forgot the code? Settings, Security, “Edit”, then your master PIN."
+            "value": "Forgot the code? Settings, Security, “Manage”, then your master PIN."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "¿Olvidaste el código? Ajustes, Seguridad, «Editar» y luego tu PIN maestro."
+            "value": "¿Olvidaste el código? Ajustes, Seguridad, «Gestionar» y luego tu PIN maestro."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Code oublié ? Réglages, Sécurité, « Modifier », puis ton code PIN principal."
+            "value": "Code oublié ? Réglages, Sécurité, « Gérer », puis ton code PIN principal."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Codice dimenticato? Impostazioni, Sicurezza, «Modifica», poi il PIN principale."
+            "value": "Codice dimenticato? Impostazioni, Sicurezza, «Gestisci», poi il PIN principale."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Esqueceu o código? Configurações, Segurança, “Editar” e seu PIN mestre."
+            "value": "Esqueceu o código? Configurações, Segurança, “Gerenciar” e seu PIN mestre."
           }
         }
       }
@@ -444574,96 +444386,237 @@
         }
       }
     },
-    "conversation.protected.code.remove": {
+    "settings.security.manage": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "إزالة رمز المحادثات المحمية"
+            "value": "إدارة"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Code der geschützten Chats entfernen"
+            "value": "Verwalten"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Remove the protected chats code"
+            "value": "Manage"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quitar el código de los chats protegidos"
+            "value": "Gestionar"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Retirer le code des chats protégés"
+            "value": "Gérer"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rimuovi il codice delle chat protette"
+            "value": "Gestisci"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Remover o código das conversas protegidas"
+            "value": "Gerenciar"
           }
         }
       }
     },
-    "conversation.protected.code.removed": {
+    "settings.security.protection.title": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "تمت إزالة الرمز: اسحب القائمة مرتين لرؤية هذه المحادثات"
+            "value": "الرموز والحماية"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Code entfernt: Zieh die Liste zweimal, um diese Chats zu sehen"
+            "value": "Codes und Schutz"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Code removed: pull the list twice to see these chats"
+            "value": "Codes and protection"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Código quitado: desliza la lista dos veces para ver estos chats"
+            "value": "Códigos y protección"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Code retiré : tire la liste deux fois pour voir ces chats"
+            "value": "Codes et protections"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Codice rimosso: tira la lista due volte per vedere queste chat"
+            "value": "Codici e protezioni"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Código removido: puxe a lista duas vezes para ver essas conversas"
+            "value": "Códigos e proteção"
+          }
+        }
+      }
+    },
+    "settings.security.master_pin.change": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تغيير الرمز"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code ändern"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change the code"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambiar el código"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Changer le code"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cambia il codice"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mudar o código"
+          }
+        }
+      }
+    },
+    "settings.security.unlock_all.message": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تفقد هذه المحادثات رمزها وتعود إلى القائمة."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Chats verlieren ihren Code und kehren in die Liste zurück."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "These chats lose their code and return to the list."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estos chats pierden su código y vuelven a la lista."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ces conversations perdent leur code et reviennent dans la liste."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Queste chat perdono il codice e tornano nell’elenco."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Estas conversas perdem o código e voltam para a lista."
+          }
+        }
+      }
+    },
+    "settings.security.master_pin.remove.message": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تتوقف المقاييس الحيوية والوصول برمز معه."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Biometrie und Zugang per Code werden damit ausgeschaltet."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Biometrics and access by code turn off with it."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La biometría y el acceso con código se desactivan con él."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La biométrie et l'accès par code s'éteignent avec lui."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La biometria e l’accesso con codice si disattivano con lui."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A biometria e o acesso por código são desativados junto."
           }
         }
       }

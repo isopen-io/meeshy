@@ -5,19 +5,19 @@ import MeeshyUI
 struct ConversationLockSheet: View {
     enum Mode {
         case setupMasterPin           // Settings: entrer 6ch → confirmer 6ch → setMasterPin
-        case changeMasterPin          // Settings: vérifier 6ch → entrer nouveau 6ch → confirmer
-        case removeMasterPin          // Settings: vérifier 6ch → removeMasterPin
+        case openProtections          // Settings: vérifier 6ch → « Codes et protections », dans la même feuille
+        case changeMasterPin          // Codes et protections: entrer nouveau 6ch → confirmer → setMasterPin
         case lockConversation         // Menu: vérifier master 6ch → entrer 4ch → confirmer 4ch
         case unlockConversation       // Menu: entrer 4ch → removeLock
         case openConversation         // Tap: entrer 4ch → onSuccess()
-        case unlockAll                // Settings: vérifier master 6ch → removeLocksOutsideKernel
-        case enableBiometricUnlock    // Settings: vérifier master 6ch → enableBiometricUnlock
     }
 
     let mode: Mode
     let conversationId: String?
     let conversationName: String
     let onSuccess: () -> Void
+    /// Le code PIN principal juste, saisi ou changé ici : « Codes et protections » s'ouvre avec lui.
+    var onMasterPin: (String) -> Void = { _ in }
 
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var theme: ThemeManager
@@ -36,7 +36,7 @@ struct ConversationLockSheet: View {
 
     private var pinLength: Int {
         switch mode {
-        case .setupMasterPin, .removeMasterPin, .unlockAll, .changeMasterPin, .enableBiometricUnlock:
+        case .setupMasterPin, .openProtections, .changeMasterPin:
             return 6
         case .lockConversation:
             return step == 0 ? 6 : 4
@@ -60,10 +60,6 @@ struct ConversationLockSheet: View {
                     .meeshyPopTransition(scale: 0.9)
             }
             numpad
-            if offersSearchCodeRemoval {
-                MeeshyButton(ProtectedChatsCodeCopy.remove, kind: .text, size: .s36, action: removeSearchCode)
-                    .accessibilityIdentifier("conversation.protected.code.remove")
-            }
             Spacer()
         }
         .overlay(alignment: .topTrailing) {
@@ -77,7 +73,7 @@ struct ConversationLockSheet: View {
             }
             .padding(MeeshySpacing.lg)
         }
-        .presentationDetents([.height(offersSearchCodeRemoval ? 570 : 500)])
+        .presentationDetents([.height(500)])
         .presentationDragIndicator(.visible)
         .animation(.spring(response: 0.3, dampingFraction: 0.8), value: waitMessage)
         .animation(.spring(response: 0.3, dampingFraction: 0.8), value: step)
@@ -228,13 +224,11 @@ struct ConversationLockSheet: View {
         case .setupMasterPin, .lockConversation:
             return step == 2 ? "lock.shield.fill" : "lock.fill"
         case .changeMasterPin:
-            return step == 0 ? "lock.fill" : (step == 2 ? "lock.shield.fill" : "lock.rotation")
-        case .removeMasterPin, .unlockConversation, .unlockAll:
+            return step == 2 ? "lock.shield.fill" : "lock.rotation"
+        case .unlockConversation:
             return "lock.open.fill"
-        case .openConversation:
+        case .openConversation, .openProtections:
             return "lock.fill"
-        case .enableBiometricUnlock:
-            return lockManager.biometricKind?.systemImage ?? "lock.shield.fill"
         }
     }
 
@@ -244,12 +238,12 @@ struct ConversationLockSheet: View {
             return step == 0
                 ? String(localized: "conversation.lock.title.createMasterPin", defaultValue: "Créer le code PIN principal", bundle: .main)
                 : String(localized: "conversation.lock.title.confirmMasterPin", defaultValue: "Confirmer le code PIN principal", bundle: .main)
+        case .openProtections:
+            return ConversationProtectionCopy.title
         case .changeMasterPin:
-            if step == 0 { return String(localized: "conversation.lock.title.verifyMasterPin", defaultValue: "Vérifier le code PIN principal", bundle: .main) }
-            if step == 1 { return String(localized: "conversation.lock.title.newMasterPin", defaultValue: "Nouveau code PIN principal", bundle: .main) }
-            return String(localized: "conversation.lock.title.confirmNewPin", defaultValue: "Confirmer le nouveau PIN", bundle: .main)
-        case .removeMasterPin:
-            return String(localized: "conversation.lock.title.removeMasterPin", defaultValue: "Supprimer le code PIN principal", bundle: .main)
+            return step == 0
+                ? String(localized: "conversation.lock.title.newMasterPin", defaultValue: "Nouveau code PIN principal", bundle: .main)
+                : String(localized: "conversation.lock.title.confirmNewPin", defaultValue: "Confirmer le nouveau PIN", bundle: .main)
         case .lockConversation:
             if step == 0 { return String(localized: "conversation.lock.title.verifyMasterPin", defaultValue: "Vérifier le code PIN principal", bundle: .main) }
             if step == 1 { return String(localized: "conversation.lock.title.conversationCode", defaultValue: "Code de la conversation", bundle: .main) }
@@ -258,10 +252,6 @@ struct ConversationLockSheet: View {
             return String(localized: "conversation.lock.title.unlock", defaultValue: "Déverrouiller", bundle: .main)
         case .openConversation:
             return String(localized: "conversation.lock.title.locked", defaultValue: "Conversation verrouillée", bundle: .main)
-        case .unlockAll:
-            return String(localized: "conversation.lock.title.unlockAll", defaultValue: "Déverrouiller tout", bundle: .main)
-        case .enableBiometricUnlock:
-            return String(localized: "conversation.lock.title.enableBiometric", defaultValue: "Déverrouillage biométrique", bundle: .main)
         }
     }
 
@@ -271,12 +261,11 @@ struct ConversationLockSheet: View {
         case .setupMasterPin:
             if step == 0 { return String(localized: "conversation.lock.subtitle.chooseMasterPin", defaultValue: "Choisissez un code PIN principal à 6 chiffres pour sécuriser vos verrous", bundle: .main) }
             return nil
+        case .openProtections:
+            return String(localized: "conversation.lock.subtitle.enterMasterPin", defaultValue: "Saisissez votre code PIN principal", bundle: .main)
         case .changeMasterPin:
-            if step == 0 { return String(localized: "conversation.lock.subtitle.enterCurrentMasterPin", defaultValue: "Saisissez votre code PIN principal actuel", bundle: .main) }
-            if step == 1 { return String(localized: "conversation.lock.subtitle.chooseNewMasterPin", defaultValue: "Choisissez un nouveau code PIN principal à 6 chiffres", bundle: .main) }
+            if step == 0 { return String(localized: "conversation.lock.subtitle.chooseNewMasterPin", defaultValue: "Choisissez un nouveau code PIN principal à 6 chiffres", bundle: .main) }
             return nil
-        case .removeMasterPin:
-            return String(localized: "conversation.lock.subtitle.confirmRemoval", defaultValue: "Saisissez votre code PIN principal pour confirmer la suppression", bundle: .main)
         case .lockConversation:
             if step == 0 { return String(localized: "conversation.lock.subtitle.authorizeLock", defaultValue: "Saisissez votre code PIN principal pour autoriser le verrouillage", bundle: .main) }
             if step == 1 {
@@ -287,10 +276,6 @@ struct ConversationLockSheet: View {
             return String(format: String(localized: "conversation.lock.subtitle.enterCodeToUnlock", defaultValue: "Saisissez le code de %@ pour le déverrouiller", bundle: .main), conversationName)
         case .openConversation:
             return String(format: String(localized: "conversation.lock.subtitle.enterCodeToOpen", defaultValue: "Saisissez le code pour accéder à %@", bundle: .main), conversationName)
-        case .unlockAll:
-            return String(localized: "conversation.lock.subtitle.enterMasterPin", defaultValue: "Saisissez votre code PIN principal", bundle: .main)
-        case .enableBiometricUnlock:
-            return String(localized: "conversation.lock.subtitle.enterMasterPin", defaultValue: "Saisissez votre code PIN principal", bundle: .main)
         }
     }
 
@@ -310,9 +295,6 @@ struct ConversationLockSheet: View {
     }
     private var errCodeNotSaved: String {
         String(localized: "conversation.lock.error.codeNotSaved", defaultValue: "Le code n'a pas pu être enregistré. Réessayez.", bundle: .main)
-    }
-    private var errMasterPinStillNeeded: String {
-        String(localized: "conversation.lock.error.masterPinStillNeeded", defaultValue: "Des conversations sont encore verrouillées. Déverrouillez-les d'abord.", bundle: .main)
     }
 
     /// Ce que dit un essai refusé (#11388) : « incorrect », ou, la temporisation
@@ -362,31 +344,20 @@ struct ConversationLockSheet: View {
     private func handleComplete() {
         switch mode {
 
-        case .setupMasterPin:
+        case .setupMasterPin, .changeMasterPin:
             if step == 0 {
                 withAnimation { step = 2 }
             } else {
                 guard pin == confirmPin else { return shakeAndReset(errPinMismatch) }
                 guard lockManager.setMasterPin(pin) else { return shakeAndReset(errCodeNotSaved) }
+                onMasterPin(pin)
                 succeed()
             }
 
-        case .changeMasterPin:
-            if step == 0 {
-                if let message = masterPinRefusal() { return shakeAndReset(message) }
-                withAnimation { step = 1; pin = "" }
-            } else if step == 1 {
-                withAnimation { step = 2 }
-            } else {
-                guard pin == confirmPin else { return shakeAndReset(errPinMismatch) }
-                guard lockManager.setMasterPin(pin) else { return shakeAndReset(errCodeNotSaved) }
-                succeed()
-            }
-
-        case .removeMasterPin:
+        case .openProtections:
             if let message = masterPinRefusal() { return shakeAndReset(message) }
-            guard lockManager.removeMasterPin() else { return shakeAndReset(errMasterPinStillNeeded) }
-            succeed()
+            HapticFeedback.success()
+            onMasterPin(pin)
 
         case .lockConversation:
             if step == 0 {
@@ -411,33 +382,7 @@ struct ConversationLockSheet: View {
             guard let id = conversationId else { return }
             if let message = conversationPinRefusal(id) { return shakeAndReset(message) }
             succeed()
-
-        case .unlockAll:
-            if let message = masterPinRefusal() { return shakeAndReset(message) }
-            lockManager.removeLocksOutsideKernel()
-            succeed()
-
-        case .enableBiometricUnlock:
-            let outcome = lockManager.enableBiometricUnlock(authorizedBy: pin)
-            guard outcome == .granted else { return shakeAndReset(refusal(outcome, incorrect: errMasterPinIncorrect)) }
-            succeed()
         }
-    }
-
-    /// Le code de recherche des chats protégés, oublié (#26798). Il se retire dans « Modifier », une fois le code PIN principal
-    /// juste saisi : avant, rien dans les Réglages ne dit qu'il existe.
-    static func offersSearchCodeRemoval(in mode: Mode, step: Int, asksCode: Bool) -> Bool {
-        mode == .changeMasterPin && step == 1 && asksCode
-    }
-
-    private var offersSearchCodeRemoval: Bool {
-        Self.offersSearchCodeRemoval(in: mode, step: step, asksCode: lockManager.asksProtectedCode)
-    }
-
-    private func removeSearchCode() {
-        lockManager.removeProtectedCode()
-        succeed()
-        FeedbackToastManager.shared.showSuccess(ProtectedChatsCodeCopy.removed)
     }
 
     private func succeed() {
@@ -482,10 +427,10 @@ struct ConversationLockSheet: View {
     }
 
     /// Un refus à la confirmation reprend au choix du code : l'étape 1, ou
-    /// l'étape 0 pour la création du PIN maître, qui n'en a pas d'autre.
+    /// l'étape 0 pour le PIN maître, créé ou changé, qui n'en a pas d'autre.
     static func resumedStep(afterRefusalAt step: Int, in mode: Mode) -> Int {
         guard step == 2 else { return step }
-        return mode == .setupMasterPin ? 0 : 1
+        return mode == .lockConversation ? 1 : 0
     }
 }
 
@@ -510,66 +455,6 @@ struct ConversationLockGateLayer: ViewModifier {
                 conversationId: opening.conversation.id,
                 conversationName: opening.conversation.name,
                 onSuccess: { router.resumeLockedOpening() }
-            )
-            .environmentObject(theme)
-        }
-    }
-}
-
-// MARK: - Réglages › Sécurité : la biométrie (#11388)
-
-/// Ouvrir une conversation verrouillée par Face ID / Touch ID. L'activer passe
-/// par le master PIN (`.enableBiometricUnlock`) ; le couper, non. Absente sur
-/// un appareil sans capteur utilisable ou sans visage / doigt enrôlé.
-struct ConversationBiometricUnlockRow: View {
-    let color: String
-
-    @ObservedObject private var lockManager: ConversationLockManager
-    @State private var showsEnableSheet = false
-
-    init(color: String, lockManager: ConversationLockManager = .shared) {
-        self.color = color
-        self.lockManager = lockManager
-    }
-
-    private var theme: ThemeManager { ThemeManager.shared }
-
-    var body: some View {
-        Group {
-            if let kind = lockManager.biometricKind {
-                Toggle(isOn: Binding(
-                    get: { lockManager.biometricUnlockEnabled },
-                    set: { enabled in
-                        guard enabled else { return lockManager.disableBiometricUnlock() }
-                        showsEnableSheet = true
-                    }
-                )) {
-                    HStack(spacing: MeeshySpacing.md) {
-                        Image(systemName: kind.systemImage)
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(Color(hex: color))
-                            .frame(width: MeeshyControlSize.small, height: MeeshyControlSize.small)
-                            .background(
-                                RoundedRectangle(cornerRadius: MeeshyRadius.xs)
-                                    .fill(Color(hex: color).opacity(MeeshyOpacity.light))
-                            )
-                            .accessibilityHidden(true)
-                        Text(String(localized: "settings.security.biometric_unlock", defaultValue: "Déverrouiller par biométrie", bundle: .main))
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(theme.textPrimary)
-                    }
-                }
-                .tint(MeeshyColors.indigo500)
-                .padding(.horizontal, MeeshySpacing.mdPlus)
-                .padding(.bottom, MeeshySpacing.smPlus)
-            }
-        }
-        .sheet(isPresented: $showsEnableSheet) {
-            ConversationLockSheet(
-                mode: .enableBiometricUnlock,
-                conversationId: nil,
-                conversationName: String(localized: "settings.security.all_conversations", defaultValue: "toutes les conversations", bundle: .main),
-                onSuccess: {}
             )
             .environmentObject(theme)
         }

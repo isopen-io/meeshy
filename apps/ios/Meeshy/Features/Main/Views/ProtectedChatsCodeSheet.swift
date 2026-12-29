@@ -13,41 +13,56 @@ struct ProtectedChatsSettingsButton: View {
     }
 }
 
-/// **Comment on arrive aux chats protégés** (#26798) : en tirant la liste, ou par un code tapé dans la recherche. Le code
-/// se tape deux fois, puis se valide ; rien n'est posé avant.
 struct ProtectedChatsCodeSheet: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                ProtectedChatsAccessEditor(saysWhereToRecover: true, onDone: { dismiss() })
+                    .padding(MeeshySpacing.lg)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .navigationTitle(ConversationShelfCopy.protected)
+            .navigationBarTitleDisplayMode(.inline)
+        }
+        .meeshyGlassTone(.theme)
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+    }
+}
+
+/// **Comment on arrive aux chats protégés** (#26798) : en tirant la liste, ou par un code tapé dans la recherche. Le code
+/// se tape deux fois, puis se valide ; rien n'est posé avant. Le même réglage sert la roue dentée de leur liste et
+/// Réglages, Sécurité, derrière le code PIN principal.
+struct ProtectedChatsAccessEditor: View {
     private enum Field: Hashable {
         case first, second
     }
+
+    /// Dire où retirer un code oublié : inutile là où l'on y est déjà.
+    let saysWhereToRecover: Bool
+    let onDone: () -> Void
 
     @ObservedObject private var lockManager: ConversationLockManager
     @State private var draft = ProtectedChatsCodeDraft()
     @State private var isChoosing = false
     @State private var isRefused = false
     @FocusState private var focus: Field?
-    @Environment(\.dismiss) private var dismiss
 
-    init(lockManager: ConversationLockManager = .shared) {
+    init(lockManager: ConversationLockManager = .shared, saysWhereToRecover: Bool = false, onDone: @escaping () -> Void = {}) {
         self.lockManager = lockManager
+        self.saysWhereToRecover = saysWhereToRecover
+        self.onDone = onDone
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: MeeshySpacing.lg) {
-                    access
-                    if isChoosing { choice }
-                    if isChoosing || lockManager.asksProtectedCode { MeeshyNote(ProtectedChatsCodeCopy.forgotten) }
-                }
-                .padding(MeeshySpacing.lg)
-            }
-            .scrollDismissesKeyboard(.interactively)
-            .navigationTitle(ConversationShelfCopy.protected)
-            .navigationBarTitleDisplayMode(.inline)
+        VStack(alignment: .leading, spacing: MeeshySpacing.lg) {
+            access
+            if isChoosing { choice }
+            if saysWhereToRecover, isOn { MeeshyNote(ProtectedChatsCodeCopy.forgotten) }
         }
         .adaptiveOnChange(of: draft) { _, _ in isRefused = false }
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
     }
 
     private var access: some View {
@@ -113,7 +128,8 @@ struct ProtectedChatsCodeSheet: View {
             return
         }
         HapticFeedback.success()
-        dismiss()
+        isChoosing = false
+        onDone()
         FeedbackToastManager.shared.showSuccess(ProtectedChatsCodeCopy.done)
     }
 }
@@ -144,13 +160,7 @@ enum ProtectedChatsCodeCopy {
     static var confirm: String { String(localized: "common.confirm", defaultValue: "Confirmer", bundle: .main) }
     static var forgotten: String {
         String(localized: "conversation.protected.code.forgotten",
-               defaultValue: "Code oublié ? Réglages, Sécurité, « Modifier », puis ton code PIN principal.", bundle: .main)
-    }
-    static var remove: String {
-        String(localized: "conversation.protected.code.remove", defaultValue: "Retirer le code des chats protégés", bundle: .main)
-    }
-    static var removed: String {
-        String(localized: "conversation.protected.code.removed", defaultValue: "Code retiré : tire la liste deux fois pour voir ces chats", bundle: .main)
+               defaultValue: "Code oublié ? Réglages, Sécurité, « Gérer », puis ton code PIN principal.", bundle: .main)
     }
     static var done: String {
         String(localized: "conversation.protected.code.done", defaultValue: "Code activé : tape-le dans la recherche des chats", bundle: .main)
