@@ -650,6 +650,7 @@ function FeedPostVisual({
             preferredLanguages={languages}
             active={active}
             frame="page"
+            isRead
             authorName={model.author.name}
             {...(onOpenScene !== undefined ? { onOpen: openScene } : {})}
           />

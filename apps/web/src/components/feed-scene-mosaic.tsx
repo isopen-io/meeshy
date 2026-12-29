@@ -46,6 +46,7 @@ export function FeedSceneMosaic({ document, carrier, preferredLanguages, layout,
           preferredLanguages={preferredLanguages}
           active={false}
           frame="tile"
+          isRead
           overflow={tile.overflow}
           showCaption={tile.overflow === 0 && tileCarriesCaption(layout, tile.index, count)}
           captionWordLimit={captionWordLimit(layout, count, tile.width)}

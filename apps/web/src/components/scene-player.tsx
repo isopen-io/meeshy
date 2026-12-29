@@ -24,6 +24,7 @@ import { SceneObjectMedia } from './scene-object-media';
 import { SceneObjectPlace } from './scene-object-place';
 import { SceneObjectSticker } from './scene-object-sticker';
 import { SceneObjectText } from './scene-object-text';
+import { SceneReachContext, type SceneReach } from './scene-opening';
 
 /**
  * LE MOTEUR DE SCÈNE (#6898, #6901, D-79) — `ScenePlayer` rend UNE scène d'un
@@ -109,6 +110,10 @@ export type ScenePlayerProps = {
    * scène l'attend), `true` quand la lecture reprend. L'hôte y gèle SA barre
    * (le lecteur de story) et y montre l'attente. AJOUTÉ (D-11). */
   readonly onPlaybackProgressing?: (progressing: boolean) => void;
+  /** CE QUE LES OBJETS POSÉS FONT ICI (#25082, #26804, #26806) — s'ouvrir au
+   * toucher, compter leur impression, ou rien (défaut) : voir `SceneReach`.
+   * L'hôte qui couvre la scène d'un bouton la pose AU-DESSUS de lui dès `open`. */
+  readonly reach?: SceneReach;
 };
 
 /** Le rappel le plus RÉCENT d'un hôte, sans en faire une dépendance d'effet :
@@ -201,7 +206,7 @@ function SceneCanvas({
           case 'media':
             return <SceneObjectMedia key={object.id} object={object} carrier={carrier} playing={playing} muted={muted} clock={clock} seekClock={seekClock} />;
           case 'sticker':
-            return <SceneObjectSticker key={object.id} object={object} carrier={carrier} clock={clock} />;
+            return <SceneObjectSticker key={object.id} object={object} carrier={carrier} preferredLanguages={preferredLanguages} clock={clock} />;
           case 'place':
             return <SceneObjectPlace key={object.id} object={object} clock={clock} />;
           case 'drawing':
@@ -247,6 +252,7 @@ export default function ScenePlayer({
   onClock,
   onPlaybackProgressing,
   ghostOutsideWindow,
+  reach = 'none',
 }: ScenePlayerProps) {
   const scene = document.scenes[sceneIndex];
   const config = playerConfig(mode);
@@ -283,17 +289,19 @@ export default function ScenePlayer({
 
   const canvas = (
     <SceneGhostContext.Provider value={ghostOutsideWindow ?? null}>
-    <SceneCanvas
-      scene={scene}
-      carrier={carrier}
-      preferredLanguages={preferredLanguages}
-      playing={playing}
-      muted={isMuted}
-      servesLetterboxFill={servesLetterboxFill}
-      callbacks={callbacks}
-      clock={timed ? clock : null}
-      seekClock={clock}
-    />
+      <SceneReachContext.Provider value={reach}>
+        <SceneCanvas
+          scene={scene}
+          carrier={carrier}
+          preferredLanguages={preferredLanguages}
+          playing={playing}
+          muted={isMuted}
+          servesLetterboxFill={servesLetterboxFill}
+          callbacks={callbacks}
+          clock={timed ? clock : null}
+          seekClock={clock}
+        />
+      </SceneReachContext.Provider>
     </SceneGhostContext.Provider>
   );
 

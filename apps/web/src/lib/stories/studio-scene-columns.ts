@@ -101,8 +101,9 @@ export function studioRehearsal(choice: StudioEffectChoice, current: StudioTrans
   return after.opening === null && after.closing === null ? null : after;
 }
 
-/** Les actions qu'un objet touché offre — celles de son menu d'appui long. */
-export type StudioObjectActionId = 'edit' | 'raise' | 'lower' | 'duplicate' | 'set-background' | 'replace-background' | 'remove';
+/** Les actions qu'un objet touché offre — celles de son menu d'appui long.
+ * `restyle` (« Changer de style ») : un lien et une mention seulement. */
+export type StudioObjectActionId = 'edit' | 'restyle' | 'raise' | 'lower' | 'duplicate' | 'set-background' | 'replace-background' | 'remove';
 
 /** Sur quoi l'auteur agit — un outil ouvert l'emporte sur une sélection. */
 export type StudioTrailingFocus =

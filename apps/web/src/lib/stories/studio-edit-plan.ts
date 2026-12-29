@@ -1,10 +1,11 @@
 import type { CanvasV3 } from '@meeshy/shared/types/canvas-v3';
+import type { PostReferenceInput } from '@meeshy/shared/types/post-reference';
 
 import type { ChoosableAudience } from './publication-audience';
 import { studioPublishRefusal, type PublicationRefusal } from './publication-kind';
 import type { StudioDraft } from './studio';
-import type { StudioEditOrigin } from './studio-edit';
-import { studioPublishPlan, type SettledPage, type StudioPublication, type StudioPublishPlan } from './studio-publish';
+import type { StudioEditMentions, StudioEditOrigin } from './studio-edit';
+import { studioPublishPlan, type SettledPage, type StudioPinnedMention, type StudioPublication, type StudioPublishPlan } from './studio-publish';
 
 /**
  * **CE QU'UN « ENREGISTRER » ENVOIE** (#9317, miroir
@@ -44,6 +45,8 @@ export type StudioPostUpdateBody = {
   readonly removeMediaIds?: readonly string[];
   readonly mediaCaption?: Record<string, string>;
   readonly mediaAlt?: Record<string, string>;
+  /** La liste ENTIÈRE des personnes déclarées (#26805) — ne part que changée. */
+  readonly mentions?: readonly PostReferenceInput[];
 };
 
 export type StudioPostUpdate = {
@@ -71,6 +74,22 @@ function restricted(map: Record<string, string> | undefined, ids: readonly strin
   return Object.keys(kept).length === 0 ? undefined : kept;
 }
 
+/**
+ * **LES PERSONNES QUE L'ENREGISTREMENT REDÉCLARE** (#26805) — la passerelle
+ * REMPLACE la liste qu'on lui envoie : elle ne part que si un badge de la scène
+ * a paru ou disparu, avec toutes celles que la scène ne porte pas (une note, une
+ * mention discrète posées ailleurs). Une liste inconnue ne part jamais.
+ */
+function changedMentions(origin: StudioEditMentions | undefined, badges: readonly StudioPinnedMention[]): readonly PostReferenceInput[] | undefined {
+  if (origin === undefined) return undefined;
+  const now = badges.map((badge) => badge.userId);
+  const removed = origin.badges.filter((userId) => !now.includes(userId));
+  const added = badges.filter((badge) => !origin.badges.includes(badge.userId));
+  if (removed.length === 0 && added.length === 0) return undefined;
+  const kept = origin.declared.filter((mention) => !removed.includes(mention.userId));
+  return [...kept, ...added.filter((badge) => !kept.some((mention) => mention.userId === badge.userId))];
+}
+
 function updateBody(params: {
   readonly origin: StudioEditOrigin;
   readonly draft: StudioDraft;
@@ -86,6 +105,7 @@ function updateBody(params: {
   const visibility = draft.visibility !== null && draft.visibility !== origin.visibility ? draft.visibility : undefined;
   const mediaCaption = restricted(publication.mediaCaption, attached);
   const mediaAlt = restricted(publication.mediaAlt, attached);
+  const mentions = changedMentions(origin.mentions, publication.mentions ?? []);
   const commentsDisabled = draft.commentsDisabled === true;
   const commentsChanged = commentsDisabled !== (origin.commentsDisabled === true);
   return {
@@ -98,6 +118,7 @@ function updateBody(params: {
     ...(removed.length > 0 ? { removeMediaIds: removed } : {}),
     ...(mediaCaption !== undefined ? { mediaCaption } : {}),
     ...(mediaAlt !== undefined ? { mediaAlt } : {}),
+    ...(mentions !== undefined ? { mentions } : {}),
   };
 }
 

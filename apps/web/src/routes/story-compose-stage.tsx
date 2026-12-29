@@ -15,7 +15,8 @@ import type { StudioPlacement } from '@/routes/use-entity-image-placement';
  *  - le GLISSER le déplace, aimanté aux cibles d'iOS, avec le contour de la
  *    scène et les lignes magnétiques pendant le geste (#8413) ;
  *  - l'APPUI LONG (ou le clic droit au bureau) ouvre son menu d'actions ;
- *  - le DOUBLE-TAP ouvre son édition ;
+ *  - le DOUBLE-TAP ouvre son édition, ou change la forme d'un lien et d'une
+ *    mention (#26804, #26805) : l'hôte le décide (`onEdit`) ;
  *  - DEUX DOIGTS le pincent et le tournent (#8515, miroir `handlePinch` /
  *    `handleRotation` d'iOS) — l'objet sous le premier doigt, sinon sous le
  *    milieu des deux ;
