@@ -89,6 +89,9 @@ nonisolated struct ConversationListScope: Equatable, Sendable {
     var inKernel: Set<String> = []
     var showsProtected = false
 
+    /// Les chats rangés dans le Kernel à l'instant, pour un écran qui ne tient pas la liste.
+    @MainActor static func keptInKernel() -> Set<String> { ConversationLockManager.shared.kernelConversationIds }
+
     /// Ce que les autres écrans peuvent nommer : tout, sauf ce qui est rangé dans le Kernel (#26777).
     func nameable(_ conversations: [Conversation]) -> [Conversation] { conversations.filter { !inKernel.contains($0.id) } }
 

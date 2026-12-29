@@ -30,6 +30,7 @@ struct ProtectedChatsCodeSheet: View {
             } else {
                 ConversationLockSheet(mode: .openProtections, conversationId: nil, conversationName: "",
                                       onSuccess: {}, onMasterPin: { _ in isAuthorized = true })
+                    .environmentObject(ThemeManager.shared)
             }
         }
         .adaptiveOnChange(of: scenePhase) { _, phase in if phase == .background { dismiss() } }

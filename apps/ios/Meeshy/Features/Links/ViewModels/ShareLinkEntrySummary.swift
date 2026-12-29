@@ -3,6 +3,18 @@ import MeeshySDK
 
 // MARK: - Les entrées d'un lien de partage (planche `Lien-Partage`, #18871)
 
+extension MyShareLink {
+    /// La conversation où mène le lien, telle qu'on peut la nommer : rangée dans le Kernel, elle ne se nomme pas (#26777). Un
+    /// lien gardé d'une version antérieure n'en dit pas l'identifiant ; il se tait alors dès que le Kernel tient un chat.
+    nonisolated func namedConversation(keptInKernel: Set<String>) -> ShareLinkConversationSummary? {
+        guard let conversation else {
+            return keptInKernel.isEmpty ? conversationTitle.map { ShareLinkConversationSummary(id: "", title: $0) } : nil
+        }
+        guard !keptInKernel.contains(conversation.id) else { return nil }
+        return ShareLinkConversationSummary(id: conversation.id, title: conversation.title ?? conversationTitle, avatar: conversation.avatar)
+    }
+}
+
 /// La jauge des entrées : combien sont entrés, sur combien de places. Sans limite, il n'y a ni part ni reste.
 nonisolated struct ShareLinkEntryQuota: Equatable, Sendable {
     let used: Int

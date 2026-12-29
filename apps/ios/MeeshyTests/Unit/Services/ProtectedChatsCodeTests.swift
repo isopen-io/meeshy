@@ -150,6 +150,22 @@ final class ProtectedChatsCodeTests: XCTestCase {
         XCTAssertTrue(code.contains("if phase == .background { dismiss() }"))
     }
 
+    /// La feuille se présente seule, sans rien recevoir de l'écran qui l'ouvre : le pavé du code PIN principal quand un code
+    /// existe, le réglage sinon.
+    func test_theGear_opensOnItsOwn_withAndWithoutACode() {
+        let sut = makeSUT()
+        sut.setMasterPin("123456")
+        let free = RenderedScreen(ProtectedChatsCodeSheet(lockManager: sut))
+        XCTAssertTrue(free.says(ProtectedChatsCodeCopy.access))
+        free.dismount()
+
+        sut.setProtectedCode("nuage")
+        let guarded = RenderedScreen(ProtectedChatsCodeSheet(lockManager: sut))
+        defer { guarded.dismount() }
+        XCTAssertTrue(guarded.labels.contains("5"), "le pavé")
+        XCTAssertFalse(guarded.says(ProtectedChatsCodeCopy.access))
+    }
+
     /// Posé depuis les Réglages, il doit atteindre la liste restée derrière.
     func test_setProtectedCode_isAnnounced() {
         let center = NotificationCenter(), sut = makeSUT(center: center)

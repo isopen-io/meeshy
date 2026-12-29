@@ -251,6 +251,8 @@ final class WidgetDataManager: NotificationWidgetSink {
         self.stagingDirectoriesOverride = stagingDirectories
         contentLockObservation = contentLockChanges
             .publisher(for: .conversationContentLocksDidChange)
+            // Un Kernel de nouveau servi retire ses chats du partage.
+            .merge(with: contentLockChanges.publisher(for: GatewayCapabilityMemory.didChange))
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.republishForContentLocks() }
     }

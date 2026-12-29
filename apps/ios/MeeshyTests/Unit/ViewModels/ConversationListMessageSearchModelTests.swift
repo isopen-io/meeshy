@@ -137,6 +137,23 @@ final class ConversationListMessageSearchModelTests: XCTestCase {
         XCTAssertFalse(sut.showsSection)
     }
 
+    /// Hors réseau, « Chercher plus loin » reste offert : « Aucun résultat » serait faux, et rien ne rejouerait le geste.
+    func test_whenACodeIsSet_aFailedGesture_canBeMadeAgain() async {
+        let (sut, search) = makeSUT(holdsServer: { true })
+        search.remoteResult = .failed("panne")
+        await sut.run(query: "soleil4")
+        await sut.searchFurther()
+        XCTAssertTrue(sut.offersFurther)
+        XCTAssertTrue(sut.showsSection)
+        XCTAssertFalse(sut.isSearching)
+
+        search.remoteResult = .served([makeResult(id: "m2", at: 20)])
+        await sut.searchFurther()
+
+        XCTAssertEqual(sut.results.map(\.id), ["m2"])
+        XCTAssertFalse(sut.offersFurther)
+    }
+
     func test_loadMore_followsTheCursor_untilTheServerHasNoMore() async {
         let (sut, search) = makeSUT()
         search.remoteResult = GlobalSearchLeg(items: [makeResult(id: "m3", at: 30)], failure: nil, nextCursor: "c1")

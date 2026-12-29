@@ -136,6 +136,8 @@ final class ConversationListMessageSearchModel: ObservableObject {
         guard !Task.isCancelled else { return }
         if remote.failure == nil { remember(remote.items, nextCursor: remote.nextCursor, for: query) }
         serve(remote: remote.items, nextCursor: remote.nextCursor, walks: showsSomething(remote.items))
+        // Une panne ne consomme pas le geste : rien ne le rejouerait.
+        isHeld = asksServer && remote.failure != nil
     }
 
     /// La page suivante, au défilement ou au geste. Un échec garde ce qui est à
