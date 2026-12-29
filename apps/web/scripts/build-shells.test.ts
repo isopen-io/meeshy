@@ -387,6 +387,16 @@ describe('Info.plist RÉSOUT sa version, il ne la porte pas (miroir de BundleVer
     expect(violations.length).toBeGreaterThan(0);
     expect(violations.some((v) => v.includes('CFBundleVersion'))).toBe(true);
   });
+
+  test('le plist RÉEL déclare NSCameraUsageDescription, non vide, pour un appel vidéo (#6382)', () => {
+    const plist = readFileSync(REAL_INFO_PLIST_PATH, 'utf8');
+    const match = /<key>NSCameraUsageDescription<\/key>\s*<string>([^<]*)<\/string>/.exec(plist);
+    expect(match).not.toBeNull();
+    const description = match?.[1]?.trim() ?? '';
+    expect(description.length).toBeGreaterThan(0);
+    expect(description).toMatch(/appel/i);
+    expect(description).toMatch(/vid[ée]o/i);
+  });
 });
 
 describe('resolveShellBuildNumber — UNE source, jamais deux (D-45)', () => {
