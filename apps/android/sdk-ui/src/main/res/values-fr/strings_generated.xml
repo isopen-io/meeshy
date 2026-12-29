@@ -219,6 +219,16 @@
     <string name="contacts_phonebook_write">Lui écrire</string>
     <string name="contacts_skeleton_loading">Chargement en cours</string>
     <string name="contacts_tab_prefix">Onglet</string>
+    <plurals name="content_card_a11y_comments">
+        <item quantity="one">%1$d commentaire</item>
+        <item quantity="many">%1$d commentaires</item>
+        <item quantity="other">%1$d commentaires</item>
+    </plurals>
+    <plurals name="content_card_a11y_likes">
+        <item quantity="one">%1$d j\'aime</item>
+        <item quantity="many">%1$d j\'aime</item>
+        <item quantity="other">%1$d j\'aime</item>
+    </plurals>
     <string name="content_card_a11y_open">Ouvre le contenu</string>
     <string name="content_card_a11y_post_by">Publication de %1$s</string>
     <string name="content_card_a11y_reel_by">Réel de %1$s</string>
@@ -568,6 +578,8 @@
     <string name="retouch_tool_sound">Son</string>
     <string name="retouch_tool_text">Texte</string>
     <string name="retouch_tool_trim">Couper</string>
+    <string name="scene_open_link">Ouvrir le lien</string>
+    <string name="scene_open_profile">Ouvrir le profil</string>
     <string name="skeleton_feed_post_loading">Chargement d\'une publication</string>
     <string name="skeleton_profile_loading">Chargement du profil</string>
     <string name="skeleton_stories_loading">Chargement des stories</string>
@@ -577,6 +589,8 @@
     <string name="sticker_flat_chip_duo">Duo</string>
     <string name="sticker_flat_chip_gif">GIF</string>
     <string name="sticker_flat_chip_instant">Instant</string>
+    <string name="sticker_flat_chip_link">Lien</string>
+    <string name="sticker_flat_chip_mention">Mention</string>
     <string name="sticker_flat_chip_normal">Normal</string>
     <string name="sticker_flat_chips_label">Types de stickers</string>
     <string name="sticker_flat_filter_all">Toutes les catégories</string>
@@ -594,6 +608,11 @@
     <string name="sticker_instant_field_heure">Heure</string>
     <string name="sticker_instant_field_lieu">Lieu</string>
     <string name="sticker_instant_field_meteo">Météo</string>
+    <string name="sticker_link_field_a11y">Adresse du lien</string>
+    <string name="sticker_link_placeholder">Collez ou tapez une adresse…</string>
+    <string name="sticker_link_refused">Seules les adresses web (https) se posent sur la scène</string>
+    <string name="sticker_link_specimen_host">votre-lien.com</string>
+    <string name="sticker_link_specimen_title">Le titre de la page</string>
     <string name="sticker_ref_media_unavailable">GIF indisponible</string>
     <string name="sticker_sheet_close">Fermer</string>
     <string name="sticker_sheet_instants_hint">Ce que vous écrivez s’affiche sur le sticker</string>
@@ -625,6 +644,13 @@
     <string name="sticker_sheet_tab_shop">Boutique</string>
     <string name="sticker_sheet_tab_smileys">Smileys</string>
     <string name="sticker_sheet_unpin">Retirer des favoris</string>
+    <string name="sticker_template_link_button">Bouton de lien</string>
+    <string name="sticker_template_link_card">Carte de lien</string>
+    <string name="sticker_template_link_dark">Lien sur fond sombre</string>
+    <string name="sticker_template_link_note">Lien sur une note</string>
+    <string name="sticker_template_link_outline">Lien en contour</string>
+    <string name="sticker_template_link_pill">Pastille de lien</string>
+    <string name="sticker_text_is_link">C\'est un lien : choisissez sa forme</string>
     <string name="story_sticker_a11y">Autocollant %1$s</string>
     <string name="story_sticker_title">Stickers</string>
     <string name="story_voiceRecorder_fromFiles">Fichiers</string>

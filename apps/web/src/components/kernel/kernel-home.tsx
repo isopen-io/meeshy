@@ -9,7 +9,6 @@ import { MeeshyChipRow } from '@/components/kit/meeshy-chip-row';
 import { MeeshyMedallion } from '@/components/kit/meeshy-medallion';
 import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import type { KernelKey, KernelText } from '@/lib/i18n-kernel';
-import type { KernelAddingQueue } from '@/lib/kernel/kernel-adding';
 import type { KernelChatsDoor, KernelChatsPlace } from '@/lib/kernel/kernel-chats-door';
 import type { KernelProblem } from '@/lib/kernel/kernel-laws';
 import { listingProblem, recentsOf, type KernelEntry, type KernelLibraryState } from '@/lib/kernel/kernel-library';
@@ -24,6 +23,7 @@ import type { KernelFolder } from '@/lib/kernel/kernel-wire';
 import { useDisplayLanguages } from '@/lib/view/use-display-languages';
 import { useHoldOrTap } from '@/lib/view/use-hold-or-tap';
 
+import { AddingList } from './kernel-adding-list';
 import { BookmarkCell, useLiveLinks } from './kernel-bookmarks';
 import { KernelFolderDoor } from './kernel-gate';
 import { keptLine, KeptGroups } from './kernel-kept-list';
@@ -33,6 +33,7 @@ import { CARD, CATEGORY_GLYPHS, DetailLine, FOCUS, INK, INK_2, LoadProblem, prob
 import { NextPage, useKernelWindow } from './kernel-paging';
 import { KernelVaultReveal } from './kernel-vault-door';
 import { KernelViewer } from './kernel-viewer';
+import type { KernelReading } from './use-kernel-reading';
 
 export function Thumbnail({ entry }: { readonly entry: KernelEntry }) {
   const url = useThumbnailUrl(entry.manifest.thumbnail);
@@ -107,36 +108,6 @@ export function RowCell({ entry, rank, onPress, onHold, line }: CellProps & { re
         {rankSaid(text, rank) === null ? null : <span className="sr-only">{rankSaid(text, rank)}</span>}
       </span>
     </Row>
-  );
-}
-
-/** Ce qui n'est pas encore rangé : en route, en attente d'un dossier, ou en échec et on le reprend. */
-function AddingList({ adding }: { readonly adding: KernelAddingQueue }) {
-  const text = useKernelText();
-  const list = useStore(adding.store);
-  if (list.length === 0) return null;
-  return (
-    <section aria-label={text.say('kernel.web.adding')} className="grid gap-2">
-      {list.map(({ incoming, state }) => (
-        <div key={incoming.clientItemId} data-kernel-adding={state.kind} className="flex flex-wrap items-center gap-x-3 rounded-card px-4 py-2" style={CARD}>
-          {state.kind === 'sending' ? <MeeshyProgressRing progress={state.fraction} label={text.say('kernel.web.sending')} diameter={28} tint={{ solid: 'var(--color-ios-brand)' }} /> : null}
-          <span className="grid min-w-0 flex-1 basis-48">
-            <span dir="auto" className="truncate text-body" style={INK}>
-              {incoming.name}
-            </span>
-            <span className="text-caption" role={state.kind === 'failed' ? 'alert' : undefined} style={state.kind === 'failed' ? { color: 'var(--color-error)' } : INK_2}>
-              {state.kind === 'failed' ? problemText(text, state.problem) : text.say(state.kind === 'waiting' ? 'kernel.web.waiting' : 'kernel.web.sending')}
-            </span>
-          </span>
-          {state.kind === 'sending' ? null : (
-            <span className="ms-auto flex flex-wrap justify-end">
-              {state.kind === 'failed' ? <TextButton onClick={() => adding.retry(incoming.clientItemId)}>{text.say('kernel.retry')}</TextButton> : null}
-              <TextButton onClick={() => adding.discard(incoming.clientItemId)}>{text.say('kernel.web.discard')}</TextButton>
-            </span>
-          )}
-        </div>
-      ))}
-    </section>
   );
 }
 
@@ -286,6 +257,8 @@ function useDeletion(vault: KernelVault, { onProblem, onStart, onDone }: { reado
 export type KernelHomeProps = {
   readonly vault: KernelVault;
   readonly session: KernelSession;
+  /** Ce qu'on vient de choisir et que l'appareil lit encore. */
+  readonly reading: readonly KernelReading[];
   readonly landing: KernelLanding | null;
   readonly linkReader: KernelLinkReader;
   readonly chats: KernelChatsDoor;
@@ -296,7 +269,7 @@ export type KernelHomeProps = {
   readonly onOpenConversation: (place: KernelChatsPlace) => void;
 };
 
-export function KernelHome({ vault, session, landing, linkReader, chats, onAdd, onProblem, onViewing, onOpenLink, onOpenConversation }: KernelHomeProps) {
+export function KernelHome({ vault, session, reading, landing, linkReader, chats, onAdd, onProblem, onViewing, onOpenLink, onOpenConversation }: KernelHomeProps) {
   const text = useKernelText();
   const root = useRef<HTMLDivElement>(null);
   const { selection, rankOf, toggle, hold, start, clear } = useSelection();
@@ -350,7 +323,7 @@ export function KernelHome({ vault, session, landing, linkReader, chats, onAdd, 
     <div ref={root} tabIndex={-1} role="group" aria-label={text.say('kernel.title')} className={`mx-auto grid w-full max-w-5xl gap-4 py-2 ${QUIET_FOCUS}`} style={BELOW_TABS} data-kernel-home={tab}>
       <KernelTabs tab={tab} tabs={tabs} onTab={change} />
       <KernelLeftoverNotice session={session} />
-      <AddingList adding={session.adding} />
+      <AddingList adding={session.adding} reading={reading} />
       {closed !== null ? (
         <KernelFolderDoor key={closed} vault={vault} category={closed} />
       ) : (

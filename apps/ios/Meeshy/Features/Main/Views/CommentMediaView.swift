@@ -83,7 +83,7 @@ private struct CommentAttachmentTile: View {
 
     var body: some View {
         ComposerAttachmentTile(
-            thumbnail: thumbnail,
+            thumbnail: shownThumbnail,
             art: art,
             tint: attachment.thumbnailColor,
             typeGlyph: attachment.type.glyph,
@@ -95,6 +95,7 @@ private struct CommentAttachmentTile: View {
             onRemove: onRemove
         )
         .offeringKernel(keepInKernel)
+        .saying(isPreparing ? preparation.stage.spokenLabel : nil)
         .contextMenu {
             KernelKeepMenuButton(action: keepInKernel)
             Button(role: .destructive, action: onRemove) {
@@ -104,7 +105,7 @@ private struct CommentAttachmentTile: View {
                 )
             }
         } preview: {
-            PendingAttachmentPreview(kind: AttachmentQuickLookPreview.Kind(attachment.type), fileURL: fileURL, thumbnail: thumbnail,
+            PendingAttachmentPreview(kind: AttachmentQuickLookPreview.Kind(attachment.type), fileURL: fileURL, thumbnail: thumbnail ?? attachment.preview,
                                      facts: AttachmentCardFacts(attachment), accentColor: attachment.thumbnailColor)
         }
         .task(id: fileURL) {
@@ -112,10 +113,21 @@ private struct CommentAttachmentTile: View {
         }
     }
 
-    /// Le dessin d'une pièce sans vignette : la lecture en cours d'un fichier
+    private var isPreparing: Bool { CommentAttachmentIntake.isLoading(attachment) }
+    private var preparation: ComposerPiecePreparation { attachment.preparation ?? ComposerPiecePreparation() }
+
+    /// La vignette lue dans le fichier, et le temps de la lire celle de la source : la tuile ne se vide pas.
+    private var shownThumbnail: UIImage? {
+        isPreparing ? nil : thumbnail ?? attachment.preview
+    }
+
+    /// Le dessin d'une pièce sans vignette : la préparation en cours d'un fichier
     /// qui n'est pas encore là, l'onde d'un son.
     private var art: AnyView? {
-        if fileURL == nil { return AnyView(ComposerAttachmentLoadingArt(tint: attachment.thumbnailColor)) }
+        if isPreparing {
+            return AnyView(ComposerAttachmentLoadingArt(tint: attachment.thumbnailColor, preview: attachment.preview,
+                                                        preparation: preparation))
+        }
         if attachment.type == .voice { return AnyView(ComposerAudioTileArt(tint: attachment.thumbnailColor)) }
         return nil
     }

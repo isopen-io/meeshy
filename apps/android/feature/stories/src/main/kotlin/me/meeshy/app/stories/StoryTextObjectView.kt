@@ -58,6 +58,8 @@ data class StoryTextObjectView(
     /** The published box ([StoryTextObject.frameShape] & co.), iOS `StoryTextLayer`'s — shape, padding scale and ring. */
     val frame: StoryTextFrame = StoryTextFrame(),
     val zIndex: Int = 0,
+    /** The person a mention names ([StoryTextObject.referenceUserId], #26805) ; `null` — any other text. */
+    val referenceUserId: String? = null,
 ) {
     /** One design pixel on a scene [canvasWidthPx] wide, carrying the object's laid-out scale — the frame's unit. */
     fun framePxPerDesign(canvasWidthPx: Float): Float = StoryTextMetrics.pxPerDesign(renderScale, canvasWidthPx)
@@ -213,5 +215,6 @@ object StoryTextObjectProjection {
                 borderWidth = textObject.frameBorderWidth,
                 borderColor = textObject.frameBorderColor,
             ),
+            referenceUserId = textObject.referenceUserId,
         )
 }

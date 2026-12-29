@@ -282,6 +282,7 @@ const frKernel = {
   'kernel.web.addIntro': 'Touche « Ajouter », puis choisis une photo, une vidéo, un son ou un document.',
   'kernel.web.add': 'Ajouter',
   'kernel.web.adding': 'À ranger',
+  'kernel.web.reading': 'Préparation',
   'kernel.web.waiting': 'Attend que le dossier s’ouvre',
   'kernel.web.sending': 'Chiffrement et envoi',
   'kernel.web.discard': 'Ne pas garder',

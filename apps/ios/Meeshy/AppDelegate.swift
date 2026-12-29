@@ -71,15 +71,14 @@ class AppDelegate: NSObject, UIApplicationDelegate {
             ProtectedContentSnapshotVeil.shared.install()
             ContentCaptureReporter.shared.install() // #9617 — une capture d'un contenu qui disparaît s'annonce
             SocialEventsV2Reporter.installHub() // #10499 — les événements v2 émis par le SDK rejoignent la file de l'app
+            SceneContentCards.provider = SceneContentCardProvider.shared // #26806 — la scène montre la carte des publications citées
             AnalyticsConsentStanding.installOnCountingBatches() // #10552 — le lot de comptage déclare le même consentement que le lot v2
             DeletedAccountRetirement.shared.install() // #10482 — un compte supprimé quitte l'appareil, avec son jeu
             MeeshyMetricsSubscriber.shared.register()
             AnalyticsManager.shared.syncCollectionState()
             // P1.5 — surface DependencyContainer boot diagnostics now that
-            // the crash reporter is wired. The container no longer crashes
-            // on a corrupted SQLite file but it does need to tell us when
-            // it recovered, so the issue is investigated rather than
-            // silently swept under the rug.
+            // the crash reporter is wired: a corrupted SQLite file no longer
+            // crashes the container, but its recovery must be reported.
             Self.reportDependencyContainerDiagnostics(
                 DependencyContainer.shared.initDiagnostics,
                 reporter: crashReporter

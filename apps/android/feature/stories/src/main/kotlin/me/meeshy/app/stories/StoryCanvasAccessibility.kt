@@ -18,8 +18,8 @@ import me.meeshy.ui.accessibility.AccessibilityAnnouncer
 /**
  * Ce que le canvas de lecture DIT et FAIT à TalkBack (iOS `StoryCanvasAccessibility` + les actions du canvas) : un seul
  * élément qui porte le contenu (position, auteur, textes du Prisme, stickers, transcription) et des actions nommées —
- * suivante, précédente, pause, plein écran, fermeture —, pour qu'aucun geste ne dépende d'un glissé ou d'un toucher
- * de zone. Les segments sont ceux que l'écran montre : [StorySlideView.text] et les objets texte sont déjà résolus par le Prisme.
+ * suivante, précédente, pause, plein écran, fermeture, et chaque lien, mention ou publication à ouvrir —, pour qu'aucun
+ * geste ne dépende d'un glissé ou d'un toucher de zone. Les segments sont ceux que l'écran montre : [StorySlideView.text] et les objets texte sont déjà résolus par le Prisme.
  */
 internal class StoryCanvasA11yActions(
     val onNext: () -> Unit,
@@ -43,10 +43,7 @@ internal fun Modifier.storyCanvasAccessibility(
     val position = stringResource(R.string.story_viewer_a11y_position, index + 1, count)
     val by = authorName.takeIf { it.isNotBlank() }?.let { stringResource(R.string.story_viewer_a11y_author, it) }
     val spokenTranscript = transcript?.takeIf { it.isNotBlank() }?.let { stringResource(R.string.story_viewer_a11y_transcript, it.trim()) }
-    val stickerNamed = R.string.composer_scene_a11y_sticker_named
-    val stickerLabels = slide.stickers.mapNotNull { sticker ->
-        sticker.emoji.takeIf { it.isNotBlank() }?.let { stringResource(stickerNamed, it) }
-    }
+    val stickerLabels = slide.stickers.mapNotNull { sticker -> spokenSticker(sticker) }
     val texts = slide.textObjects.map { it.text }.ifEmpty { listOf(slide.text) }
     val label = remember(position, by, texts, stickerLabels, spokenTranscript) {
         StoryCanvasAccessibility.label(position, by, texts, stickerLabels, spokenTranscript)
@@ -57,6 +54,7 @@ internal fun Modifier.storyCanvasAccessibility(
     val pause = stringResource(if (paused) R.string.story_a11y_resume else R.string.story_a11y_pause)
     val screen = stringResource(if (fullscreen) R.string.stories_viewer_fullscreen_exit else R.string.stories_viewer_fullscreen_enter)
     val close = stringResource(R.string.stories_viewer_close)
+    val opened = storyOpeningActions(slide)
     return clearAndSetSemantics {
         contentDescription = label
         stateDescription = hint
@@ -66,7 +64,7 @@ internal fun Modifier.storyCanvasAccessibility(
             CustomAccessibilityAction(pause) { actions.onTogglePause(); true },
             CustomAccessibilityAction(screen) { actions.onToggleFullscreen(); true },
             CustomAccessibilityAction(close) { actions.onClose(); true },
-        )
+        ) + opened
     }
 }
 

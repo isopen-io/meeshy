@@ -432,9 +432,14 @@ describe('GET /posts/nearby/density', () => {
     expect(res.headers.etag).toBeDefined();
   });
 
-  /** `/posts/nearby` (la liste) ne reçoit AUCUN filtre d'auteur dans `$geoNear` : son filtre reste à la relecture. */
-  it('test_nearby_listGeoNearQuery_isUntouchedByTheDensityBlockFilter', async () => {
-    const user = withBlockRawRead({ findUnique: jest.fn(async () => ({ blockedUserIds: ['aaaaaaaaaaaaaaaaaaaaaaaa'] })), findMany: jest.fn(async () => []) });
+  /**
+   * Sans `q`, la liste écarte l'auteur séparé (et sa copie) DANS `$geoNear` :
+   * filtrés à la seule relecture, après `$skip`/`$limit`, la page se
+   * raccourcirait et `hasMore` dirait qu'ils ont publié.
+   */
+  it('test_nearby_listGeoNearQuery_excludesSeparatedAuthorsWithoutSearch', async () => {
+    const bloque = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+    const user = withBlockRawRead({ findUnique: jest.fn(async () => ({ blockedUserIds: [bloque] })), findMany: jest.fn(async () => []) });
     const runCommandRaw = jest.fn<(cmd: unknown) => Promise<unknown>>().mockResolvedValue({ cursor: { firstBatch: [] } });
     await (await buildApp({ $runCommandRaw: runCommandRaw, user, post: { findMany: jest.fn() } })).inject({
       method: 'GET', url: `/posts/nearby?lat=${PARIS.lat}&lng=${PARIS.lng}&radiusKm=5`,
@@ -442,7 +447,8 @@ describe('GET /posts/nearby/density', () => {
 
     const cmd = runCommandRaw.mock.calls[0][0] as { pipeline: Array<Record<string, unknown>> };
     const query = (cmd.pipeline[0].$geoNear as { query: Record<string, unknown> }).query;
-    expect(Object.keys(query)).not.toContain('authorId');
+    expect(query.authorId).toEqual({ $nin: [{ $oid: bloque }] });
+    expect(query.snapshotAuthorId).toEqual({ $nin: [{ $oid: bloque }] });
   });
 
   it('test_nearbyDensity_queriesPublicVisibilityOnly_andExcludesExpired', async () => {

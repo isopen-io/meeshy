@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { renderStudioRetouchVideo, retouchedVideoFileName, type StudioRetouchVideoDeps } from './studio-retouch-video';
+import { playedFraction, renderStudioRetouchVideo, retouchedVideoFileName, type StudioRetouchVideoDeps } from './studio-retouch-video';
 import { emptyStudioPage, type StudioPage, type StudioVisualAsset } from './studio-page';
 import { IDENTITY_POSE } from './studio-pose';
 
@@ -49,7 +49,7 @@ function bench(frames = 3) {
       },
       play: async (onFrame, window) => {
         journal.push(window === null ? 'play' : `play:${window.start}-${window.end}`);
-        Array.from({ length: frames }).forEach(() => onFrame());
+        Array.from({ length: frames }).forEach((_, index) => onFrame((index + 1) / frames));
       },
       release: () => journal.push('release'),
     }),
@@ -78,6 +78,19 @@ describe('renderStudioRetouchVideo', () => {
     await renderStudioRetouchVideo({ ...emptyStudioPage('p', 't', 'fr'), background: video({ trim: { start: 2, end: 5 } }) }, deps);
     expect(journal).toContain('play:2-5');
     expect(journal.indexOf('seek:2')).toBeLessThan(journal.findIndex((entry) => entry.startsWith('record:')));
+  });
+
+  test('#26812 — la part rendue suit la lecture ; une durée inconnue n’en invente aucune', async () => {
+    const { deps } = bench(4);
+    const seen: number[] = [];
+    await renderStudioRetouchVideo({ ...emptyStudioPage('p', 't', 'fr'), background: video() }, deps, (fraction) => seen.push(fraction));
+    expect(seen).toEqual([0.25, 0.5, 0.75, 1]);
+
+    expect(playedFraction({ currentTime: 3, duration: 12 }, null)).toBe(0.25);
+    expect(playedFraction({ currentTime: 3, duration: 12 }, { start: 2, end: 6 })).toBe(0.25);
+    expect(playedFraction({ currentTime: 9, duration: 12 }, { start: 2, end: 6 })).toBe(1);
+    expect(playedFraction({ currentTime: 3, duration: Number.POSITIVE_INFINITY }, null)).toBeNull();
+    expect(playedFraction({ currentTime: 0, duration: Number.NaN }, null)).toBeNull();
   });
 
   test('une vidéo MUETTE part sans piste audio (#9136)', async () => {

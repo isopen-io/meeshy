@@ -81,6 +81,7 @@ import { useMentionField } from '@/lib/view/use-mention-field';
 import { enterKeyIntent } from '@/lib/view/ime-enter';
 import { useWindowFileDrop } from '@/lib/view/use-window-file-drop';
 import { ComposerDropVeil } from './composer-drop-veil';
+import { OpeningVeil, PendingTilesOpening } from './piece-opening';
 import { handleComposerPaste } from './composer-paste';
 import { useOwnMedia } from './composer-own-media';
 import { usePollComposer } from './composer-poll';
@@ -114,7 +115,13 @@ import { registerBuiltStickerSender } from '@/lib/stickers/sticker-build-request
  * `ComposerTray` ne fait que le RENDRE.
  */
 
-const ComposerTray = lazy(() => import('./composer-tray'));
+const loadComposerTray = () => import('./composer-tray');
+const ComposerTray = lazy(loadComposerTray);
+
+/** Le plateau arrive pendant qu'on écrit ou qu'on survole avec un fichier, jamais avec l'écran. */
+const warmComposerTray = (): void => {
+  loadComposerTray().catch(() => undefined);
+};
 /** La caméra de la barre (#9123) — le studio viseur armé, chargé à la demande. */
 const ComposerCapture = lazy(() => import('./composer-retouch').then((m) => ({ default: m.ComposerCapture })));
 
@@ -555,6 +562,9 @@ export const Composer = memo(function Composer({
       : `${plusAction}, ${translate(uiLanguage, pending.length === 1 ? 'composer.attach.count.one' : 'composer.attach.count.other', { count: String(pending.length) })}`;
 
   const fileHovering = useWindowFileDrop((files) => addFiles(files, 'imported'));
+  useEffect(() => {
+    if (fileHovering) warmComposerTray();
+  }, [fileHovering]);
 
   /**
    * LA TUILE « CONTACT » (#8242) — la fiche CHOISIE devient une carte
@@ -756,7 +766,7 @@ export const Composer = memo(function Composer({
           champ et le bord de l'écran. */}
       <ComposerBand>
         {showAbove ? (
-          <Suspense fallback={null}>
+          <Suspense fallback={<PendingTilesOpening pending={pending} />}>
             <ComposerTray
               variant="above"
               pending={pending}
@@ -808,7 +818,7 @@ export const Composer = memo(function Composer({
 
       {capturing
         ? createPortal(
-            <Suspense fallback={null}>
+            <Suspense fallback={<OpeningVeil onCancel={() => setCapturing(false)} />}>
               <ComposerCapture
                 onCancel={() => setCapturing(false)}
                 onDone={(file) => {
@@ -858,6 +868,7 @@ export const Composer = memo(function Composer({
             enterKeyHint="send"
             value={text}
             onFocus={() => {
+              warmComposerTray();
               setFocused(true);
               mention.onFocus();
             }}

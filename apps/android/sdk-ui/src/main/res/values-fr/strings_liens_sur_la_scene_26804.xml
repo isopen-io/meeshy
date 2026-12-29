@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="scene_open_publication">Ouvrir la publication</string>
+    <string name="sticker_publication_placeholder">Collez l\'adresse d\'une publication Meeshy…</string>
+    <string name="sticker_publication_refused">Cette adresse n\'ouvre aucune publication Meeshy</string>
+</resources>

@@ -27,6 +27,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -57,6 +58,9 @@ import me.meeshy.ui.component.viewer.ViewerDialog
 import me.meeshy.ui.component.viewer.viewerDialogProperties
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
+import me.meeshy.ui.story.LocalSceneCardReading
+import me.meeshy.ui.story.SceneReading
+import me.meeshy.ui.story.sceneReading
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
 
@@ -136,6 +140,7 @@ private fun PostScenePager(scenes: FeedPostScenes, live: Boolean, muted: Boolean
                             accentHex = scenes.accentHex,
                             live = SceneMosaicLayout.plays(elected = live, page = page, currentPage = current, moves = moves),
                             muted = muted,
+                            reading = sceneReading(opens = page == current, isOnScreen = page == current),
                             modifier = Modifier.fillMaxSize(),
                         )
                     }
@@ -219,7 +224,10 @@ private fun SceneTile(scenes: FeedPostScenes, tile: MosaicTile, box: DpSize, mut
             .clickable(onClickLabel = label) { onOpen(tile.index) },
     ) {
         SceneTileFrame(focus = scenes.frames.getOrNull(tile.index)?.focus, modifier = Modifier.fillMaxSize()) {
-            SceneSurface(item = item, accentHex = scenes.accentHex, live = false, muted = muted, modifier = Modifier.fillMaxSize())
+            SceneSurface(
+                item = item, accentHex = scenes.accentHex, live = false, muted = muted,
+                reading = sceneReading(opens = false), modifier = Modifier.fillMaxSize(),
+            )
         }
         scenes.captionAt(tile.index, tile.width, tile.overflow)?.let { caption ->
             FeedMediaCaption(text = caption, maxLines = CAPTION_LINES, modifier = Modifier.align(Alignment.BottomStart))
@@ -243,12 +251,25 @@ private fun SceneTile(scenes: FeedPostScenes, tile: MosaicTile, box: DpSize, mut
     }
 }
 
-/** La scène peinte par le moteur que l'application fournit, remplissant son cadre, sur le sol de son auteur (#14223). */
+/**
+ * La scène peinte par le moteur que l'application fournit, remplissant son cadre, sur le sol de son auteur (#14223). [reading] :
+ * la page montrée ouvre ses liens, ses mentions et ses publications, le reste de la carte mène au plein écran ; une tuile compte
+ * les publications qu'elle montre sans rien ouvrir.
+ */
 @Composable
-private fun SceneSurface(item: StoryItem, accentHex: String?, live: Boolean, muted: Boolean, modifier: Modifier) {
+private fun SceneSurface(
+    item: StoryItem,
+    accentHex: String?,
+    live: Boolean,
+    muted: Boolean,
+    reading: SceneReading?,
+    modifier: Modifier,
+) {
     val renderer = LocalPostSceneCardRenderer.current
-    Box(modifier) {
-        renderer?.invoke(item, accentHex, live, muted, Modifier.fillMaxSize())
+    CompositionLocalProvider(LocalSceneCardReading provides reading) {
+        Box(modifier) {
+            renderer?.invoke(item, accentHex, live, muted, Modifier.fillMaxSize())
+        }
     }
 }
 

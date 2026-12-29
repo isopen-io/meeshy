@@ -41,6 +41,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import java.util.Locale
+import me.meeshy.sdk.model.scene.SceneLink
+import me.meeshy.sdk.model.scene.SceneLinkStyle
 import me.meeshy.sdk.model.sticker.MeeInstantCatalog
 import me.meeshy.sdk.model.sticker.MeeSlot
 import me.meeshy.sdk.model.sticker.StickerSheetChoice
@@ -116,14 +118,29 @@ internal fun rememberStickerInstantInput(construction: StickerConstruction?): St
 /**
  * La puce Instant : les données d'abord, les Instants de Mee et Meo, puis les cadres à MOTS — ils montrent les mots tapés et
  * ne se posent qu'avec eux — et les décorations d'HEURE, figées à l'ouverture : ce qu'on voit est ce qui se pose.
+ *
+ * [typedLink] : sur une scène, le message tapé EST une adresse (#26804) ; ses formes de lien, en tête, prennent la place des
+ * cadres à mots, qui n'en feraient rien de cliquable. [posesLinks] : l'hôte pose des liens, une adresse ne se coupe pas.
  */
-internal fun LazyGridScope.instantContent(construction: StickerConstruction, input: StickerInstantInput, locale: Locale) {
+internal fun LazyGridScope.instantContent(
+    construction: StickerConstruction,
+    input: StickerInstantInput,
+    locale: Locale,
+    typedLink: Map<String, String>? = null,
+    posesLinks: Boolean = false,
+) {
     item(key = "instant:fields", span = { GridItemSpan(maxLineSpan) }, contentType = "field") {
-        StickerInstantFields(input, withMoment = construction.instants)
+        StickerInstantFields(input, withMoment = construction.instants, keepsAddresses = posesLinks)
+    }
+    if (typedLink != null) {
+        header("custom:link", R.string.sticker_text_is_link)
+        linkForms(typedLink)
     }
     if (construction.instants) meeInstantSections(input.slots)
-    header("custom:text", R.string.sticker_custom_text)
-    templateCells(TEXT_TEMPLATES) { StickerSlotFiller.slotsFor(it, construction.openedAt, construction.zone, locale, input.message) }
+    if (typedLink == null) {
+        header("custom:text", R.string.sticker_custom_text)
+        templateCells(TEXT_TEMPLATES) { StickerSlotFiller.slotsFor(it, construction.openedAt, construction.zone, locale, input.message) }
+    }
     header("custom:time", R.string.sticker_custom_time)
     templateCells(TIME_TEMPLATES) { StickerSlotFiller.slotsFor(it, construction.openedAt, construction.zone, locale, "") }
 }
@@ -134,11 +151,11 @@ private val TIME_TEMPLATES by lazy { drawn(StickerTemplateFamily.TIME) }
 private fun drawn(family: StickerTemplateFamily) = StickerTemplateCatalog.templates(family).filter { StickerTemplateArtwork.knows(it.id) }
 
 @Composable
-private fun StickerInstantFields(input: StickerInstantInput, withMoment: Boolean) {
+private fun StickerInstantFields(input: StickerInstantInput, withMoment: Boolean, keepsAddresses: Boolean) {
     Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
         StickerDatumField(
             input.message, { input.message = it }, stringResource(R.string.sticker_text_placeholder),
-            stringResource(R.string.sticker_text_field_a11y), Modifier.fillMaxWidth(),
+            stringResource(R.string.sticker_text_field_a11y), Modifier.fillMaxWidth(), keepsAddresses,
         )
         if (withMoment) Row(horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
             val time = stringResource(R.string.sticker_instant_field_heure)
@@ -243,7 +260,14 @@ private fun LibraryHeader(library: StickerLibraryShelf) {
 }
 
 @Composable
-private fun StickerDatumField(typed: String, onChange: (String) -> Unit, prompt: String, label: String, modifier: Modifier) {
+private fun StickerDatumField(
+    typed: String,
+    onChange: (String) -> Unit,
+    prompt: String,
+    label: String,
+    modifier: Modifier,
+    keepsAddresses: Boolean = false,
+) {
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(MeeshyRadius.pill))
@@ -254,7 +278,7 @@ private fun StickerDatumField(typed: String, onChange: (String) -> Unit, prompt:
     ) {
         BasicTextField(
             value = typed,
-            onValueChange = { onChange(it.take(MAX_WORDS)) },
+            onValueChange = { onChange(if (keepsAddresses && SceneLink.fromText(it) != null) it else it.take(MAX_WORDS)) },
             singleLine = true,
             textStyle = TextStyle(color = MeeshyTheme.tokens.textPrimary, fontSize = 15.sp),
             cursorBrush = SolidColor(MeeshyPalette.Indigo500),
@@ -269,8 +293,8 @@ private fun StickerDatumField(typed: String, onChange: (String) -> Unit, prompt:
 
 private const val MAX_WORDS = 80
 
-/** Les aiguilles lisent l'heure en nombres : ce ne sont pas des mots à dire. */
-private val MACHINE_SLOTS = setOf(StickerSlotFiller.HOUR, StickerSlotFiller.MINUTE)
+/** Les aiguilles lisent l'heure en nombres, un lien son adresse entière : ce ne sont pas des mots à dire. */
+private val MACHINE_SLOTS = setOf(StickerSlotFiller.HOUR, StickerSlotFiller.MINUTE, SceneLink.URL_SLOT)
 
 /** Ce que TalkBack dit d'un gabarit : son nom, puis les valeurs qu'il montre (« Néon — Salut », « Heure numérique — 14:07 »). */
 @Composable
@@ -297,5 +321,11 @@ public fun stickerTemplateName(templateId: String): String? = when (templateId) 
     "time.analog" -> R.string.sticker_template_time_analog
     "time.ribbon" -> R.string.sticker_template_time_ribbon
     "time.calendarDay" -> R.string.sticker_template_time_calendar_day
+    SceneLinkStyle.CARD -> R.string.sticker_template_link_card
+    SceneLinkStyle.PILL -> R.string.sticker_template_link_pill
+    SceneLinkStyle.BUTTON -> R.string.sticker_template_link_button
+    SceneLinkStyle.OUTLINE -> R.string.sticker_template_link_outline
+    SceneLinkStyle.DARK -> R.string.sticker_template_link_dark
+    SceneLinkStyle.NOTE -> R.string.sticker_template_link_note
     else -> null
 }?.let { stringResource(it) }

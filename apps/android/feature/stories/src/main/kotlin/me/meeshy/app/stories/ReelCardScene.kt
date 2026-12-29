@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.hilt.navigation.compose.hiltViewModel
 import kotlin.math.roundToInt
 import me.meeshy.sdk.model.StoryItem
+import me.meeshy.ui.story.SceneReading
 
 /**
  * La loi de cadrage de la scène d'un réel (iOS `ReelCardSceneBackdrop` : `.aspectRatio(SceneShape.aspect, contentMode: .fill)`) : la
@@ -76,6 +77,7 @@ fun ReelCardScene(
     modifier: Modifier = Modifier,
     muted: Boolean = true,
     floor: SceneFloor = SceneFloor.BLACK,
+    reading: SceneReading? = null,
     viewModel: RepostSceneViewModel = hiltViewModel(),
 ) {
     val slide = remember(item, accentHex) { viewModel.slideOf(item, accentHex = accentHex ?: SCENE_FALLBACK_ACCENT) }
@@ -88,6 +90,7 @@ fun ReelCardScene(
             rewindWhenIdle = false,
             resting = !live,
             floor = floor,
+            reading = reading,
         )
     }
 }
@@ -95,7 +98,8 @@ fun ReelCardScene(
 /**
  * La scène d'un post, sur sa carte du fil et dans sa fiche (#14223) : le cadre d'un réel, le sol d'une story. Une scène qui ne
  * déclare aucun fond se lit sur le dégradé de son auteur — celui que le compositeur montrait, et que la story publiée du même
- * geste montre — jamais sur le noir d'un réel.
+ * geste montre — jamais sur le noir d'un réel. [reading] : ce que la page montrée laisse ouvrir ; une tuile n'ouvre rien,
+ * son toucher mène au plein écran.
  */
 @Composable
 fun PostSceneCard(
@@ -104,9 +108,10 @@ fun PostSceneCard(
     live: Boolean,
     modifier: Modifier = Modifier,
     muted: Boolean = true,
+    reading: SceneReading? = null,
     viewModel: RepostSceneViewModel = hiltViewModel(),
 ) {
-    ReelCardScene(item, accentHex, live, modifier, muted = muted, floor = SceneFloor.AUTHOR_GRADIENT, viewModel = viewModel)
+    ReelCardScene(item, accentHex, live, modifier, muted = muted, floor = SceneFloor.AUTHOR_GRADIENT, reading = reading, viewModel = viewModel)
 }
 
 private const val SCENE_FALLBACK_ACCENT = "6366F1"

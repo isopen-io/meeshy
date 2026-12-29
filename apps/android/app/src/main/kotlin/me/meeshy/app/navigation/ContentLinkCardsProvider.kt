@@ -6,6 +6,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -25,20 +26,26 @@ import me.meeshy.sdk.model.PublicationViewersAccess
 import me.meeshy.sdk.model.feedback.FeedbackToastKind
 import me.meeshy.sdk.post.PostGesture
 import me.meeshy.sdk.post.PostRepository
+import me.meeshy.sdk.post.ReaderEvents
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.linkcard.ContentCardService
 import me.meeshy.sdk.model.PostType
+import me.meeshy.sdk.model.analytics.ContentSurface
+import me.meeshy.sdk.model.analytics.ImpressionSource
 import me.meeshy.sdk.model.contentcard.ContentCard
 import me.meeshy.sdk.model.contentcard.ContentLinkCardState
 import me.meeshy.sdk.model.contentcard.ContentCardFlow
 import me.meeshy.sdk.model.contentcard.ContentCardViewsVisibility
 import me.meeshy.sdk.model.deeplink.ContentLinkTarget
+import me.meeshy.sdk.model.scene.SceneContentRef
+import me.meeshy.sdk.model.scene.SceneLink
 import me.meeshy.sdk.model.share.ShareCard
 import me.meeshy.sdk.model.share.ShareCards
 import me.meeshy.sdk.model.share.ShareSubject
 import me.meeshy.ui.share.LocalShareLauncher
 import me.meeshy.ui.share.open
 import android.content.Context
+import android.net.Uri
 import me.meeshy.feature.feed.R as FeedR
 import me.meeshy.feature.reels.R as ReelsR
 import me.meeshy.feature.stories.R as StoriesR
@@ -51,6 +58,8 @@ import me.meeshy.ui.R as UiR
 import me.meeshy.ui.component.contentcard.LocalContentCardScenePainter
 import me.meeshy.ui.component.contentcard.LocalContentCardSoundPlayer
 import me.meeshy.ui.component.contentcard.LocalContentLinkCards
+import me.meeshy.ui.story.LocalSceneOpenings
+import me.meeshy.ui.story.SceneOpenings
 
 /**
  * **Toucher la carte ouvre le FLUX, jamais le détail** (#21338, iOS `ContentCardFlow`) : le post dans le Feed positionné
@@ -160,12 +169,36 @@ internal object ContentCardSend {
     }
 }
 
-/** Fournit `LocalContentLinkCards` à tout l'arbre de navigation (lot carte-de-contenu-19333). */
+/**
+ * Ce qu'une scène lue ouvre (#25072, #26805, #26806), par les chemins qui existent : un lien par [openUrl], comme celui d'une
+ * bulle ; une publication par [cards], comme la carte d'un message ; un profil par la route du profil. Une carte montrée compte
+ * UNE impression de la publication, jamais une vue.
+ */
+internal class AppSceneOpenings(
+    private val cards: ContentLinkCards,
+    private val openUrl: (String) -> Unit,
+    private val openRoute: (String) -> Unit,
+    private val recordImpression: (String) -> Unit,
+) : SceneOpenings {
+    override fun openLink(url: String) {
+        SceneLink.safe(url)?.let(openUrl)
+    }
+
+    override fun openPublication(ref: SceneContentRef, card: ContentCard) = cards.open(card, ref.target)
+
+    /** L'identifiant vient d'une charge : encodé, il ne peut désigner qu'un profil, jamais une autre route. */
+    override fun openProfile(userId: String) = openRoute(Routes.profile(Uri.encode(userId)))
+
+    override fun publicationShown(postId: String) = recordImpression(postId)
+}
+
+/** Fournit `LocalContentLinkCards` et `LocalSceneOpenings` à tout l'arbre de navigation (lot carte-de-contenu-19333). */
 class ContentLinkCardsProvider @Inject constructor(
     private val service: ContentCardService,
     private val posts: PostRepository,
     private val session: SessionRepository,
     private val toasts: FeedbackToastCenter,
+    private val readerEvents: ReaderEvents,
 ) : AppLocalsProvider {
     private val gestures = ContentLinkCardGestures()
 
@@ -180,6 +213,15 @@ class ContentLinkCardsProvider @Inject constructor(
                 shareLauncher?.open(ShareSubject.Card(ContentCardSend.shareCard(card, context)))
             }
         }
+        val uriHandler = LocalUriHandler.current
+        val openings = remember(cards, uriHandler, appNavigator) {
+            AppSceneOpenings(
+                cards = cards,
+                openUrl = { url -> runCatching { uriHandler.openUri(url) } },
+                openRoute = { route -> appNavigator?.navigate(route) },
+                recordImpression = { postId -> readerEvents.impression(postId, ImpressionSource.SHARED_LINK, ContentSurface.CITATION) },
+            )
+        }
         LaunchedEffect(posts) {
             posts.gestureRefusals.collect { refusal ->
                 when (refusal.gesture) {
@@ -192,6 +234,7 @@ class ContentLinkCardsProvider @Inject constructor(
         }
         CompositionLocalProvider(
             LocalContentLinkCards provides cards,
+            LocalSceneOpenings provides openings,
             LocalContentCardScenePainter provides contentCardScenePainter,
             LocalContentCardSoundPlayer provides contentCardSoundPlayer,
             LocalContentCardViewersSheet provides contentCardViewersSheet,

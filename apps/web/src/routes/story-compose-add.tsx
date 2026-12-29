@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 
-import { ComposerAttachmentPanel } from '@/components/composer-attachment-panel';
+import { ComposerAttachmentPanel, type ComposerSceneSource } from '@/components/composer-attachment-panel';
 import { MeeshyGlass } from '@/components/kit/meeshy-glass-tone';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
@@ -15,7 +15,8 @@ import { STUDIO_PLATE } from '@/routes/story-compose-chrome';
  * scène (`studioAddPlan`) au lieu de partir dans un message.
  *
  * Il n'y sert que ce qui a un effet sur une scène (loi 4) : Photos, Caméra,
- * Fichier. Contact, Position et Sondage n'y ont pas de tuile ; Sticker et Emoji
+ * Fichier, puis un lien, une mention, une publication (#26804, #26805,
+ * #26806). Contact, Position et Sondage n'y ont pas de tuile ; Sticker et Emoji
  * viendront quand le studio saura poser un sticker (#9081), GIF quand le GIF
  * sera un objet de scène.
  *
@@ -27,11 +28,14 @@ export function StudioAddPanel({
   onAdd,
   onCamera,
   onClose,
+  scene,
 }: {
   readonly lang: InterfaceLanguage;
   readonly onAdd: (files: readonly File[]) => void;
   readonly onCamera: () => void;
   readonly onClose: () => void;
+  /** Un lien, une mention, une publication — chacun ouvre son panneau. */
+  readonly scene: readonly ComposerSceneSource[];
 }) {
   const frameRef = useRef<HTMLDivElement | null>(null);
   useBackDismiss(onClose, { escape: true });
@@ -54,6 +58,7 @@ export function StudioAddPanel({
           onOpenCamera={onCamera}
           onPickFile={(files) => take([...(files ?? [])])}
           canLocate={false}
+          scene={scene}
         />
       </MeeshyGlass>
     </div>

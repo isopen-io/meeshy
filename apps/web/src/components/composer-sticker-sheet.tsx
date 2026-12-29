@@ -12,6 +12,7 @@ import { COMPOSER_GLYPHS } from './glyphs-composer';
 import { SETTINGS_GLYPHS } from './glyphs-settings';
 import { InfoHintButton, InfoHintText, useInfoHint } from './info-hint';
 import { MeeshyButton } from './kit/meeshy-button';
+import { MeeshyProgressRing } from './kit/meeshy-progress-ring';
 import { Sheet } from './sheet';
 import { FavoriteStar } from './sticker-favorite-star';
 import type { PickedGif } from './composer-gif-panel';
@@ -23,7 +24,6 @@ import { DEFAULT_INSTALLED_PACKS, INSTALLED_PACKS_QUERY_KEY, PACKS_STALE_TIME, l
 import {
   STICKERS_QUERY_KEY,
   STICKERS_STALE_TIME,
-  createSticker,
   deleteSticker,
   loadMyStickers,
   markStickerUsed,
@@ -39,8 +39,9 @@ import type { StickerFavorite } from '@/lib/stickers/favorites';
 import type { CatalogueFileDeps } from '@/lib/stickers/catalogue-file';
 import { copiedStickerPick, type CopiedStickerPick } from '@/lib/stickers/copied-sticker';
 import { stickerFileOf, stickerRefusalKey } from '@/lib/stickers/library-file';
-import { imageFilesOf, prepareStickerSource, readClipboardImages } from '@/lib/stickers/prepare';
+import { imageFilesOf, readClipboardImages } from '@/lib/stickers/prepare';
 import { useAwaitedStickerTemplates } from '@/lib/stickers/use-sticker-duos';
+import { useStickerCreations } from '@/lib/stickers/use-sticker-creations';
 
 /**
  * **« MES STICKERS »** (#7938) — la palette de la tuile « Sticker » du tiroir,
@@ -206,22 +207,14 @@ export function ComposerStickerSheet({
   const writeLibrary = (update: (list: readonly StickerDefinition[]) => readonly StickerDefinition[]) =>
     queryClient.setQueryData<readonly StickerDefinition[]>(STICKERS_QUERY_KEY, (list) => update(list ?? []));
 
+  const { creations, add } = useStickerCreations({
+    onCreated: (created) => void writeLibrary((list) => withStickerFirst(list, created)),
+    onRefused: (code) => setNotice((current) => current ?? translate(language, stickerRefusalKey(code))),
+  });
   const create = async (sources: readonly Blob[], origin: StickerOrigin) => {
-    if (sources.length === 0 || busy) return;
-    setBusy(true);
+    if (sources.length === 0) return;
     setNotice(null);
-    const refusals = await sources.reduce<Promise<readonly string[]>>(async (previous, source) => {
-      const done = await previous;
-      const file = await prepareStickerSource(source);
-      const result = await createSticker(apiDeps, { file, origin });
-      if (result.ok) {
-        writeLibrary((list) => withStickerFirst(list, result.data));
-        return done;
-      }
-      return [...done, translate(language, stickerRefusalKey(result.code))];
-    }, Promise.resolve([]));
-    setNotice(refusals[0] ?? null);
-    setBusy(false);
+    await add(sources, origin);
   };
 
   /** Un sticker COPIÉ (#22809) — le lien `meeshy-sticker:` refait l'image et repart avec son gabarit (`copiedStickerPick`). */
@@ -437,16 +430,19 @@ export function ComposerStickerSheet({
             </div>
 
             <p className="text-caption" style={{ color: notice === null ? 'var(--color-ios-ink-3)' : 'var(--ios-error)' }} role="status" aria-live="polite">
-              {busy ? translate(language, 'composer.sticker.creating') : (notice ?? '')}
+              {notice ?? (busy || creations.length > 0 ? translate(language, 'composer.sticker.creating') : '')}
             </p>
             <InfoHintText hint={pasteHint} state={pasteHintState} />
 
-            {library.isSuccess && stickers.length === 0 ? (
+            {library.isSuccess && stickers.length === 0 && creations.length === 0 ? (
               <p data-sticker-empty className="py-6 text-center text-body" style={{ color: 'var(--color-ios-ink-2)' }}>
                 {translate(language, 'composer.sticker.empty')}
               </p>
             ) : (
-              <ul className="grid grid-cols-4 gap-2" aria-busy={library.isPending}>
+              <ul className="grid grid-cols-4 gap-2" aria-busy={library.isPending || creations.length > 0}>
+                {creations.map((creation) => (
+                  <CreatingCell key={`creating-${creation.id}`} url={creation.url} />
+                ))}
                 {stickers.map((sticker) => (
                   <LibraryCell
                     key={sticker.id}
@@ -484,6 +480,19 @@ const favoriteLibrary = (favorites: readonly StickerFavorite[], stickers: readon
     const found = entry.kind === 'library' ? stickers.find((sticker) => sticker.id === entry.value) : undefined;
     return found === undefined ? [] : [found];
   });
+
+/** La case d'une image qui devient un sticker (#26812) — l'image choisie sous un cercle, à la place que prendra son sticker. */
+function CreatingCell({ url }: { readonly url: string }) {
+  const [unreadable, setUnreadable] = useState(false);
+  return (
+    <li data-sticker-creating="" className="relative grid aspect-square place-items-center rounded-xl p-1" style={{ backgroundColor: 'var(--color-ios-card)' }}>
+      {unreadable ? null : <img src={url} alt="" decoding="async" className="h-full w-full object-contain" onError={() => setUnreadable(true)} />}
+      <span className="absolute inset-0 grid place-items-center">
+        <MeeshyProgressRing progress={null} label={null} diameter={40} tone="deep" scrim />
+      </span>
+    </li>
+  );
+}
 
 /** Une case de « Mes stickers » — toucher la choisit (ou la retire en gestion), l'appui long l'épingle. */
 function LibraryCell({

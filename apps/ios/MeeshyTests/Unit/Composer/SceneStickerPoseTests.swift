@@ -32,6 +32,19 @@ final class SceneStickerPoseTests: XCTestCase {
         XCTAssertEqual(stickers(vm).first { $0.id == id }?.templateId, gabarit.id)
     }
 
+    /// #26805 — la personne choisie dans la feuille devient un badge épinglé, dans la variante choisie.
+    func test_aMention_pinsThePerson_inTheChosenVariant() throws {
+        let vm = StoryComposerViewModel()
+        let personne = UserSearchResult(id: "u-amani", username: "amani", displayName: "Amani Diallo")
+        let variante = try XCTUnwrap(SceneMentionVariant.ordered.last)
+        let id = try XCTUnwrap(SceneStickerPose.pose(.mention(personne, variante), on: vm))
+        let badge = try XCTUnwrap(vm.currentEffects.textObjects.first { $0.id == id })
+        XCTAssertEqual(badge.referenceUserId, "u-amani")
+        XCTAssertEqual(badge.text, "@amani")
+        XCTAssertEqual(SceneMentionVariant.of(badge.mentionLook)?.id, variante.id)
+        XCTAssertTrue(stickers(vm).isEmpty)
+    }
+
     /// Un lieu décoré reste un `StoryLocationObject` : lui seul porte les
     /// coordonnées que la plateforme lit.
     func test_aDecoratedPlace_staysALocationObject() throws {

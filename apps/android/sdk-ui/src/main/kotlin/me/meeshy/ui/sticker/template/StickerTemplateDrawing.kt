@@ -13,6 +13,7 @@ import android.os.Build
 import android.util.SizeF
 import kotlin.math.ceil
 import kotlin.math.max
+import kotlin.math.min
 
 /**
  * Les gestes de dessin que tous les gabarits partagent — miroir de `StickerTemplateDrawing` (iOS) : chacun écrit une
@@ -22,6 +23,8 @@ internal object StickerTemplateDrawing {
 
     /** Chaque cadre plie son texte à neuf corps de large : un sticker qui s'étire sur toute la scène n'est plus une décoration. */
     const val WRAP_BODIES: Float = 9f
+
+    private const val MAX_RASTER_SIDE = 2048f
 
     const val SEMIBOLD: Int = 600
     const val BOLD: Int = 700
@@ -156,13 +159,15 @@ internal object StickerTemplateDrawing {
 
     /**
      * Le contexte de rastérisation partagé : bitmap NON opaque (une décoration se pose SUR une scène, un fond opaque y
-     * ferait un timbre blanc), à l'échelle de l'écran. `null` pour une taille dégénérée.
+     * ferait un timbre blanc), à l'échelle de l'écran — réduite au-delà de [MAX_RASTER_SIDE] pixels, que l'hôte étire : un
+     * hôte de 250 lettres ne coûte pas un bitmap géant. `null` pour une taille dégénérée.
      */
     fun rasterize(size: SizeF, density: Float, draw: (Canvas) -> Unit): Bitmap? {
         if (size.width <= 0f || size.height <= 0f || density <= 0f) return null
-        val bitmap = Bitmap.createBitmap(ceil(size.width * density).toInt().coerceAtLeast(1), ceil(size.height * density).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+        val scale = min(density, MAX_RASTER_SIDE / max(size.width, size.height))
+        val bitmap = Bitmap.createBitmap(ceil(size.width * scale).toInt().coerceAtLeast(1), ceil(size.height * scale).toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        canvas.scale(density, density)
+        canvas.scale(scale, scale)
         draw(canvas)
         return bitmap
     }

@@ -74,6 +74,10 @@ final class GamePhotoSession: ObservableObject {
     @Published private(set) var takeSave: TakeSaveState?
     /// Le format montré et enregistré : la story (9:16) ou le carré (1:1) — une autre version (#10296).
     @Published private(set) var squareFormat = false
+    /// La photo choisie dans la galerie se lit encore (#26812).
+    @Published private(set) var isReadingGallery = false
+    /// La photo choisie dans la galerie n'a pas pu être ouverte.
+    @Published private(set) var galleryUnreadable = false
 
     let moment: PhotoMoment
     /// L'auteur dont la plaque grave le pseudo (#10816) : le compte connecté ; `nil` pour un invité.
@@ -340,8 +344,23 @@ final class GamePhotoSession: ObservableObject {
         await strikeInPlace(source: shot, mode: .selfie, zone: zone)
     }
 
+    /// Un choix en galerie : l'attente se voit dès le choix, et une photo qui ne s'ouvre pas le dit. Un selfie pris ou
+    /// une carte choisie pendant la lecture l'emporte.
+    func chooseGalleryPhoto(_ read: () async -> Data?) async {
+        guard !isReadingGallery else { return }
+        galleryUnreadable = false
+        isReadingGallery = true
+        let data = await read()
+        isReadingGallery = false
+        guard case .camera = state else { return }
+        await useGalleryPhoto(data ?? Data())
+    }
+
     func useGalleryPhoto(_ data: Data) async {
-        guard let image = UIImage(data: data) else { return }
+        guard let image = UIImage(data: data) else {
+            galleryUnreadable = true
+            return
+        }
         camera.stop()
         send(.gallery)
         await strikeInPlace(source: image, mode: .gallery)

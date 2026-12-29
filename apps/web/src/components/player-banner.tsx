@@ -249,7 +249,7 @@ function RankGauge({ rank, roll }: { readonly rank: PlayerBannerRank; readonly r
   const next = rank.next === null || rank.gloryMissing === null ? null : rank.next;
   return (
     <span data-player-banner-rank-gauge="" className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 leading-tight">
-      <span data-player-banner-rank-name="" className="text-check font-bold [overflow-wrap:anywhere]" style={{ color: INK }}>
+      <span data-player-banner-rank-name="" className="text-check font-bold wrap-anywhere" style={{ color: INK }}>
         {standingLabel(rank, language)}
       </span>
       {next === null ? (

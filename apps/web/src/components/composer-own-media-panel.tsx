@@ -45,7 +45,7 @@ const FILTER_NAMES: Readonly<Record<SpaceFilter, KernelKey>> = {
 function BrowseFiles({ onJoin }: Pick<OwnPageProps, 'onJoin'>) {
   const text = useKernelText();
   return (
-    <label data-own-browse className="btn-press flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-chip px-4 text-body font-medium has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2" style={{ ...CARD, ...INK, outlineColor: 'var(--accent)' }}>
+    <label data-own-browse className="btn-press flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-chip px-4 text-body font-medium has-focus-visible:outline-2 has-focus-visible:outline-offset-2" style={{ ...CARD, ...INK, outlineColor: 'var(--accent)' }}>
       <Glyph name="file" size={18} />
       {text.say('kernel.web.space.browse')}
       <input

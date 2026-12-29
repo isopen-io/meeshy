@@ -35,9 +35,7 @@ struct GamePhotoFlowView: View {
         .adaptiveOnChange(of: pickerItem) { _, item in
             guard let item else { return }
             Task {
-                if let data = try? await PickedMedia.loadImageData(item) {
-                    await session.useGalleryPhoto(data)
-                }
+                await session.chooseGalleryPhoto { try? await PickedMedia.loadImageData(item) }
                 pickerItem = nil
             }
         }
@@ -152,6 +150,10 @@ struct GamePhotoFlowView: View {
                         Color(white: 0.12)
                     }
                     overlay(size: size, background: .clear)
+                    if session.isReadingGallery {
+                        MeeshyProgressRing(progress: nil, label: AttachmentPreparationStage.loading.spokenLabel,
+                                           scrim: true, tone: .deep)
+                    }
                 }
                 .contentShape(Rectangle())
                 .onTapGesture(count: 2) {
@@ -167,6 +169,10 @@ struct GamePhotoFlowView: View {
             // Hors du cadre : posée sur l'aperçu, la note recouvrait le titre et la date du moment (#10295).
             if case .failed(let failure) = phase {
                 failureNote(failure)
+            }
+            if session.galleryUnreadable {
+                note(ProfileEditImageCopy.retouchFailed)
+                    .accessibilityIdentifier("game.photo.gallery.failure")
             }
             HStack(alignment: .top, spacing: MeeshySpacing.xl) {
                 // La galerie s'ouvre par le sélecteur système (hors processus, aucune permission) depuis le verre du kit.
@@ -241,13 +247,16 @@ struct GamePhotoFlowView: View {
         case .unavailable:
             text = String(localized: "game.photo.camera.unavailable", defaultValue: "Caméra indisponible. Choisis une photo dans ta galerie, ou garde la carte seule.", bundle: .main)
         }
-        return Text(text)
+        return note(text).accessibilityIdentifier("game.photo.camera.failure")
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text)
             .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .medium))
             .foregroundStyle(Color.white)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, MeeshySpacing.xl)
-            .accessibilityIdentifier("game.photo.camera.failure")
     }
 
     // MARK: - 3. La frappe en place

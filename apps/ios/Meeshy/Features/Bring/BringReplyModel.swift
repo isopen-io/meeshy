@@ -52,7 +52,7 @@ final class BringReplyModel: ObservableObject {
 
     /// Quelque chose est commencé, ou en route : un texte, une pièce, un sticker qui n'est pas parti.
     var hasDraft: Bool {
-        !composer.text.isEmpty || !composer.pieces.isEmpty || composer.isSending || pendingSticker != nil
+        !composer.text.isEmpty || !composer.slots.isEmpty || composer.isSending || pendingSticker != nil
     }
 
     func send(text: String) async {
@@ -71,7 +71,7 @@ final class BringReplyModel: ObservableObject {
         guard case .failed(let reason) = outcome else {
             pendingSticker = nil
             // Un message commencé reste à finir : le panneau ne se ferme pas sur lui.
-            if composer.text.isEmpty, composer.pieces.isEmpty { finish() }
+            if composer.text.isEmpty, composer.slots.isEmpty { finish() }
             return
         }
         failure = reason

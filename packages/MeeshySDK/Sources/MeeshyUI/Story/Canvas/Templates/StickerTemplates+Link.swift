@@ -21,20 +21,16 @@ enum LinkStickerTemplates: StickerTemplateFamilyDrawing {
             name: { String(localized: "sticker.template.link.pill", defaultValue: "Pastille de lien", bundle: .module) },
             measure: { s, m in Self.pillSize(slots: s, metrics: m) },
             draw: { s, m, échelle in Self.pillImage(slots: s, metrics: m, screenScale: échelle) }),
-    ]
-
-    static let titleLimit = 48
+    ] + LinkStickerStyles.drawers
 
     static func host(_ slots: [String: String]) -> String {
         slots[SceneLink.hostSlot] ?? ""
     }
 
-    /// Le titre de la page, borné : un titre de cent caractères ferait une carte
-    /// plus large que la scène.
+    /// Le titre de la page tel qu'il se montre (`SceneLink.shownTitle`), vide
+    /// quand elle n'en a pas.
     static func title(_ slots: [String: String]) -> String {
-        let titre = slots[SceneLink.titleSlot] ?? ""
-        guard titre.count > titleLimit else { return titre }
-        return String(titre.prefix(titleLimit - 1)) + "\u{2026}"
+        SceneLink.shownTitle(slots) ?? ""
     }
 
     // MARK: - link.card
@@ -63,12 +59,33 @@ enum LinkStickerTemplates: StickerTemplateFamilyDrawing {
                           tuile: tuile, taille: taille)
     }
 
+    /// Une publication Meeshy a sa carte à elle (#26806) : même gabarit, même
+    /// geste, une taille fixe que tous les lecteurs connaissent d'avance.
     static func cardSize(slots: [String: String], metrics: StickerTemplateMetrics) -> CGSize {
-        cardLayout(slots: slots, metrics: metrics).taille
+        if SceneContentRef(slots: slots) != nil { return SceneContentCardRenderer.size(side: metrics.fontSize) }
+        return cardLayout(slots: slots, metrics: metrics).taille
+    }
+
+    /// La carte NEUTRE d'une publication : son type, et rien d'elle. La couche
+    /// de scène la remplace par la carte vivante (`StoryStickerLayer`).
+    private static func contentImage(_ ref: SceneContentRef, metrics: StickerTemplateMetrics,
+                                     screenScale: CGFloat) -> (UIImage?, CGSize) {
+        let taille = SceneContentCardRenderer.size(side: metrics.fontSize)
+        return StickerTemplateDrawing.rasterize(size: taille, screenScale: screenScale) {
+            guard let contexte = UIGraphicsGetCurrentContext() else { return }
+            let rapport = taille.width / SceneContentCardRenderer.designSize.width
+            contexte.saveGState()
+            contexte.scaleBy(x: rapport, y: rapport)
+            SceneContentCardRenderer.draw(.neutral(ref), in: contexte)
+            contexte.restoreGState()
+        }
     }
 
     static func cardImage(slots: [String: String], metrics: StickerTemplateMetrics,
                           screenScale: CGFloat) -> (UIImage?, CGSize) {
+        if let ref = SceneContentRef(slots: slots) {
+            return contentImage(ref, metrics: metrics, screenScale: screenScale)
+        }
         let l = cardLayout(slots: slots, metrics: metrics)
         let trait = max(1, metrics.fontSize * 0.05)
         return StickerTemplateDrawing.rasterize(size: l.taille, screenScale: screenScale) {

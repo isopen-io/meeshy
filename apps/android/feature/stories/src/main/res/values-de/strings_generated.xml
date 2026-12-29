@@ -441,6 +441,7 @@
     <string name="story_notification_expired_back">Zurück zu den Mitteilungen</string>
     <string name="story_notification_expired_cta_create">Story erstellen</string>
     <string name="story_notification_expired_title">Story abgelaufen</string>
+    <string name="story_object_next_style">Stil wechseln</string>
     <string name="story_reader_buffering">Story wird geladen</string>
     <string name="story_reader_loading">Story wird geladen…</string>
     <string name="story_repost_error_forbidden">Diese Story kann nicht erneut geteilt werden</string>
@@ -496,6 +497,7 @@
     <string name="story_sound_library_use">Verwenden</string>
     <string name="story_sound_sheet_browse">Durchsuchen…</string>
     <string name="story_sticker_make">Sticker erstellen</string>
+    <string name="story_text_became_link">Der Text ist jetzt ein Link</string>
     <string name="story_timeline_transport_zoomReset">Zoom zurücksetzen</string>
     <string name="story_tool_audio">Ton</string>
     <string name="story_tool_drawing">Zeichnen</string>

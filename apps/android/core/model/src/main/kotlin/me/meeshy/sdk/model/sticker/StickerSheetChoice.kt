@@ -17,17 +17,20 @@ sealed interface StickerSheetChoice {
 
     /**
      * L'entrée que la pose laisse dans les récents, `null` pour ce que la mémoire ne retient pas (Instants, stickers de
-     * tiers, cadres à mots — leurs mots ne se rejouent pas d'un tap).
+     * tiers, cadres à mots et liens — leurs mots et leur adresse ne se rejouent pas d'un tap).
      */
     val usageEntry: StickerUsageEntry?
         get() = when (this) {
             is Emoji -> StickerUsageEntry.emoji(glyph)
             is Library -> StickerUsageEntry.library(itemId)
-            is Template -> StickerUsageEntry.template(templateId).takeUnless { StickerTemplateCatalog.template(templateId)?.takesProse == true }
+            is Template -> StickerUsageEntry.template(templateId).takeUnless { carriesItsAuthor(templateId) }
             is LocationTemplate -> StickerUsageEntry.template(templateId)
             is Mee -> StickerUsageEntry.mee(stickerId)
             is Instant, is PackItem -> null
         }
+
+    private fun carriesItsAuthor(templateId: String): Boolean =
+        StickerTemplateCatalog.template(templateId)?.let { it.takesProse || it.family == StickerTemplateFamily.LINK } == true
 
     companion object {
         /** Le choix qu'une entrée des Favoris ou des Récents rejoue. */

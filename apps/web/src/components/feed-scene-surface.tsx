@@ -1,8 +1,9 @@
-import { Suspense, useRef } from 'react';
+import { Suspense, useRef, type ReactNode } from 'react';
 
 import { fitScene } from '@/lib/canvas/fit';
 import type { SceneCarrier } from '@/lib/canvas/carrier';
 import type { CanvasDocument, CanvasScene } from '@/lib/canvas/document';
+import { sceneHasOpenings } from '@/lib/canvas/scene-openings';
 import { SCENE_ASPECT, cardFocus, pageAspect } from '@/lib/feed/scene-framing';
 import { isSceneCinematic, isVideoObject } from '@/lib/feed/scene-motion';
 import { resolveSceneCaption } from '@/lib/feed/scene-caption';
@@ -15,7 +16,9 @@ import { useElementSize } from '@/lib/view/use-element-size';
 
 import { Glyph } from './glyph';
 import type { SceneClockHandle } from './scene-clock';
+import { CoveredFocusRing } from './covered-focus-ring';
 import { preloadSceneViewer } from './scene-fullscreen-gallery';
+import type { SceneReach } from './scene-opening';
 import { lazyScenePlayer } from './scene-player-lazy';
 import { SceneWaitingSurface } from './scene-waiting-surface';
 
@@ -91,6 +94,10 @@ export type FeedSceneSurfaceProps = {
   /** Le report « +N » que la mosaïque pose sur SA dernière tuile — la tuile
    * l'ANNONCE dans son nom (`vignette`, `PostSceneMosaic.swift:392-478`). */
   readonly overflow?: number;
+  /** LA SCÈNE SE LIT ICI (#26806) — une publication posée dessus compte alors son
+   * impression, même sur une tuile qui n'ouvre que la scène. Un aperçu, une
+   * vignette à choisir ne le disent pas : ils ne comptent rien. */
+  readonly isRead?: boolean;
 };
 
 /** « Scène N », « Scène N, et M de plus », « Scène N, vidéo » pour une
@@ -124,6 +131,7 @@ export function FeedSceneSurface({
   showCaption = true,
   captionWordLimit = FEED_TEXT_TRUNCATION_LIMIT,
   overflow = 0,
+  isRead = false,
 }: FeedSceneSurfaceProps) {
   const scene = document.scenes[sceneIndex];
   const language = currentInterfaceLanguage();
@@ -144,6 +152,11 @@ export function FeedSceneSurface({
   const ratio = frame === 'page' ? (pageAspect(scene) ?? SCENE_ASPECT) : SCENE_ASPECT;
   const caption = showCaption ? resolveSceneCaption({ sceneIndex, document, carrier }) : undefined;
   const content = fitScene({ viewport: outer, ratio });
+  /* Un lien, une publication ou une mention POSÉS s'ouvrent depuis la page (#25082) :
+     la scène passe alors AU-DESSUS du bouton qui l'ouvre, au lieu d'y vivre — un
+     lien dans un bouton n'est atteignable ni au clavier ni au lecteur d'écran. */
+  const opensLinks = frame === 'page' && onOpen !== undefined && sceneHasOpenings(scene);
+  const reach: SceneReach = opensLinks ? 'open' : isRead ? 'shown' : 'none';
   const label = surfaceLabel({ language, document, scene, sceneIndex, frame, authorName: authorName ?? '', overflow });
 
   const body = (
@@ -166,6 +179,7 @@ export function FeedSceneSurface({
               clockRef.current = clock;
             }}
             {...(focus !== undefined ? { focus } : {})}
+            reach={reach}
           />
         </Suspense>
         {/* Le glyphe de lecture EST un indicateur, sur une scène ARRÊTÉE
@@ -193,30 +207,40 @@ export function FeedSceneSurface({
     </span>
   );
 
+  const opener = (children: ReactNode) => (
+    <button
+      type="button"
+      onPointerDown={() => void preloadSceneViewer()}
+      onFocus={() => void preloadSceneViewer()}
+      onClick={() => {
+        const frame = frameRef.current;
+        handOffSceneOpening({
+          itemId: sceneItemId(carrier.postId, sceneIndex),
+          seconds: clockRef.current?.now() ?? 0,
+          origin: frame === null ? null : openingOriginOf(frame, focus?.y),
+        });
+        onOpen?.(sceneIndex);
+      }}
+      aria-label={label}
+      className={`${children === null ? 'peer absolute inset-0' : 'relative'} block size-full focus-visible:outline-2 focus-visible:-outline-offset-4`}
+      style={{ outlineColor: 'var(--color-on-media)' }}
+    >
+      {children}
+    </button>
+  );
+
   return (
     <div data-feed-scene="" data-feed-scene-index={sceneIndex} className="relative size-full">
-      {onOpen !== undefined ? (
-        <button
-          type="button"
-          onPointerDown={() => void preloadSceneViewer()}
-          onFocus={() => void preloadSceneViewer()}
-          onClick={() => {
-            const frame = frameRef.current;
-            handOffSceneOpening({
-              itemId: sceneItemId(carrier.postId, sceneIndex),
-              seconds: clockRef.current?.now() ?? 0,
-              origin: frame === null ? null : openingOriginOf(frame, focus?.y),
-            });
-            onOpen(sceneIndex);
-          }}
-          aria-label={label}
-          className="relative block size-full focus-visible:outline-2 focus-visible:-outline-offset-4"
-          style={{ outlineColor: 'var(--color-on-media)' }}
-        >
-          {body}
-        </button>
-      ) : (
+      {onOpen === undefined ? (
         body
+      ) : opensLinks ? (
+        <>
+          {opener(null)}
+          <div className="pointer-events-none relative size-full">{body}</div>
+          <CoveredFocusRing />
+        </>
+      ) : (
+        opener(body)
       )}
     </div>
   );

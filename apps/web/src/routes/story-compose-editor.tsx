@@ -104,7 +104,7 @@ const ALIGNS = [
 /** Quatre traits, alignés comme le texte qu'ils désignent. */
 function AlignGlyph({ align, bars }: { readonly align: 'left' | 'center' | 'right'; readonly bars: readonly number[] }) {
   return (
-    <span aria-hidden="true" className="flex w-[18px] flex-col gap-[2px]" style={{ alignItems: align === 'center' ? 'center' : align === 'right' ? 'flex-end' : 'flex-start' }}>
+    <span aria-hidden="true" className="flex w-[18px] flex-col gap-0.5" style={{ alignItems: align === 'center' ? 'center' : align === 'right' ? 'flex-end' : 'flex-start' }}>
       {bars.map((width, index) => (
         <span key={index} className="block rounded-full" style={{ width: `${width * 100}%`, height: 2, backgroundColor: 'currentColor' }} />
       ))}

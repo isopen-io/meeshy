@@ -117,6 +117,26 @@ describe('la bannière et l’avatar', () => {
     }
   });
 
+  test('#26812 — le cercle suit la part montée de SON image ; l’autre, qui se prépare, tourne sans part', () => {
+    const html = renderToStaticMarkup(
+      <ProfileHero
+        language="fr"
+        profile={profileOf()}
+        editing
+        pending={{ avatar: 'blob:a', banner: 'blob:b' }}
+        progress={{ avatar: 0.4, banner: null }}
+        onPick={noop}
+        onCancelUpload={noop}
+      />,
+    );
+    const veilOf = (kind: string) => {
+      const veil = html.slice(html.indexOf(`data-profile-upload-veil="${kind}"`));
+      return veil.slice(0, veil.indexOf('data-profile-cancel-upload'));
+    };
+    expect(veilOf('avatar')).toContain('data-form="determinate"');
+    expect(veilOf('banner')).toContain('data-form="indeterminate"');
+  });
+
   test('une bannière et une photo servies se peignent', () => {
     const html = renderToStaticMarkup(
       <ProfileHero

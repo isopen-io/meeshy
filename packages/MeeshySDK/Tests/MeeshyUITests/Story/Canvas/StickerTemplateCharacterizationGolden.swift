@@ -1,6 +1,10 @@
 enum StickerTemplateCharacterizationGolden {
     static let fingerprints: [String: String] = [
+        "link.button": "name=e3cb415a|prev=182.000x49.000/364x98/6bf3621f75ab115d|scene=302.000x82.000/302x82/5c354a0c8eca0f59",
         "link.card": "name=16f90a04|prev=171.000x69.000/342x138/edf1e39fcae7b43a|scene=284.000x115.000/284x115/315ccfe3b01350c9",
+        "link.dark": "name=8f1ec669|prev=153.000x69.000/306x138/3e93b033b0c21a51|scene=254.000x115.000/254x115/8e18c745160b2451",
+        "link.note": "name=fc2be7ec|prev=153.000x69.000/306x138/01c014d23838991d|scene=254.000x115.000/254x115/4a7b8a12a22a3e42",
+        "link.outline": "name=9d44cf2e|prev=182.000x49.000/364x98/3290ecb27ae7aaa4|scene=302.000x82.000/302x82/959548de5554e15e",
         "link.pill": "name=8748ff02|prev=182.000x41.000/364x82/f84eb200513e3538|scene=301.000x68.000/301x68/5dc728bcb8419ab2",
         "location.card": "name=be3702e3|prev=195.000x154.000/390x308/12a31f9d7ffef954|scene=98.000x77.000/98x77/0a18513bb49639ed",
         "location.compass": "name=f082ac98|prev=196.000x65.000/392x130/ee90539bf0a8f432|scene=101.000x33.000/101x33/47f141b100170b5a",

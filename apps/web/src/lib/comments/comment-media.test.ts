@@ -9,7 +9,7 @@ import type { ApiResult } from '@/lib/api/http';
 import type { PostMediaUploadResult } from '@/lib/api/post-media-upload';
 import { pendingAttachmentOf } from '@/lib/send/attachments';
 
-import { COMMENT_MEDIA_ACCEPT, acceptCommentFiles, forgetUploadedCommentMedia, uploadCommentMedia, withCommentPiece } from './comment-media';
+import { COMMENT_MEDIA_ACCEPT, acceptCommentFiles, browserCommentUploadFor, forgetUploadedCommentMedia, uploadCommentMedia, withCommentPiece } from './comment-media';
 import { ownerPresent } from '@/test-support/comment-owner';
 
 /**
@@ -112,10 +112,10 @@ describe('uploadCommentMedia — chaque pièce en contexte « comment »', () =>
       return { ok: true, status: 201, data: { postMediaId: `pm-${f.name}`, fileUrl: `/u/${f.name}`, mimeType: f.type } };
     };
     const pending = [pendingAttachmentOf(file('a.jpg', 'image/jpeg')), pendingAttachmentOf(file('b.mp4', 'video/mp4'))];
-    const seen: [string, number][] = [];
+    const seen: [string, number | null][] = [];
     await uploadCommentMedia(pending, upload, { report: (localId, fraction) => seen.push([localId, fraction]) });
     const [a, b] = pending.map((piece) => piece.localId);
-    expect(seen).toEqual([[a, 0.5], [a, 1], [b, 0.5], [b, 1]] as [string, number][]);
+    expect(seen).toEqual([[a, 0.5], [a, 1], [b, 0.5], [b, 1]] as [string, number | null][]);
   });
 
   test('#9743 — à la reprise, une pièce déjà montée ne remonte pas ; passé six heures, si', async () => {
@@ -172,6 +172,14 @@ describe('uploadCommentMedia — chaque pièce en contexte « comment »', () =>
     const pending = [pendingAttachmentOf(file('a.jpg', 'image/jpeg')), pendingAttachmentOf(file('b.mp4', 'video/mp4'))];
     expect(await uploadCommentMedia(pending, upload)).toEqual({ ok: false });
     expect(seen).toEqual(['a.jpg']);
+  });
+});
+
+describe('browserCommentUploadFor — la préparation se dit avant le premier octet (#26812)', () => {
+  test('la compression est annoncée sans part, aussitôt', () => {
+    const seen: (number | null)[] = [];
+    void browserCommentUploadFor('u_a', () => new Promise<File>(() => undefined))(file('a.jpg', 'image/jpeg'), (fraction) => seen.push(fraction));
+    expect(seen).toEqual([null]);
   });
 });
 

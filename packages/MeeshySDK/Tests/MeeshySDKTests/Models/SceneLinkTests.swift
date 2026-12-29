@@ -81,7 +81,7 @@ struct SceneLinkTests {
     /// Un lecteur qui ne connaît pas le gabarit voit un lien, jamais un vide.
     @Test func theLinkTemplates_fallBackOnTheLinkEmoji() {
         let liens = StickerTemplateCatalog.templates(family: .link)
-        #expect(liens.map(\.id) == [StickerTemplateCatalog.ID.linkCard, StickerTemplateCatalog.ID.linkPill])
+        #expect(liens.map(\.id) == SceneLinkStyle.ordered)
         #expect(liens.allSatisfy { $0.fallbackEmoji == "\u{1F517}" })
         #expect(liens.allSatisfy { $0.slots.allSatisfy { $0.nature == .value } }, "un titre de page ne part pas à la traduction")
     }

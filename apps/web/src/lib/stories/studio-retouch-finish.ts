@@ -56,9 +56,9 @@ export async function renderedImage(retouch: StudioRetouch, page: StudioPage, or
   return blob === null ? null : new File([blob], retouchedFileName(original?.name ?? 'photo.jpg'), { type: 'image/jpeg' });
 }
 
-export async function renderedVideo(retouch: StudioRetouch, page: StudioPage, original: File | null): Promise<File | null> {
+export async function renderedVideo(retouch: StudioRetouch, page: StudioPage, original: File | null, onProgress?: (fraction: number) => void): Promise<File | null> {
   const { renderStudioRetouchVideo, browserRetouchVideoDeps, retouchedVideoFileName } = await import('@/lib/stories/studio-retouch-video');
-  const rendered = await renderStudioRetouchVideo(page, retouch.renderVideo ?? browserRetouchVideoDeps);
+  const rendered = await renderStudioRetouchVideo(page, retouch.renderVideo ?? browserRetouchVideoDeps, onProgress);
   if (rendered === null) return null;
   return new File([rendered.blob], retouchedVideoFileName(original?.name ?? 'video', rendered.mimeType), { type: rendered.mimeType });
 }

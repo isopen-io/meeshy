@@ -76,3 +76,27 @@ nonisolated enum ComposerSceneIntakePreview {
         }
     }
 }
+
+/// **La vignette d'une pièce jointe, avant son fichier** (#26812) : lue dans la
+/// SOURCE choisie, à la taille d'une tuile, jamais dans le fichier compressé.
+nonisolated extension ComposerSceneIntakePreview {
+    static let tilePixel: CGFloat = 200
+
+    /// Un élément du sélecteur système ; `nil` sans accès à la photothèque.
+    static func tile(of item: PhotosPickerItem) async -> UIImage? {
+        guard let assetId = item.itemIdentifier else { return nil }
+        return await libraryThumbnail(localIdentifier: assetId, maxPixel: tilePixel)
+    }
+
+    @concurrent
+    static func tile(of data: Data) async -> UIImage? {
+        ImageDownsampler.thumbnail(data: data, maxPixelSize: tilePixel, decodeImmediately: true)
+            .map { UIImage(cgImage: $0) }
+    }
+
+    @concurrent
+    static func tile(of image: UIImage) async -> UIImage? {
+        let scale = min(1, tilePixel / max(image.size.width, image.size.height, 1))
+        return image.preparingThumbnail(of: CGSize(width: image.size.width * scale, height: image.size.height * scale))
+    }
+}

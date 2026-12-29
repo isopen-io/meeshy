@@ -19,9 +19,12 @@ extension StickerPickerView {
     /// dans UN défilement qui les contient toutes. Imbriquer deux défilements
     /// aurait rendu la grille intérieure inatteignable au doigt sur un écran
     /// court — le geste vertical serait pris par celle du dessus.
+    /// - Parameter given: les emplacements à montrer et à poser quand ils ne
+    ///   sont pas ceux de la famille (un lien reconnu dans l'onglet Texte).
     @ViewBuilder
-    func templateGrid(family: StickerTemplateFamily, enabled: Bool = true) -> some View {
-        let emplacements = slots(for: family)
+    func templateGrid(family: StickerTemplateFamily, slots given: [String: String]? = nil,
+                      enabled: Bool = true) -> some View {
+        let emplacements = given ?? slots(for: family)
         Group {
             LazyVGrid(columns: grid.items, alignment: .leading, spacing: 0) {
                 ForEach(StickerTemplateCatalog.templates(family: family)) { gabarit in
@@ -85,7 +88,11 @@ extension StickerPickerView {
                 .overlay(Capsule().stroke(Color.primary.opacity(0.10), lineWidth: 1))
                 .accessibilityLabel(String(localized: "sticker.text.field.a11y",
                                            defaultValue: "Texte de la décoration", bundle: .module))
-            templateGrid(family: .text, enabled: !typedStickerTextTrimmed.isEmpty)
+            if let typedTextLink {
+                typedLinkGrid(typedTextLink)
+            } else {
+                templateGrid(family: .text, enabled: !typedStickerTextTrimmed.isEmpty)
+            }
         }
         .padding(.top, 6)
     }
@@ -278,69 +285,6 @@ extension StickerPickerView {
             templateGrid(family: .location, enabled: currentPlace != nil)
         }
         .padding(.top, 6)
-    }
-
-    /// **La PREMIÈRE puce choisit la position exacte** (directive porteur
-    /// 2026-09-05 : « dans les stickers de lieux en première position, il faut
-    /// permettre de choisir sa position exacte et ça charge les autres éléments
-    /// autour »).
-    ///
-    /// ## Pourquoi en tête, et pourquoi elle RECHARGE
-    ///
-    /// Les puces suivantes sont un RÉSULTAT — ce que le GPS a trouvé autour de
-    /// l'appareil. Celle-ci est la CAUSE : elle décide d'où l'on cherche. La
-    /// mettre en tête range la question avant ses réponses, et c'est aussi la
-    /// place que le doigt atteint en premier.
-    ///
-    /// Recharger n'est pas un extra : choisir « Tour Eiffel » sans recharger
-    /// laisserait à côté les cafés du quartier où l'auteur se trouve — une
-    /// liste dont la tête et la queue parlent de deux endroits. Le centre
-    /// choisi gouverne donc TOUTE la liste.
-    ///
-    /// **Et il court-circuite la permission.** `nearby(around:)` n'appelle
-    /// `currentCoordinate()` que sans centre : un lieu choisi rend la section
-    /// utile à l'intérieur d'un bâtiment, en avion, ou quand on compose une
-    /// story sur un lieu où l'on n'est pas — trois cas où le GPS ne répond
-    /// rien et où la section était muette.
-    var placeChips: some View {
-        MeeshyChipRow(
-            placeChipValues,
-            selection: [.found(selectedPlaceIndex)],
-            label: Self.tabTitle(.place),
-            surface: .theme,
-            onChange: { _, choisie in
-                guard case .found(let index) = choisie else { return }
-                selectedPlaceIndex = index
-            },
-            onAction: { _ in showsPlacePicker = true }
-        )
-    }
-
-    /// « Ma position… » DÉCLENCHE la carte, les lieux trouvés se CHOISISSENT.
-    nonisolated enum PlaceChip: Hashable, Sendable {
-        case pickExact
-        case found(Int)
-    }
-
-    private var placeChipValues: [MeeshyChip<PlaceChip>] {
-        let exacte = MeeshyChip(id: PlaceChip.pickExact,
-                                title: String(localized: "sticker.place.pickExact",
-                                              defaultValue: "Ma position…", bundle: .module),
-                                systemImage: "location.magnifyingglass",
-                                kind: .action,
-                                hint: String(localized: "sticker.place.pickExact.hint",
-                                             defaultValue: "Choisit le lieu autour duquel chercher",
-                                             bundle: .module))
-        let trouvees = places.enumerated().map { index, lieu in
-            MeeshyChip(id: PlaceChip.found(index), title: Self.placeChipTitle(lieu))
-        }
-        return (storyLocationPicker == nil ? [] : [exacte]) + trouvees
-    }
-
-    static func placeChipTitle(_ lieu: SharedPlace) -> String {
-        if let nom = lieu.name, !nom.isEmpty { return nom }
-        if let adresse = lieu.address, !adresse.isEmpty { return adresse }
-        return String(localized: "story.location.here", defaultValue: "Ici", bundle: .module)
     }
 
     // MARK: - L'accessibilité

@@ -9,12 +9,15 @@ import { performGroupPhotoUpdate, updateConversationSettings, type ConversationS
 import type { Conversation } from '@/lib/api/types';
 import { manageText, type ConversationManageCatalogKey } from '@/lib/i18n-conversation-manage-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
-import { useEntityImageEdit } from '@/lib/profile/use-entity-image-edit';
+import type { ProfileImageUploadDeps } from '@/lib/profile/image-upload';
+import { useEntityImageEdit, type EntityImageEditor } from '@/lib/profile/use-entity-image-edit';
+import { useImagesInFlight } from '@/lib/profile/use-images-in-flight';
 import { initialsOf } from '@/lib/view/conversation';
 import type { ConversationManagement } from '@/lib/view/conversation-management';
 
 import { Avatar } from './avatar';
 import { IosSwitch } from './ios-switch';
+import { MeeshyProgressRing } from './kit/meeshy-progress-ring';
 
 /**
  * **LES RÉGLAGES DU GROUPE DEPUIS SA FEUILLE** (#7836) — ce que la roue dentée
@@ -48,6 +51,7 @@ export function ConversationSettingsSection({
   deps,
   language,
   management,
+  photoDeps = {},
 }: {
   readonly conversation: Conversation;
   /** Le nom AFFICHÉ (avec l'éventuel nom personnel du lecteur) — pour les initiales de la photo. */
@@ -56,6 +60,8 @@ export function ConversationSettingsSection({
   readonly deps: ConversationsDeps;
   readonly language: InterfaceLanguage;
   readonly management: ConversationManagement;
+  /** La retouche et la recompression de la photo — injectables pour les témoins. */
+  readonly photoDeps?: { readonly editor?: EntityImageEditor; readonly recompress?: ProfileImageUploadDeps['recompress'] };
 }) {
   const t = (key: ConversationManageCatalogKey, params?: Readonly<Record<string, string>>) => manageText(language, key, params);
   const headingId = useId();
@@ -67,7 +73,10 @@ export function ConversationSettingsSection({
   const [draftDescription, setDraftDescription] = useState(servedDescription);
   const [status, setStatus] = useState('');
   const [saving, setSaving] = useState(false);
-  const [uploading, setUploading] = useState(false);
+  const inFlight = useImagesInFlight<'avatar'>();
+  const sending = inFlight.images.avatar;
+  const uploading = sending !== undefined;
+  const photo = sending?.preview ?? conversation.avatar;
 
   const statusOf = (outcome: MemberActionOutcome, done?: ConversationManageCatalogKey): string => {
     if (outcome.ok) return done === undefined ? '' : t(done);
@@ -99,16 +108,27 @@ export function ConversationSettingsSection({
   };
 
   const onPhoto = async (file: File) => {
-    setUploading(true);
+    const flight = inFlight.start('avatar', file);
     setStatus(t('conversationManage.settings.photo.uploading'));
-    const result = await performGroupPhotoUpdate({ deps: { ...deps, queryClient }, conversationId: conversation.id, file, isOnline: () => navigator.onLine });
-    setUploading(false);
+    const result = await performGroupPhotoUpdate({
+      deps: { ...deps, queryClient },
+      conversationId: conversation.id,
+      file,
+      isOnline: () => navigator.onLine,
+      onProgress: flight.report,
+      ...(photoDeps.recompress === undefined ? {} : { recompress: photoDeps.recompress }),
+    });
+    flight.land();
     if (result.status === 'applied') setStatus(statusOf(result.outcome, 'conversationManage.settings.saved'));
     else setStatus(result.status === 'cancelled' ? '' : t('conversationManage.settings.photo.failed'));
   };
   /* #17256 — la photo du groupe passe par la retouche de la capture, en rond
      1:1 ; seule l'image retouchée part, Annuler ne pose rien. */
-  const retouch = useEntityImageEdit<'avatar'>({ deliver: (_format, file) => void onPhoto(file) });
+  const retouch = useEntityImageEdit<'avatar'>({ deliver: (_format, file) => void onPhoto(file), ...(photoDeps.editor === undefined ? {} : { editor: photoDeps.editor }) });
+  const pickPhoto = () => {
+    retouch.warm();
+    fileRef.current?.click();
+  };
 
   const writeRole = conversation.defaultWriteRole === 'creator' ? 'admin' : (conversation.defaultWriteRole ?? 'everyone');
   const announcement = conversation.isAnnouncementChannel === true;
@@ -123,11 +143,18 @@ export function ConversationSettingsSection({
 
       <Card>
         <div className="flex items-center gap-3 p-3">
-          <Avatar initials={initialsOf(title)} color={accent} size={56} name={title} {...(conversation.avatar === undefined ? {} : { src: conversation.avatar })} />
+          <span data-conversation-photo="" aria-busy={uploading || undefined} className="relative grid shrink-0">
+            <Avatar initials={initialsOf(title)} color={accent} size={56} name={title} {...(photo === undefined ? {} : { src: photo })} />
+            {sending === undefined ? null : (
+              <span data-conversation-photo-uploading="" className="absolute inset-0 grid place-items-center">
+                <MeeshyProgressRing progress={sending.progress} label={null} diameter={40} tone="deep" scrim />
+              </span>
+            )}
+          </span>
           <div className="flex min-w-0 flex-1 flex-wrap gap-2">
             <input ref={fileRef} type="file" accept="image/*" className="offscreen" tabIndex={-1} aria-hidden onChange={(event) => retouch.pick('avatar', event)} data-conversation-photo-input />
             {retouch.layer}
-            <ChipButton disabled={uploading} onClick={() => fileRef.current?.click()} data="data-conversation-photo-change">
+            <ChipButton disabled={uploading} onClick={pickPhoto} data="data-conversation-photo-change">
               {uploading ? t('conversationManage.settings.photo.uploading') : t('conversationManage.settings.photo.change')}
             </ChipButton>
             {conversation.avatar === undefined ? null : (
@@ -348,7 +375,7 @@ export function Choices<V extends string | number>({
           return (
             <label
               key={String(option.value)}
-              className="relative grid cursor-pointer place-items-center rounded-chip px-3 text-caption font-semibold has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2"
+              className="relative grid cursor-pointer place-items-center rounded-chip px-3 text-caption font-semibold has-focus-visible:outline-2 has-focus-visible:outline-offset-2"
               style={{
                 minHeight: 44,
                 color: selected ? 'var(--color-ios-on-brand)' : 'var(--color-ios-ink)',

@@ -57,6 +57,8 @@ import me.meeshy.ui.component.export.LocalExportAnnouncer
 import me.meeshy.ui.component.export.LocalImagerPresence
 import me.meeshy.ui.share.LocalShareLauncher
 import me.meeshy.ui.share.ShareLauncher
+import me.meeshy.ui.story.LocalSceneCardReading
+import me.meeshy.ui.story.sceneReading
 
 private const val POST_CARD_RENDER_KEY = "post-card-render"
 
@@ -82,10 +84,11 @@ fun ShareLaunchHost(
     }
     // La scène d'une story reposté se dessine dans le fil par le lecteur du module des stories (#13654).
     val repostScene: RepostSceneRenderer = remember { { item, author, live, open, modifier -> RepostSceneCard(item, author, live, open, modifier) } }
-    // La scène d'un réel remplit sa carte (iOS `ReelCardSceneBackdrop`), au lieu de la carte 9:16 d'une story.
-    val reelScene: ReelSceneRenderer = remember { { item, accent, live, muted, modifier -> ReelCardScene(item, accent, live, modifier, muted = muted) } }
+    // La scène d'un réel remplit sa carte (iOS `ReelCardSceneBackdrop`), au lieu de la carte 9:16 d'une story. Elle n'ouvre rien : son
+    // toucher ouvre le réel ; une publication qu'elle montre compte quand même (iOS `SceneOpeningsMount(opens: false)`).
+    val reelScene: ReelSceneRenderer = remember { { item, accent, live, muted, modifier -> ReelCardScene(item, accent, live, modifier, muted = muted, reading = sceneReading(opens = false)) } }
     // La scène d'un post a le cadre d'un réel et le sol d'une story : sans fond déclaré, le dégradé de son auteur (#14223).
-    val postSceneCard: ReelSceneRenderer = remember { { item, accent, live, muted, modifier -> PostSceneCard(item, accent, live, modifier, muted = muted) } }
+    val postSceneCard: ReelSceneRenderer = remember { { item, accent, live, muted, modifier -> PostSceneCard(item, accent, live, modifier, muted = muted, reading = LocalSceneCardReading.current) } }
     // Une scène de post touchée s'ouvre en plein écran, entière et sonore (iOS `PostSceneCardContainer`).
     val postSceneReader: PostSceneReaderRenderer = remember { { item, accent, playing, modifier -> PostSceneReaderScene(item, accent, playing, modifier) } }
     // Son menu « … » exporte le post entier, toutes ses scènes, par le moteur d'export des stories (#13896).

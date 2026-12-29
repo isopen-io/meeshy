@@ -86,6 +86,8 @@ struct ComposerAttachmentTile<Control: View>: View {
     let control: Control
     /// « Ajouter au Kernel » dans les actions de VoiceOver (#23134) ; `nil` : absent.
     private var keepInKernel: (() -> Void)?
+    /// Ce que VoiceOver ajoute au nom de la pièce : l'étape de sa préparation.
+    private var spokenState = ""
 
     init(
         thumbnail: UIImage?,
@@ -119,6 +121,12 @@ struct ComposerAttachmentTile<Control: View>: View {
         return tile
     }
 
+    func saying(_ state: String?) -> Self {
+        var tile = self
+        tile.spokenState = state ?? ""
+        return tile
+    }
+
     private var theme: ThemeManager { ThemeManager.shared }
 
     var body: some View {
@@ -137,6 +145,7 @@ struct ComposerAttachmentTile<Control: View>: View {
                     tile
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(tapAccessibilityLabel)
+                        .accessibilityValue(spokenState)
                         .modifier(KernelKeepVoice(action: keepInKernel))
                 }
 
@@ -431,20 +440,29 @@ struct ComposerAudioTileArt: View {
 // MARK: - ComposerAttachmentLoadingArt
 // ============================================================================
 
-/// La face d'une pièce posée dont le fichier n'est pas encore lu
-/// (photothèque, iCloud) : elle occupe sa place AUSSITÔT, et se remplit.
+/// La face d'une pièce posée dont le fichier n'est pas encore prêt
+/// (photothèque, iCloud, compression) : elle occupe sa place AUSSITÔT, montre
+/// la vignette de sa source dès qu'elle est lisible, et l'anneau du kit dit
+/// l'étape en cours (#26812).
 struct ComposerAttachmentLoadingArt: View {
     let tint: String
+    var preview: UIImage? = nil
+    var preparation = ComposerPiecePreparation()
 
     var body: some View {
         ZStack {
-            Color(hex: tint).shimmer()
-            ProgressView()
-                .progressViewStyle(.circular)
-                .tint(.white)
+            if let preview {
+                Image(uiImage: preview)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: ComposerAttachmentTileMetrics.side, height: ComposerAttachmentTileMetrics.side)
+            } else {
+                Color(hex: tint).shimmer()
+            }
+            MeeshyProgressRing(progress: preparation.fraction, label: preparation.stage.ringLabel,
+                               diameter: MeeshyControlSize.regular, scrim: true)
         }
         .frame(width: ComposerAttachmentTileMetrics.side, height: ComposerAttachmentTileMetrics.side)
         .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.sm))
-        .accessibilityLabel(String(localized: "attachment.loading.a11y-loading", defaultValue: "Chargement en cours", bundle: .main))
     }
 }

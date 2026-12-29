@@ -25,6 +25,7 @@ import me.meeshy.sdk.model.scene.StoryBackgroundObjectTransform
 import me.meeshy.ui.component.media.rememberThumbHashPainter
 import me.meeshy.ui.component.video.ReelPlayerHandle
 import me.meeshy.ui.component.video.ReelVideoSurface
+import me.meeshy.ui.story.SceneReading
 import me.meeshy.ui.story.canvas.SceneAudioMixerHost
 import me.meeshy.ui.story.canvas.SceneLookChain
 import me.meeshy.ui.story.canvas.SceneRootTransitionSpec
@@ -196,6 +197,9 @@ private fun legacyTracks(slide: StorySlideView): List<SceneAudioTrack> = listOfN
  *
  * [floor] : ce qui se lit sous une scène sans fond. Un réel pose la sienne sur du NOIR (iOS `ReelCardSceneBackdrop` et lecteur de
  * réels) ; une story garde le dégradé d'auteur.
+ *
+ * [reading] : ce que les liens, les mentions et les cartes de publication de la scène ouvrent et comptent ([SceneReading]).
+ * `null` — l'aperçu du composeur, une couverture dans une carte — : rien n'y est touchable et rien ne s'y compte.
  */
 @Composable
 fun StoryScenePlayer(
@@ -210,6 +214,7 @@ fun StoryScenePlayer(
     resting: Boolean = false,
     floor: SceneFloor = SceneFloor.AUTHOR_GRADIENT,
     editPreview: Boolean = false,
+    reading: SceneReading? = null,
 ) {
     val progress = remember(slide.id) { Animatable(0f) }
     var lap by remember(slide.id) { mutableIntStateOf(0) }
@@ -259,6 +264,7 @@ fun StoryScenePlayer(
                     rewindWhenInactive = rewindWhenIdle,
                     onAudioFocusLost = onAudioFocusLost,
                     players = !resting,
+                    reading = reading,
                 )
                 if (!resting) {
                     StorySceneAudio(

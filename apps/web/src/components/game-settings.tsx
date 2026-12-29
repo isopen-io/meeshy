@@ -119,7 +119,7 @@ function SwitchRow({ marker, label, checked, disabled, note, onChange }: { reado
             checked={checked}
             disabled={disabled === true}
             onChange={(event) => onChange(event.currentTarget.checked)}
-            className="size-6 shrink-0 accent-[var(--color-ios-brand)]"
+            className="size-6 shrink-0 accent-(--color-ios-brand)"
           />
         </label>
         {note === undefined ? null : <InfoHintButton hint={note} state={state} />}
@@ -228,7 +228,7 @@ export function GameSettings(props: GameSettingsProps) {
                   data-game-setting-invitations={value}
                   checked={props.invitations?.current === value}
                   onChange={() => props.invitations?.onChange(value)}
-                  className="size-5 shrink-0 accent-[var(--color-ios-brand)]"
+                  className="size-5 shrink-0 accent-(--color-ios-brand)"
                 />
                 <span className="text-body font-semibold" style={{ color: GAME_INK }}>
                   {gameText(`game.settings.invitations.${value}`)}

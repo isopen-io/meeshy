@@ -319,8 +319,8 @@ final class StickerTemplateExportTests: XCTestCase {
         let racine = URL(fileURLWithPath: dossier, isDirectory: true)
         try FileManager.default.createDirectory(at: racine.appendingPathComponent(langue), withIntermediateDirectories: true)
         let gabarits = StickerTemplateCatalog.all
-        // 200 décorations, la carte de lieu et les deux liens (#25072).
-        XCTAssertEqual(gabarits.count, 203)
+        // 200 décorations, la carte de lieu et les six liens (#25072, #26804).
+        XCTAssertEqual(gabarits.count, 207)
 
         let exportés = try gabarits.map { gabarit -> ExportedTemplate in
             let rendu = try render(gabarit)

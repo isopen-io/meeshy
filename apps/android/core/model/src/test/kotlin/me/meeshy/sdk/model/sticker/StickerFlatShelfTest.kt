@@ -40,6 +40,16 @@ class StickerFlatShelfTest {
     }
 
     @Test
+    fun `Lien, Mention et Publication n'existent que pour une scène, avant les smileys`() {
+        val scene = StickerFlatChip.offered(false, false, setOf(StickerKind.NORMAL), smileys = true, scene = true)
+        assertThat(scene).containsExactly(
+            StickerFlatChip.NORMAL, StickerFlatChip.LINK, StickerFlatChip.MENTION, StickerFlatChip.PUBLICATION, StickerFlatChip.SMILEYS,
+        ).inOrder()
+        val message = StickerFlatChip.offered(false, false, setOf(StickerKind.NORMAL), smileys = true)
+        assertThat(message).containsExactly(StickerFlatChip.NORMAL, StickerFlatChip.SMILEYS).inOrder()
+    }
+
+    @Test
     fun `la vue s'ouvre sur les récents, sinon sur les normaux, sinon sur ce qui est servi`() {
         assertThat(StickerFlatChip.opening(chips(true, true, setOf(StickerKind.NORMAL)))).isEqualTo(StickerFlatChip.RECENTS)
         assertThat(StickerFlatChip.opening(chips(true, false, setOf(StickerKind.NORMAL)))).isEqualTo(StickerFlatChip.NORMAL)

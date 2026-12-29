@@ -88,6 +88,7 @@ internal fun StoryComposerUiState.restoredTo(
         attachments = snapshot.attachments,
         pendingUploads = pool.filter { it.cmid in shown },
         selectedTextElementId = null,
+        typingEntry = null,
         selectedStickerId = null,
         elementMenuId = null,
         stickerMenuId = null,

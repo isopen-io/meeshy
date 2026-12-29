@@ -50,9 +50,9 @@ public enum SceneLink {
         return slots
     }
 
-    /// L'hôte tel qu'on le lit : sans `www.`.
+    /// L'hôte tel qu'on le lit : en minuscules, sans `www.`.
     public static func displayHost(of url: URL) -> String {
-        let host = url.host ?? ""
+        let host = (url.host ?? "").lowercased()
         return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
     }
 

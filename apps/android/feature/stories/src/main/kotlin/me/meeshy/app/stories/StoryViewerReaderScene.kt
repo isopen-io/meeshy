@@ -38,6 +38,7 @@ internal fun StoryViewerReaderScene(
     chromeVisible: Boolean,
     fullscreen: Boolean = false,
     captionExpanded: Boolean = false,
+    writing: Boolean = false,
 ) {
     val uriHandler = LocalUriHandler.current
     val unpaintable = StorySentinelPolicy.currentStoryIsUnpaintable(item?.storyEffects)
@@ -63,6 +64,7 @@ internal fun StoryViewerReaderScene(
                 StoryViewerCanvas(
                     slide, progress, slideDurationMs, playing, state.isMuted, lap, viewModel,
                     onVideoFirstFrame = { videoFirstFrame = true },
+                    opens = !commentsOpen && !writing,
                 )
                 StoryLoadingOverlay(
                     slideKey = slide.id,

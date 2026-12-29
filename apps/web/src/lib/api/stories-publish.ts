@@ -1,5 +1,6 @@
 import type { CanvasV3 } from '@meeshy/shared/types/canvas-v3';
 import type { PostVisibility } from '@meeshy/shared/types/post';
+import type { PostReferenceInput } from '@meeshy/shared/types/post-reference';
 import * as postsEndpoints from '@meeshy/shared/api/endpoints/posts';
 
 import { publicationOrigin, type OriginResolver } from '@/lib/location/publication-origin';
@@ -100,6 +101,8 @@ export type PublishStoryParams = ConversationsDeps & {
   readonly commentsDisabled?: boolean;
   /** **LA COMMUNAUTÉ OÙ LA PUBLICATION PART** (#21454, `CreatePostSchema.communityId`) — absente ⇒ la clé ne part pas. */
   readonly communityId?: string;
+  /** **LES PERSONNES POSÉES SUR LA SCÈNE** (#26805, `CreatePostSchema.mentions`) — absentes ⇒ la clé ne part pas. */
+  readonly mentions?: readonly PostReferenceInput[];
   readonly storyEffects: CanvasV3;
   readonly mediaIds: readonly string[];
   /**
@@ -175,6 +178,7 @@ export async function publishStory(params: PublishStoryParams): Promise<ApiResul
       ...(params.alsoAsReel === true ? { alsoAsReel: true } : {}),
       ...(params.commentsDisabled === true ? { commentsDisabled: true } : {}),
       ...(params.communityId !== undefined ? { communityId: params.communityId } : {}),
+      ...(params.mentions !== undefined ? { mentions: params.mentions } : {}),
       storyEffects: params.storyEffects,
       mediaIds: params.mediaIds,
       ...origin,

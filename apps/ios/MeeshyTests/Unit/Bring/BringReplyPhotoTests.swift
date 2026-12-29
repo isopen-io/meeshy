@@ -163,7 +163,7 @@ final class BringReplyPhotoTests: XCTestCase {
         withPhoto.composer.add(try photo())
         withPhoto.composer.text = "Regarde où je suis"
         let piece = try XCTUnwrap(withPhoto.composer.pieces.first)
-        XCTAssertEqual(piece.composerAttachment.name, MediaKindLabel.name(.photo))
+        XCTAssertEqual(withPhoto.composer.slots.map(\.composerAttachment.name), [MediaKindLabel.name(.photo)])
         XCTAssertNil(piece.name.range(of: "[0-9A-F]{8}-", options: .regularExpression), "le nom envoyé n'est pas un identifiant")
         for isDark in [false, true] {
             try await shoot(ring(withPhoto), "sang-reponse-photo-\(isDark ? "sombre" : "clair")", size: Self.screen, isDark: isDark) { screen in

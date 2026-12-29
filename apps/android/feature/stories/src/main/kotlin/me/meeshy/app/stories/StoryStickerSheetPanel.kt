@@ -16,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,6 +54,7 @@ import me.meeshy.ui.sticker.StickerLibraryShelf
 import me.meeshy.ui.sticker.StickerLibraryThumb
 import me.meeshy.ui.sticker.StickerPackShopPage
 import me.meeshy.ui.sticker.StickerPlacementDestination
+import me.meeshy.ui.sticker.StickerSceneShelf
 import me.meeshy.ui.sticker.StickerSheet
 import me.meeshy.ui.sticker.StickerTemplateArtwork
 
@@ -87,14 +89,15 @@ internal fun rememberStoryStickerKit(): StoryStickerKit {
  * La feuille de stickers du compositeur, avec TOUTES ses capacités (#13847), une seule vue à plat (#23116) : Mee, Meo,
  * Mee & Meo, les packs installés, Mes stickers, les Instants et leurs cadres, les Smileys et la Boutique. Un choix passe par
  * [StickerChoiceRoute] puis se pose sur la scène ; une capacité que l'appareil ne sert pas (détourage, presse-papiers
- * sans image) n'a pas de porte. Glue : rien ne se décide ici.
+ * sans image) n'a pas de porte. Une scène y gagne un lien, une mention et la carte d'une publication ([rememberStorySceneShelf]) :
+ * ils s'ouvrent au toucher, ce qu'un message ne fait pas. Glue : rien ne se décide ici.
  */
 @Composable
 internal fun StoryStickerSheetPanel(viewModel: StoryComposerViewModel, onDismiss: () -> Unit) {
     val kit = rememberStoryStickerKit()
     val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
     val imageModel: (String) -> Any? = { url -> url.takeIf { it.isNotBlank() }?.let { ComposerMediaAddress.of(it, viewModel.mediaBaseUrl) } }
-    val capabilities = rememberStoryStickerCapabilities(kit, imageModel)
+    val capabilities = rememberStoryStickerCapabilities(kit, imageModel, scene = rememberStorySceneShelf(viewModel, onDismiss))
     val destination = remember(viewModel, kit) {
         StickerPlacementDestination { choice ->
             val route = StickerChoiceRoute.of(choice, kit.entryPoint.stickerPackStore().packs.value, Instant.now(), ZoneId.systemDefault(), locale)
@@ -110,18 +113,35 @@ internal fun StoryStickerSheetPanel(viewModel: StoryComposerViewModel, onDismiss
     )
 }
 
+/** Ce que la feuille gagne au-dessus d'une scène (#26804, #26805, #26806) : la lecture d'une adresse et le sélecteur de personnes du « ⋯ ». */
+@Composable
+private fun rememberStorySceneShelf(viewModel: StoryComposerViewModel, onDismiss: () -> Unit): StickerSceneShelf {
+    val reader = rememberSceneLinkFactsReader()
+    val dismiss by rememberUpdatedState(onDismiss)
+    return remember(viewModel, reader) {
+        StickerSceneShelf(facts = reader::read) {
+            val state by viewModel.state.collectAsStateWithLifecycle()
+            StoryMentionSheet(referenced = state.referenced, onCancel = { dismiss() }) { kept, people, mode ->
+                viewModel.onReferencesEdited(kept, people, mode)
+                dismiss()
+            }
+        }
+    }
+}
+
 /**
  * TOUTES les capacités de la feuille (#13847) : Mee, Meo, Mee & Meo, les packs installés, Mes stickers, les cadres à mots
  * et d'heure, les Instants de Mee (#14345), les Smileys et la Boutique. La scène d'une story et le
  * composeur des conversations (#14334) montrent la même feuille, Instants compris (#22970, iOS `meeInstantsProvided` sur
  * les deux) ; seule la destination diffère, et [gif], que seule une
- * conversation sait envoyer (#22993).
+ * conversation sait envoyer (#22993), et [scene], que seule une scène sait ouvrir.
  */
 @Composable
 internal fun rememberStoryStickerCapabilities(
     kit: StoryStickerKit,
     imageModel: (String) -> Any?,
     gif: StickerGifShelf? = null,
+    scene: StickerSceneShelf? = null,
 ): StickerCapabilities {
     val packStore = kit.entryPoint.stickerPackStore()
     val library = kit.entryPoint.stickerLibraryStore()
@@ -153,6 +173,7 @@ internal fun rememberStoryStickerCapabilities(
         },
         entryContent = { entry, modifier -> StickerEntryArt(entry, library, modifier) },
         gif = gif,
+        scene = scene,
     )
 }
 

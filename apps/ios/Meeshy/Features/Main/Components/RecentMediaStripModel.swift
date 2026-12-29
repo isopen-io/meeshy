@@ -376,15 +376,19 @@ final class RecentMediaStripModel: NSObject, ObservableObject, PHPhotoLibraryCha
     /// Résout l'asset et le remet à l'hôte, depuis la grille comme depuis
     /// Récents (#22446) : un hôte LIÉ le reçoit avec son identifiant (photo en
     /// octets d'origine), les autres en `RecentMediaPick` décodé.
-    func deliver(_ asset: PHAsset, linked: ((RecentMediaAsset) -> Void)?, plain: (RecentMediaPick) -> Void) async -> Bool {
-        if let linked {
-            guard let resolved = await resolveForAttachment(asset) else { return false }
-            linked(resolved)
-            return true
-        }
-        guard let pick = await resolve(asset) else { return false }
-        plain(pick)
+    func deliver(_ asset: PHAsset, linked: ((RecentMediaAsset) -> Void)?, plain: @escaping (RecentMediaPick) -> Void) async -> Bool {
+        guard let hand = await handover(asset, linked: linked, plain: plain) else { return false }
+        hand()
         return true
+    }
+
+    /// La remise d'un asset résolu, que l'appelant joue à son tour ; `nil` quand l'asset ne se matérialise pas.
+    func handover(_ asset: PHAsset, linked: ((RecentMediaAsset) -> Void)?,
+                  plain: @escaping (RecentMediaPick) -> Void) async -> (() -> Void)? {
+        if let linked {
+            return await resolveForAttachment(asset).map { resolved in { linked(resolved) } }
+        }
+        return await resolve(asset).map { pick in { plain(pick) } }
     }
 
     /// Résout un asset pour la zone d'attachement liée (#9683) : il garde son

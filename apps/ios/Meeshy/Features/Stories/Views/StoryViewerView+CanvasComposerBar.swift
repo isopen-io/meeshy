@@ -203,7 +203,7 @@ struct StoryComposerBarView: View {
             onShowAttachments: { attachmentPanelOpen = true },
             onAttachmentsVisibilityChange: { open in attachmentPanelOpen = open },
             // La Galerie montre ses médias sur place ; la réponse n'en porte qu'un (#23056).
-            onRecentMediaSelected: { CommentAttachmentIntake.ingest($0, into: &commentAttachments, limit: Self.mediaLimit) },
+            onRecentMediaSelected: { CommentAttachmentIntake.ingest($0, into: $commentAttachments, limit: Self.mediaLimit) },
             injectedEmoji: $emojiToInject,
             isBlurEnabled: $commentBlurEnabled,
             pendingEffects: $commentEffects,
@@ -247,7 +247,8 @@ struct StoryComposerBarView: View {
             isPresented: $showCommentPhotoPicker,
             selection: $commentPhotoItems,
             maxSelectionCount: 1,
-            matching: .any(of: [.images, .videos]), preferredItemEncoding: .current
+            matching: .any(of: [.images, .videos]), preferredItemEncoding: .current,
+            photoLibrary: .shared()
         )
         .fileImporter(
             isPresented: $showCommentFilePicker,
@@ -255,7 +256,7 @@ struct StoryComposerBarView: View {
             allowsMultipleSelection: false
         ) { result in
             if case .success(let urls) = result {
-                CommentAttachmentIntake.admit(CommentComposerStaging.fileAttachments(from: urls), into: &commentAttachments, limit: Self.mediaLimit)
+                CommentAttachmentIntake.stage(files: urls, into: $commentAttachments, limit: Self.mediaLimit)
             }
         }
         .adaptiveOnChange(of: commentPhotoItems) { _, items in
@@ -293,11 +294,8 @@ struct StoryComposerBarView: View {
             }
         }
         CommentComposerIngestion.stageFiles(
-            CommentComposerIngestion.files(from: ingests),
-            accentColor: accentColor
-        ) { staged in
-            CommentAttachmentIntake.admit(staged, into: &commentAttachments, limit: Self.mediaLimit)
-        }
+            CommentComposerIngestion.files(from: ingests), into: $commentAttachments,
+            limit: Self.mediaLimit, accentColor: accentColor)
     }
 
     /// **Une réponse à une story porte UN média** (#9736) : son envoi n'en

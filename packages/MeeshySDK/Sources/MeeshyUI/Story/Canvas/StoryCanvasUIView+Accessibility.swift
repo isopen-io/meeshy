@@ -327,23 +327,10 @@ extension StoryCanvasUIView {
             : String(localized: "story.media.image", defaultValue: "Image", bundle: .module)
     }
 
-    /// "Modifier" is added ONLY for `.text`/`.media` — the two kinds that
-    /// actually open an editor on double-tap (`onItemDoubleTapped`, wired by
-    /// the composer to `enterTextEditingMode`/`openMediaEditor`). `.sticker`
-    /// and `.location` route the same callback to a `break` (nothing to
-    /// edit — they move/resize by touch and are removed via the menu), so
-    /// advertising "Modifier" for them would be a VoiceOver dead end (D4).
-    ///
-    /// Note: the long-press context menu (`StoryCanvasUIView+ContextMenu`)
-    /// already offers "Modifier" unconditionally for every kind, including
-    /// sticker/location — the SAME dead end exists there today for sighted
-    /// users, pre-existing and out of this pass's scope. Not replicating it
-    /// here for VoiceOver avoids adding a NEW instance of the same gap.
-    ///
     /// Un élément verrouillé (badge d'attribution d'une republication) n'offre
     /// ni « Modifier », ni « Supprimer », ni « Dupliquer » — la règle est
     /// celle du menu long-press (`StoryCanvasContextAction.offered`) : les
-    /// annoncer sur un élément qui les refuse serait le même cul-de-sac.
+    /// annoncer sur un élément qui les refuse serait un cul-de-sac.
     func makeCustomActions(forId id: String, kind: CanvasItemKind) -> [UIAccessibilityCustomAction] {
         // **La MÊME règle que le menu long-press (#4046)** — annoncer à
         // VoiceOver une action que le menu visuel ne sert pas rouvrirait le
@@ -357,11 +344,7 @@ extension StoryCanvasUIView {
             hasEditor: hasEditor(for: kind)
         )
         var actions: [UIAccessibilityCustomAction] = []
-        // **La restriction par kind a quitté ce site** (#4074). Elle y vivait en
-        // local — `kind == .text || kind == .media` — pendant que le menu visuel
-        // ne l'appliquait PAS : VoiceOver taisait « Modifier » sur un sticker,
-        // l'œil le voyait, et le toucher ne faisait rien. Les deux lisent
-        // désormais `hasEditor(for:)`, le site unique.
+        // `hasEditor(for:)` est le site unique de « cet objet s'édite » (#4074).
         if offered.contains(.edit) {
             actions.append(UIAccessibilityCustomAction(
                 name: String(localized: "story.composer.editSlide", defaultValue: "Modifier", bundle: .module)
@@ -372,6 +355,12 @@ extension StoryCanvasUIView {
                 self?.onItemDoubleTapped?(id, kind)
                 return true
             })
+        }
+        // Le double toucher de l'œil a sa jumelle à l'oreille.
+        if slide.effects.hasStyles(id: id) {
+            actions.append(UIAccessibilityCustomAction(
+                name: String(localized: "story.canvas.a11y.nextStyle", defaultValue: "Changer de style", bundle: .module)
+            ) { [weak self] _ in self?.restyleItem(id: id) ?? false })
         }
         if offered.contains(.delete) {
             actions.append(UIAccessibilityCustomAction(

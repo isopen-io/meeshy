@@ -33,6 +33,7 @@ class SceneObjectGesturesTest {
 
     private class Seen {
         var taps = 0
+        var doubles = 0
         var longPresses = 0
         var dx = 0f
         var dy = 0f
@@ -40,7 +41,7 @@ class SceneObjectGesturesTest {
         var slop = 0f
     }
 
-    private fun sticker(scale: Float = 1f): Seen {
+    private fun sticker(scale: Float = 1f, styled: Boolean = false): Seen {
         val seen = Seen()
         compose.setContent {
             seen.slop = androidx.compose.ui.platform.LocalViewConfiguration.current.touchSlop
@@ -59,6 +60,7 @@ class SceneObjectGesturesTest {
                         onDrag = { x, y -> seen.dx += x; seen.dy += y },
                         onDragEnd = { seen.ends++ },
                         onTransform = { _, _ -> },
+                        onDoubleTap = if (styled) ({ seen.doubles++ }) else null,
                     )
                 }
             }
@@ -66,7 +68,7 @@ class SceneObjectGesturesTest {
         return seen
     }
 
-    private fun text(): Seen {
+    private fun text(styled: Boolean = false, selected: Boolean = false): Seen {
         val seen = Seen()
         compose.setContent {
             seen.slop = androidx.compose.ui.platform.LocalViewConfiguration.current.touchSlop
@@ -74,7 +76,7 @@ class SceneObjectGesturesTest {
                 Box(Modifier.size(300.dp, 400.dp).testTag("canvas")) {
                     TextElementLayer(
                         element = StoryTextElement(id = "t", text = "Bonjour"),
-                        selected = false,
+                        selected = selected,
                         menu = null,
                         canvasWidthPx = 300f,
                         canvasHeightPx = 400f,
@@ -85,11 +87,20 @@ class SceneObjectGesturesTest {
                         onDrag = { x, y -> seen.dx += x; seen.dy += y },
                         onDragEnd = { seen.ends++ },
                         onTransform = { _, _ -> },
+                        onDoubleTap = if (styled) ({ seen.doubles++ }) else null,
                     )
                 }
             }
         }
         return seen
+    }
+
+    private fun tapTwice(apartMillis: Long = 100) {
+        compose.onNodeWithTag("canvas").performTouchInput {
+            down(Offset(150f, 200f)); up()
+            advanceEventTime(apartMillis)
+            down(Offset(150f, 200f)); up()
+        }
     }
 
     /** Un glissé qui démarre lentement : 0,4 tolérance toutes les 100 ms, la tolérance est franchie avant l'appui long. */
@@ -195,5 +206,51 @@ class SceneObjectGesturesTest {
 
         assertThat(drawn).isEmpty()
         assertThat(node.config[SemanticsProperties.Selected]).isTrue()
+    }
+
+    @Test
+    fun `a double tap changes the form of a styled object, its first tap still selects at once`() {
+        val seen = sticker(styled = true)
+        tapTwice()
+
+        assertThat(seen.taps).isEqualTo(1)
+        assertThat(seen.doubles).isEqualTo(1)
+    }
+
+    @Test
+    fun `two slow taps, or two taps on an object with one form, stay two taps`() {
+        val seen = sticker(styled = true)
+        tapTwice(apartMillis = 1_000)
+        assertThat(seen.taps).isEqualTo(2)
+        assertThat(seen.doubles).isEqualTo(0)
+    }
+
+    @Test
+    fun `an object with one form never pairs two close taps`() {
+        val seen = sticker()
+        tapTwice()
+        assertThat(seen.taps).isEqualTo(2)
+    }
+
+    @Test
+    fun `a framed text whose tap would open the keyboard waits, and a double tap never opens it`() {
+        val seen = text(styled = true, selected = true)
+        tapTwice()
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+
+        assertThat(seen.doubles).isEqualTo(1)
+        assertThat(seen.taps).isEqualTo(0)
+    }
+
+    @Test
+    fun `a framed text tapped once opens its writing after the double tap window`() {
+        val seen = text(styled = true, selected = true)
+        compose.onNodeWithTag("canvas").performTouchInput { down(Offset(150f, 200f)); up() }
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+
+        assertThat(seen.taps).isEqualTo(1)
+        assertThat(seen.doubles).isEqualTo(0)
     }
 }

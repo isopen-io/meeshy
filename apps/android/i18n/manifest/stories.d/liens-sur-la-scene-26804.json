@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:stories": {
+      "resDir": "feature/stories/src/main/res",
+      "entries": [
+        {"catalog": "ui", "iosKey": "story.canvas.a11y.nextStyle", "androidName": "story_object_next_style", "status": "adopted"},
+        {"catalog": "ui", "iosKey": "story.canvas.a11y.textBecameLink", "androidName": "story_text_became_link", "status": "adopted"}
+      ]
+    }
+  }
+}
