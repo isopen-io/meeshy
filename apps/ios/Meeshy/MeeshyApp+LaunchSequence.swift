@@ -7,6 +7,7 @@ import os
 extension MeeshyApp {
     func runLaunchSequence() async {
         prepareProcess()
+        ReinstalledSessionGate().settle()
         await wireNotificationToasts()
         await bootCaches()
         let bootSession = dependencies.storeRouter.current
