@@ -1,3 +1,4 @@
+import { contentExitLaw } from '@meeshy/shared/utils/content-exit-law';
 import { quotableNoticeKind, quotedNoticeText } from '@meeshy/shared/utils/quotable-notice';
 
 import { served, servedTranscript, transcriptionTextOf } from '@/lib/api/prism';
@@ -324,21 +325,31 @@ function quotedNoticeOf(params: {
   return quotedNoticeText({ metadata, viewerId: viewerId ?? '', language: interfaceLanguage });
 }
 
+type PieceCarrier = Pick<Message, 'attachments' | 'isViewOnce' | 'isBlurred' | 'effectFlags'> & Partial<Pick<Message, 'expiresAt' | 'ephemeralDuration'>>;
+
+const staysInThread = (quoted: PieceCarrier): boolean => (quoted.expiresAt ?? null) === null && contentExitLaw(quoted).nature === 'ordinary';
+
 /**
  * CE QU'UNE PIÈCE DIT D'ELLE-MÊME quand le message cité n'a pas de texte
  * (#6122) : la transcription d'un vocal, dans la langue où sa piste se joue
  * (`servedTranscript`, la même élection que `quotedAudioOf`), ou le nom d'un
  * fichier. `null` sur une pièce protégée ou muette : le libellé du genre suffit.
  * Un nom de fichier n'a pas de langue ; une carte de visite dit déjà son contact.
+ *
+ * `null` aussi pour tout contenu qui DISPARAÎT, message ou pièce : une
+ * transcription est une copie durable, elle survivrait à la flamme. La nature
+ * vient de `contentExitLaw`, jamais de la seule échéance : elle est absente tant
+ * que le décompte du lecteur n'a pas démarré.
  */
 function pieceTextOf(params: {
+  readonly quoted: PieceCarrier;
   readonly piece: QuotedRepresentative | undefined;
   readonly media: QuotedMedia | null;
   readonly readerLanguages: readonly string[];
   readonly fallbackLanguage: string;
 }): { readonly text: string; readonly language: string } | null {
-  const { piece, media, readerLanguages, fallbackLanguage } = params;
-  if (piece === undefined || 'vanished' in piece || quotedIsProtected(piece.attachment)) return null;
+  const { quoted, piece, media, readerLanguages, fallbackLanguage } = params;
+  if (piece === undefined || 'vanished' in piece || quotedIsProtected(piece.attachment) || !staysInThread(quoted)) return null;
   if (media?.kind === 'audio') {
     /* Sans transcription, `servedTranscript` retombe sur le nom du fichier : « note.m4a » ne dit rien d'un vocal. */
     if (!transcriptionTextOf(piece.attachment.transcription)) return null;
@@ -355,7 +366,7 @@ export function quotedPreviewOf(params: {
     Message,
     'content' | 'originalLanguage' | 'translations' | 'attachments' | 'isViewOnce' | 'isBlurred' | 'isEncrypted' | 'effectFlags'
   > &
-    Partial<Pick<Message, 'deletedAt' | 'expiresAt' | 'visualAttachmentCount' | 'messageType' | 'metadata' | 'notice'>>;
+    Partial<Pick<Message, 'deletedAt' | 'expiresAt' | 'ephemeralDuration' | 'visualAttachmentCount' | 'messageType' | 'metadata' | 'notice'>>;
   readonly readerLanguages: readonly string[];
   readonly interfaceLanguage: InterfaceLanguage;
   /** Le LECTEUR (`useViewer().id`) — un appel manqué cité se dit « manqué » ou « sans réponse » selon qui l'a passé. */
@@ -405,7 +416,7 @@ export function quotedPreviewOf(params: {
      alors qu'annoncer la langue du CONTENU ferait lire « Photo » avec la
      voix de la langue d'origine du message. */
   if (rendered.text === '') {
-    const said = pieceTextOf({ piece, media, readerLanguages, fallbackLanguage: quoted.originalLanguage });
+    const said = pieceTextOf({ quoted, piece, media, readerLanguages, fallbackLanguage: quoted.originalLanguage });
     return {
       text: said?.text ?? media?.label ?? '',
       language: said?.language ?? '',

@@ -644,4 +644,32 @@ describe('quotedPreviewOf — une citation sans texte dit ce que la pièce porte
     const fichierSecret = attachment({ ...DOCUMENT, isViewOnce: true } as Partial<Attachment>);
     expect(preview(quoted({ attachments: [fichierSecret] })).text).toBe('Fichier');
   });
+
+  /* La loi de sortie (`contentExitLaw`) dit la nature, pas la date : l'échéance servie est ABSENTE tant que le
+     décompte du lecteur n'a pas démarré, et la transcription est une copie durable qui survivrait au message. */
+  const { EPHEMERAL, EPHEMERAL_AFTER_READ } = MESSAGE_EFFECT_FLAGS;
+  const flames: ReadonlyArray<readonly [string, Partial<Message>]> = [
+    ['le bit éphémère seul', { effectFlags: EPHEMERAL }],
+    ['le bit « après lecture » seul', { effectFlags: EPHEMERAL_AFTER_READ }],
+    ['une durée sans échéance', { ephemeralDuration: 30 }],
+    ['une échéance à venir', { expiresAt: new Date('2099-01-01T00:00:00.000Z') }],
+    ['une échéance illisible', { expiresAt: 'bientôt' as unknown as Date }],
+  ];
+
+  for (const [dit, flame] of flames) {
+    test(`un message éphémère, dit par ${dit}, ne livre ni transcription ni nom de fichier`, () => {
+      expect(preview(quoted({ attachments: [vocalTraduit], ...flame })).text).toBe('Audio');
+      expect(preview(quoted({ attachments: [DOCUMENT], ...flame })).text).toBe('Fichier');
+    });
+  }
+
+  test('les bits éphémères portés par la SEULE pièce la font taire aussi', () => {
+    const flamme = (piece: Attachment) => attachment({ ...piece, effectFlags: EPHEMERAL_AFTER_READ } as Partial<Attachment>);
+    expect(preview(quoted({ attachments: [flamme(vocalTraduit)] })).text).toBe('Audio');
+    expect(preview(quoted({ attachments: [flamme(DOCUMENT)] })).text).toBe('Fichier');
+  });
+
+  test('le texte ÉCRIT d’un éphémère reste cité : il meurt avec le fil', () => {
+    expect(preview(quoted({ content: 'à tout de suite', attachments: [vocalTraduit], effectFlags: EPHEMERAL })).text).toBe('à tout de suite');
+  });
 });
