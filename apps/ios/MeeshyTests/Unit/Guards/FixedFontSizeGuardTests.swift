@@ -142,12 +142,6 @@ final class FixedFontSizeGuardTests: XCTestCase {
         "Features/Main/Views/Bubble/BubbleFailedRetryBar.swift",
         // #13132 — RELOCALISATION pure : le conteneur de glissé des bulles a quitté `MessageListView.swift` avec ses deux glyphes.
         "Features/Main/Views/BubbleSwipeContainer.swift",
-        // RELOCALISATION pure : le bandeau « en réponse à » quitte
-        // `FeedCommentsSheet.swift` avec son glyphe de croix en CADRE FIXE 24×24
-        // (doctrine 82i). La POPULATION ne bouge pas. La croix de l'en-tête est
-        // devenue un bouton de verre du kit (#21859) : le fichier d'origine
-        // sort de la liste.
-        "Features/Main/Views/CommentSheetBanners.swift",
         "Features/Main/Views/ConversationAnimatedBackground.swift",
         "Features/Main/Views/ConversationBackgroundComponents.swift",
         "Features/Main/Views/ConversationHelperViews.swift",
@@ -383,7 +377,9 @@ final class FixedFontSizeGuardTests: XCTestCase {
     // pastille `MeeshyPlayBadge` du kit.
     // 75 → 73 (#25565) : les deux textes figés de l'envoi en cours du plateau de
     // stories passent au kit (`StoryTrayView.swift` sort).
-    private static let totalCeiling = 73
+    // 73 → 72 : la croix du bandeau « en réponse à » passe au bouton de verre du
+    // kit (`CommentSheetBanners.swift` sort).
+    private static let totalCeiling = 72
 
     // MARK: - Règle 1 — aucun écran neuf n'introduit de taille figée
 
