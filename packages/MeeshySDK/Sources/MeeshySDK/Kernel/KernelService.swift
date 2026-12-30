@@ -150,7 +150,8 @@ public final class KernelService: KernelServiceProviding {
         query: [URLQueryItem] = [],
         session: String? = nil,
         depositToken: String? = nil,
-        mayBeAbsent: Bool = false
+        mayBeAbsent: Bool = false,
+        patience: TimeInterval? = nil
     ) async throws -> Answer {
         guard let token = api.currentTokens().auth, !token.isEmpty else { throw KernelServiceError.accountSessionExpired }
         let apiBaseURL = MeeshyConfig.shared.apiBaseURL
@@ -162,6 +163,7 @@ public final class KernelService: KernelServiceProviding {
         var request = URLRequest(url: url)
         request.httpMethod = method
         request.cachePolicy = .reloadIgnoringLocalCacheData
+        if let patience { request.timeoutInterval = patience }
         for (key, value) in await ClientInfoProvider.shared.buildHeaders() {
             request.setValue(value, forHTTPHeaderField: key)
         }
@@ -178,7 +180,7 @@ public final class KernelService: KernelServiceProviding {
         request.setValue("1", forHTTPHeaderField: "X-Kernel-Deposits")
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
 
-        let (data, response) = try await network.data(for: request)
+        let (data, response) = try await answer(to: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         let clockLead = KernelServerClock.lead(over: (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Date"))
         // Avant l'observation : cette seule route manque, le Kernel n'est pas « absent » pour autant.
@@ -192,6 +194,16 @@ public final class KernelService: KernelServiceProviding {
                            clockLead: clockLead)
         }
         return Answer(data: data, clockLead: clockLead)
+    }
+
+    /// Sans réponse, c'est souvent la connexion qui est morte sans le dire : gardée, elle rendrait muette la demande suivante aussi.
+    private func answer(to request: URLRequest) async throws -> (Data, URLResponse) {
+        do {
+            return try await network.data(for: request)
+        } catch let silence as URLError where silence.code == .timedOut {
+            await network.flush()
+            throw silence
+        }
     }
 
     func mapError(status: Int, body: Data, from endpoint: MeEndpoint, retryAfter header: String? = nil,
@@ -257,8 +269,17 @@ public final class KernelService: KernelServiceProviding {
 
     // MARK: État, création
 
+    /// L'écran du Kernel attend cette petite réponse : passé ce délai, on la redemande une fois sur une connexion neuve.
+    private static let statusPatience: TimeInterval = 15
+
     public func status() async throws -> KernelStatus {
-        let answer = try await exchange(MeEndpoint.kernel, method: "GET")
+        func ask() async throws -> Answer { try await exchange(MeEndpoint.kernel, method: "GET", patience: Self.statusPatience) }
+        let answer: Answer
+        do {
+            answer = try await ask()
+        } catch let silence as URLError where silence.code == .timedOut {
+            answer = try await ask()
+        }
         return try decode(KernelStatus.self, answer.data).onDeviceClock(answer.clockLead)
     }
 

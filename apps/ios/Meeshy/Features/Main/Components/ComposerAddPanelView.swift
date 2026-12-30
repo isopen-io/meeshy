@@ -132,7 +132,7 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
     /// L'onglet retenu ouvert sur demande reste là tant que le panneau est ouvert.
     @State private var askedTab: ComposerDrawerTab?
     /// Ce que My Kernel montre d'abord, quand « Ouvrir » y mène (#22948).
-    @State private var kernelChip = KernelHomeChip.home
+    @State private var kernelOpening = KernelHomeOpening()
     @Environment(\.composerPanelFieldFocus) private var panelFieldFocus
 
     /// Les onglets servis : offerts par la graine ET câblés par l'hôte.
@@ -278,19 +278,19 @@ struct ComposerAddPanelView<Header: View, Recents: View>: View {
             ) { tab in
                 page(tab, stickers: stickers, tabs: tabs)
                     .environment(\.composerPanelQuery, query(tab))
-                    .environment(\.kernelOpensOn, kernelChip)
+                    .environment(\.kernelOpensOn, kernelOpening)
                     .onAppear { ContentOpenTrace.shared.noteShown(.panel) }
             }
         }
         .adaptiveOnChange(of: selection) { old, new in
             previousTab = old ?? seed.openingTab(among: tabs)
-            if new != .kernel { kernelChip = .home }
+            if new != .kernel { kernelOpening = KernelHomeOpening() }
             if let asked = ComposerDrawerTabs.asked(new) { askedTab = asked }
         }
         .background {
             if tabs.contains(.kernel), wiring.inline?.page(.kernel) != nil {
                 KernelInlineHostProbe { chip in
-                    kernelChip = chip
+                    kernelOpening = kernelOpening.asking(for: chip)
                     selection = .kernel
                 }
             }
