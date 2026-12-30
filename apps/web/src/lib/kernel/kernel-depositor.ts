@@ -1,3 +1,5 @@
+import { kernelContentDigest, kernelPartDigest } from '@meeshy/shared/types/kernel-object';
+
 import type { Bytes } from './bytes';
 import { withKey } from './kernel-code-door';
 import { cipherSize, MAX_PLAIN_SIZE, partCount, sealManifest, sealPart } from './kernel-crypto';
@@ -62,13 +64,22 @@ export function createKernelDepositor(params: {
     const encryptedManifest = await sealManifest(manifest, dek);
     const seal = await sealUnder(await box(), pin, { dek, folder: category, clientItemId, known: provenance.current() });
     if (!provenance.startsWithDeposit(seal, contentDigest)) throw new Error('kernel deposit: started with the code');
+    const parts = partCount(source.size);
+    const digests: Uint8Array[] = [];
+    // Celle des octets SCELLÉS : le fichier a pu changer, ou ne pas se lire, avant de partir.
+    let sealed: string | null = null;
     return {
-      body: { clientItemId, folder: seal.folder, epoch: seal.epoch, keyId: seal.keyId, depositSeal: seal.value, encryptedManifest, cipherSize: cipherSize(source.size), partCount: partCount(source.size) },
-      sealPart: (index: number) => sealPart(source, index, dek),
+      contentDigest,
+      body: { clientItemId, folder: seal.folder, epoch: seal.epoch, keyId: seal.keyId, depositSeal: seal.value, encryptedManifest, cipherSize: cipherSize(source.size), partCount: parts },
+      sealPart: (index: number) =>
+        sealPart(source, index, dek, async (plain) => {
+          digests[index] = await kernelPartDigest(plain);
+          if (index === parts - 1) sealed = await kernelContentDigest(digests);
+        }),
       validates: (itemId: string) => {
         const refusal = message?.recheck() ?? null;
         if (refusal !== null) throw new KernelMessageRefused(refusal);
-        provenance.validates({ itemId });
+        provenance.validates({ itemId, ...(sealed === null ? {} : { sealed }) });
       },
     };
   };
@@ -107,7 +118,13 @@ export function createKernelDepositor(params: {
         else provenance.settles();
       };
       try {
-        const wasKept = await withKey(dek, async (key) => sendDeposit(service, { ...(await jobOf(incoming, pin, key, signal)), started }, signal));
+        const wasKept = await withKey(dek, async (key) => {
+          const { contentDigest, ...job } = await jobOf(incoming, pin, key, signal);
+          const isKept = await sendDeposit(service, { ...job, started }, signal);
+          // Déjà gardée par un essai dont la réponse s'est perdue : elle ne tient que ce qu'il a scellé.
+          if (isKept && !provenance.holds(contentDigest)) throw new Error('kernel deposit: the file changed since it was kept');
+          return isKept;
+        });
         if (wasKept) refuseIfGone(incoming, signal);
       } catch (error) {
         if (depositObstacleOf(error) === 'code-required') pins.edit(account, hardening);

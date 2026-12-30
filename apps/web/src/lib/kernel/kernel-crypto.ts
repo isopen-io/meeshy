@@ -136,9 +136,11 @@ export async function sealPlainPart(plain: Bytes, part: number, plainSize: numbe
   return concatBytes(...(await Promise.all(indexes.map((index, at) => sealWith(key, plain.subarray(at * SEGMENT_SIZE, (at + 1) * SEGMENT_SIZE), segmentAad(index, count))))));
 }
 
-export async function sealPart(source: Blob, part: number, dek: Bytes): Promise<Bytes> {
+/** `read` voit les octets qui vont être scellés. */
+export async function sealPart(source: Blob, part: number, dek: Bytes, read: (plain: Bytes) => Promise<void> = async () => undefined): Promise<Bytes> {
   const plain = await readPart(source, part);
   try {
+    await read(plain);
     return await sealPlainPart(plain, part, source.size, dek);
   } finally {
     wipe(plain);

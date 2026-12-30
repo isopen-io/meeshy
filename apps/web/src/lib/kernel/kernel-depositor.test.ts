@@ -7,6 +7,7 @@ import { SEGMENT_SIZE, SEGMENTS_PER_PART } from './kernel-crypto';
 import { depositObstacleOf, KernelDepositStopped, sendDeposit } from './kernel-deposit-sender';
 import { createKernelDepositService, type KernelDepositSending } from './kernel-deposit-service';
 import { createKernelDepositor } from './kernel-depositor';
+import { kernelIncoming } from './kernel-incoming';
 import { KernelMessageRefused } from './kernel-laws';
 import { createKernelTransport } from './kernel-transport';
 import { KernelRefused, type KernelRefusal } from './kernel-refusal';
@@ -145,6 +146,30 @@ describe('le parcours sans code, Kernel fermé', () => {
     expect(bench.gateway.items.size).toBe(1);
     const seals = bench.gateway.seen.filter(({ path }) => path === START).map(({ json }) => json?.depositSeal);
     expect(new Set(seals).size).toBe(1);
+  });
+
+  test('un essai sans réponse, puis un fichier changé : la reprise ne dit pas gardé ce qui ne l’est pas (#26489)', async () => {
+    const { bench, browser } = await closed();
+    let text = 'port';
+    const source = Object.assign(new Blob([text]), { slice: (from?: number, to?: number): Blob => new Blob([text]).slice(from, to) });
+    const incoming = kernelIncoming({ source, name: 'passeport.pdf', mimeType: 'application/pdf' });
+    const decision = await browser.depositor.decide(['DOCUMENT']);
+    if (decision.kind !== 'deposit') throw new Error(decision.reason);
+    let lost = true;
+    const service = createKernelDepositService(async (request) => {
+      const reply = await bench.gateway.transport(request);
+      if (lost && request.path.endsWith('/commit')) throw refused('unreachable');
+      return reply;
+    });
+    const flaky = createKernelDepositor({ service, box: depositBox, pins: browser.pins, account: LEA, now: bench.now });
+    expect(depositObstacleOf(await failureOf(flaky.deposit(incoming, decision.pin, live())))).toBe('unanswered');
+    lost = false;
+    text = 'dune';
+    expect(depositObstacleOf(await failureOf(flaky.deposit(incoming, decision.pin, live())))).toBe('needs-code');
+    expect(incoming.itemKey()).not.toBeNull();
+    text = 'port';
+    await flaky.deposit(incoming, decision.pin, live());
+    expect([bench.gateway.items.size, incoming.itemKey()]).toEqual([1, null]);
   });
 
   test('commencé avec le code, un élément ne se dépose jamais ; refusé par le réglage, le code se retient', async () => {

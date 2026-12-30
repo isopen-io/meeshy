@@ -784,6 +784,33 @@ describe('un ajout sans code ne prouve rien par sa marque', () => {
     expect(gateway.items.size).toBe(1);
   });
 
+  /** Un fichier que la première lecture manque, puis dont le contenu est `now()`. */
+  const missedFirst = (now: () => string): KernelIncoming =>
+    mediaIn(
+      file((reading) => {
+        if (reading === 1) throw new Error('NotReadableError');
+        return now();
+      }),
+    );
+
+  test('gardé sans code sans première empreinte, sa réponse perdue, puis changé : repris avec le code, l’ancien contenu ne passe pas pour le nouveau', async () => {
+    let text = PHOTO;
+    const incoming = missedFirst(() => text);
+    const { gateway, open } = await deposited(incoming, undefined, true);
+    const vault = await open();
+    text = SAME_SIZE;
+    expect(await vault.library.add(incoming)).toEqual({ kept: false, problem: 'generic' });
+    expect(gateway.items.size).toBe(1);
+  });
+
+  test('gardé sans code sans première empreinte, sa réponse perdue, resté le même : repris avec le code, il est gardé', async () => {
+    const incoming = missedFirst(() => PHOTO);
+    const { gateway, open } = await deposited(incoming, undefined, true);
+    const vault = await open();
+    expect(await vault.library.add(incoming)).toEqual({ kept: true });
+    expect(gateway.items.size).toBe(1);
+  });
+
   test('il porte sa marque, scellée, et rien d’autre n’en part (#26487)', async () => {
     const incoming = media(PHOTO);
     const dek = keyOf(incoming);

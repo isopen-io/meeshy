@@ -25,6 +25,8 @@ export type KernelProvenance = {
   readonly startsWithDeposit: (seal: KernelDepositSeal, contentDigest?: string | null) => boolean;
   /** Sa validation part, avec ou sans le code. `sealed` : l'empreinte de ce qui fut scellé, quand on l'a. */
   readonly validates: (sent?: { readonly itemId: string; readonly sealed?: string }) => void;
+  /** Ce contenu est celui que sa ligne tient. Dans le doute, non. */
+  readonly holds: (contentDigest: string | null) => boolean;
   /** Sa validation a pu partir : il est peut-être déjà gardé, et le chercher le trouverait lui-même. */
   readonly mayBeKept: () => boolean;
   /** La passerelle vient de dire où il en est : le doute est levé. */
@@ -74,8 +76,9 @@ export function createKernelProvenance(): KernelProvenance {
       isUnconfirmed = true;
       begun = null;
       itemId = sent?.itemId ?? itemId;
-      promised ??= sent?.sealed ?? null;
+      promised = sent?.sealed ?? promised;
     },
+    holds: (contentDigest) => contentDigest !== null && contentDigest === promised,
     mayBeKept: () => mayBeKept,
     settles: () => {
       isUnconfirmed = false;
