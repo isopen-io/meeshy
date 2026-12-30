@@ -60,7 +60,7 @@ enum CallStarter {
                     await CallManager.shared.outgoingDial.requestPermissionsThenStartCall(
                         conversationId: conversation.id,
                         userId: userId,
-                        displayName: displayName,
+                        displayName: calledName(displayName, in: conversation),
                         isVideo: isVideo
                     )
                 } else {
@@ -71,5 +71,16 @@ enum CallStarter {
                 onUnavailable()
             }
         }
+    }
+
+    /// Les Récents du téléphone rendent le nom qu'on leur a donné : celui d'un chat sorti du Kernel depuis se relit
+    /// (#26800). Encore rangé, il reste tu.
+    static func calledName(
+        _ name: String, in conversation: APIConversation,
+        currentUserId: String = AuthManager.shared.currentUser?.id ?? "",
+        kernel: any KernelConversationProbing = ConversationLockManager.shared
+    ) -> String {
+        guard name == ProtectedConversationName.neutral, !kernel.mayBeInKernel(conversation.id) else { return name }
+        return conversation.toConversation(currentUserId: currentUserId).displayName
     }
 }

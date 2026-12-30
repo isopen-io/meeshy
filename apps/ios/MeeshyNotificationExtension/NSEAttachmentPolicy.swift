@@ -262,9 +262,9 @@ nonisolated enum NSEAttachmentPolicy {
     /// conversation, que la porte du routeur garde par le PIN (#11386).
     static let lockedConversationCategory = "MEESHY_LOCKED_CONVERSATION"
 
-    /// Les appels gardent leurs gestes : décrocher ou rappeler n'écrit rien
-    /// dans le fil, et la décision ne vise que la réponse et la lecture.
-    private static let callCategories: Set<String> = ["MEESHY_CALL_INCOMING", "MEESHY_CALL_MISSED", "MEESHY_CALL"]
+    /// Un appel qui sonne garde ses gestes : décrocher n'écrit rien dans le fil. Un appel MANQUÉ les perd (#26800) :
+    /// sa bannière tait le nom, et « Rappeler » le dirait en faisant sonner la personne.
+    private static let ringingCategories: Set<String> = ["MEESHY_CALL_INCOMING", "MEESHY_CALL"]
 
     /// **La catégorie que garde une bannière, verrou compris.** Une charge
     /// scellée, d'une conversation verrouillée, ou dont l'extension ne peut pas
@@ -277,7 +277,7 @@ nonisolated enum NSEAttachmentPolicy {
         under lock: NSEConversationLock,
         userInfo: [AnyHashable: Any]
     ) -> String {
-        guard !chosen.isEmpty, !callCategories.contains(chosen) else { return chosen }
+        guard !chosen.isEmpty, !ringingCategories.contains(chosen) else { return chosen }
         guard lock.offersQuickActions, !isSealedForLockedConversation(userInfo) else {
             return lockedConversationCategory
         }

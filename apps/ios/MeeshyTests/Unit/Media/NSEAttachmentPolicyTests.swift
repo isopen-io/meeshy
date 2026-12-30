@@ -654,10 +654,19 @@ final class NSEAttachmentPolicyTests: XCTestCase {
         )
     }
 
-    func test_callsAndUncategorizedBanners_areLeftAsTheyAre() {
-        for chosen in ["MEESHY_CALL_INCOMING", "MEESHY_CALL_MISSED", "MEESHY_CALL", ""] {
+    func test_ringingCallsAndUncategorizedBanners_areLeftAsTheyAre() {
+        for chosen in ["MEESHY_CALL_INCOMING", "MEESHY_CALL", ""] {
             XCTAssertEqual(NSEAttachmentPolicy.category(chosen, under: .locked, userInfo: [:]), chosen)
         }
+    }
+
+    /// #26800 — la bannière d'un appel manqué tait le nom ; « Rappeler » le dirait sans code, en faisant sonner la personne.
+    func test_aMissedCall_offersNoCallBack_onAProtectedConversation() {
+        for lock in [NSEConversationLock.locked, .unknown] {
+            XCTAssertEqual(NSEAttachmentPolicy.category("MEESHY_CALL_MISSED", under: lock, userInfo: [:]),
+                           NSEAttachmentPolicy.lockedConversationCategory)
+        }
+        XCTAssertEqual(NSEAttachmentPolicy.category("MEESHY_CALL_MISSED", under: .open, userInfo: [:]), "MEESHY_CALL_MISSED")
     }
 
     /// L'extension applique la loi à la catégorie qu'elle VIENT de choisir, avec

@@ -66,6 +66,7 @@ final class KernelCallNamesTests: XCTestCase {
         let kernel = DeclaredKernelChats()
         let (sut, host) = makeSUT(kernel: kernel)
         host.groupPrimaryDisplayName = "Famille"
+        XCTAssertEqual(sut.systemName("Famille", in: "group1"), "Famille", "l'appel part sous son nom")
 
         kernel.ids = ["group1"]
         sut.conversationNamesDidChange()
@@ -91,15 +92,44 @@ final class KernelCallNamesTests: XCTestCase {
         XCTAssertTrue(host.systemCallNames.isEmpty)
     }
 
+    /// Le premier pair parti, l'écran ne porte plus le nom du groupe : le système, lui, l'a gardé.
+    func test_rangingTheGroup_renamesTheSystemCall_whateverTheScreenShows() {
+        let kernel = DeclaredKernelChats()
+        let (sut, host) = makeSUT(kernel: kernel)
+        _ = sut.systemName("Famille", in: "group1")
+        host.groupPrimaryDisplayName = nil
+
+        kernel.ids = ["group1"]
+        sut.conversationNamesDidChange()
+        sut.conversationNamesDidChange()
+
+        XCTAssertEqual(host.systemCallNames, [ProtectedConversationName.neutral], "une fois, pas à chaque verrou qui change")
+    }
+
+    func test_rangingADirect_duringItsCall_renamesTheSystemCall_andKeepsThePersonOnScreen() {
+        let kernel = DeclaredKernelChats()
+        let (sut, host) = makeSUT(kernel: kernel)
+        host.groupConversationId = "dm1"
+        _ = sut.systemName("Awa", in: "dm1")
+
+        kernel.ids = ["dm1"]
+        sut.conversationNamesDidChange()
+
+        XCTAssertEqual(host.systemCallNames, [ProtectedConversationName.neutral])
+        XCTAssertTrue(host.titles.isEmpty)
+    }
+
     func test_anotherChatChangingItsLock_leavesTheCallAlone() {
         let kernel = DeclaredKernelChats()
         let (sut, host) = makeSUT(kernel: kernel)
         host.groupPrimaryDisplayName = "Famille"
+        _ = sut.systemName("Famille", in: "group1")
 
         kernel.ids = ["autre"]
         sut.conversationNamesDidChange()
 
         XCTAssertTrue(host.titles.isEmpty)
+        XCTAssertTrue(host.systemCallNames.isEmpty)
     }
 
     /// Un tête-à-tête qui bascule vers un groupe rangé : CallKit apprend le nom neutre, jamais le vrai.
@@ -112,6 +142,37 @@ final class KernelCallNamesTests: XCTestCase {
         """#))
 
         XCTAssertEqual(host.systemCallNames, [ProtectedConversationName.neutral])
+    }
+
+    /// La bascule d'un duo vers un groupe donne un nom au système : rangé ensuite, le groupe l'y perd aussi.
+    func test_rangingAGroupBornDuringTheCall_renamesTheSystemCall() {
+        let kernel = DeclaredKernelChats()
+        let (sut, host) = makeSUT(kernel: kernel)
+        sut.adoptCallConversation(JSONStub.decode(#"""
+        {"callId":"call1","conversationId":"group2","previousConversationId":"group1","conversationType":"group",
+         "conversationTitle":"Équipe","memberUserIds":["me","b","c"],"created":true,"reason":"invitation"}
+        """#))
+
+        kernel.ids = ["group2"]
+        sut.conversationNamesDidChange()
+
+        XCTAssertEqual(host.systemCallNames, ["Équipe", ProtectedConversationName.neutral])
+    }
+
+    // MARK: - Rappeler depuis les Récents du téléphone
+
+    /// Les Récents rendent le nom neutre qu'on leur a donné : sorti du Kernel, le chat retrouve le sien.
+    func test_callingBackFromRecents_readsTheNameAgain_onceTheChatLeftTheKernel() {
+        let direct: APIConversation = JSONStub.decode(#"""
+        {"id":"dm1","identifier":"dm1","type":"direct","title":"Awa","createdAt":"2026-12-01T10:00:00.000Z"}
+        """#)
+        func called(_ name: String, kernel: Set<String>) -> String {
+            CallStarter.calledName(name, in: direct, currentUserId: "me", kernel: DeclaredKernelChats(kernel))
+        }
+
+        XCTAssertEqual(called(ProtectedConversationName.neutral, kernel: ["dm1"]), ProtectedConversationName.neutral)
+        XCTAssertNotEqual(called(ProtectedConversationName.neutral, kernel: []), ProtectedConversationName.neutral)
+        XCTAssertEqual(called("Awa Diop", kernel: []), "Awa Diop")
     }
 
     // MARK: - L'en-tête, la bannière réduite et les montages
