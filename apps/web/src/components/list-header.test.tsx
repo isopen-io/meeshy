@@ -1,8 +1,12 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
+import { FRIENDS_QUERY_PREFIX, friendRequestsQueryKey } from '@/lib/api/friend-requests';
+import { appQueryClient } from '@/lib/api/query-client';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { FriendsDoor } from './friends-door';
 import { LIST_HEADER_DOORS, ListHeader } from './list-header';
 import { StoryRail } from './story-rail';
 import { PINNED_BAND_HEIGHT } from '@/lib/lens/pinned-rail';
@@ -40,6 +44,8 @@ afterEach(() => {
   container?.remove();
   root = undefined;
   container = undefined;
+  /* La porte des amis remplit le cache partagé : ce fichier rend ce qu'il a chargé (#24583). */
+  appQueryClient.clear();
 });
 
 /**
@@ -379,5 +385,40 @@ describe('ListHeader — le focus passe à la tuile jumelle du grand rail', () =
 
     expect(document.activeElement).toBe(before);
     void el;
+  });
+});
+
+/**
+ * L’ÉTAT CHARGÉ PAR LA PORTE NE SURVIT PAS AU FICHIER QUI LE CHARGE (#24583) —
+ * `ListHeader` monte `FriendsDoor`, dont les crochets remplissent le cache
+ * partagé sous le préfixe `friends` (panier `received`, liens de relation).
+ * Le premier témoin ci-dessous charge cet état ; le second, qui court juste
+ * après et dont le seul nettoyage entre les deux est l'`afterEach` du fichier,
+ * doit hériter d’un cache vide : c’est le fichier pollueur qui le rend, pas
+ * le fichier victime (`feed.test.tsx`) qui doit se défendre.
+ */
+describe('ListHeader — le cache friends ne survit pas au témoin (#24583)', () => {
+  const friendsQueries = () => appQueryClient.getQueryCache().findAll({ queryKey: [...FRIENDS_QUERY_PREFIX] });
+
+  async function attendre(condition: () => boolean): Promise<void> {
+    for (let i = 0; i < 100 && !condition(); i += 1) {
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      });
+    }
+  }
+
+  test('le montage charge le panier received des fixtures dans le cache partagé', async () => {
+    mount(false);
+    await attendre(() => appQueryClient.getQueryData(friendRequestsQueryKey('received')) !== undefined);
+    expect(appQueryClient.getQueryData(friendRequestsQueryKey('received'))).not.toBeUndefined();
+    expect(friendsQueries().length).toBeGreaterThan(0);
+  });
+
+  test('le témoin suivant hérite d’un cache friends vide, et la porte se nomme « Amis »', () => {
+    expect(friendsQueries()).toHaveLength(0);
+    const html = renderToStaticMarkup(<FriendsDoor language="fr" plain />);
+    const anchor = html.match(/<a [^>]*data-friends-door[^>]*>/)?.[0] ?? '';
+    expect(anchor).toContain('aria-label="Amis"');
   });
 });
