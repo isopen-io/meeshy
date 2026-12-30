@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, useState } from 'react';
 
 import { ConversationAvatar, PeekSpoken } from '@/components/conversation-avatar';
 import { Glyph, GlyphSvg } from '@/components/glyph';
@@ -59,6 +59,8 @@ import { BRAND, FOCUS, INK, INK_2 } from './user-profile-style';
  */
 
 const ROW_MIN_HEIGHT = 56;
+/** Au-delà, la liste se replie derrière « Tout voir », comme les publications de la Vitrine. */
+const FOLDED_COUNT = 6;
 
 function ConversationRow({ conversation, viewerId }: { readonly conversation: Conversation; readonly viewerId: string }) {
   const name = titleOf(conversation, viewerId);
@@ -105,6 +107,7 @@ export const ProfileConversationsSection = memo(function ProfileConversationsSec
   loading,
   failed,
   retrying = false,
+  folds = false,
   onRetry,
 }: {
   readonly language: InterfaceLanguage;
@@ -113,8 +116,12 @@ export const ProfileConversationsSection = memo(function ProfileConversationsSec
   readonly loading: boolean;
   readonly failed: boolean;
   readonly retrying?: boolean;
+  /** Posée parmi d'autres sections : une longue liste s'y replie. Une feuille ouverte pour elle la montre entière. */
+  readonly folds?: boolean;
   readonly onRetry: () => void;
 }) {
+  const [showsAll, setShowsAll] = useState(false);
+  const isFolded = folds && !showsAll && !failed && conversations.length > FOLDED_COUNT;
   return (
     <GroupedSection
       id="user-profile-conversations"
@@ -160,11 +167,14 @@ export const ProfileConversationsSection = memo(function ProfileConversationsSec
             </p>
           </li>
         ) : (
-          conversations.map((conversation) => (
+          (isFolded ? conversations.slice(0, FOLDED_COUNT) : conversations).map((conversation) => (
             <ConversationRow key={conversation.id} conversation={conversation} viewerId={viewerId} />
           ))
         )}
       </ul>
+      {isFolded ? (
+        <MeeshyButton kind="text" size={44} title={translate(language, 'conversation.details.media.more')} onPress={() => setShowsAll(true)} data={{ 'data-profile-conversations-all': '' }} />
+      ) : null}
     </GroupedSection>
   );
 });

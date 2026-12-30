@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { sharedConversationsWith, VIEWER_ID } from '@/lib/api/fixtures';
 import type { Conversation } from '@/lib/api/types';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { kitMount } from '@/test-support/kit-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { ProfileConversationsSection } from './user-profile-conversations';
@@ -127,5 +128,28 @@ describe('ProfileConversationsSection — une rangée mène quelque part', () =>
     const el = section({ conversations: PARTAGEES });
 
     expect(el.querySelector('[data-profile-action="write"]')).toBeNull();
+  });
+});
+
+describe('une longue liste en commun se replie', () => {
+  const { mount, act } = kitMount();
+  const many = Array.from({ length: 8 }, (_, index) => ({ ...PARTAGEES[0]!, id: `c-${index}` }));
+  const open = (conversations: readonly Conversation[], folds = true) =>
+    mount(<ProfileConversationsSection language="fr" conversations={conversations} viewerId={VIEWER} loading={false} failed={false} folds={folds} onRetry={noop} />);
+
+  test('six d’abord, puis « Tout voir » les montre toutes et s’efface', () => {
+    const el = open(many);
+    expect(el.querySelectorAll('[data-profile-conversation]')).toHaveLength(6);
+    act(() => el.querySelector<HTMLButtonElement>('[data-profile-conversations-all]')?.click());
+    expect(el.querySelectorAll('[data-profile-conversation]')).toHaveLength(8);
+    expect(el.querySelector('[data-profile-conversations-all]')).toBeNull();
+  });
+
+  test('la feuille ouverte pour elles les montre toutes', () => {
+    expect(open(many, false).querySelectorAll('[data-profile-conversation]')).toHaveLength(8);
+  });
+
+  test('six ou moins : rien à déplier', () => {
+    expect(open(many.slice(0, 6)).querySelector('[data-profile-conversations-all]')).toBeNull();
   });
 });

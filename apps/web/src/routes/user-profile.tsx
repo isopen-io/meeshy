@@ -393,6 +393,7 @@ export function UserProfileView({ username }: { readonly username: string }) {
                         <ProfileInCommonSection language={language} userId={person.id} digest={inCommonDigest}>
                           {shared.isPending || shared.isError || (shared.data?.length ?? 0) > 0 ? (
                             <ProfileConversationsSection
+                              folds
                               language={language}
                               conversations={shared.data ?? []}
                               viewerId={rowViewerId}

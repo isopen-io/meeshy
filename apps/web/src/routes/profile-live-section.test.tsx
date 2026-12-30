@@ -10,7 +10,7 @@ import { kitMount } from '@/test-support/kit-mount';
 
 import { ProfileLiveSection } from './profile-live-section';
 
-const { mount } = kitMount();
+const { mount, act } = kitMount();
 
 beforeAll(async () => {
   await Promise.all([loadInterfaceCatalog('fr'), loadBatteryCatalog('fr'), loadPhoneReachabilityCatalog('fr')]);
@@ -39,6 +39,20 @@ describe('« En direct » ne peint que ce que la passerelle a servi (#19337)', (
     expect(root.textContent).toContain('En direct');
     expect(root.querySelector('[aria-valuenow]')?.getAttribute('aria-valuenow')).toBe('14');
     expect(root.querySelector('[data-vitrine-live-phone]')).toBeNull();
+  });
+
+  test('au repos la jauge ne montre que le niveau : l’état et l’âge du relevé attendent derrière le (i), déjà lus', () => {
+    holdBattery();
+    const root = mount(<ProfileLiveSection language="fr" userId="leo" />);
+    const info = root.querySelector<HTMLButtonElement>('[data-vitrine-live-battery] button[aria-controls]');
+    const note = () => root.querySelector(`[id="${info?.getAttribute('aria-controls')}"]`);
+    expect(root.querySelector('[data-kit-meter-title]')).toBeNull();
+    expect(root.querySelector('[role="progressbar"]')?.getAttribute('aria-label')).toBe('Batterie faible');
+    expect(info?.getAttribute('aria-label')).toBe('Batterie faible');
+    expect(note()?.classList.contains('sr-only')).toBe(true);
+    expect(note()?.textContent).toContain('Relevé');
+    act(() => info?.click());
+    expect(note()?.classList.contains('sr-only')).toBe(false);
   });
 
   test('son téléphone injoignable servi se dit', () => {

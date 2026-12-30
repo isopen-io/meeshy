@@ -1,11 +1,13 @@
 import { memo } from 'react';
 import type { QueryClient } from '@tanstack/react-query';
 
+import { AUTH_GLYPHS } from '@/components/glyphs-auth';
+import { InfoHintButton, InfoHintText, useInfoHint } from '@/components/info-hint';
 import { MeeshyMeter } from '@/components/kit/meeshy-meter';
 import { MeeshySectionHeader } from '@/components/kit/meeshy-section-header';
 import { SECTION_INK, SECTION_INK_2 } from '@/components/grouped-section';
 import { appQueryClient } from '@/lib/api/query-client';
-import { BATTERY_TONE_COLOR, batteryDetailOf } from '@/lib/battery/battery-view';
+import { BATTERY_TONE_COLOR, batteryDetailOf, type BatteryDetail } from '@/lib/battery/battery-view';
 import { useBatteryEntry } from '@/lib/battery/use-battery';
 import { useBatteryCatalog } from '@/lib/i18n-battery-catalog';
 import { translate } from '@/lib/i18n-catalog';
@@ -14,6 +16,35 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 import { phoneReachabilityDetailOf } from '@/lib/phone-reachability/phone-reachability-view';
 import { usePhoneReachabilityEntry } from '@/lib/phone-reachability/use-phone-reachability';
 import { useMinute } from '@/lib/view/use-minute';
+
+/**
+ * La jauge montre le niveau et sa teinte ; l'état, le mode économie et l'âge du relevé attendent derrière le (i),
+ * repliés mais lus par un lecteur d'écran.
+ */
+function LiveBattery({ level, detail }: { readonly level: number; readonly detail: BatteryDetail }) {
+  const state = useInfoHint();
+  const hint = { text: [detail.headline, ...detail.lines].join(' · '), glyph: AUTH_GLYPHS.info, label: detail.headline };
+  return (
+    <div data-vitrine-live-battery={detail.tone} className="grid gap-1 rounded-card px-4 py-1" style={{ backgroundColor: 'var(--color-ios-card)' }}>
+      <MeeshyMeter
+        value={level}
+        total={100}
+        label={detail.headline}
+        spokenValue={detail.level}
+        tint={BATTERY_TONE_COLOR[detail.tone]}
+        trailing={
+          <span className="inline-flex items-center gap-1">
+            <span aria-hidden="true" className="text-caption font-semibold tabular-nums" style={{ color: SECTION_INK }}>
+              {detail.level}
+            </span>
+            <InfoHintButton hint={hint} state={state} />
+          </span>
+        }
+      />
+      <InfoHintText hint={hint} state={state} className="pb-2" />
+    </div>
+  );
+}
 
 /**
  * **« EN DIRECT »** (#19337) — ce que son téléphone dit à cet instant, tel que la passerelle l'a servi à CE lecteur :
@@ -34,22 +65,7 @@ export const ProfileLiveSection = memo(function ProfileLiveSection({ language, u
     <section data-vitrine-live="" className="grid min-w-0 gap-3">
       <MeeshySectionHeader title={translate(language, 'lensSection.label.live')} level={2} isLive />
       <div className="grid gap-2">
-        {charge === null ? null : (
-          <div data-vitrine-live-battery={charge.detail.tone} className="grid gap-1 rounded-card px-4 py-3" style={{ backgroundColor: 'var(--color-ios-card)' }}>
-            <MeeshyMeter
-              value={charge.entry.level}
-              total={100}
-              label={charge.detail.headline}
-              title={charge.detail.headline}
-              valueText={charge.detail.level}
-              spokenValue={charge.detail.level}
-              tint={BATTERY_TONE_COLOR[charge.detail.tone]}
-            />
-            <p className="text-caption" style={{ color: SECTION_INK_2 }}>
-              {charge.detail.lines.join(' · ')}
-            </p>
-          </div>
-        )}
+        {charge === null ? null : <LiveBattery level={charge.entry.level} detail={charge.detail} />}
         {unreachable === null ? null : (
           <div data-vitrine-live-phone="" className="grid gap-0.5 rounded-card px-4 py-3" style={{ backgroundColor: 'var(--color-ios-card)' }}>
             <p className="text-body font-semibold" style={{ color: SECTION_INK }}>
