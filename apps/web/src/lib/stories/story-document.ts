@@ -316,15 +316,15 @@ export function composeStoryCanvas(input: StoryComposition): CanvasV3 | null {
 type VisualSlot<A> = {
   readonly source: A;
   readonly mediaType: StudioMediaKind;
-  readonly aspectRatio?: number;
+  readonly aspectRatio?: number | undefined;
   readonly frame?: StoryFrame;
-  readonly filter?: StoryFilterId;
+  readonly filter?: StoryFilterId | undefined;
   readonly trim?: StudioMediaTrim;
   readonly muted?: true;
   readonly crop?: MediaCropRect;
   readonly rotation?: number;
 };
-type OverlaySlot<A> = VisualSlot<A> & { readonly pose: StudioPose; readonly timing?: StudioTiming };
+type OverlaySlot<A> = VisualSlot<A> & { readonly pose: StudioPose; readonly timing?: StudioTiming | undefined };
 type SoundSlot<A> = { readonly source: A; readonly plane: StudioPlane };
 
 /** Un emplacement du studio CONVERTI en `StoryComposition` — l'ADRESSE
