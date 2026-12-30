@@ -10,6 +10,7 @@ import { FriendRowView, friendRowModelOf } from '@/components/friend-row';
 import GlobalSearchScreen from '@/components/global-search-screen';
 import { MapSelfCard } from '@/components/map-self-card';
 import { StarredMoreMenu } from '@/components/starred-more-menu';
+import { ThreadComposerFold } from '@/components/thread-composer-fold';
 import { UnifiedMapPersonCard, type PersonCardModel } from '@/components/unified-map-person-card';
 import { appQueryClient } from '@/lib/api/query-client';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
@@ -185,14 +186,39 @@ describe('l’encre du glyphe se lit sur son disque', () => {
   }
 });
 
+/**
+ * LA BULLE QUI ROUVRE LA SAISIE (#19340) — sur l'iPhone, un verre neutre du thème à l'encre primaire
+ * (`CommentComposerFoldModifier.unfoldButton`). Le fond d'une conversation est uni, dégradé ou photographique : son
+ * glyphe se lit donc sur TOUTE couleur, pas sur les seules couleurs du thème.
+ */
+describe('la bulle qui rouvre la saisie se lit sur tout fond de conversation', () => {
+  const LEVELS = [0, 64, 128, 191, 255] as const;
+  const wallpapers: readonly RGBA[] = LEVELS.flatMap((r) => LEVELS.flatMap((g) => LEVELS.map((b) => ({ r, g, b, a: 1 }))));
+  const folded = { isFolded: () => true, remember: noop };
+
+  for (const scheme of ['light', 'dark'] as const) {
+    test(`en ${scheme === 'light' ? 'clair' : 'sombre'}`, async () => {
+      await show(<ThreadComposerFold spec={{ conversationId: 'c-1', memory: folded }}>{null}</ThreadComposerFold>);
+      const bubble = document.querySelector<HTMLElement>('[data-composer-unfold]');
+      expect([bubble?.getAttribute('data-glass-tone'), bubble?.getAttribute('data-glass-tint'), bubble?.style.getPropertyValue('--kit-btn-ink')]).toEqual(['theme', 'card', 'var(--color-ios-ink)']);
+      const vars = varsOf(scheme);
+      const glass = { ...resolveColor(`var(${CARD})`, vars), a: loadGlassDensities().glass / 100 };
+      const ratios = wallpapers.map((wallpaper) => {
+        const disc = over(glass, wallpaper);
+        return wcagContrastRatio(over(paint(bubble?.style.getPropertyValue('--kit-btn-ink') ?? '', vars), disc), disc);
+      });
+      expect(Math.min(...ratios)).toBeGreaterThanOrEqual(MIN_RATIO['non-text']);
+    });
+  }
+});
+
 const GUARDED = new Set(['MeeshyLabeledAction', 'MeeshyGlassButton']);
 /** Un hôte qui pose le ton pour tout ce qu'il contient. */
 const TONED_HOSTS = new Set(['MeeshyGlassScope', 'FriendGlass']);
-/** Le verre sombre y est voulu : le bouton couvre un média, un appel ou le fond d'une conversation. */
+/** Le verre sombre y est voulu : le bouton couvre un média ou un appel. */
 const ON_MEDIA = new Set([
   'components/call-incoming-banner.tsx',
   'components/composer-tray.tsx',
-  'components/thread-composer-fold.tsx',
   'components/viewer-audio-page.tsx',
 ]);
 
