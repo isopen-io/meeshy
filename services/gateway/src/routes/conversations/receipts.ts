@@ -77,7 +77,7 @@ import {
   type ReceiptReader,
   type ReceiptContext,
 } from './receipts-contracts';
-import { announceReceipt } from './receipts-announcement';
+import { announceReceipt, snapshotCursorFront } from './receipts-announcement';
 import { writingReceipt } from '../../socketio/owedReceipts';
 import {
   served,
@@ -364,8 +364,9 @@ export async function applyReceipt(
     if (floor && belongs.createdAt < floor) return failure(404, 'Message non trouvé');
   }
 
-  const startedAt = new Date();
   const receipt = { type: params.type, conversationId, participantId: membership.id };
+  const cursorBefore = await snapshotCursorFront(ctx, receipt);
+  const startedAt = new Date();
   const markedCount = await writingReceipt(receipt, startedAt, () => markFor(ctx, {
     ...receipt,
     targeted,
@@ -380,6 +381,7 @@ export async function applyReceipt(
     targeted,
     markedCount,
     startedAt,
+    cursorBefore,
   });
 
   const unreadCount = await ctx.readStatusService.getUnreadCount(membership.id, conversationId);
