@@ -631,7 +631,7 @@ export function LanguagesSection({
       <p data-profile-languages-intro className="px-3.5 pt-2.5 text-caption" style={{ color: INK_2 }}>
         {translate(language, 'profile.language.intro')}
       </p>
-      <ol className="grid">
+      <ol className="grid grid-cols-[minmax(0,1fr)]">
         {PRISM_RANKS.map(({ rank, title, clear }) => {
           const code = codes[rank];
           const info = code === null ? null : getLanguageInfo(code);
@@ -646,7 +646,7 @@ export function LanguagesSection({
               >
                 <FieldIcon spec={{ set: 'ecran', name: 'globe' }} />
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="text-body font-medium" style={{ color: INK }}>
+                  <span className="break-words hyphens-auto text-body font-medium" style={{ color: INK }}>
                     {translate(language, title)}
                   </span>
                 </span>

@@ -35,7 +35,7 @@ const COUNT_STYLE = { color: SECTION_INK } as const;
 
 function Pills({ language, summary, counted }: { readonly language: InterfaceLanguage; readonly summary: ProfileCirclesSummary; readonly counted: boolean }) {
   return (
-    <ul className="flex justify-between gap-1 px-2 py-2.5" aria-busy={!counted}>
+    <ul className="flex justify-between gap-0.5 px-1 py-2.5" aria-busy={!counted}>
       {summary.entries.map(({ level, count }) => {
         const title = relationLevelLabel(language, level);
         return (
@@ -119,7 +119,7 @@ export function ProfileCirclesSection({
           {pending}
         </Link>
       )}
-      <div className="grid overflow-hidden rounded-card" style={SECTION_CARD_STYLE}>
+      <div className="grid grid-cols-[minmax(0,1fr)] overflow-hidden rounded-card" style={SECTION_CARD_STYLE}>
         {phase === 'offline' || phase === 'error' ? (
           <Unavailable language={language} offline={phase === 'offline'} retrying={retrying} onRetry={onRetry} />
         ) : (
