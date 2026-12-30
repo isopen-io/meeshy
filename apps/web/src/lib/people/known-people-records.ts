@@ -110,6 +110,6 @@ export function idbKnownPeopleRecords(factory: IDBFactory | undefined = typeof i
   };
 }
 
-/** Le compte finit sur l'appareil : sa ligne part, celles des autres restent (#8682). */
+/** Le compte finit sur l'appareil : sa ligne part, celles des autres restent ; rejette si la base refuse (#8682). */
 export const forgetKnownPeopleOf = (account: string, factory: IDBFactory): Promise<void> =>
-  withStore(factory, 'readwrite', (store) => store.delete(account), () => undefined).catch(() => undefined);
+  withStore(factory, 'readwrite', (store) => store.delete(account), () => undefined);

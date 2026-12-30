@@ -74,46 +74,48 @@ const isCheckpoint = (value: unknown): value is TusCheckpoint => {
   );
 };
 
-function transact<T>(
-  factory: IDBFactory,
-  mode: IDBTransactionMode,
-  work: (store: IDBObjectStore) => IDBRequest,
-  read: (request: IDBRequest) => T,
-  fallback: T,
-): Promise<T> {
-  return new Promise((resolve) => {
+function strictTransact<T>(factory: IDBFactory, mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest, read: (request: IDBRequest) => T): Promise<T> {
+  return new Promise((resolve, reject) => {
     try {
       const open = factory.open(TUS_CHECKPOINT_DB_NAME, TUS_CHECKPOINT_DB_VERSION);
       open.onupgradeneeded = () => {
         if (open.result.objectStoreNames.contains(TUS_CHECKPOINT_STORE_NAME)) open.result.deleteObjectStore(TUS_CHECKPOINT_STORE_NAME);
         open.result.createObjectStore(TUS_CHECKPOINT_STORE_NAME);
       };
-      open.onerror = () => resolve(fallback);
+      open.onerror = () => reject(open.error);
       open.onsuccess = () => {
         const db = open.result;
         try {
           const transaction = db.transaction(TUS_CHECKPOINT_STORE_NAME, mode);
           const request = work(transaction.objectStore(TUS_CHECKPOINT_STORE_NAME));
-          const settle = (value: T) => () => {
+          const settle = () => {
             db.close();
-            resolve(value);
+            reject(transaction.error);
           };
           transaction.oncomplete = () => {
             db.close();
             resolve(read(request));
           };
-          transaction.onerror = settle(fallback);
-          transaction.onabort = settle(fallback);
-        } catch {
+          transaction.onerror = settle;
+          transaction.onabort = settle;
+        } catch (error) {
           db.close();
-          resolve(fallback);
+          reject(error);
         }
       };
-    } catch {
-      resolve(fallback);
+    } catch (error) {
+      reject(error);
     }
   });
 }
+
+const transact = <T,>(
+  factory: IDBFactory,
+  mode: IDBTransactionMode,
+  work: (store: IDBObjectStore) => IDBRequest,
+  read: (request: IDBRequest) => T,
+  fallback: T,
+): Promise<T> => strictTransact(factory, mode, work, read).catch(() => fallback);
 
 export function idbTusCheckpointStore(factory: IDBFactory | undefined = typeof indexedDB === 'undefined' ? undefined : indexedDB): TusCheckpointStore {
   if (factory === undefined) return noTusCheckpoints;
@@ -140,10 +142,10 @@ const noTusCheckpoints: TusCheckpointStore = {
 
 const deviceDatabases = (): IDBFactory | undefined => (typeof indexedDB === 'undefined' ? undefined : indexedDB);
 
-/** Retire les lignes que `gone` désigne, dans UNE transaction. */
+/** Retire les lignes que `gone` désigne, dans UNE transaction ; rejette si la base refuse. */
 function dropRows(factory: IDBFactory | undefined, gone: (key: string, row: unknown) => boolean): Promise<void> {
   if (factory === undefined) return Promise.resolve();
-  return transact(
+  return strictTransact(
     factory,
     'readwrite',
     (store) => {
@@ -156,17 +158,16 @@ function dropRows(factory: IDBFactory | undefined, gone: (key: string, row: unkn
       return rows;
     },
     () => undefined,
-    undefined,
   );
 }
 
-/** Une session finie emporte ses reprises (#8682). */
+/** Une session finie emporte ses reprises ; rejette si la base refuse (#8682). */
 export const forgetTusCheckpointsOf = (identity: string, factory: IDBFactory | undefined = deviceDatabases()): Promise<void> =>
   dropRows(factory, (key) => key.startsWith(`${ownerPrint(identity)}.`));
 
 /** Les lignes que la passerelle ne reprendrait plus, et les illisibles. */
 export const sweepTusCheckpoints = (now: number, factory: IDBFactory | undefined = deviceDatabases()): Promise<void> =>
-  dropRows(factory, (_key, row) => !isCheckpoint(row) || now - row.savedAt > TUS_CHECKPOINT_MAX_AGE_MS);
+  dropRows(factory, (_key, row) => !isCheckpoint(row) || now - row.savedAt > TUS_CHECKPOINT_MAX_AGE_MS).catch(() => undefined);
 
 const leased = new Set<string>();
 

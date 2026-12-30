@@ -1,5 +1,5 @@
 import { sessionStore, type SessionStoreApi } from '@/lib/api/session';
-import { dropSavedRows, idbGallerySavedRegistry } from '@/lib/gallery/saved-registry';
+import { eraseSavedRows, idbGallerySavedRegistry } from '@/lib/gallery/saved-registry';
 
 /**
  * CE QUE MEESHY A LIVRÉ À UN COMPTE (#25951) — téléchargement ou feuille de
@@ -43,9 +43,9 @@ export function deliveredPieces({ session = sessionStore, factory = browserFacto
   };
 }
 
-/** Le compte finit sur l'appareil : ses lignes partent, celles des autres restent (#8682). */
+/** Le compte finit sur l'appareil : ses lignes partent, celles des autres restent ; rejette si la base refuse (#8682). */
 export const forgetDeliveredTo = (account: string, factory: IDBFactory): Promise<void> =>
-  dropSavedRows({ factory, database: DELIVERED_DB_NAME }, (key) => key.startsWith(`${account}:`));
+  eraseSavedRows({ factory, database: DELIVERED_DB_NAME }, (key) => key.startsWith(`${account}:`));
 
 /** Posé avec les crochets du cache de l'application (`app-cache-hooks.ts`). */
 export function bindDeliveredPieces({ session = sessionStore, factory = browserFactory() }: Place = {}): () => void {

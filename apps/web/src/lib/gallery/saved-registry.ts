@@ -94,21 +94,22 @@ function entryOf(stored: unknown): GallerySavedEntry | null {
   return { path: typeof path === 'string' && path !== '' ? path : null };
 }
 
-/** UNE transaction sur la base `database`, qui rend `fallback` plutôt que de lever. */
-export function savedRowsTransaction<T>(
-  { factory, database }: { readonly factory: IDBFactory; readonly database: string },
+type SavedRowsPlace = { readonly factory: IDBFactory; readonly database: string };
+
+/** UNE transaction sur la base `database`, qui rejette quand la base refuse. */
+function strictRowsTransaction<T>(
+  { factory, database }: SavedRowsPlace,
   mode: IDBTransactionMode,
   work: (store: IDBObjectStore) => IDBRequest,
   read: (request: IDBRequest) => T,
-  fallback: T,
 ): Promise<T> {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     try {
       const open = factory.open(database, GALLERY_SAVED_DB_VERSION);
       open.onupgradeneeded = () => {
         if (!open.result.objectStoreNames.contains(GALLERY_SAVED_STORE_NAME)) open.result.createObjectStore(GALLERY_SAVED_STORE_NAME);
       };
-      open.onerror = () => resolve(fallback);
+      open.onerror = () => reject(open.error);
       open.onsuccess = () => {
         const db = open.result;
         try {
@@ -116,7 +117,7 @@ export function savedRowsTransaction<T>(
           const request = work(transaction.objectStore(GALLERY_SAVED_STORE_NAME));
           const settle = () => {
             db.close();
-            resolve(fallback);
+            reject(transaction.error);
           };
           transaction.oncomplete = () => {
             db.close();
@@ -124,16 +125,25 @@ export function savedRowsTransaction<T>(
           };
           transaction.onerror = settle;
           transaction.onabort = settle;
-        } catch {
+        } catch (error) {
           db.close();
-          resolve(fallback);
+          reject(error);
         }
       };
-    } catch {
-      resolve(fallback);
+    } catch (error) {
+      reject(error);
     }
   });
 }
+
+/** La même, qui rend `fallback` plutôt que de lever. */
+export const savedRowsTransaction = <T,>(
+  place: SavedRowsPlace,
+  mode: IDBTransactionMode,
+  work: (store: IDBObjectStore) => IDBRequest,
+  read: (request: IDBRequest) => T,
+  fallback: T,
+): Promise<T> => strictRowsTransaction(place, mode, work, read).catch(() => fallback);
 
 export function idbGallerySavedRegistry(
   factory: IDBFactory | undefined = typeof indexedDB === 'undefined' ? undefined : indexedDB,
@@ -151,9 +161,9 @@ export function idbGallerySavedRegistry(
   };
 }
 
-/** Retire d'une base du registre les lignes que `gone` désigne. */
-export const dropSavedRows = (place: { readonly factory: IDBFactory; readonly database: string }, gone: (key: string) => boolean): Promise<void> =>
-  savedRowsTransaction(
+/** Retire d'une base du registre les lignes que `gone` désigne ; rejette si la base refuse — la fin d'un compte doit le savoir (#8682). */
+export const eraseSavedRows = (place: SavedRowsPlace, gone: (key: string) => boolean): Promise<void> =>
+  strictRowsTransaction(
     place,
     'readwrite',
     (store) => {
@@ -162,5 +172,7 @@ export const dropSavedRows = (place: { readonly factory: IDBFactory; readonly da
       return keys;
     },
     () => undefined,
-    undefined,
   );
+
+/** Le même retrait, en meilleur effort. */
+export const dropSavedRows = (place: SavedRowsPlace, gone: (key: string) => boolean): Promise<void> => eraseSavedRows(place, gone).catch(() => undefined);
