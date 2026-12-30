@@ -1,7 +1,6 @@
 package me.meeshy.app.navigation
 
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
@@ -14,9 +13,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.launch
 import me.meeshy.sdk.chat.ChatRouterBus
-import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.lock.ConversationLockStore
 import me.meeshy.sdk.lock.ConversationUnlockSessionStore
 import me.meeshy.sdk.lock.KernelConversations
@@ -27,8 +24,6 @@ import me.meeshy.sdk.model.lock.LockPinMode
 import me.meeshy.sdk.model.lock.LockPinOracle
 import me.meeshy.sdk.model.lock.LockPinReducer
 import me.meeshy.sdk.model.lock.LockPinState
-import me.meeshy.sdk.session.SessionRepository
-import me.meeshy.sdk.theme.displayTitle
 
 /**
  * Porte du fil : une conversation verrouillee par code demande son code quel que soit le chemin
@@ -39,8 +34,6 @@ import me.meeshy.sdk.theme.displayTitle
 class ChatLockGateViewModel @Inject constructor(
     private val lockStore: ConversationLockStore,
     private val unlockSession: ConversationUnlockSessionStore,
-    private val conversations: ConversationRepository,
-    private val sessionRepository: SessionRepository,
     private val chats: ChatRouterBus,
     private val kernel: KernelConversations,
     private val door: KernelDoor,
@@ -54,9 +47,6 @@ class ChatLockGateViewModel @Inject constructor(
 
     private val _prompt = MutableStateFlow<LockPinState?>(null)
     val prompt: StateFlow<LockPinState?> = _prompt.asStateFlow()
-
-    private val _conversationName = MutableStateFlow("")
-    val conversationName: StateFlow<String> = _conversationName.asStateFlow()
 
     private var shownId: String? = null
 
@@ -96,14 +86,6 @@ class ChatLockGateViewModel @Inject constructor(
 
     fun promptFor(conversationId: String): LockPinState =
         _prompt.value ?: LockPinState(LockPinMode.OPEN_CONVERSATION, conversationId)
-
-    fun loadName(conversationId: String) {
-        viewModelScope.launch {
-            _conversationName.value = conversations.cachedById(conversationId)
-                ?.displayTitle(sessionRepository.currentUser.value?.id)
-                .orEmpty()
-        }
-    }
 
     /**
      * Code abandonné : ce qui avait été demandé à cette conversation (un message où atterrir, la recherche, une réponse)

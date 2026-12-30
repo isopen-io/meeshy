@@ -61,19 +61,22 @@ private fun LockPinError.messageRes(): Int = when (this) {
 /**
  * La feuille de code de verrou de conversation : resout les libelles de [prompt] puis delegue le rendu a la feuille
  * partagee [LockPinSheet] (:sdk-ui). Publique pour que la porte du fil (:app) la reutilise telle quelle.
+ *
+ * [conversationName] ne se donne que là où le nom se lit déjà (la liste). La porte du fil n'en donne pas : la phrase qui le
+ * porterait disparaît alors entière.
  */
 @Composable
 fun ConversationLockPinSheet(
     prompt: LockPinState,
-    conversationName: String,
     onDigit: (Int) -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
+    conversationName: String = "",
 ) {
     val copy = prompt.copy
     val texts = LockPinSheetTexts(
         title = stringResource(copy.titleRes()),
-        subtitle = copy.subtitleRes()?.let { res ->
+        subtitle = copy.subtitleRes()?.takeUnless { copy.subtitleTakesName() && conversationName.isBlank() }?.let { res ->
             if (copy.subtitleTakesName()) stringResource(res, conversationName) else stringResource(res)
         }.orEmpty(),
         errorText = prompt.error?.let { stringResource(it.messageRes()) },

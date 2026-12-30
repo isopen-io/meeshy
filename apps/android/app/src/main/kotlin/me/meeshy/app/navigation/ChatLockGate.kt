@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -18,6 +17,9 @@ import me.meeshy.ui.theme.MeeshyTheme
  * (le fil, ses ViewModels, la presence « ici ») n'est compose qu'une fois la conversation admise.
  * Fermer la feuille quitte l'ecran : rien ne reste arme ([ChatLockGateViewModel.abandon]). Un chat range dans le Kernel
  * passe par le code du Kernel, jamais par le sien ([KernelKeepsChat]).
+ *
+ * La feuille ne nomme pas le chat : elle s'ouvre aussi sur une banniere « Conversation protegee », un lien ou la cloche,
+ * devant quelqu'un qui n'a pas encore donne le code (#26800).
  */
 @Composable
 fun ChatLockGate(
@@ -40,13 +42,10 @@ fun ChatLockGate(
         KernelKeepsChat(conversationId, viewModel, onBack)
         return
     }
-    LaunchedEffect(conversationId) { viewModel.loadName(conversationId) }
     val prompt by viewModel.prompt.collectAsStateWithLifecycle()
-    val name by viewModel.conversationName.collectAsStateWithLifecycle()
     Box(modifier = Modifier.fillMaxSize().background(MeeshyTheme.tokens.backgroundPrimary))
     ConversationLockPinSheet(
         prompt = prompt ?: viewModel.promptFor(conversationId),
-        conversationName = name,
         onDigit = { viewModel.onDigit(conversationId, it) },
         onDelete = { viewModel.onDelete(conversationId) },
         onDismiss = {

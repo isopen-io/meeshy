@@ -96,7 +96,6 @@ internal fun ProtectedChatsSettingsHost(settings: ProtectedChatsSettings) {
         ProtectedChatsSettingsState.Closed -> Unit
         is ProtectedChatsSettingsState.Guarded -> ConversationLockPinSheet(
             prompt = current.prompt,
-            conversationName = "",
             onDigit = settings::onDigit,
             onDelete = settings::onDelete,
             onDismiss = settings::close,

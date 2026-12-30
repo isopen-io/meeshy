@@ -1,15 +1,17 @@
 package me.meeshy.app.navigation
 
+import android.content.Context
 import androidx.activity.ComponentDialog
 import androidx.compose.material3.Text
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import io.mockk.coEvery
-import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableStateFlow
+import me.meeshy.feature.conversations.R as ConversationsR
 import me.meeshy.sdk.chat.ChatRouterBus
-import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.lock.ConversationUnlockSessionStore
 import me.meeshy.sdk.lock.InMemoryConversationLockStore
 import me.meeshy.sdk.lock.KernelConversations
@@ -45,8 +47,6 @@ class ChatLockGateTest {
         ChatLockGateViewModel(
             lockStore = locks,
             unlockSession = session,
-            conversations = mockk<ConversationRepository>(relaxed = true) { coEvery { cachedById(any()) } returns null },
-            sessionRepository = mockk(relaxed = true),
             chats = chats,
             kernel = kernel,
             door = door,
@@ -77,6 +77,23 @@ class ChatLockGateTest {
         assertThat(left).isEqualTo(1)
         assertThat(chats.state.value.hasPendingFor("a")).isFalse()
         assertThat(chats.consume("b").highlightMessageId).isEqualTo("m2")
+    }
+
+    /**
+     * I1 (#26800) : qui touche une bannière « Conversation protégée », un lien ou la cloche n'a pas encore donné le code. La
+     * feuille dit qu'un code est demandé, pas de quel chat, et ne laisse pas une phrase à trou à la place du nom.
+     */
+    @Test
+    fun `the code sheet opened from outside says a code is asked, never whose chat it is`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val sentence = context.getString(ConversationsR.string.conversations_lock_subtitle_open, HOLE)
+
+        show()
+
+        compose.onNodeWithText(context.getString(ConversationsR.string.conversations_lock_title_open)).assertExists()
+        sentence.split(HOLE).map(String::trim).filter { it.isNotEmpty() }.forEach { piece ->
+            compose.onAllNodesWithText(piece, substring = true).assertCountEquals(0)
+        }
     }
 
     @Test
@@ -144,5 +161,6 @@ class ChatLockGateTest {
 
     private companion object {
         const val THREAD = "Le fil"
+        const val HOLE = "\u0000"
     }
 }

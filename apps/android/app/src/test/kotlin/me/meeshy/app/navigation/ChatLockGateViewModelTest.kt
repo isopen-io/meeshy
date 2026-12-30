@@ -1,12 +1,10 @@
 package me.meeshy.app.navigation
 
 import com.google.common.truth.Truth.assertThat
-import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.chat.ChatRouterBus
-import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.lock.ConversationLockStore
 import me.meeshy.sdk.lock.ConversationUnlockSessionStore
 import me.meeshy.sdk.lock.InMemoryConversationLockStore
@@ -29,8 +27,6 @@ class ChatLockGateViewModelTest {
         ChatLockGateViewModel(
             lockStore = locks,
             unlockSession = session,
-            conversations = mockk<ConversationRepository>(),
-            sessionRepository = mockk(),
             chats = ChatRouterBus(),
             kernel = KernelConversations(locks, session),
             door = KernelDoor(),
