@@ -152,3 +152,57 @@ test('l’écran quitté, un fichier trouvé là et jamais annoncé reste dans l
   await settle(20);
   expect([s.waiting(), said()]).toEqual([['copie.pdf'], undefined]);
 });
+
+/** Les fichiers choisis échouent une fois, puis se reprennent un à un. */
+async function failedOnce(names: readonly string[]) {
+  const s = await opened(async () => undefined);
+  const { library } = s.vault;
+  const { add } = library;
+  let failures = names.length;
+  Object.assign(library, {
+    add: async (...asked: Parameters<typeof add>) => {
+      if (failures === 0) return add(...asked);
+      failures -= 1;
+      return { kept: false, problem: 'offline' };
+    },
+  });
+  await s.choose(names.map((name) => new File(['port'], name, { type: 'application/pdf' })));
+  const queue = () => s.session.adding.store.getState();
+  await s.until('tous en échec', () => queue().length === names.length && queue().every(({ state }) => state.kind === 'failed'));
+  await act(() => settle(20));
+  const idOf = (name: string): string => queue().find(({ incoming }) => incoming.name === name)?.incoming.clientItemId ?? '';
+  const retry = (name: string): Promise<void> => act(async () => s.session.adding.retry(idOf(name)));
+  const discard = (name: string): Promise<void> => act(async () => s.session.adding.discard(idOf(name)));
+  return { ...s, queue, retry, discard };
+}
+
+test('un ajout en échec, repris, est déjà là : il le dit, une fois par reprise (#26489)', async () => {
+  const s = await failedOnce(['un.pdf', 'deux.pdf']);
+  expect(said()).toBeUndefined();
+  await s.retry('un.pdf');
+  await s.until('dit', () => said() !== undefined);
+  expect([said(), s.queue().length, s.gateway.items.size]).toEqual(['Déjà dans ton Kernel', 1, 1]);
+  await act(async () => clearFeedbackPill());
+  await s.retry('deux.pdf');
+  await s.until('redit', () => said() !== undefined);
+  expect([said(), s.queue().length, s.gateway.items.size]).toEqual(['Déjà dans ton Kernel', 0, 1]);
+});
+
+test('un ajout en échec, écarté ou gardé à la reprise, ne se dit pas « déjà » (#26489)', async () => {
+  const s = await failedOnce(['un.pdf', 'deux.pdf']);
+  await s.discard('un.pdf');
+  s.gateway.items.clear();
+  await s.retry('deux.pdf');
+  await s.until('gardé', () => s.queue().length === 0);
+  await act(() => settle(30));
+  expect([said(), s.gateway.items.size]).toEqual([undefined, 1]);
+});
+
+test('l’écran quitté avant la reprise ne dit plus rien (#26489)', async () => {
+  const s = await failedOnce(['un.pdf']);
+  await mounter.unmountAll();
+  await settle(20);
+  s.session.adding.retry(s.queue()[0]?.incoming.clientItemId ?? '');
+  await settle(60);
+  expect(said()).toBeUndefined();
+});

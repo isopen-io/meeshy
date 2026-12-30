@@ -112,6 +112,14 @@ function KernelRoom({ session, text, names, sendPasswordLink, onLeave, onOpenLin
         givingBack = givingBack.then(async () => give(file, { ...(await readFile(file, text)), name }));
       });
     };
+    /** Dit ce qui était déjà là, et ne suit plus que ce qui est encore dans la file. */
+    const sayEnded = (): void => {
+      const already = ended('already').length;
+      const kept = ended('kept').map(([, { category }]) => category);
+      const waiting = new Set(session.adding.store.getState().map(({ incoming }) => incoming));
+      [...given].filter(([, incoming]) => !waiting.has(incoming)).forEach(([file]) => given.delete(file));
+      if (already > 0) showFeedbackPill({ id: `kernel-add:${crypto.randomUUID()}`, kind: 'success', message: keptPhrase(text, kept, already) });
+    };
     const stopWatching = vault.store.subscribe(giveBack);
     try {
       await read(files, (file, one) => {
@@ -121,19 +129,21 @@ function KernelRoom({ session, text, names, sendPasswordLink, onLeave, onOpenLin
         taken = [...taken, incoming.name];
         give(file, incoming);
       });
-      if (!isHere.current) return;
-      for (let settled: Promise<void> | null = null; settled !== givingBack; giveBack()) {
-        settled = givingBack;
-        await settled;
-        await session.adding.over([...given.values()]);
+      while (isHere.current) {
+        for (let settled: Promise<void> | null = null; settled !== givingBack; giveBack()) {
+          settled = givingBack;
+          await settled;
+          await session.adding.over([...given.values()]);
+        }
+        if (!isHere.current) return;
+        sayEnded();
+        if (given.size === 0) return;
+        // Ce qui reste a échoué : repris, il se cherche de nouveau, et se dit à son tour.
+        await session.adding.resumed([...given.values()]);
       }
     } finally {
       stopWatching();
     }
-    const already = ended('already').length;
-    if (already === 0 || !isHere.current) return;
-    const kept = ended('kept').map(([, { category }]) => category);
-    showFeedbackPill({ id: `kernel-add:${crypto.randomUUID()}`, kind: 'success', message: keptPhrase(text, kept, already) });
   };
 
   const openConversation = (place: KernelChatsPlace): void => {

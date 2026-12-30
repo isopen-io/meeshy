@@ -71,22 +71,25 @@ export function createKernelAdding(vault: () => KernelVault | null, identity: ()
     }
   };
 
+  const until = (holds: () => boolean): Promise<void> =>
+    new Promise((resolve) => {
+      if (holds()) return resolve();
+      const stop = store.subscribe(() => {
+        if (!holds()) return;
+        stop();
+        resolve();
+      });
+    });
+
   return {
     store,
     run,
     /** Comment il est sorti de la file ; `undefined` : il y est encore, ou il a été écarté. */
     endOf: (incoming: KernelIncoming): KernelAddingEnd | undefined => ends.get(incoming),
     /** Aucun d'eux n'attend ni ne part plus : rangé, écarté, ou en échec et l'écran le dit. */
-    over: (incoming: readonly KernelIncoming[]): Promise<void> =>
-      new Promise((resolve) => {
-        const isOver = (): boolean => !store.getState().some((adding) => adding.state.kind !== 'failed' && incoming.includes(adding.incoming));
-        if (isOver()) return resolve();
-        const stop = store.subscribe(() => {
-          if (!isOver()) return;
-          stop();
-          resolve();
-        });
-      }),
+    over: (incoming: readonly KernelIncoming[]): Promise<void> => until(() => !store.getState().some((adding) => adding.state.kind !== 'failed' && incoming.includes(adding.incoming))),
+    /** L'un d'eux, tous en échec, se reprend ou s'écarte. */
+    resumed: (incoming: readonly KernelIncoming[]): Promise<void> => until(() => store.getState().filter((adding) => adding.state.kind === 'failed' && incoming.includes(adding.incoming)).length < incoming.length),
     /**
      * `owner` : le compte au moment du GESTE. Lire ou télécharger prend du temps ; un compte changé entre-temps ne reçoit rien.
      * `lot` : le geste, quand il remet ses éléments un à un.
