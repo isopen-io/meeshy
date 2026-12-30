@@ -36,6 +36,9 @@ const NEWCOMER_NO_DREAM: Partial<GameBlockFacts> = { ...NEWCOMER, missions: [] }
 /** Tout à zéro : niveau 1, aucun point, aucune Meesh, aucune Gloire, aucune Flamme. */
 const ZERO: Partial<GameBlockFacts> = { ...NEWCOMER_NO_DREAM, score: 0, debitablePoints: 0 };
 
+/** Le premier Rêve d'un compte neuf : un acte à faire. */
+const FIRST_DREAM = { ...gameFactsFixture().missions[0]!, progress: 0, completedAt: null };
+
 const shown = (facts: Partial<GameBlockFacts>) => {
   const model = playerBannerModel(gameBlockFixture(facts));
   if (model === null) throw new Error('un bandeau était attendu');
@@ -45,6 +48,18 @@ const shown = (facts: Partial<GameBlockFacts>) => {
 describe('seulement ce qui a du sens (#9536)', () => {
   test('toutes les données du jeu à zéro : AUCUN bandeau', () => {
     expect(playerBannerModel(gameBlockFixture(ZERO))).toBeNull();
+  });
+
+  test('un compte neuf, son premier Rêve et une saison ouverte : AUCUN bandeau — tout compte les a, ils n’en font jamais naître un (#26821)', () => {
+    expect(playerBannerModel(gameBlockFixture({ ...ZERO, missions: [FIRST_DREAM] }))).toBeNull();
+    const game = gameBlockWithExtrasFixture({ ...ZERO, missions: [FIRST_DREAM] }, { trophies: [], league: { ...gameBlockWithExtrasLeague(), consented: false }, season: { stars: 0, claimedSteps: [], sealOwned: false } });
+    expect(game.season).not.toBeNull();
+    expect(playerBannerModel(game)).toBeNull();
+  });
+
+  test('au premier point gagné, le bandeau paraît, et le Rêve avec lui (#26821)', () => {
+    const model = shown({ ...ZERO, score: 12, debitablePoints: 12, missions: [FIRST_DREAM] });
+    expect({ points: model.points, missions: model.missions }).toEqual({ points: 12, missions: { done: 0, total: 1 } });
   });
 
   test('pas de points : pas de total de points, même avec une Meesh gardée', () => {
@@ -250,8 +265,7 @@ describe('trophées, mission du jour et saison', () => {
   });
 
   test('le premier Rêve, sous le niveau 5 : sa pièce dit son acte unique (#17370)', () => {
-    const [easy] = gameFactsFixture().missions;
-    const game = gameBlockFixture({ ...ZERO, missions: [{ ...easy!, progress: 0, completedAt: null }] });
+    const game = gameBlockFixture({ ...ZERO, score: 12, debitablePoints: 12, missions: [FIRST_DREAM] });
     expect(game.missions.unlocked).toBe(false);
     expect(playerBannerModel(game)?.missions).toEqual({ done: 0, total: 1 });
   });
