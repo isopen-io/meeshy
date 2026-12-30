@@ -257,7 +257,9 @@ final class NumericAccessibilityValueGuardTests: XCTestCase {
             let text = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
             XCTAssertTrue(
                 text.contains("MediaFormat.duration")
-                || text.contains("MediaFormat.wholeSeconds"),
+                || text.contains("MediaFormat.wholeSeconds")
+                // #26894 — la pastille commune du SDK, qui ne compose sa durée que par `MediaFormat`.
+                || text.contains("MediaDurationPill(seconds:"),
                 "\(host) ne nomme plus la source des durées — soit la minuterie a disparu "
                 + "(mettre la liste à jour), soit la règle a été réécrite sur place."
             )
