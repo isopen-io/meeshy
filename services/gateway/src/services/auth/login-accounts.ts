@@ -37,8 +37,10 @@ export async function accountsNamedByNumber(
 type PasswordTrial<Account> = {
   readonly opened: Account | null;
   /** L'état du compte ouvert ; sur un refus, celui d'un compte que ses échecs ferment, s'il y en a un. */
-  readonly lock: LoginLockState | null;
+  readonly lock: LoginLockState;
 };
+
+const NO_LOCK: LoginLockState = { attempts: 0, lockedUntil: null };
 
 /**
  * Essaie le mot de passe sur chaque compte, et rend le premier qu'il ouvre.
@@ -66,6 +68,6 @@ export async function openWithPassword<Account extends { readonly id: string; re
     return { ...attempt, lockedUntil: await recordFailedLoginAttempt(prisma, account.id, attempt) };
   }));
 
-  if (first !== -1) return { opened: trials[first].account, lock: settled[first] };
-  return { opened: null, lock: settled.find((state) => state?.lockedUntil) ?? null };
+  if (first === -1) return { opened: null, lock: settled.find((state) => state?.lockedUntil) ?? NO_LOCK };
+  return { opened: trials[first].account, lock: settled[first] ?? NO_LOCK };
 }

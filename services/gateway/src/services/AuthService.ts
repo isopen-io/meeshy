@@ -211,7 +211,7 @@ export class AuthService {
         }
         logger.warn(
           `[AUTH_SERVICE] ❌ Mot de passe invalide, ou plafond du verrou atteint` +
-          (trial.lock ? ` — compte verrouillé jusqu'à ${trial.lock.lockedUntil.toISOString()}` : ''),
+          (trial.lock.lockedUntil ? ` — compte verrouillé jusqu'à ${trial.lock.lockedUntil.toISOString()}` : ''),
           { username: found.username }
         );
         return null;

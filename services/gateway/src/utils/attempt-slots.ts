@@ -3,7 +3,7 @@ import { enhancedLogger } from './logger-enhanced';
 
 const logger = enhancedLogger.child({ module: 'AttemptSlots' });
 
-type SlotStore = Pick<CacheStore, 'setnx'>;
+type SlotStore = { setnx(key: string, value: string, ttlSeconds: number): Promise<boolean> };
 
 /**
  * Prend l'un des `max` essais de `scope` et rend son rang, ou `null` quand ils sont tous pris.
