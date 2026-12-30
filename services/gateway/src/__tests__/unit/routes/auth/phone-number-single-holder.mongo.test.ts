@@ -9,6 +9,8 @@ import { createHash } from 'crypto';
 import { proveEmailClaim } from '../../../../services/auth/email-claim';
 import { hashEmailCode } from '../../../../services/auth/email-code';
 import { verifyPhoneCode } from '../../../../services/auth/phone-verification';
+import { phoneNumberLockKey } from '../../../../services/auth/phone-number-lock';
+import { getCacheStore } from '../../../../services/CacheStore';
 import { describeWithMongod } from '../../../helpers/mongod-suite';
 import { phoneRegistrationWorld, type PhoneRegistrationWorld } from '../../../helpers/phone-registration-world';
 
@@ -215,5 +217,28 @@ describeWithMongod('un numéro vérifié n’a qu’un titulaire, sur un MongoDB
 
     expect(result.success).toBe(false);
     expect(await world.holders('+33611000017')).toEqual(['sms-actuel']);
+  });
+
+  it.each([
+    ['porte un autre numéro', '1', { phoneNumber: '+33611009991' }],
+    ['a reçu un autre code', '2', { phoneVerificationCode: 'une-autre-empreinte' }],
+    ['est désactivé', '3', { isActive: false }],
+  ])('le code ne vérifie que le compte tel qu’il l’a reçu : un compte qui %s entre-temps', async (_etat, rank, change) => {
+    const phoneNumber = `+3361100992${rank}`;
+    const account = await world.account(`relu-${rank}`, phoneNumber, {
+      phoneVerifiedAt: null,
+      phoneVerificationCode: createHash('sha256').update('123456').digest('hex'),
+      phoneVerificationExpiry: new Date(Date.now() + 60_000),
+    });
+    const key = phoneNumberLockKey(phoneNumber);
+    await getCacheStore().setnxStrict(key, 'un-autre-geste', 30);
+
+    const verification = verifyPhoneCode(world.prisma as never, phoneNumber, '123456');
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    await world.prisma.user.update({ where: { id: account.id }, data: change });
+    await getCacheStore().del(key);
+
+    expect(await verification).toEqual({ success: false, error: 'Code invalide.' });
+    expect(await world.row(`relu-${rank}`)).toMatchObject({ phoneVerifiedAt: null });
   });
 });

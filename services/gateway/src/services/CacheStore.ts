@@ -50,6 +50,11 @@ export type CacheStore = {
    */
   advanceStrict(key: string, from: string, to: string, ttlSeconds: number): Promise<boolean>;
   /**
+   * Supprime la clé si et seulement si elle vaut `value` (#26845) : vrai si elle a été supprimée. Qui rend un verrou
+   * expiré ne retire pas celui du suivant. Atomique sur Redis ; LÈVE quand Redis est configuré et n'a pas répondu.
+   */
+  delIfStrict(key: string, value: string): Promise<boolean>;
+  /**
    * Comme `swapStrict`, sauf si l'ancienne valeur est l'une de `keep` (#24876) : elle reste alors écrite, et c'est elle
    * qui est rendue. Une décision déjà prise sur la clé n'est jamais réécrite par qui la perd. Atomique sur Redis ; LÈVE
    * quand Redis est configuré et n'a pas répondu ; aucune copie mémoire.
@@ -64,6 +69,7 @@ export type CacheStore = {
 };
 
 const SWAP_UNLESS_LUA = "local old = redis.call('GET', KEYS[1]) for i = 3, #ARGV do if old == ARGV[i] then return old end end redis.call('SET', KEYS[1], ARGV[1], 'EX', ARGV[2]) return old";
+const DEL_IF_LUA = "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end return 0";
 const ADVANCE_LUA = "if redis.call('GET', KEYS[1]) == ARGV[1] then redis.call('SET', KEYS[1], ARGV[2], 'EX', ARGV[3]) return 1 end return 0";
 
 const REDIS_RECONNECT_STEP_MS = 250;
@@ -404,6 +410,16 @@ export class RedisCacheStore implements CacheStore {
       `${key} not advanced`,
     );
     return moved === 1;
+  }
+
+  async delIfStrict(key: string, value: string): Promise<boolean> {
+    if (!this.redis) return this.getMemory(key) === value && this.memoryCache.delete(key);
+    const deleted = await this.viaRedis(
+      this.redis,
+      (client) => client.eval(DEL_IF_LUA, 1, key, value) as Promise<number>,
+      `${key} not released`,
+    );
+    return deleted === 1;
   }
 
   async expire(key: string, seconds: number): Promise<boolean> {

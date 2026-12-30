@@ -4,7 +4,7 @@
  * Seuls l'envoi des SMS et des e-mails est remplacé : la preuve, le verrou du
  * numéro et la transaction sont ceux de la production.
  */
-import Fastify from 'fastify';
+import Fastify, { type FastifyRequest } from 'fastify';
 import { AuthService } from '../../services/AuthService';
 import { getCacheStore } from '../../services/CacheStore';
 import { PhoneTransferService } from '../../services/PhoneTransferService';
@@ -13,6 +13,7 @@ import { registerRegistrationRoutes } from '../../routes/auth/register';
 import type { AuthRouteContext } from '../../routes/auth/types';
 import { realPrisma, startReplicaSet } from './mongod-suite';
 
+const HOUR_MS = 60 * 60 * 1000;
 const PASSWORD = 'Xk9$mQ2vLp8#nR4wZ';
 const HOLDER_FIELDS = {
   id: true,
@@ -29,6 +30,9 @@ const HOLDER_FIELDS = {
 } as const;
 
 type SentCode = { readonly to: string; readonly code: string };
+export type SentAlert = { readonly userId: string; readonly type: string; readonly priority?: string; readonly title?: string; readonly content: string; readonly lang?: string };
+/** Qui appelle : le compte, et la session ouverte sur son appareil. */
+export type Caller = { readonly userId: string; readonly sessionId?: string };
 type Proof = { readonly transferId: string; readonly token: string };
 
 export async function phoneRegistrationWorld() {
@@ -52,11 +56,18 @@ export async function phoneRegistrationWorld() {
   };
   const authService = new AuthService(prisma as never, 'secret-de-test-assez-long-pour-hs256');
   Object.assign(authService, { emailService: { sendEmailVerification: async () => ({ success: true }) } });
-  const phoneTransferService = new PhoneTransferService(prisma as never, getCacheStore(), smsService as never);
+  const alerts: SentAlert[] = [];
+  const notifications = { createNotification: async (alert: SentAlert) => { alerts.push(alert); return null; } };
+  const phoneTransferService = new PhoneTransferService(prisma as never, getCacheStore(), smsService as never, {
+    notifications: notifications as never,
+  });
 
   const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
   app.decorate('prisma', prisma as never);
-  app.decorate('authenticate', async () => undefined);
+  app.decorate('authenticate', async (request: FastifyRequest) => {
+    const { userId, sessionId } = JSON.parse(String(request.headers['x-test-caller'])) as Caller;
+    Object.assign(request, { authContext: { isAuthenticated: true, userId, sessionId, registeredUser: { id: userId } } });
+  });
   const context = {
     fastify: app,
     authService,
@@ -71,11 +82,14 @@ export async function phoneRegistrationWorld() {
   registerPhoneTransferRoutes(context);
   await app.ready();
 
-  const post = (url: string, payload: Readonly<Record<string, unknown>>) => app.inject({ method: 'POST', url, payload });
+  const post = (url: string, payload: Readonly<Record<string, unknown>>, caller?: Caller) =>
+    app.inject({ method: 'POST', url, payload, headers: caller ? { 'x-test-caller': JSON.stringify(caller) } : {} });
 
   return {
     prisma,
     codes,
+    alerts,
+    notifications,
     authService,
     phoneTransferService,
     post,
@@ -93,6 +107,18 @@ export async function phoneRegistrationWorld() {
           ...extra,
         },
       }),
+    /** Une session ouverte sur un appareil il y a `hours`. */
+    signedIn: async (userId: string, hours: number): Promise<Caller> => {
+      const session = await prisma.userSession.create({
+        data: {
+          userId,
+          sessionToken: `session-${userId}-${hours}`,
+          createdAt: new Date(Date.now() - hours * HOUR_MS),
+          expiresAt: new Date(Date.now() + 30 * 24 * HOUR_MS),
+        },
+      });
+      return { userId, sessionId: session.id };
+    },
     register: (username: string, extra: Readonly<Record<string, unknown>> = {}) =>
       post('/register', {
         username,
@@ -115,6 +141,8 @@ export async function phoneRegistrationWorld() {
       return { transferId, token: (verified.json().data as { transferToken: string }).transferToken };
     },
     row: (username: string) => prisma.user.findFirst({ where: { username }, select: HOLDER_FIELDS }),
+    /** Laisse partir ce qui suit la réponse. */
+    settled: () => new Promise<void>((resolve) => { setTimeout(resolve, 100); }),
     /** Les comptes ACTIFS qui portent ce numéro vérifié. */
     holders: async (phoneNumber: string) =>
       (await prisma.user.findMany({ where: { phoneNumber, isActive: true, phoneVerifiedAt: { not: null } }, select: { username: true } }))

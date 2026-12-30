@@ -17,6 +17,7 @@ import {
   type WhatsAppVerificationConfig,
   type WhatsAppVerificationStore,
 } from '../whatsapp-verification';
+import { phoneNumberLockKey } from '../phone-number-lock';
 
 /** `phoneVerifiedAt` ABSENT = compte créé par un admin, qui ne l'écrit jamais. */
 type UserRow = {
@@ -49,9 +50,7 @@ const memoryStore = () => {
       entries.set(key, { value: to, ttl });
       return true;
     },
-    del: async (key) => {
-      entries.delete(key);
-    },
+    delIfStrict: async (key, value) => entries.get(key)?.value === value && entries.delete(key),
   };
   return { store, entries };
 };
@@ -65,7 +64,7 @@ const failingStore = (): ChallengeStore => ({
   setStrict: down,
   setnxStrict: down,
   advanceStrict: down,
-  del: down,
+  delIfStrict: down,
 });
 
 type Where = Record<string, unknown>;
@@ -549,6 +548,24 @@ describe('confirmWhatsAppChallenge', () => {
     const verifiedRows = [...world.users.values()].filter((row) => row.phoneVerifiedAt);
     expect(verifiedRows).toHaveLength(1);
     expect(settled.filter((outcome) => outcome.status === 'rejected')).toHaveLength(1);
+  });
+
+  it('un verrou de numéro expiré puis pris par un autre reste à cet autre (#26845)', async () => {
+    const world = userWorld([alice()]);
+    const { result, store } = await createFor(alice().id, world);
+    if (result.kind !== 'created') throw new Error('défi attendu');
+    const key = phoneNumberLockKey('+33612345678');
+    const { updateMany } = world.prisma.user;
+    Object.assign(world.prisma.user, {
+      updateMany: async (args: Parameters<typeof updateMany>[0]) => {
+        store.entries.set(key, { value: 'le-suivant', ttl: 30 });
+        return updateMany(args);
+      },
+    });
+
+    await confirmWhatsAppChallenge({ prisma: world.prisma, store: store.store }, { from: '33612345678', text: `MEESHY-${codeOf(result.link)}` });
+
+    expect(store.entries.get(key)?.value).toBe('le-suivant');
   });
 
   it('un compte vérifié entre-temps (par SMS) clôt le défi sans réécrire la ligne ni recréditer', async () => {
