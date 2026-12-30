@@ -80,4 +80,15 @@ describe('MeeshyServer.closeServices', () => {
     // Les clés s'effacent dans `stop()`, une fois tout fermé : un travail en cours peut encore sceller.
     expect(body).not.toContain('shutdownEncryptionService');
   });
+
+  it('vide le tampon des interactions par paire après les sockets et avant la base, à 3 s', () => {
+    const pairStep = body.indexOf("'Pair interaction flush'");
+    const flush = body.indexOf('flushPendingPairInteractions(');
+    const database = body.indexOf('this.prisma.$disconnect()');
+
+    expect(pairStep).toBeGreaterThan(body.indexOf('this.socketIOHandler.close()'));
+    expect(flush).toBeGreaterThan(pairStep);
+    expect(flush).toBeLessThan(database);
+    expect(body.slice(pairStep, database)).toContain('deadlineMs: 3_000');
+  });
 });

@@ -16,6 +16,7 @@ import { spawnSync } from 'node:child_process';
 const REPO_ROOT = resolve(__dirname, '../../../../../..');
 const UPLOAD_SCRIPT = 'tests/load/media-upload.js';
 const VOICE_SCRIPT = 'tests/load/vocal-30s.js';
+const DM_SCRIPT = 'tests/load/dm-send.js';
 const TARGET_MODULE = 'tests/load/target.js';
 const STAGING = 'https://gate.staging.meeshy.me';
 const CONVERSATION_ID = '64b7f0c2a1b2c3d4e5f60718';
@@ -39,6 +40,7 @@ type RunResult = {
   readonly error: string | null;
   readonly calls: readonly RecordedCall[];
   readonly checks: Readonly<Record<string, boolean>>;
+  readonly options: { readonly thresholds?: Readonly<Record<string, readonly string[]>> } | null;
 };
 
 const HOOKS = `
@@ -120,14 +122,15 @@ import { pathToFileURL } from 'node:url';
 globalThis.__ENV = JSON.parse(process.env.K6_TEST_ENV);
 globalThis.__k6 = { calls: [], checks: {} };
 let error = null;
+let script = null;
 try {
-  const script = await import(pathToFileURL(process.argv[2]).href);
+  script = await import(pathToFileURL(process.argv[2]).href);
   const data = script.setup ? script.setup() : undefined;
   script.default(data);
 } catch (caught) {
   error = caught instanceof Error ? caught.message : String(caught);
 }
-process.stdout.write(JSON.stringify({ error, calls: globalThis.__k6.calls, checks: globalThis.__k6.checks }));
+process.stdout.write(JSON.stringify({ error, calls: globalThis.__k6.calls, checks: globalThis.__k6.checks, options: script?.options ?? null }));
 `;
 
 const HARNESS_DIR = (() => {
@@ -175,7 +178,7 @@ const isIgnoredByGit = (relativePath: string): boolean =>
 
 describe('scripts de charge k6 (#11257)', () => {
   it('sont suivis par git, et non ignorés par tests/.gitignore', () => {
-    expect([UPLOAD_SCRIPT, VOICE_SCRIPT, TARGET_MODULE].filter(isIgnoredByGit)).toEqual([]);
+    expect([UPLOAD_SCRIPT, VOICE_SCRIPT, DM_SCRIPT, TARGET_MODULE].filter(isIgnoredByGit)).toEqual([]);
   });
 
   it('media-upload pousse UN fichier de 5 Mo sur la route d’upload des pièces jointes, authentifié', () => {
@@ -236,11 +239,48 @@ describe('scripts de charge k6 (#11257)', () => {
     expect(run.calls).toEqual([]);
   });
 
+  it('dm-send envoie un message texte authentifié, tagué send, avec un seuil p(95) sur l’envoi', () => {
+    const run = runScript(DM_SCRIPT, { K6_BASE_URL: STAGING, K6_TOKEN: 'given-token', K6_CONVERSATION_ID: CONVERSATION_ID });
+
+    expect(run.error).toBeNull();
+    expect(run.calls.map((call) => call.url)).toEqual([`${STAGING}/api/v1/conversations/${CONVERSATION_ID}/messages`]);
+    const [send] = run.calls;
+    expect(send.authorization).toBe('Bearer given-token');
+    expect(send.tags).toMatchObject({ stage: 'send' });
+    expect(typeof (send.json as { content?: unknown }).content).toBe('string');
+    expect(((send.json as { content: string }).content).length).toBeGreaterThan(0);
+    expect(Object.values(run.checks).every(Boolean)).toBe(true);
+    expect(run.options?.thresholds?.['http_req_duration{stage:send}']).toEqual(
+      expect.arrayContaining([expect.stringMatching(/^p\(95\)</)]),
+    );
+    expect(run.options?.thresholds?.http_req_failed).toEqual(expect.arrayContaining([expect.stringMatching(/^rate</)]));
+  });
+
+  it('dm-send obtient son jeton par la connexion quand aucun jeton n’est fourni', () => {
+    const run = runScript(DM_SCRIPT, { K6_BASE_URL: STAGING, K6_USERNAME: 'load', K6_PASSWORD: 'secret', K6_CONVERSATION_ID: CONVERSATION_ID });
+
+    expect(run.calls.map((call) => call.url)).toEqual([
+      `${STAGING}/api/v1/auth/login`,
+      `${STAGING}/api/v1/conversations/${CONVERSATION_ID}/messages`,
+    ]);
+    expect(run.calls[0].json).toEqual({ username: 'load', password: 'secret' });
+    expect(run.calls[1].authorization).toBe('Bearer login-token');
+  });
+
+  it('dm-send refuse de partir sans conversation cible', () => {
+    const run = runScript(DM_SCRIPT, { K6_BASE_URL: STAGING, K6_TOKEN: 'given-token' });
+
+    expect(run.error).toMatch(/K6_CONVERSATION_ID/);
+    expect(run.calls).toEqual([]);
+  });
+
   it.each([
     [UPLOAD_SCRIPT, 'https://gate.meeshy.me'],
     [UPLOAD_SCRIPT, 'https://meeshy.me/'],
     [VOICE_SCRIPT, 'https://GATE.MEESHY.ME.'],
     [VOICE_SCRIPT, 'https://gate.meeshy.me:443/'],
+    [DM_SCRIPT, 'https://gate.meeshy.me'],
+    [DM_SCRIPT, 'https://meeshy.me/'],
   ])('%s refuse la production (%s) avant toute requête', (script, baseUrl) => {
     const run = runScript(script, { K6_BASE_URL: baseUrl, K6_TOKEN: 'given-token', K6_CONVERSATION_ID: CONVERSATION_ID });
 
