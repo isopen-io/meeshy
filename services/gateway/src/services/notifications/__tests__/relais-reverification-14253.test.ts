@@ -20,7 +20,13 @@ import { AUTEUR, COMMENTATEUR as ACTEUR, POST, SANG, monde, type Link, type Worl
 const REPOST = 'ffffffffffffffffffffffff';
 const LIEN_COMMUN: Link = [ACTEUR, SANG, 'BLOOD'];
 
-type Etat = { readonly gone: Set<string>; readonly privates: Set<string>; readonly expired: Set<string> };
+type Etat = {
+  readonly gone: Set<string>;
+  readonly privates: Set<string>;
+  readonly expired: Set<string>;
+  /** Resserrer une publication en ONLY [liste] — l'audience perdue par lot (#14272). */
+  readonly only: Map<string, readonly string[]>;
+};
 type Change = (etat: Etat) => void;
 
 /**
@@ -29,7 +35,7 @@ type Change = (etat: Etat) => void;
  * et AVANT le premier lot : la fenêtre que la revérification doit couvrir.
  */
 const relais = (world: World = {}, pendantLEnvoi: Change = () => undefined) => {
-  const etat: Etat = { gone: new Set(), privates: new Set(), expired: new Set() };
+  const etat: Etat = { gone: new Set(), privates: new Set(), expired: new Set(), only: new Map() };
   const original = { id: POST, authorId: AUTEUR, type: 'POST', visibility: 'PUBLIC', visibilityUserIds: [], content: '', expiresAt: null };
   const repost = { ...original, id: REPOST, authorId: ACTEUR, isQuote: false, repostOfId: POST };
   const m = monde({ ...world, extraLinks: [LIEN_COMMUN, ...(world.extraLinks ?? [])], post: original });
@@ -39,7 +45,8 @@ const relais = (world: World = {}, pendantLEnvoi: Change = () => undefined) => {
     if (posts[id] === undefined || etat.gone.has(id)) return null;
     return {
       ...posts[id],
-      visibility: etat.privates.has(id) ? 'PRIVATE' : posts[id].visibility,
+      visibility: etat.only.has(id) ? 'ONLY' : etat.privates.has(id) ? 'PRIVATE' : posts[id].visibility,
+      visibilityUserIds: etat.only.get(id) ?? posts[id].visibilityUserIds,
       expiresAt: etat.expired.has(id) ? new Date(0) : posts[id].expiresAt,
     };
   }) as unknown as typeof m.prisma.post.findFirst;
@@ -116,5 +123,46 @@ describe('le relais revérifie les publications avant chaque lot (#14253)', () =
     expect([...base.keys()]).toEqual([autre.id]);
     expect(announce.mock.calls[0]?.[0]).toHaveLength(RELAY_BATCH_SIZE);
     expect(announce.mock.calls[0]?.[0].every((row) => row.pushSent)).toBe(true);
+  });
+
+  it('resserrement entre deux lots : le lot suivant ne part pas pour les partants, et le premier retire seulement leurs lignes (#14272)', async () => {
+    const proches = Array.from({ length: RELAY_BATCH_SIZE + 5 }, (_, i) => `8${String(i).padStart(23, '0')}`);
+    const gardé = proches[0];
+    const { m, etat } = relais({ extraLinks: proches.map((id): Link => [AUTEUR, id, 'BLOOD']) });
+    const base = new Map<string, { id: string; userId: string }>();
+    let créées = 0;
+    m.createNotification.mockImplementation((async (params: { userId: string }) => {
+      créées += 1;
+      if (créées === 1) etat.only.set(POST, [gardé]);
+      const row = { id: `n-${créées}`, userId: params.userId };
+      base.set(row.id, row);
+      return row;
+    }) as never);
+    (m.prisma as unknown as { notification: unknown }).notification = {
+      deleteMany: async (args: { where: { id: { in: string[] } } }) => {
+        args.where.id.in.forEach((id) => base.delete(id));
+        return { count: args.where.id.in.length };
+      },
+    };
+    const announce = jest.fn(async (_rows: readonly { id: string; userId: string; pushSent: boolean }[]) => undefined);
+    (m.deps as unknown as { announcer: unknown }).announcer = { announceNotificationsRetracted: announce };
+
+    await republier(m);
+
+    // Le second lot n'a jamais été tenté : la ré-admission l'a vidé.
+    expect(m.createNotification.mock.calls.length).toBe(RELAY_BATCH_SIZE);
+    // Seule la ligne du gardé survit ; SANG, partant, est retiré.
+    expect([...base.values()].map((row) => row.userId)).toEqual([gardé]);
+    expect(announce).toHaveBeenCalledTimes(1);
+    expect(announce.mock.calls[0]?.[0].every((row) => row.userId !== gardé)).toBe(true);
+    expect(announce.mock.calls[0]?.[0].some((row) => row.userId === SANG)).toBe(true);
+  });
+
+  it('republication : le resserrement de la REPUBLICATION seule re-juge tous les posts annoncés (#14272)', async () => {
+    const { m } = relais({}, (e) => e.only.set(REPOST, [SANG]));
+    await republier(m);
+    // PROCHE (entourage par défaut) ne peut plus ouvrir la republication ;
+    // SANG, nommé, la conserve — l'original, lui, est resté PUBLIC.
+    expect(m.notified('friend_content_repost')).toEqual([SANG]);
   });
 });

@@ -23,6 +23,13 @@ jest.mock('../../services/posts/PostAudioService', () => ({
   },
 }));
 
+// #14272 — le retrait des notifications des partants, espionné à la frontière
+// du module (encore absent : `virtual`, l'échec attendu est l'appel manquant).
+const mockRetractLostAudienceNotifications = jest.fn(async () => 0);
+jest.mock('../../services/posts/retractLostAudienceNotifications', () => ({
+  retractLostAudienceNotifications: (...args: unknown[]) => mockRetractLostAudienceNotifications(...args),
+}), { virtual: true });
+
 const AUTHOR = 'user-reposter';
 const REPST_ID = 'repost-1';
 const SOURCE_ID = 'source-1';
@@ -355,5 +362,38 @@ describe('updatePost — loi d’audience d’une republication (#7422)', () => 
       .rejects.toThrow('FORBIDDEN');
     expect(prisma.post.update).not.toHaveBeenCalled();
     expect(prisma.post.findFirst).toHaveBeenCalledTimes(1);
+  });
+
+  // #14272 — le retrait par destinataire suit tout changement d'audience
+  // (visibility OU liste), jamais une édition de texte seul.
+  it('changement de visibility : le retrait par destinataire est déclenché après l’écriture', async () => {
+    arrange();
+    await service.updatePost(REPST_ID, AUTHOR, { visibility: PostVisibility.CLOSE });
+    expect(mockRetractLostAudienceNotifications).toHaveBeenCalledTimes(1);
+    const [calledPrisma, calledPostId] = mockRetractLostAudienceNotifications.mock.calls[0] ?? [];
+    expect(calledPrisma).toBe(prisma);
+    expect(calledPostId).toBe(REPST_ID);
+  });
+
+  it('changement de liste seule (ONLY resserrée) : le retrait par destinataire est déclenché', async () => {
+    arrange({
+      repost: { visibility: 'ONLY', visibilityUserIds: ['x', 'y'] },
+      source: { authorId: AUTHOR, visibility: 'ONLY', visibilityUserIds: ['x', 'y'] },
+    });
+    await service.updatePost(REPST_ID, AUTHOR, { visibilityUserIds: ['x'] });
+    expect(mockRetractLostAudienceNotifications).toHaveBeenCalledTimes(1);
+    expect(mockRetractLostAudienceNotifications.mock.calls[0]?.[1]).toBe(REPST_ID);
+  });
+
+  it('même visibility renvoyée : aucun retrait', async () => {
+    arrange();
+    await service.updatePost(REPST_ID, AUTHOR, { visibility: PostVisibility.FRIENDS });
+    expect(mockRetractLostAudienceNotifications).not.toHaveBeenCalled();
+  });
+
+  it('édition de texte seul : aucun retrait', async () => {
+    arrange();
+    await service.updatePost(REPST_ID, AUTHOR, { content: 'nouveau texte' });
+    expect(mockRetractLostAudienceNotifications).not.toHaveBeenCalled();
   });
 });
