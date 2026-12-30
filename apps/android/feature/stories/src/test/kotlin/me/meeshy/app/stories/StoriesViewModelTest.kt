@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -25,6 +26,10 @@ import me.meeshy.sdk.cache.CacheResult
 import me.meeshy.sdk.model.ApiAuthor
 import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.MeeshyUser
+import me.meeshy.sdk.model.PostAuthorDecor
+import me.meeshy.sdk.model.PostServedRing
+import me.meeshy.sdk.model.ServedProfileDecor
+import me.meeshy.sdk.model.ServedProfileDecorItem
 import me.meeshy.sdk.net.MeeshyConfig
 import me.meeshy.sdk.net.runsWithoutReplay
 import me.meeshy.sdk.model.SocketPostRepostedData
@@ -154,6 +159,34 @@ class StoriesViewModelTest {
         session: SessionRepository = session(),
         social: SocialSocketManager = socialSocket(),
     ) = StoriesViewModel(repo, session, MeeshyConfig(), workManager, social, publications)
+
+    private fun wearing(item: String?) = MeeshyUser(
+        id = "me",
+        username = "self",
+        profileDecor = ServedProfileDecor(avatarRing = item?.let { ServedProfileDecorItem(pack = "contours", item = it) }),
+    )
+
+    private suspend fun TestScope.ownRing(user: MeeshyUser, served: String?): String? {
+        val mine = story("s1", "me", "self").let { post ->
+            post.copy(author = post.author?.copy(profileDecor = served?.let { PostAuthorDecor(PostServedRing(pack = "contours", item = it)) }))
+        }
+        val session = session().also { every { it.currentUser } returns MutableStateFlow(user) }
+        val vm = viewModel(repositoryReturning(flowOf(CacheResult.Fresh(listOf(mine), 0))), session)
+        advanceUntilIdle()
+        return requireNotNull(vm.state.value.tray.self).style.equipped?.item
+    }
+
+    @Test
+    fun `mon contour vient de mon compte, pas de la derniere story servie (#26878)`() = runTest(dispatcher) {
+        assertThat(ownRing(wearing("neuf"), served = "ancien")).isEqualTo("neuf")
+        assertThat(ownRing(wearing("neuf"), served = null)).isEqualTo("neuf")
+        assertThat(ownRing(wearing(null), served = "ancien")).isNull()
+    }
+
+    @Test
+    fun `sans decor lu, mes stories gardent le contour qu'elles servent`() = runTest(dispatcher) {
+        assertThat(ownRing(MeeshyUser(id = "me", username = "self"), served = "ancien")).isEqualTo("ancien")
+    }
 
     @Test
     fun `cold empty cache shows the skeleton with no tray`() = runTest(dispatcher) {

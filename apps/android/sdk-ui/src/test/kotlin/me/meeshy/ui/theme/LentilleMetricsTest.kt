@@ -54,6 +54,6 @@ class LentilleMetricsTest {
         assertThat(LentilleMetrics.Rail.ringWidth.value).isEqualTo(3.5f)
         assertThat(LentilleMetrics.Rail.maxEntries).isEqualTo(6)
         assertThat(LentilleMetrics.Rail.pinnedChromeHeight.value).isEqualTo(CollapsibleHeaderMetrics.PINNED_CHROME_HEIGHT)
-        assertThat(LentilleMetrics.Rail.pinnedChromeHeight.value).isEqualTo(92f)
+        assertThat(LentilleMetrics.Rail.pinnedChromeHeight.value).isEqualTo(98f)
     }
 }

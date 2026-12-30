@@ -96,8 +96,10 @@ fun ApiPost.hydratingIdentities(lookup: (String) -> KnownPerson?): ApiPost {
     )
 }
 
-private val PostServedRing.profileDecorItem: ServedProfileDecorItem
+/** Le contour servi avec une publication, sous la forme que lisent les avatars. */
+val PostServedRing.profileDecorItem: ServedProfileDecorItem
     get() = ServedProfileDecorItem(pack = pack, item = item, origin = PackOrigin.from(origin), contract = contract)
 
-private val ServedProfileDecorItem.postServedRing: PostServedRing
+/** Le contour d'une personne, sous la forme que porte l'auteur d'une publication. */
+val ServedProfileDecorItem.postServedRing: PostServedRing
     get() = PostServedRing(pack = pack, item = item, origin = origin.wire, contract = contract)

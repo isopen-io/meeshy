@@ -11,6 +11,8 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import me.meeshy.sdk.model.MeeshyUser
+import me.meeshy.sdk.model.ServedProfileDecor
+import me.meeshy.sdk.model.ServedProfileDecorItem
 import me.meeshy.sdk.model.StatusEntry
 import me.meeshy.sdk.model.battery.BatteryReading
 import me.meeshy.sdk.model.location.GeoPoint
@@ -150,6 +152,18 @@ class OwnMapPositionViewModelTest {
         advanceUntilIdle()
 
         assertThat(vm.state.value.face).isEqualTo(OwnMapFace(userId = "me1", name = "Talkie Un", avatarUrl = "a.jpg", moodEmoji = null))
+    }
+
+    @Test
+    fun `mon visage porte le contour de mon compte, aucun quand je n'en ai pas (#26878)`() = scope.runTest {
+        val ring = ServedProfileDecorItem(pack = "contours", item = "anneau")
+        val me = MeeshyUser(id = "me1", username = "talkieun", profileDecor = ServedProfileDecor(avatarRing = ring))
+        val dressed = model(Device(granted = true, fix = paris), me)
+        val bare = model(Device(granted = true, fix = paris), me.copy(profileDecor = null))
+        advanceUntilIdle()
+
+        assertThat(dressed.state.value.face?.ring).isEqualTo(ring)
+        assertThat(bare.state.value.face?.ring).isNull()
     }
 
     @Test

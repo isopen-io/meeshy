@@ -48,6 +48,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import me.meeshy.sdk.model.ServedProfileDecorItem
 import me.meeshy.sdk.model.relation.TalkieHeaderChrome
 import me.meeshy.sdk.model.relation.TalkieHeaderVoice
 import me.meeshy.ui.accessibility.LocalReduceMotion
@@ -66,6 +67,7 @@ import me.meeshy.sdk.model.avatar.AvatarContext
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.MeeshyUnreadBadge
 import me.meeshy.ui.component.kit.MeeshyGlass
+import me.meeshy.ui.component.kit.MeeshyGlassBackplate
 import me.meeshy.ui.component.kit.MeeshyGlassButton
 import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
 import me.meeshy.ui.icons.MeeshyIcons
@@ -307,6 +309,7 @@ internal fun ChatHeaderCallButton(
  * détails de la conversation sinon) ; l'APPUI LONG d'un direct ouvre le menu « Voir le profil » /
  * « Conversation ». Un seul élément pour TalkBack, avec les entrées du menu en actions nommées — et, quand
  * quelqu'un épie ([peek], #26295), 👀 à côté : un bouton à lui, dont le toucher n'ouvre jamais la fiche.
+ * [decorRing] = le contour équipé de l'interlocuteur (#26878) ; un groupe n'en porte aucun.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -325,6 +328,7 @@ internal fun ChatHeaderAvatar(
     mood: PeerMood? = null,
     onOpenMood: (PeerMood) -> Unit = {},
     peek: ChatHeaderPeek? = null,
+    decorRing: ServedProfileDecorItem? = null,
 ) {
     val haptic = LocalHapticFeedback.current
     var menuOpen by remember { mutableStateOf(false) }
@@ -395,11 +399,12 @@ internal fun ChatHeaderAvatar(
                 imageUrl = imageUrl,
                 moodEmoji = mood?.emoji,
                 onMoodTap = openMood,
+                decorRing = decorRing,
                 modifier = Modifier
                     .shadow(ChatHeaderMetrics.AVATAR_SHADOW, CircleShape, clip = false)
                     .clearAndSetSemantics { },
             )
-            if (peek != null) ChatHeaderPeekBadge(peek, footprint = context.size.dp)
+            if (peek != null) ChatHeaderPeekBadge(peek, footprint = context.size.dp, decorRing = decorRing)
         }
         DropdownMenu(
             expanded = menuOpen,
@@ -443,7 +448,8 @@ internal fun GradientIcon(icon: ImageVector, brush: Brush, modifier: Modifier = 
  * rayon 22 teinté de l'accent, avec le retour compact, le NOM de la conversation (13, gras
  * arrondi, deux lignes), la rangée des puces (qui épie d'abord, puis chiffrement, frappe ou effectif) et l'avatar
  * identité à droite. Aucune action : appel et recherche n'existent que replié (arbitrage iOS
- * du 2026-08-18). Toucher le nom ouvre la fiche Conversation ; la zone libre replie.
+ * du 2026-08-18). Toucher le nom ouvre la fiche Conversation ; la zone libre replie. Le verre est DERRIÈRE : les badges
+ * d'un avatar à contour débordent la bande sans qu'elle les rogne (#26878).
  */
 @Composable
 internal fun ChatConversationExpandedBand(
@@ -459,9 +465,8 @@ internal fun ChatConversationExpandedBand(
     modifier: Modifier = Modifier,
     peekLine: @Composable () -> Unit = {},
 ) {
-    val shape = RoundedCornerShape(22.dp)
-    MeeshyGlass(
-        shape = shape,
+    MeeshyGlassBackplate(
+        shape = RoundedCornerShape(22.dp),
         tint = accentColor.copy(alpha = 0.15f),
         modifier = modifier
             .fillMaxWidth()

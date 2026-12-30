@@ -34,13 +34,13 @@ class PinnedBandRevealTest {
     }
 
     @Test
-    fun `la hauteur suit la revelation jusqu'a 48 dp`() {
-        assertThat(PinnedBandReveal.of(-113f).heightDp).isWithin(1e-4f).of(24f)
-        assertThat(PinnedBandReveal.of(-148f).heightDp).isEqualTo(48f)
+    fun `la hauteur suit la revelation jusqu'a 54 dp`() {
+        assertThat(PinnedBandReveal.of(-113f).heightDp).isWithin(1e-4f).of(27f)
+        assertThat(PinnedBandReveal.of(-148f).heightDp).isEqualTo(54f)
     }
 
     @Test
-    fun `revelee, la bande a sa rangee sous la barre repliee et le chrome epingle fait 92 dp`() {
+    fun `revelee, la bande a sa rangee sous la barre repliee et le chrome epingle fait 98 dp`() {
         val revealed = PinnedBandReveal.of(-148f)
 
         assertThat(PinnedBandReveal.BAND_HEIGHT_DP).isEqualTo(CollapsibleHeaderMetrics.PINNED_BAND_HEIGHT)
