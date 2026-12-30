@@ -53,6 +53,10 @@
  */
 
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { enhancedLogger } from '../utils/logger-enhanced';
+import { loggablePrismaError } from '../utils/prisma-error-log';
+
+const logger = enhancedLogger.child({ module: 'MutationLog' });
 
 export interface RecordOrReturnArgs<T> {
   readonly userId: string;
@@ -147,6 +151,9 @@ export class MutationLogService {
   /** Combien de fois une réservation LIBÉRÉE par sa jumelle se retente avant de rendre 409. */
   private static readonly reservationAttempts = 3;
 
+  /** Combien de fois l'inscription du résultat se tente, l'écriture métier étant faite. */
+  private static readonly conclusionAttempts = 3;
+
   constructor(private readonly prisma: PrismaClient) {}
 
   /**
@@ -210,9 +217,28 @@ export class MutationLogService {
       throw err;
     }
 
-    await this.prisma.mutationLog.update({ where, data: { kind, resultId: result.id } });
+    await this.conclude(where, kind, result.id);
 
     return result;
+  }
+
+  /**
+   * Inscrit le résultat. L'écriture métier a DÉJÀ eu lieu : une conclusion qui échoue se retente, puis se tait. Rendre
+   * une erreur ici ferait recommencer un geste abouti, et la réservation non conclue, reprise après son TTL, le
+   * laisserait s'exécuter deux fois. Qui a reçu sa réponse ne recommence pas.
+   */
+  private async conclude(where: MutationKey, kind: string, resultId: string): Promise<void> {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        await this.prisma.mutationLog.update({ where, data: { kind, resultId } });
+        return;
+      } catch (error) {
+        if (attempt >= MutationLogService.conclusionAttempts) {
+          logger.warn('mutation applied but its key was not concluded', { kind, resultId, error: loggablePrismaError(error) });
+          return;
+        }
+      }
+    }
   }
 
   /**

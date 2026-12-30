@@ -308,6 +308,25 @@ describe('MutationLogService', () => {
       expect(again).toEqual({ id: 'res-retry' });
     });
 
+    it('une conclusion qui échoue une fois se retente : la clé porte bien son résultat', async () => {
+      const { prisma, rows } = makeRacingPrisma();
+      (prisma.mutationLog.update as any).mockRejectedValueOnce(new Error('connexion perdue'));
+      const sut = new MutationLogService(prisma);
+
+      await sut.recordOrReturn({ ...BASE_ARGS, op: jest.fn<any>().mockResolvedValue({ id: 'res-1' }) });
+
+      expect([...rows.values()][0].resultId).toBe('res-1');
+    });
+
+    it('une conclusion qui échoue toujours rend quand même le résultat ÉCRIT : une erreur ferait recommencer le geste', async () => {
+      const { prisma } = makeRacingPrisma();
+      (prisma.mutationLog.update as any).mockRejectedValue(new Error('connexion perdue'));
+      const sut = new MutationLogService(prisma);
+
+      await expect(sut.recordOrReturn({ ...BASE_ARGS, op: jest.fn<any>().mockResolvedValue({ id: 'res-1' }) })).resolves.toEqual({ id: 'res-1' });
+      expect(prisma.mutationLog.delete).not.toHaveBeenCalled();
+    });
+
     it('une réservation ABANDONNÉE (crash post-réservation) est reprise après son TTL', async () => {
       const { prisma, rows } = makeRacingPrisma();
       const sut = new MutationLogService(prisma);
