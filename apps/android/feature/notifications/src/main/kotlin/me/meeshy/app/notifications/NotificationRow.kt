@@ -43,10 +43,12 @@ import me.meeshy.sdk.model.accessibilityDescription
 import me.meeshy.sdk.model.notificationTypeAccentHex
 import me.meeshy.sdk.model.quickActions
 import me.meeshy.sdk.model.avatar.AvatarContext
+import me.meeshy.ui.R as UiR
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.rememberPresence
 import me.meeshy.ui.component.swipe.SwipeableRow
 import me.meeshy.ui.format.rememberRelativeTimeStrings
+import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.ui.theme.hexColor
@@ -60,6 +62,9 @@ private val UNREAD_FADE = tween<Color>(durationMillis = UNREAD_FADE_MILLIS)
  * avatar de l'acteur et pastille de non-lu, la phrase d'action, le corps, la citation, le pied (le
  * groupe ou le contenu visé), la vignette du contenu, l'horodatage, puis les gestes (« Se connecter »,
  * « Écrire ») HORS du bouton de la rangée — un bouton dans un bouton ne reçoit pas ses touches.
+ *
+ * [isProtected] (#26800) : la ligne garde son heure, son état lu et son geste, et ne dit plus rien d'autre — ni la couleur
+ * du type, qui distinguerait un appel d'un message, ni les gestes, qui nommeraient la personne.
  *
  * Les callbacks reçoivent la notification : l'écran n'alloue AUCUNE lambda par rangée, et une rangée
  * dont ni la notification ni les deux drapeaux n'ont changé ne se recompose pas (le fond de non-lu
@@ -77,9 +82,12 @@ internal fun NotificationRow(
     onQuickAction: (ApiNotification, NotificationQuickAction) -> Unit,
     modifier: Modifier = Modifier,
     isWriteInFlight: Boolean = false,
+    isProtected: Boolean = false,
 ) {
     val isUnread = !notification.state.isRead
-    val accent = remember(notification.type) { hexColor(notificationTypeAccentHex(notification.type)) }
+    val accent = remember(notification.type, isProtected) {
+        if (isProtected) MeeshyPalette.Indigo500 else hexColor(notificationTypeAccentHex(notification.type))
+    }
     val presentation = remember(notification) {
         NotificationBannerFraming.present(
             notification = notification,
@@ -90,14 +98,20 @@ internal fun NotificationRow(
     val headline = headlineText(presentation.headline)
     val body = presentationBodyText(presentation)
     val copy = rememberNotificationRowCopy()
-    val row = remember(notification, headline, body, copy) { NotificationRowPresentation.of(notification, headline, body, copy = copy) }
+    val protectedTitle = if (isProtected) stringResource(UiR.string.conversation_protected_name) else null
+    val row = remember(notification, headline, body, copy, protectedTitle) {
+        protectedTitle?.let(NotificationRowPresentation::locked)
+            ?: NotificationRowPresentation.of(notification, headline, body, copy = copy)
+    }
     val footerText = rememberFooterText(row.footer)
     val time = rememberRowTimeLabel(notification)
     val unreadPrefix = stringResource(R.string.notifications_unread_prefix)
     val description = remember(row, isUnread, unreadPrefix, footerText, time) {
         row.accessibilityDescription(isUnread, unreadPrefix, footerText, time)
     }
-    val quickActions = remember(notification, isFriend) { notification.quickActions(isFriend) }
+    val quickActions = remember(notification, isFriend, isProtected) {
+        if (isProtected) emptyList() else notification.quickActions(isFriend)
+    }
 
     val isDark = MeeshyTheme.isDark
     val wash by animateColorAsState(
@@ -124,7 +138,7 @@ internal fun NotificationRow(
             ) {
                 RowLeadingHead(row.leading, notification, accent, isUnread)
                 RowText(row, isUnread, footerText, Modifier.weight(1f))
-                presentation.thumbnailUrl?.let { NotificationRowThumbnail(it, accent) }
+                presentation.thumbnailUrl?.takeUnless { isProtected }?.let { NotificationRowThumbnail(it, accent) }
                 time?.let { RowTimestamp(it) }
             }
             if (quickActions.isNotEmpty()) {
@@ -148,6 +162,7 @@ private fun RowLeadingHead(leading: RowLeading, notification: ApiNotification, a
             )
             is RowLeading.Milestone -> NotificationMilestoneMedallion(leading.milestone, accent)
             RowLeading.Signature -> NotificationSignatureMedallion(accent)
+            RowLeading.Locked -> NotificationLockMedallion(accent)
         }
         NotificationUnreadDot(
             visible = isUnread,

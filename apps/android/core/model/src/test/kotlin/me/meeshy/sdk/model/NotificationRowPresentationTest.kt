@@ -115,6 +115,13 @@ class NotificationRowPresentationTest {
     }
 
     @Test
+    fun `une ligne protegee n'a que son titre neutre et son heure`() {
+        val p = NotificationRowPresentation.locked("Conversation protégée")
+        assertThat(p).isEqualTo(NotificationRowPresentation(RowLeading.Locked, "Conversation protégée", null, null, null))
+        assertThat(p.accessibilityDescription(true, "Non lu.", null, "2 min")).isEqualTo("Non lu. Conversation protégée. 2 min")
+    }
+
+    @Test
     fun `le libelle d'accessibilite prefixe non lu et saute les pieces vides`() {
         val p = NotificationRowPresentation(RowLeading.Avatar, "Ana", null, "citation", null)
         assertThat(p.accessibilityDescription(true, "Non lu.", null, "2 min")).isEqualTo("Non lu. Ana. citation. 2 min")
