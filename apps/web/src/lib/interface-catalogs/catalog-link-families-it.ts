@@ -209,6 +209,13 @@ const it = {
   'linkFamilies.community.closeEntries': 'Chiudi gli ingressi',
   'linkFamilies.community.reopenEntries': 'Riapri gli ingressi',
   'linkFamilies.affiliate.invite': 'Invita qualcuno',
+  'linkFamilies.affiliate.code.title': 'Il mio codice invito',
+  'linkFamilies.affiliate.code.copy': 'Copia il mio codice',
+  'linkFamilies.affiliate.code.copied': 'Codice copiato',
+  'linkFamilies.affiliate.code.copyFailed': 'Impossibile copiare il codice',
+  'linkFamilies.affiliate.code.error': 'Impossibile caricare il tuo codice',
+  'linkFamilies.affiliate.code.qr': 'Il mio QR di invito',
+  'linkFamilies.affiliate.code.qrOpen': 'Ingrandisci il mio QR di invito',
 } satisfies LinkFamiliesCatalog;
 
 export default it;

@@ -117,6 +117,8 @@ const AFFILIATE_TOKENS: readonly AffiliateToken[] = [
   { id: 'aff2', token: 'Conf2026', name: 'Conférence Douala', maxUses: 50, currentUses: 50, referrals: 50, isActive: false, expiresAt: null, createdAt: '2026-07-02T09:00:00.000Z' },
 ];
 
+export const FIXTURE_REFERRAL_CODE = 'ref_fixture';
+
 export const fixtureAffiliateTokensPage = (offset: number): AffiliateTokensPage => ({ tokens: offset === 0 ? AFFILIATE_TOKENS : [], nextOffset: null });
 
 export const fixtureAffiliateStats = (): AffiliateStats => ({

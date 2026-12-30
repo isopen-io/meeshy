@@ -209,6 +209,13 @@ const en = {
   'linkFamilies.community.closeEntries': 'Close entries',
   'linkFamilies.community.reopenEntries': 'Reopen entries',
   'linkFamilies.affiliate.invite': 'Invite someone',
+  'linkFamilies.affiliate.code.title': 'My referral code',
+  'linkFamilies.affiliate.code.copy': 'Copy my code',
+  'linkFamilies.affiliate.code.copied': 'Code copied',
+  'linkFamilies.affiliate.code.copyFailed': 'Couldn’t copy the code',
+  'linkFamilies.affiliate.code.error': 'Couldn’t load your code',
+  'linkFamilies.affiliate.code.qr': 'My referral QR code',
+  'linkFamilies.affiliate.code.qrOpen': 'Enlarge my referral QR code',
 } satisfies LinkFamiliesCatalog;
 
 export default en;

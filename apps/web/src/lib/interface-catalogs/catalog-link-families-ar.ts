@@ -209,6 +209,13 @@ const ar = {
   'linkFamilies.community.closeEntries': 'إغلاق الانضمام',
   'linkFamilies.community.reopenEntries': 'إعادة فتح الانضمام',
   'linkFamilies.affiliate.invite': 'ادعُ شخصًا',
+  'linkFamilies.affiliate.code.title': 'رمز الإحالة الخاص بي',
+  'linkFamilies.affiliate.code.copy': 'نسخ رمزي',
+  'linkFamilies.affiliate.code.copied': 'تم نسخ الرمز',
+  'linkFamilies.affiliate.code.copyFailed': 'تعذّر نسخ الرمز',
+  'linkFamilies.affiliate.code.error': 'تعذّر تحميل رمزك',
+  'linkFamilies.affiliate.code.qr': 'رمز QR للإحالة الخاص بي',
+  'linkFamilies.affiliate.code.qrOpen': 'تكبير رمز QR للإحالة',
 } satisfies LinkFamiliesCatalog;
 
 export default ar;

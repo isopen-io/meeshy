@@ -209,6 +209,13 @@ const de = {
   'linkFamilies.community.closeEntries': 'Beitritte schließen',
   'linkFamilies.community.reopenEntries': 'Beitritte wieder öffnen',
   'linkFamilies.affiliate.invite': 'Jemanden einladen',
+  'linkFamilies.affiliate.code.title': 'Mein Empfehlungscode',
+  'linkFamilies.affiliate.code.copy': 'Meinen Code kopieren',
+  'linkFamilies.affiliate.code.copied': 'Code kopiert',
+  'linkFamilies.affiliate.code.copyFailed': 'Der Code konnte nicht kopiert werden',
+  'linkFamilies.affiliate.code.error': 'Dein Code konnte nicht geladen werden',
+  'linkFamilies.affiliate.code.qr': 'Mein Empfehlungs-QR-Code',
+  'linkFamilies.affiliate.code.qrOpen': 'Meinen Empfehlungs-QR-Code vergrößern',
 } satisfies LinkFamiliesCatalog;
 
 export default de;

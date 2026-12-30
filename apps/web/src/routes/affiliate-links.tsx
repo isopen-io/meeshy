@@ -24,6 +24,7 @@ import { success, warning } from '@/lib/view/haptics';
 import { PULL_THRESHOLD, pullTransform } from '@/lib/view/pull-to-refresh';
 import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
 import { usePullToRefresh } from '@/lib/view/use-pull-to-refresh';
+import { AffiliateCode } from '@/routes/affiliate-code';
 import { AffiliateInviteSheet } from '@/routes/affiliate-invite-sheet';
 import { AFFILIATE_TINT, CopyRowAction, FAMILY_ROW_HEIGHT, FamilyDisc, FamilyEmpty, FamilyRow, FamilySkeleton, FamilyStats, RowMore, SEPARATOR } from '@/routes/link-families-parts';
 import { LinksGlyph, LinksHeader, LinksLoadError, LinkCreated, LinksOfflineNotice, linkCreatedLabel, statusLabel } from '@/routes/links-parts';
@@ -31,7 +32,7 @@ import { LinksSectionStates } from '@/routes/links-section-states';
 
 /**
  * **SES LIENS DE PARRAINAGE** (#6409) — miroir `AffiliateView.swift` : en-tête
- * avec retour et « + », les agrégats (liens, inscrits, en attente), ses liens
+ * avec retour et « + », le code du compte (#6585), les agrégats (liens, inscrits, en attente), ses liens
  * — chacun copiable, partageable et supprimable, comme sur iOS où un jeton n'a
  * pas d'écran de détail —, puis ses filleuls.
  *
@@ -318,6 +319,7 @@ export default function AffiliateLinksScreen() {
       >
         <div className="mx-auto grid max-w-xl gap-5 pb-24 pt-2">
           {online ? null : <LinksOfflineNotice language={language} />}
+          <AffiliateCode language={language} enabled={enabled} sharing={sharing} />
           {served === null ? (
             <LinksSectionStates
               language={language}

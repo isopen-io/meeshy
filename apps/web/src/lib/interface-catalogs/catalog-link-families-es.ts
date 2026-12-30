@@ -209,6 +209,13 @@ const es = {
   'linkFamilies.community.closeEntries': 'Cerrar las entradas',
   'linkFamilies.community.reopenEntries': 'Reabrir las entradas',
   'linkFamilies.affiliate.invite': 'Invitar a alguien',
+  'linkFamilies.affiliate.code.title': 'Mi código de referidos',
+  'linkFamilies.affiliate.code.copy': 'Copiar mi código',
+  'linkFamilies.affiliate.code.copied': 'Código copiado',
+  'linkFamilies.affiliate.code.copyFailed': 'No se pudo copiar el código',
+  'linkFamilies.affiliate.code.error': 'No se pudo cargar tu código',
+  'linkFamilies.affiliate.code.qr': 'Mi QR de referidos',
+  'linkFamilies.affiliate.code.qrOpen': 'Ampliar mi QR de referidos',
 } satisfies LinkFamiliesCatalog;
 
 export default es;

@@ -209,6 +209,13 @@ const pt = {
   'linkFamilies.community.closeEntries': 'Fechar as entradas',
   'linkFamilies.community.reopenEntries': 'Reabrir as entradas',
   'linkFamilies.affiliate.invite': 'Convidar alguém',
+  'linkFamilies.affiliate.code.title': 'Meu código de indicação',
+  'linkFamilies.affiliate.code.copy': 'Copiar meu código',
+  'linkFamilies.affiliate.code.copied': 'Código copiado',
+  'linkFamilies.affiliate.code.copyFailed': 'Não foi possível copiar o código',
+  'linkFamilies.affiliate.code.error': 'Não foi possível carregar seu código',
+  'linkFamilies.affiliate.code.qr': 'Meu QR de indicação',
+  'linkFamilies.affiliate.code.qrOpen': 'Ampliar meu QR de indicação',
 } satisfies LinkFamiliesCatalog;
 
 export default pt;

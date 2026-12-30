@@ -217,6 +217,13 @@ const fr = {
   'linkFamilies.community.closeEntries': 'Fermer les entrées',
   'linkFamilies.community.reopenEntries': 'Rouvrir les entrées',
   'linkFamilies.affiliate.invite': 'Inviter quelqu’un',
+  'linkFamilies.affiliate.code.title': 'Mon code de parrainage',
+  'linkFamilies.affiliate.code.copy': 'Copier mon code',
+  'linkFamilies.affiliate.code.copied': 'Code copié',
+  'linkFamilies.affiliate.code.copyFailed': 'Impossible de copier le code',
+  'linkFamilies.affiliate.code.error': 'Impossible de charger votre code',
+  'linkFamilies.affiliate.code.qr': 'QR de mon parrainage',
+  'linkFamilies.affiliate.code.qrOpen': 'Agrandir le QR de mon parrainage',
 } as const;
 
 export default fr;
