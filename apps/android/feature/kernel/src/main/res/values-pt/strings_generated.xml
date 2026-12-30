@@ -35,6 +35,10 @@
     <string name="kernel_category_empty">Nada aqui ainda</string>
     <string name="kernel_category_image">Imagens</string>
     <string name="kernel_category_video">Vídeos</string>
+    <string name="kernel_chats_empty">Em Conversas protegidas, deslize uma conversa para a direita para guardá-la aqui</string>
+    <string name="kernel_chats_folder">Conversas</string>
+    <string name="kernel_chats_takeOut">Tirar do Kernel</string>
+    <string name="kernel_chats_unread">Não foi possível ler esta conversa</string>
     <string name="kernel_close">Fechar</string>
     <string name="kernel_code_date">Uma data, como uma data de nascimento, é fácil demais de adivinhar.</string>
     <string name="kernel_code_repeated">Um código feito de um único caractere é adivinhado rápido demais.</string>

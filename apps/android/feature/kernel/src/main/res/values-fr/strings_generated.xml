@@ -35,6 +35,10 @@
     <string name="kernel_category_empty">Rien ici pour l\'instant</string>
     <string name="kernel_category_image">Images</string>
     <string name="kernel_category_video">Vidéos</string>
+    <string name="kernel_chats_empty">Dans « Chats protégés », balaie un chat vers la droite pour le ranger ici</string>
+    <string name="kernel_chats_folder">Chats</string>
+    <string name="kernel_chats_takeOut">Sortir du Kernel</string>
+    <string name="kernel_chats_unread">Ce chat n\'a pas pu être lu</string>
     <string name="kernel_close">Fermer</string>
     <string name="kernel_code_date">Une date, comme une date de naissance, se devine trop vite.</string>
     <string name="kernel_code_repeated">Un code fait d\'un seul caractère se devine trop vite.</string>

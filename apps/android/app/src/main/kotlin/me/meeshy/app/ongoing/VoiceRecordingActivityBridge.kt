@@ -6,9 +6,25 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import me.meeshy.sdk.lock.ConversationLockStore
+import me.meeshy.sdk.lock.nameChanges
+import me.meeshy.sdk.lock.sealsContentOf
 import me.meeshy.ui.component.recording.VoiceRecordingHost
 import javax.inject.Inject
 import javax.inject.Singleton
+
+/** Où va la prise en cours : le titre et l'identifiant voyagent ensemble, un titre ne se juge jamais sur un autre chat. */
+internal data class VoiceTake(val title: String = "", val conversationId: String? = null)
+
+/**
+ * Le titre que la notification peut montrer : celui d'un chat à code se tait (#26800), et dès que le code est posé, même au
+ * milieu de la prise.
+ */
+internal fun Flow<VoiceTake>.titleUnder(locks: ConversationLockStore, protectedName: () -> String): Flow<String> =
+    combine(this, locks.nameChanges) { take, _ ->
+        if (take.conversationId?.let(locks::sealsContentOf) == true) protectedName() else take.title
+    }
 
 /**
  * Le pont entre l'enregistreur du composeur et la notification « enregistrement en cours » :
@@ -24,11 +40,11 @@ internal class VoiceRecordingActivityBridge @Inject constructor() : VoiceRecordi
     /** Le début de la prise en cours (epoch ms), ou `null` quand le micro est fermé. */
     val startedAt: StateFlow<Long?> = current.asStateFlow()
 
-    private val takeTitle = MutableStateFlow("")
+    private val currentTake = MutableStateFlow(VoiceTake())
     private val takeLevels = MutableStateFlow<List<Float>>(emptyList())
 
-    /** Le titre de la conversation de la prise en cours. */
-    val title: StateFlow<String> = takeTitle.asStateFlow()
+    /** La conversation de la prise en cours. */
+    val take: StateFlow<VoiceTake> = currentTake.asStateFlow()
 
     /** Les dernières mesures du micro de la prise en cours. */
     val levels: StateFlow<List<Float>> = takeLevels.asStateFlow()
@@ -52,14 +68,14 @@ internal class VoiceRecordingActivityBridge @Inject constructor() : VoiceRecordi
         current.value = startedAtEpochMs
     }
 
-    override fun updateTake(title: String, levels: List<Float>) {
-        takeTitle.value = title
+    override fun updateTake(title: String, levels: List<Float>, conversationId: String?) {
+        currentTake.value = VoiceTake(title, conversationId)
         takeLevels.value = levels
     }
 
     override fun retire() {
         current.value = null
-        takeTitle.value = ""
+        currentTake.value = VoiceTake()
         takeLevels.value = emptyList()
     }
 

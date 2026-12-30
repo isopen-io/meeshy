@@ -1619,6 +1619,11 @@ tant que la forme arrive. En audio, aucun relais : le bandeau paraît comme avan
 
 ## Une décision, un fichier (#7711)
 
+- [Un chat protégé ne se nomme plus hors de lui (2026-12-30, #26800, #26785)](decisions/2026-12-30-un-chat-protege-ne-se-nomme-plus-hors-de-lui-26800.md)
+- [Les codes des chats suivent l'appareil, pas le compte ouvert (2026-12-30, #20761)](decisions/2026-12-30-les-codes-des-chats-suivent-l-appareil-pas-le-compte-ouvert-20761.md)
+- [Un chat rangé dans le Kernel est à qui l'a rangé (2026-12-30, #20761)](decisions/2026-12-30-un-chat-range-dans-le-kernel-est-a-qui-l-a-range-20761.md)
+- [Un code faux fait attendre, et aucun code ne se garde plus en hachage nu (2026-12-30, #15076)](decisions/2026-12-30-un-code-faux-fait-attendre-et-ne-se-garde-plus-en-hachage-nu-15076.md)
+- [Un Keystore qui ne répond pas ne fait pas perdre les codes des chats (2026-12-30, #26785)](decisions/2026-12-30-un-keystore-qui-ne-repond-pas-ne-fait-pas-perdre-les-codes-des-chats-26785.md)
 - [Les réponses suggérées ont leur interrupteur, dans un bloc « Messages » des Réglages, et la conversation ouverte le lit en direct (2026-12-28, #22911)](decisions/2026-12-28-les-reponses-suggerees-ont-leur-interrupteur-dans-un-bloc-messages-22911.md)
 - [Le refus d'appel par message vers une directe chiffrée part SCELLÉ ; ce qui ne se scelle pas se garde sur l'appareil (2026-12-24, #22297)](decisions/2026-12-24-le-refus-d-appel-vers-une-directe-chiffree-part-scelle-22297.md)
 - [Les messages, le fil et les commentaires se lisent sans les gens déjà connus (2026-12-28, #26651)](decisions/2026-12-28-les-messages-le-fil-et-les-commentaires-se-lisent-sans-les-gens-deja-connus-26651.md)

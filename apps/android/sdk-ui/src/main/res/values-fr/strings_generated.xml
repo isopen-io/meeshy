@@ -382,6 +382,8 @@
     <string name="location_fullscreen_directions">Itinéraire</string>
     <string name="location_fullscreen_mapStyle">Style de carte</string>
     <string name="location_fullscreen_sharedPosition">Position partagée</string>
+    <string name="lock_pin_kept_by_another_account">Un autre compte la range dans son Kernel : son code reste.</string>
+    <string name="lock_pin_wait">Trop d\'essais. Réessayez dans %1$s</string>
     <string name="media_audio_open_fullscreen">Ouvrir en plein écran, lecture %1$d%%</string>
     <string name="media_audio_open_fullscreen_hint">Affiche la vue plein écran avec les options de sauvegarde</string>
     <string name="media_audio_original">Original</string>
@@ -493,6 +495,18 @@
     </plurals>
     <string name="presence_offline">Hors ligne</string>
     <string name="presence_online">En ligne</string>
+    <string name="protected_chats_code_access">Accès par code</string>
+    <string name="protected_chats_code_change">Changer le code</string>
+    <string name="protected_chats_code_confirm">Confirmer</string>
+    <string name="protected_chats_code_done">Code activé : tape-le dans la recherche des chats</string>
+    <string name="protected_chats_code_first">Ton code</string>
+    <string name="protected_chats_code_forgotten">Code oublié ? Réglages, Sécurité, « Gérer », puis ton code PIN principal.</string>
+    <string name="protected_chats_code_mismatch">Les codes ne correspondent pas</string>
+    <string name="protected_chats_code_not_saved">Le code n\'a pas pu être enregistré. Réessayez.</string>
+    <string name="protected_chats_code_off">Tire la liste deux fois pour les voir</string>
+    <string name="protected_chats_code_on">Tape ton code dans la recherche pour les voir</string>
+    <string name="protected_chats_code_rule">4 caractères au moins : un mot ou des chiffres que tu ne cherches jamais.</string>
+    <string name="protected_chats_code_second">Le même code, encore une fois</string>
     <string name="publication_keeping_allow">Autoriser à garder dans le Kernel</string>
     <string name="publication_keeping_error">Impossible de modifier cette permission</string>
     <string name="pull_refresh_armed">Relâcher pour rafraîchir</string>

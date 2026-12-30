@@ -34,6 +34,14 @@ extension AttachmentPreparationStage {
         case .failed: return nil
         }
     }
+
+    /// La part de la tuile pendant qu'iCloud remet le média (#26814) : le téléchargement avance entre l'étape de
+    /// lecture et la suivante, donc l'anneau ne recule pas quand la compression commence.
+    nonisolated static func loadingFraction(received: Double) -> Double {
+        let start = AttachmentPreparationStage.loading.fraction ?? 0
+        let end = AttachmentPreparationStage.compressing.fraction ?? 1
+        return start + (end - start) * min(1, max(0, received))
+    }
 }
 
 // MARK: - Prepared Attachment (final value)
@@ -74,6 +82,8 @@ final class PreparingAttachment: ObservableObject, Identifiable {
     @Published private(set) var prepared: PreparedAttachment?
     /// La part mesurée (copie d'une pièce du Kernel, #23823) ; absente, l'étape en tient lieu.
     @Published var progress: Double?
+    /// Ce qu'iCloud a déjà remis de la pièce ; ne compte que pendant sa lecture.
+    @Published private var received: Double = 0
     let accentColor: String
 
     /// Continuations parked in `awaitCompletion()`. We resume them all once
@@ -92,7 +102,15 @@ final class PreparingAttachment: ObservableObject, Identifiable {
     }
 
     /// Le pourcentage de la tuile : la part mesurée, sinon celle de l'étape.
-    var shownFraction: Double? { progress ?? stage.fraction }
+    var shownFraction: Double? {
+        progress ?? (stage == .loading ? AttachmentPreparationStage.loadingFraction(received: received) : stage.fraction)
+    }
+
+    /// Une part dite dans le désordre, ou après la lecture, ne fait pas reculer l'anneau.
+    func receive(_ part: Double) {
+        guard stage == .loading, part > received else { return }
+        received = part
+    }
 
     /// La pièce a quitté la zone avant d'être prête (✕, décochée), ou sa copie est entrée par une autre voie.
     private(set) var isWithdrawn = false
@@ -435,7 +453,7 @@ final class AttachmentPreparationService {
                                  prep: PreparingAttachment,
                                  context: MediaContext) async {
         do {
-            guard let data = try await PickedMedia.loadImageData(item) else {
+            guard let data = try await PickedMedia.loadImageData(item, received: { prep.receive($0) }) else {
                 prep.failUnreadable()
                 return
             }
@@ -478,7 +496,7 @@ final class AttachmentPreparationService {
                                  context: MediaContext) async {
         do {
             // Un FICHIER, jamais `Data` : le film ne traverse pas la mémoire (#9870).
-            guard let rawURL = try await PickedMedia.loadVideoFile(item) else {
+            guard let rawURL = try await PickedMedia.loadVideoFile(item, received: { prep.receive($0) }) else {
                 prep.failUnreadable()
                 return
             }

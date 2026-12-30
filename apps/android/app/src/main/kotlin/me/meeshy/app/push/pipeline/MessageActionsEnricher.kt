@@ -11,6 +11,7 @@ import me.meeshy.app.R
 import me.meeshy.app.push.LaunchIntentProof
 import me.meeshy.app.push.PushActionReceiver
 import me.meeshy.sdk.lock.ConversationLockStore
+import me.meeshy.sdk.lock.sealsContentOf
 import me.meeshy.sdk.model.push.PushNotificationActions
 import me.meeshy.sdk.net.TokenStore
 import me.meeshy.sdk.session.SessionRepository
@@ -36,7 +37,7 @@ class MessageActionsEnricher @Inject constructor(
     override suspend fun enrich(builder: NotificationCompat.Builder, request: EnrichmentRequest) {
         val payload = request.push.payload
         val conversationId = payload.conversationId
-        val locked = conversationId != null && lockStore.isLocked(conversationId)
+        val locked = conversationId != null && lockStore.sealsContentOf(conversationId)
         val offer = PushNotificationActions.offer(payload, conversationLocked = locked)
         if (offer.comment) {
             builder.addAction(

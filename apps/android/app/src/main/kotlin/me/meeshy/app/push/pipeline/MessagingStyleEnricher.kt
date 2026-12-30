@@ -25,6 +25,9 @@ import javax.inject.Inject
  * Le TEXTE est celui que la passerelle a servi (Prisme résolu serveur, corps de la bannière) :
  * jamais recalculé ici. Un message PROTÉGÉ (éphémère, vue unique, flouté, chiffré) garde le
  * placeholder servi et ne télécharge pas la photo de l'expéditeur. Un média image garde sa grande image (phase MEDIA, plus tard).
+ *
+ * Jamais sur une charge scellée par un verrou PIN (#26800) : ce style remettrait la personne, le groupe et l'historique posé
+ * avant le verrou, et donnerait l'échange au système par son raccourci.
  */
 class MessagingStyleEnricher @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -36,7 +39,7 @@ class MessagingStyleEnricher @Inject constructor(
         if (!appliesTo(request)) return
         val payload = request.push.payload
         val text = request.push.notificationBody ?: payload.body ?: return
-        val posted = postedConversation(request, text)
+        val posted = postedConversation(request)
         val conversation = posted?.takeIf { payload.isCorrection }?.corrected(payload.messageId, text)
             ?: arrivingConversation(request, text, posted)
             ?: run {
@@ -81,22 +84,18 @@ class MessagingStyleEnricher @Inject constructor(
     }
 
     /**
-     * La conversation déjà posée sous cet index, chaque message avec son identité. Sous le scellé d'un verrou PIN, seuls
-     * les messages identiques au libellé survivent : une bannière posée AVANT le verrou porte du texte en clair qui ne
-     * doit pas être recopié. L'identité voyage dans les extras de la NOTIFICATION, jamais dans ceux du message, que la
-     * plateforme ne garde pas sous Android 9.
+     * La conversation déjà posée sous cet index, chaque message avec son identité, qui voyage dans les extras de la
+     * NOTIFICATION, jamais dans ceux du message, que la plateforme ne garde pas sous Android 9.
      */
-    private fun postedConversation(request: EnrichmentRequest, served: String): Conversation? {
+    private fun postedConversation(request: EnrichmentRequest): Conversation? {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return null
         val previous = runCatching { manager.activeNotifications }.getOrNull()
             ?.firstOrNull { it.id == request.notificationId && it.tag == null }
             ?.notification ?: return null
         val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(previous) ?: return null
         val ids = previous.extras.getStringArrayList(MESSAGE_IDS_KEY)?.takeIf { it.size == style.messages.size }
-        val sealed = PushConversationLockSeal.isSealed(request.push.payload)
         val bubbles = style.messages
             .mapIndexed { index, message -> Bubble(ids?.get(index)?.takeIf(String::isNotEmpty), message) }
-            .filter { !sealed || it.message.text.toString() == served }
         return Conversation(style.user, style.conversationTitle, style.isGroupConversation, bubbles)
     }
 
@@ -122,12 +121,13 @@ class MessagingStyleEnricher @Inject constructor(
         private const val AVATAR_MIME = "image/jpeg"
 
         /**
-         * Un message de conversation (texte servi + expéditeur connu) : le seul cas où le style de conversation vaut. Une
-         * CORRECTION aussi, même sans expéditeur (la passerelle n'en sert pas) : elle réécrit la conversation déjà posée.
+         * Un message de conversation non scellé (texte servi + expéditeur connu) : le seul cas où le style de conversation
+         * vaut. Une CORRECTION aussi, même sans expéditeur (la passerelle n'en sert pas) : elle réécrit la conversation posée.
          */
         fun appliesTo(request: EnrichmentRequest): Boolean {
             val payload = request.push.payload
-            return PushNotificationActions.isMessage(payload) &&
+            return !PushConversationLockSeal.isSealed(payload) &&
+                PushNotificationActions.isMessage(payload) &&
                 (request.push.notificationBody ?: payload.body) != null &&
                 (payload.isCorrection || PushNotificationActions.senderName(payload) != null)
         }

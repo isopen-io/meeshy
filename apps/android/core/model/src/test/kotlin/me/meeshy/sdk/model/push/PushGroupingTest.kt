@@ -29,6 +29,15 @@ class PushGroupingTest {
     }
 
     @Test
+    fun `un groupe dit de quelle conversation il parle, quel que soit le compte vise`() {
+        assertThat(PushGrouping.conversationOf(PushGrouping.groupKey(PushPayload(conversationId = "c1")))).isEqualTo("c1")
+        assertThat(PushGrouping.conversationOf("conversation:c1:bob")).isEqualTo("c1")
+        assertThat(PushGrouping.conversationOf("post:c1")).isNull()
+        assertThat(PushGrouping.conversationOf("conversation:")).isNull()
+        assertThat(PushGrouping.conversationOf(null)).isNull()
+    }
+
+    @Test
     fun `une categorie par famille de type et le generique pour l inconnu`() {
         assertThat(PushChannelCategory.of("new_message")).isEqualTo(PushChannelCategory.MESSAGES)
         assertThat(PushChannelCategory.of("post_like")).isEqualTo(PushChannelCategory.SOCIAL)

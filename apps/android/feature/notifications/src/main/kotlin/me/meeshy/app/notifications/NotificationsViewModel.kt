@@ -10,12 +10,16 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.meeshy.feature.notifications.R
 import me.meeshy.sdk.cache.CacheResult
+import me.meeshy.sdk.lock.ConversationLockStore
+import me.meeshy.sdk.lock.InMemoryConversationLockStore
 import me.meeshy.sdk.model.ApiNotification
 import me.meeshy.sdk.model.NotificationCategoryFeed
 import me.meeshy.sdk.model.NotificationFilterCategory
@@ -79,10 +83,15 @@ class NotificationsViewModel @Inject constructor(
     private val notificationRepository: NotificationRepository,
     private val quickActionPerformer: NotificationQuickActionPerformer,
     private val consumption: NotificationConsumptionEvents,
+    locks: ConversationLockStore = InMemoryConversationLockStore(),
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(NotificationsUiState(friendIds = quickActionPerformer.friendIds()))
     val state: StateFlow<NotificationsUiState> = _state.asStateFlow()
+
+    /** Les lignes des chats à code, que l'écran tait (#26800). */
+    val silence: StateFlow<NotificationSilence> = NotificationSilence.changesOf(locks)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, NotificationSilence.of(locks))
 
     private val _events = Channel<NotificationsEvent>(Channel.BUFFERED)
     val events: Flow<NotificationsEvent> = _events.receiveAsFlow()

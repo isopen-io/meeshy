@@ -336,7 +336,7 @@ Auth tokens in `EncryptedSharedPreferences` / Keystore (per-user namespaced).
 Sensitive Room tables encrypted with **SQLCipher** (whole-DB) — chosen over
 per-column AES-GCM because FTS5 search (§N) over a per-column-encrypted store is
 intractable; SQLCipher keeps FTS working. The SQLCipher key lives in the
-Keystore. Conversation PIN hashed with a salted slow KDF (Argon2). SSRF guards
+Keystore. Conversation PIN derived with a salted slow KDF (PBKDF2). SSRF guards
 on media-URL resolution retained.
 
 ### 8.6 Key backup & strict decoding
@@ -540,7 +540,7 @@ chat inline video, story reader and audio messages.
 
 Dual persistence → one Room SoT · god objects → decomposed (§3) · E2EE
 plaintext-fallback → fail-closed (§8) · tokens in `UserDefaults` →
-Keystore · bare-SHA-256 PIN → Argon2 · `print()` → Timber · `NotificationCenter`
+Keystore · bare-SHA-256 PIN → salted PBKDF2 · `print()` → Timber · `NotificationCenter`
 event bus → typed `SharedFlow` · stringly-typed routes → type-safe nav ·
 cache-polling loops → Room `Flow` · five queues → one lane-partitioned outbox ·
 hardcoded French → `strings.xml` · iOS compiler workarounds (file splitting,

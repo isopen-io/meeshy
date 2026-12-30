@@ -60,6 +60,12 @@ public enum class LockPinMode {
      * The master PIN itself stays set — only the conversation locks are removed.
      */
     UNLOCK_ALL,
+
+    /**
+     * « Codes et protections » : le code PIN principal, demandé une fois, ouvre les réglages des codes (#26785, iOS
+     * `ConversationLockSheet.Mode.openProtections`). Rien ne change dans le coffre.
+     */
+    OPEN_PROTECTIONS,
 }
 
 /** Which localized header copy the sheet shows for the current `(mode, step)`. */
@@ -84,10 +90,24 @@ public enum class LockPinCopy {
 
     /** Remove flow — verify the master PIN to confirm its removal. */
     REMOVE_MASTER_PIN,
+
+    /** « Codes et protections » : le code PIN principal avant d'y entrer. */
+    OPEN_PROTECTIONS,
 }
 
 /** The failure surfaced under the PIN dots after an incorrect entry. */
-public enum class LockPinError { MASTER_PIN_INCORRECT, PIN_MISMATCH, CODE_MISMATCH, CODE_INCORRECT }
+public enum class LockPinError {
+    MASTER_PIN_INCORRECT,
+    PIN_MISMATCH,
+    CODE_MISMATCH,
+    CODE_INCORRECT,
+
+    /** Le coffre n'a pas gardé le code : rien n'a changé (iOS `conversation.lock.error.codeNotSaved`). */
+    CODE_NOT_SAVED,
+
+    /** Le code est juste, mais un autre compte de l'appareil range ce chat dans son Kernel (iOS `conversation.lock.error.keptByAnotherAccount`). */
+    KEPT_BY_ANOTHER_ACCOUNT,
+}
 
 /**
  * Immutable snapshot of the PIN sheet. `step` mirrors iOS: `0` = first entry,
@@ -100,6 +120,8 @@ public data class LockPinState(
     val pin: String = "",
     val confirmPin: String = "",
     val error: LockPinError? = null,
+    /** Trop d'échecs : combien de secondes attendre. Dit à la place de [error], jusqu'au prochain chiffre. */
+    val retryInSeconds: Long? = null,
 ) {
     /** How many digits the current step expects. */
     public val pinLength: Int
@@ -107,11 +129,16 @@ public data class LockPinState(
             LockPinMode.SETUP_MASTER_PIN -> MASTER_PIN_LENGTH
             LockPinMode.LOCK_CONVERSATION -> if (step == 0) MASTER_PIN_LENGTH else CONVERSATION_PIN_LENGTH
             LockPinMode.UNLOCK_CONVERSATION, LockPinMode.OPEN_CONVERSATION -> CONVERSATION_PIN_LENGTH
-            LockPinMode.CHANGE_MASTER_PIN, LockPinMode.REMOVE_MASTER_PIN, LockPinMode.UNLOCK_ALL -> MASTER_PIN_LENGTH
+            LockPinMode.CHANGE_MASTER_PIN, LockPinMode.REMOVE_MASTER_PIN, LockPinMode.UNLOCK_ALL,
+            LockPinMode.OPEN_PROTECTIONS,
+            -> MASTER_PIN_LENGTH
         }
 
     /** The buffer being edited: the confirm buffer during step 2, else the primary buffer. */
     public val currentPin: String get() = if (step == 2) confirmPin else pin
+
+    /** Tous les chiffres y sont : le code se juge. */
+    public val isComplete: Boolean get() = currentPin.length >= pinLength
 
     /** Number of filled dots. */
     public val filledCount: Int get() = currentPin.length
@@ -135,13 +162,26 @@ public data class LockPinState(
             }
             LockPinMode.REMOVE_MASTER_PIN -> LockPinCopy.REMOVE_MASTER_PIN
             LockPinMode.UNLOCK_ALL -> LockPinCopy.UNLOCK_ALL
+            LockPinMode.OPEN_PROTECTIONS -> LockPinCopy.OPEN_PROTECTIONS
         }
 }
 
-/** Read-only PIN checks the reducer needs, backed by the encrypted lock store in production. */
+/** Le coffre refuse le code choisi : il se choisit de nouveau, et la feuille dit pourquoi. */
+public fun LockPinState.notSaved(): LockPinState = copy(
+    step = if (mode == LockPinMode.SETUP_MASTER_PIN) 0 else 1,
+    pin = "",
+    confirmPin = "",
+    error = LockPinError.CODE_NOT_SAVED,
+)
+
+/** Le code était le bon, et rien n'a bougé : la feuille reste ouverte et dit pourquoi. */
+public fun LockPinState.keptByAnotherAccount(): LockPinState =
+    copy(pin = "", confirmPin = "", error = LockPinError.KEPT_BY_ANOTHER_ACCOUNT)
+
+/** Les essais que juge le magasin des verrous, lentement et en les comptant ([PinAttemptOutcome]). */
 public interface LockPinOracle {
-    public fun verifyMasterPin(pin: String): Boolean
-    public fun verifyLock(conversationId: String, pin: String): Boolean
+    public suspend fun attemptMasterPin(pin: String): PinAttemptOutcome
+    public suspend fun attemptLock(conversationId: String, pin: String): PinAttemptOutcome
 }
 
 /** A durable side effect the caller applies to the lock store after a step completes. */
@@ -178,26 +218,20 @@ public sealed interface LockPinEffect {
 /** The next [LockPinState] plus any [LockPinEffect]s produced by a digit. */
 public data class LockPinResult(val state: LockPinState, val effects: List<LockPinEffect>)
 
-/** Drives [LockPinState] transitions; pure apart from the injected read-only [oracle]. */
+/** Drives [LockPinState] transitions; pure apart from the injected [oracle]. */
 public class LockPinReducer(private val oracle: LockPinOracle) {
 
-    /** Appends [digit] to the active buffer, completing the step when the buffer fills. */
-    public fun onDigit(state: LockPinState, digit: Int): LockPinResult {
-        if (digit !in 0..9) return LockPinResult(state, emptyList())
-        if (state.currentPin.length >= state.pinLength) return LockPinResult(state, emptyList())
-
+    /** Appends [digit] to the active buffer ; inert once the buffer is full. */
+    public fun typed(state: LockPinState, digit: Int): LockPinState {
+        if (digit !in 0..9 || state.isComplete) return state
         val appended = state.currentPin + digit.toString()
-        val advanced = if (state.step == 2) {
-            state.copy(confirmPin = appended, error = null)
-        } else {
-            state.copy(pin = appended, error = null)
-        }
-        return if (appended.length < advanced.pinLength) {
-            LockPinResult(advanced, emptyList())
-        } else {
-            complete(advanced)
-        }
+        val advanced = if (state.step == 2) state.copy(confirmPin = appended) else state.copy(pin = appended)
+        return advanced.copy(error = null, retryInSeconds = null)
     }
+
+    /** Completes the step once the buffer is full. Suspends while the [oracle] judges the code. */
+    public suspend fun settle(state: LockPinState): LockPinResult =
+        if (state.isComplete) complete(state) else LockPinResult(state, emptyList())
 
     /** Removes the last digit of the active buffer; inert when it is empty. */
     public fun onDelete(state: LockPinState): LockPinState = when {
@@ -206,7 +240,7 @@ public class LockPinReducer(private val oracle: LockPinOracle) {
         else -> state.copy(pin = state.pin.dropLast(1))
     }
 
-    private fun complete(state: LockPinState): LockPinResult = when (state.mode) {
+    private suspend fun complete(state: LockPinState): LockPinResult = when (state.mode) {
         LockPinMode.SETUP_MASTER_PIN -> completeSetup(state)
         LockPinMode.LOCK_CONVERSATION -> completeLock(state)
         LockPinMode.UNLOCK_CONVERSATION -> completeUnlock(state)
@@ -214,6 +248,7 @@ public class LockPinReducer(private val oracle: LockPinOracle) {
         LockPinMode.CHANGE_MASTER_PIN -> completeChange(state)
         LockPinMode.REMOVE_MASTER_PIN -> completeRemove(state)
         LockPinMode.UNLOCK_ALL -> completeUnlockAll(state)
+        LockPinMode.OPEN_PROTECTIONS -> completeOpenProtections(state)
     }
 
     private fun completeSetup(state: LockPinState): LockPinResult = when (state.step) {
@@ -226,12 +261,10 @@ public class LockPinReducer(private val oracle: LockPinOracle) {
             }
     }
 
-    private fun completeLock(state: LockPinState): LockPinResult = when (state.step) {
+    private suspend fun completeLock(state: LockPinState): LockPinResult = when (state.step) {
         0 ->
-            if (oracle.verifyMasterPin(state.pin)) {
+            behindMasterPin(state) {
                 LockPinResult(state.copy(step = 1, pin = "", confirmPin = "", error = null), emptyList())
-            } else {
-                verifyFailure(state, LockPinError.MASTER_PIN_INCORRECT)
             }
         1 -> LockPinResult(state.copy(step = 2, error = null), emptyList())
         else ->
@@ -247,26 +280,16 @@ public class LockPinReducer(private val oracle: LockPinOracle) {
             }
     }
 
-    private fun completeUnlock(state: LockPinState): LockPinResult = when {
-        state.conversationId == null -> LockPinResult(state, emptyList())
-        oracle.verifyLock(state.conversationId, state.pin) ->
-            LockPinResult(state, listOf(LockPinEffect.RemoveLock(state.conversationId), LockPinEffect.Completed))
-        else -> verifyFailure(state, LockPinError.CODE_INCORRECT)
-    }
+    private suspend fun completeUnlock(state: LockPinState): LockPinResult =
+        behindLock(state) { LockPinResult(state, listOf(LockPinEffect.RemoveLock(it), LockPinEffect.Completed)) }
 
-    private fun completeOpen(state: LockPinState): LockPinResult = when {
-        state.conversationId == null -> LockPinResult(state, emptyList())
-        oracle.verifyLock(state.conversationId, state.pin) ->
-            LockPinResult(state, listOf(LockPinEffect.OpenConversation(state.conversationId), LockPinEffect.Completed))
-        else -> verifyFailure(state, LockPinError.CODE_INCORRECT)
-    }
+    private suspend fun completeOpen(state: LockPinState): LockPinResult =
+        behindLock(state) { LockPinResult(state, listOf(LockPinEffect.OpenConversation(it), LockPinEffect.Completed)) }
 
-    private fun completeChange(state: LockPinState): LockPinResult = when (state.step) {
+    private suspend fun completeChange(state: LockPinState): LockPinResult = when (state.step) {
         0 ->
-            if (oracle.verifyMasterPin(state.pin)) {
+            behindMasterPin(state) {
                 LockPinResult(state.copy(step = 1, pin = "", confirmPin = "", error = null), emptyList())
-            } else {
-                verifyFailure(state, LockPinError.MASTER_PIN_INCORRECT)
             }
         1 -> LockPinResult(state.copy(step = 2, error = null), emptyList())
         else ->
@@ -277,23 +300,33 @@ public class LockPinReducer(private val oracle: LockPinOracle) {
             }
     }
 
-    private fun completeRemove(state: LockPinState): LockPinResult =
-        if (oracle.verifyMasterPin(state.pin)) {
-            LockPinResult(state, listOf(LockPinEffect.RemoveMasterPin, LockPinEffect.Completed))
-        } else {
-            verifyFailure(state, LockPinError.MASTER_PIN_INCORRECT)
-        }
+    private suspend fun completeRemove(state: LockPinState): LockPinResult =
+        behindMasterPin(state) { LockPinResult(state, listOf(LockPinEffect.RemoveMasterPin, LockPinEffect.Completed)) }
 
-    private fun completeUnlockAll(state: LockPinState): LockPinResult =
-        if (oracle.verifyMasterPin(state.pin)) {
-            LockPinResult(state, listOf(LockPinEffect.RemoveAllLocks, LockPinEffect.Completed))
-        } else {
-            verifyFailure(state, LockPinError.MASTER_PIN_INCORRECT)
-        }
+    private suspend fun completeUnlockAll(state: LockPinState): LockPinResult =
+        behindMasterPin(state) { LockPinResult(state, listOf(LockPinEffect.RemoveAllLocks, LockPinEffect.Completed)) }
+
+    private suspend fun completeOpenProtections(state: LockPinState): LockPinResult =
+        behindMasterPin(state) { LockPinResult(state, listOf(LockPinEffect.Completed)) }
 
     private fun mismatch(state: LockPinState, error: LockPinError, entryStep: Int): LockPinResult =
         LockPinResult(state.copy(step = entryStep, pin = "", confirmPin = "", error = error), emptyList())
 
-    private fun verifyFailure(state: LockPinState, error: LockPinError): LockPinResult =
-        LockPinResult(state.copy(pin = "", confirmPin = "", error = error), emptyList())
+    private suspend fun behindMasterPin(state: LockPinState, granted: () -> LockPinResult): LockPinResult {
+        val outcome = oracle.attemptMasterPin(state.pin)
+        return if (outcome == PinAttemptOutcome.Granted) granted() else refusal(state, LockPinError.MASTER_PIN_INCORRECT, outcome)
+    }
+
+    private suspend fun behindLock(state: LockPinState, granted: (String) -> LockPinResult): LockPinResult {
+        val conversationId = state.conversationId ?: return LockPinResult(state, emptyList())
+        val outcome = oracle.attemptLock(conversationId, state.pin)
+        return if (outcome == PinAttemptOutcome.Granted) granted(conversationId) else refusal(state, LockPinError.CODE_INCORRECT, outcome)
+    }
+
+    /** Un refus muet pousserait à réessayer, et chaque essai rallonge l'attente : elle se dit, à la place de « incorrect ». */
+    private fun refusal(state: LockPinState, incorrect: LockPinError, outcome: PinAttemptOutcome): LockPinResult {
+        val wait = outcome.retryInMillis.takeIf { it > 0 }?.let { (it + 999) / 1_000 }
+        val refused = state.copy(pin = "", confirmPin = "", error = incorrect.takeIf { wait == null }, retryInSeconds = wait)
+        return LockPinResult(refused, emptyList())
+    }
 }

@@ -51,10 +51,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.PermissionNature
 import me.meeshy.sdk.model.composer.ComposerPanelSearchOutcome
@@ -183,7 +181,7 @@ internal fun RecentMediaGrid(
             stage(item, item.uri)
             return true
         }
-        val picked = withContext(Dispatchers.IO) { readPickedAttachment(context, item.uri) } ?: return false
+        val picked = takePickedAttachment(context, item.uri) ?: return false
         onPick(item, picked)
         return true
     }
@@ -241,7 +239,7 @@ internal fun RecentMediaGrid(
         haptics.light()
         resolvingId = item.id
         scope.launch {
-            val picked = withContext(Dispatchers.IO) { readPickedAttachment(context, item.uri) }
+            val picked = takePickedAttachment(context, item.uri)
             resolvingId = null
             if (picked != null) handler(picked) else failures = 1
         }

@@ -142,7 +142,8 @@ final class WidgetDataManagerTests: XCTestCase {
         let sut = WidgetDataManager(
             suiteName: suite,
             stagingDirectories: [],
-            preferredContentLanguages: { _ in preferredLanguages }
+            preferredContentLanguages: { _ in preferredLanguages },
+            contentLocks: { [] }
         )
         return (sut, defaults)
     }
@@ -612,7 +613,7 @@ final class WidgetDataManagerTests: XCTestCase {
     @MainActor
     private final class LockedIds {
         nonisolated deinit {}
-        var ids: Set<String> = []
+        var ids: Set<String>? = []
     }
 
     private func makeLockSUT(locked: LockedIds, inKernel: LockedIds = LockedIds()) throws -> (WidgetDataManager, UserDefaults) {
@@ -626,7 +627,7 @@ final class WidgetDataManagerTests: XCTestCase {
             shareDirectoryOwner: { "000000000000000000000u01" },
             shareDirectoryPeople: { _ in [] },
             contentLocks: { locked.ids },
-            kernelChats: { inKernel.ids }
+            kernelChats: { inKernel.ids ?? [] }
         )
         return (sut, defaults)
     }
@@ -648,6 +649,28 @@ final class WidgetDataManagerTests: XCTestCase {
         sut.publishConversations([makeSecretConversation()])
 
         XCTAssertEqual(try publishedPreviews(from: defaults), [])
+    }
+
+    /// Téléphone redémarré, pas encore déverrouillé : les verrous ne se lisent pas. Rien ne sort avant de les connaître.
+    func test_publish_whileTheLocksCannotBeRead_writesNothing_thenPublishesWhatTheyAllow() throws {
+        let locked = LockedIds()
+        locked.ids = nil
+        let (sut, defaults) = try makeLockSUT(locked: locked)
+        let conversations = [makeDirectConversation(id: "conv-1", title: "Alice"), makeDirectConversation(id: "conv-2", title: "Bob")]
+
+        sut.publishConversations(conversations)
+        sut.publishFavoriteContacts(conversations)
+        sut.publishConversationSnapshots(conversations, categoryNamesById: [:])
+
+        ["recent_conversations", "favorite_contacts", "conversation_snapshots"].forEach {
+            XCTAssertNil(defaults.data(forKey: $0), $0)
+        }
+
+        locked.ids = ["conv-1"]
+        sut.republishForContentLocks()
+
+        let data = try XCTUnwrap(defaults.data(forKey: "favorite_contacts"))
+        XCTAssertEqual(try JSONDecoder().decode([WidgetFavoriteContact].self, from: data).map(\.name), ["Bob"])
     }
 
     /// Le partage, lui, le propose encore : on lui envoie une photo sans le sortir de sa protection.
@@ -709,6 +732,26 @@ final class WidgetDataManagerTests: XCTestCase {
         let data = try XCTUnwrap(defaults.data(forKey: "conversation_snapshots"))
         let snapshots = try JSONDecoder().decode([String: ConversationSnapshotPayload].self, from: data)
         XCTAssertEqual(snapshots["conv-1"]?.isLocked, true)
+    }
+
+    /// #26800 — le groupe d'apps se lit sans code : une conversation protégée n'y laisse ni son nom, ni ce qui la ferait
+    /// reconnaître. L'extension n'a besoin que du verrou.
+    func test_publishConversationSnapshots_lockedConversation_leavesNoNameInTheAppGroup() throws {
+        let locked = LockedIds()
+        var family = MeeshyConversation(id: "conv-1", identifier: "conv-1", type: .group, title: "Famille", sectionId: "cat-1", reaction: "🏡")
+        family.userState.customName = "Les miens"
+        let (sut, defaults) = try makeLockSUT(locked: locked)
+
+        sut.publishConversationSnapshots([family], categoryNamesById: ["cat-1": "Proches"])
+        let open = try XCTUnwrap(defaults.data(forKey: "conversation_snapshots").map { String(decoding: $0, as: UTF8.self) })
+        locked.ids = ["conv-1"]
+        sut.publishConversationSnapshots([family], categoryNamesById: ["cat-1": "Proches"])
+        let sealed = try XCTUnwrap(defaults.data(forKey: "conversation_snapshots").map { String(decoding: $0, as: UTF8.self) })
+
+        ["Famille", "Les miens", "Proches", "🏡", "accentColor"].forEach {
+            XCTAssertTrue(open.contains($0), $0)
+            XCTAssertFalse(sealed.contains($0), $0)
+        }
     }
 
     /// Verrouiller ne touche pas la liste : sans republication, le widget et

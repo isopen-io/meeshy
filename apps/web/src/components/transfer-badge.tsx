@@ -135,7 +135,7 @@ export function PieceTransfer({
 }: {
   readonly attachmentId: string;
   readonly placement: TransferPlacement;
-  /** Un partage ne s'annule pas fichier par fichier : sa tuile montre le cercle, sans geste. */
+  /** Dans la feuille d'envoi, la croix de la tuile annule le fichier (#26814) : le cercle n'y a pas de geste. */
   readonly isCancellable?: boolean;
 }): ReactElement | null {
   const read = (): number => snapshotOf(attachmentId);

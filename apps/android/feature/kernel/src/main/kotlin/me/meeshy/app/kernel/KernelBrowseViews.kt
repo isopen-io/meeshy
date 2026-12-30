@@ -313,10 +313,15 @@ internal fun KernelEntryList(
 }
 
 /** Le balayage ne supprime rien : la ligne revient en place et la question se pose. */
+@Composable
+internal fun SweptToDelete(onDelete: () -> Unit, content: @Composable () -> Unit) =
+    SweptRow(MeeshyIcons.DeleteFilled, MeeshyPalette.Error, onDelete, content)
+
+/** Une ligne balayée vers la fin demande [onSwept] et revient en place : ce qu'il en advient se lit dans la liste. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun SweptToDelete(onDelete: () -> Unit, content: @Composable () -> Unit) {
-    val ask by rememberUpdatedState(onDelete)
+internal fun SweptRow(icon: ImageVector, tint: Color, onSwept: () -> Unit, content: @Composable () -> Unit) {
+    val ask by rememberUpdatedState(onSwept)
     val swipe = rememberSwipeToDismissBoxState(
         confirmValueChange = { target ->
             if (target == SwipeToDismissBoxValue.EndToStart) ask()
@@ -330,9 +335,9 @@ internal fun SweptToDelete(onDelete: () -> Unit, content: @Composable () -> Unit
             if (swipe.dismissDirection == SwipeToDismissBoxValue.EndToStart) {
                 Box(
                     contentAlignment = Alignment.CenterEnd,
-                    modifier = Modifier.fillMaxSize().background(MeeshyPalette.Error).padding(horizontal = MeeshySpacing.xl),
+                    modifier = Modifier.fillMaxSize().background(tint).padding(horizontal = MeeshySpacing.xl),
                 ) {
-                    Icon(MeeshyIcons.DeleteFilled, contentDescription = null, tint = Color.White)
+                    Icon(icon, contentDescription = null, tint = Color.White)
                 }
             }
         },

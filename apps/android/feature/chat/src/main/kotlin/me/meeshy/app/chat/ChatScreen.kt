@@ -1,17 +1,10 @@
 package me.meeshy.app.chat
 
-import java.io.File
 import me.meeshy.app.chat.export.LocalLinkPreviews
 import me.meeshy.ui.component.chrome.LocalGlassScene
 import me.meeshy.ui.component.chrome.glassScene
 import me.meeshy.ui.component.chrome.rememberGlassScene
 import me.meeshy.ui.component.bubble.LocalUploadProgress
-import me.meeshy.sdk.media.MediaUploadSource
-import me.meeshy.sdk.media.MediaIntake
-import android.content.ContentResolver
-import android.content.Context
-import android.net.Uri
-import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -57,7 +50,6 @@ import me.meeshy.app.chat.suggestedreplies.SuggestedRepliesController
 import me.meeshy.app.chat.suggestedreplies.SuggestedRepliesScreenEffect
 import me.meeshy.ui.component.bubble.BubbleSkin
 import me.meeshy.ui.component.bubble.LocalBubbleSkin
-import me.meeshy.sdk.model.composer.ComposerAttachmentLimits
 
 /**
  * The conversation screen: an assembly of five hosts drawn in layer order — background,
@@ -315,45 +307,6 @@ fun ChatScreen(
     }
     }
 }
-
-/**
- * The bytes + display name + declared content-type read back from a picked content Uri.
- */
-internal data class PickedAttachment(
-    val file: File,
-    val fileName: String,
-    val mimeType: String?,
-) {
-    /** Les octets, pour une IMAGE à retoucher seulement : un média plus gros reste sur son fichier. */
-    val bytes: ByteArray get() = file.readBytes()
-}
-
-/**
- * Copies a document/photo the user picked from the system picker, IN A STREAM, into a private file
- * ([MediaIntake]), resolving its display name and the platform's declared content-type. Returns
- * `null` when the stream cannot be opened (a revoked grant / deleted document) or when the file is
- * above the upload ceiling ([ComposerAttachmentLimits.MAX_UPLOAD_BYTES]), which stops the copy at
- * the first octet over: a long video is never pulled into memory nor fully copied.
- */
-internal fun readPickedAttachment(context: Context, uri: Uri): PickedAttachment? {
-    val resolver = context.contentResolver
-    val fileName = queryDisplayName(resolver, uri) ?: uri.lastPathSegment ?: "attachment"
-    val mimeType = resolver.getType(uri)
-    val item = runCatching {
-        resolver.openInputStream(uri)?.use { MediaIntake.copy(it, context.cacheDir, fileName, mimeType.orEmpty(), ComposerAttachmentLimits.MAX_UPLOAD_BYTES) }
-    }.getOrNull() ?: return null
-    val file = (item.source as? MediaUploadSource.OnDisk)?.file ?: return null
-    return PickedAttachment(file = file, fileName = fileName, mimeType = mimeType)
-}
-
-private fun queryDisplayName(resolver: ContentResolver, uri: Uri): String? =
-    runCatching {
-        resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-            if (!cursor.moveToFirst()) return@use null
-            val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-            if (index >= 0) cursor.getString(index) else null
-        }
-    }.getOrNull()
 
 private val NO_CLOSURE: kotlinx.coroutines.flow.StateFlow<me.meeshy.sdk.model.ComposerClosure?> = kotlinx.coroutines.flow.MutableStateFlow(null)
 private val NO_CAPABILITIES: kotlinx.coroutines.flow.StateFlow<me.meeshy.sdk.model.conversationlist.ConversationRowMenuCapabilities?> = kotlinx.coroutines.flow.MutableStateFlow(null)

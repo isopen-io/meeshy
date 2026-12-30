@@ -29,6 +29,22 @@ final class AttachmentPreparationServiceTests: XCTestCase {
         XCTAssertEqual(prep.shownFraction, 0.62)
     }
 
+    func test_shownFraction_whileICloudDownloads_advancesTowardsTheNextStage() {
+        let prep = PreparingAttachment(kind: .video, accentColor: "9B59B6")
+        XCTAssertEqual(prep.shownFraction, 0.1)
+
+        prep.receive(0.5)
+        XCTAssertEqual(prep.shownFraction ?? 0, 0.25, accuracy: 0.0001)
+        prep.receive(0.3)
+        XCTAssertEqual(prep.shownFraction ?? 0, 0.25, accuracy: 0.0001, "L'anneau ne recule pas.")
+        prep.receive(1)
+        XCTAssertEqual(prep.shownFraction ?? 0, 0.4, accuracy: 0.0001)
+
+        prep.stage = .hashing
+        prep.receive(1)
+        XCTAssertEqual(prep.shownFraction, 0.9, "Une part en retard ne ramène pas l'anneau à la lecture.")
+    }
+
     // MARK: - Audio (synchronous path)
 
     func test_prepareAudio_returnsReadyImmediately_withDurationFloor() async {

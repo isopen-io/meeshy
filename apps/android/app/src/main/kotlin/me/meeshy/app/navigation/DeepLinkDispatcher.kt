@@ -15,6 +15,9 @@ import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.link.ConversationListEntryRequests
 import me.meeshy.sdk.link.TrackedLinkResolution
 import me.meeshy.sdk.link.TrackedLinkResolver
+import me.meeshy.sdk.lock.ConversationLockStore
+import me.meeshy.sdk.lock.InMemoryConversationLockStore
+import me.meeshy.sdk.lock.unprotected
 import me.meeshy.sdk.model.link.ConversationListEntry
 import me.meeshy.sdk.model.link.TrackedLinkOutcome
 import me.meeshy.sdk.model.deeplink.DeepLinkDestination
@@ -33,6 +36,7 @@ class DeepLinkDispatcher @Inject constructor(
     private val referrals: PendingReferralStore,
     private val listEntries: ConversationListEntryRequests,
     private val conversations: ConversationRepository,
+    private val locks: ConversationLockStore = InMemoryConversationLockStore(),
 ) {
     fun rememberReferral(code: String) = referrals.remember(code)
 
@@ -81,7 +85,7 @@ class DeepLinkDispatcher @Inject constructor(
     }
 
     private suspend fun openRecent(navController: NavHostController) {
-        val id = ConversationListEntry.recentConversationId(conversations.recentCachedConversations())
+        val id = ConversationListEntry.recentConversationId(locks.unprotected(conversations.recentCachedConversations()))
         if (id == null) navigate(navController, Routes.CONVERSATIONS) else perform(DeepLinkAction.OpenConversation(id), navController)
     }
 

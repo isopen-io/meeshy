@@ -465,14 +465,16 @@ final class NotificationActionHandler: NotificationActionHandling {
 
     /// Les gestes qu'une conversation sous PIN refuse depuis l'écran
     /// verrouillé : ceux qui ÉCRIVENT dans la conversation (répondre, marquer
-    /// lu) et ceux qui AGISSENT sur son contenu (suivre l'invitation, ajouter
-    /// le contact, ouvrir la position dans Plans).
+    /// lu), ceux qui AGISSENT sur son contenu (suivre l'invitation, ajouter
+    /// le contact, ouvrir la position dans Plans) et celui qui NOMME qui a
+    /// appelé, en le faisant sonner (rappeler, #26800).
     static let pinGuardedActions: Set<String> = [
         MeeshyNotificationAction.reply.rawValue,
         MeeshyNotificationAction.markRead.rawValue,
         MeeshyNotificationAction.joinInvite.rawValue,
         MeeshyNotificationAction.addContact.rawValue,
         MeeshyNotificationAction.openInMaps.rawValue,
+        MeeshyNotificationAction.callback.rawValue,
     ]
 
     /// Défense en profondeur derrière la catégorie sans action de l'extension :

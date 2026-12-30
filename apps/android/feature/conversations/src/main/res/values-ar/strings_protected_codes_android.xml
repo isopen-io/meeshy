@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La perte durable du coffre des codes, propre au Keystore d'Android (#26785) : iOS n'a pas cette phrase. -->
+<resources>
+    <string name="conversations_protected_codes_lost">فُقدت رموز المحادثات المحمية: لقد عادت إلى القائمة.</string>
+</resources>

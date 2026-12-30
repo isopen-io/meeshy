@@ -8,13 +8,14 @@ import { translateSendSheet, type SendSheetCatalogKey } from '@/lib/i18n-send-sh
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { isArriving, readyPayloadOf, type ShownPayload } from '@/lib/send/arriving-file';
 import { forwardDurationOptions } from '@/lib/send/forward-duration';
-import type { SendQueue } from '@/lib/send/send-queue';
+import type { QueuedSend, SendQueue } from '@/lib/send/send-queue';
 import { sendQueue } from '@/lib/send/send-queue-instance';
 import { MAX_SEND_CAPTION, planSend, publishOffered, targetKeyOf, type PublishFormat, type SendGrouping, type SendPayload, type SendTarget } from '@/lib/send/send-sheet-plan';
-import { failedKeysOf, pendingKeysOf, queuedKeysOf, type SendRun, type SendRunState, type SendSheetPorts } from '@/lib/send/send-sheet-run';
+import { failedKeysOf, isCancelled, pendingKeysOf, queuedKeysOf, type SendRun, type SendRunState, type SendSheetPorts } from '@/lib/send/send-sheet-run';
 import { browserFileDeliveryHost, type FileDeliveryHost } from '@/lib/media/file-delivery-host';
 import type { SendSheetRequest, SheetKeep } from '@/lib/send/send-sheet-store';
 import { shareDestinationOf } from '@/lib/send/share-destination';
+import { isWithdrawable, withdrawFile } from '@/lib/send/withdraw-file';
 import { sharePlanOf } from '@/lib/send/share-entry';
 import { sourceExits, type ShareOutOutcome } from '@/lib/send/source-exits';
 import { studioSeedOfShare } from '@/lib/share-incoming/compose-from-share';
@@ -31,13 +32,14 @@ import {
   planErrorMessageOf,
   previewOf,
   recipientRows,
+  statusEntriesOf,
   statusViewOf,
   withdrawnLineOf,
   withheldLineOf,
   type MessageRef,
   type RecipientRow,
 } from './send-sheet-model';
-import { ForwardDurationRow, PreviewCard, PUBLISH_ORDER, SectionTitle, StatusLine, type StatusEntry } from './send-sheet-parts';
+import { ForwardDurationRow, PreviewCard, PUBLISH_ORDER, SectionTitle, StatusLine } from './send-sheet-parts';
 import { ActionsZone, CreateGroupSwitch, GroupingToggle, LostLine, OverLimitBanner, PieceStrip, ReasonLine, RecipientsZone, SelectedRow, type ActionButton } from './send-sheet-zones';
 import { BUTTON } from './ui-chrome';
 import { useShownPayload } from './use-shown-payload';
@@ -199,15 +201,14 @@ export function SendSheet({
   const [publish, setPublish] = useState<readonly PublishFormat[]>([]);
   const [grouping, setGrouping] = useState<SendGrouping>('together');
   const [asGroup, setAsGroup] = useState(false);
-  const [run, setRun] = useState<SendRun | null>(null);
-  const [labels, setLabels] = useState<Readonly<Record<string, string>>>({});
+  const [job, setJob] = useState<QueuedSend | null>(request.following ?? null);
   const [planError, setPlanError] = useState<MessageRef | null>(null);
   const [notice, setNotice] = useState('');
   const [sharingOut, setSharingOut] = useState(false);
   const keep = useKeep(request);
   const arrivingId = useId();
   const counted = useRef(false);
-  const launched = useRef(false);
+  const launched = useRef(job !== null);
 
   const leaving = leavingOf(payload, caption);
   const arrivingCount = payload.kind === 'files' ? payload.files.filter(isArriving).length : 0;
@@ -245,8 +246,10 @@ export function SendSheet({
       }),
     [directory.conversations, directory.friends, directory.searchResults, directory.conversationResults, directory.communities, viewerId, query],
   );
+  const run = job?.run ?? null;
   const runState = useRunState(run);
-  const started = run !== null;
+  const started = job !== null;
+  useEffect(() => (job === null ? undefined : queue.attend(job.id)), [job, queue]);
 
   const reportShared = (destination: ShareDestination): void => {
     if (counted.current) return;
@@ -297,17 +300,15 @@ export function SendSheet({
       ...Object.fromEntries(publish.map((format) => [`publish:${format}`, say(PUBLISH_LABEL[format])])),
       ...Object.fromEntries(targets.flatMap((target) => (target.kind === 'new-group' ? [[targetKeyOf(target), target.title]] : []))),
     };
-    setLabels(names);
     setPlanError(null);
-    const queued = queue.submit({ entries: planned.entries, payload: planned.payload, language: contentLanguage, labels: names, viewerId }, ports);
-    setRun(queued.run);
+    setJob(queue.submit({ entries: planned.entries, payload: planned.payload, language: contentLanguage, labels: names, viewerId }, ports));
   };
 
   const pending = runState === null ? 0 : pendingKeysOf(runState).length;
   const failed = runState === null ? 0 : failedKeysOf(runState).length;
   const queuedCount = runState === null ? 0 : queuedKeysOf(runState).length;
   useEffect(() => {
-    if (runState === null || runState.phase !== 'done' || pending > 0 || failed > 0) return;
+    if (runState === null || runState.phase !== 'done' || pending > 0 || failed > 0 || isCancelled(runState)) return;
     setNotice(say('sendSheet.announce.sent', { count: String(runState.order.length) }));
     if (!counted.current) {
       counted.current = true;
@@ -440,15 +441,7 @@ export function SendSheet({
     return count === 0 ? say('sendSheet.send') : say('sendSheet.sendCount', { count: String(count) });
   })();
 
-  const statusEntries = useMemo((): readonly StatusEntry[] => {
-    if (runState === null) return [];
-    const byKey = new Map(selected.map((row) => [row.key, row]));
-    return runState.order.map((key) => {
-      const row = byKey.get(key);
-      const format = PUBLISH_ORDER.find((candidate) => key === `publish:${candidate}`);
-      return { key, row, format, label: labels[key] ?? row?.label ?? key };
-    });
-  }, [runState, selected, labels]);
+  const statusEntries = useMemo(() => (job === null ? [] : statusEntriesOf(job, selected)), [job, selected]);
   const retryable = runState === null ? 0 : failedKeysOf(runState).filter((key) => statusViewOf(runState.statuses[key], true)?.retry === true).length + queuedCount;
 
   const sendFooter = (
@@ -579,13 +572,14 @@ export function SendSheet({
             disabled={started}
             labels={{
               name: (index, total) => say('sendSheet.piece.name', { index: String(index), count: String(total) }),
-              remove: (name) => say('sendSheet.piece.remove', { name }),
+              remove: (name) => say(started ? 'sendSheet.piece.cancel' : 'sendSheet.piece.remove', { name }),
               earlier: say('sendSheet.piece.earlier'),
               later: say('sendSheet.piece.later'),
             }}
+            isRemovable={(file) => job === null || (runState !== null && isWithdrawable(job, runState, file))}
             onRemove={(index) => {
               const gone = payload.files[index];
-              if (gone === undefined) return;
+              if (gone === undefined || (job !== null && !withdrawFile(job, gone))) return;
               if (payload.files.length === 1) frame.current?.dismiss();
               else editPieces((held) => held.filter((file) => file !== gone));
             }}

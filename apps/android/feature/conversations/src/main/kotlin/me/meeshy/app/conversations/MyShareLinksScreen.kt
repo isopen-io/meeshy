@@ -96,7 +96,7 @@ fun MyShareLinksScreen(
     onOpenLink: (MyShareLink) -> Unit,
     viewModel: MyShareLinksViewModel = hiltViewModel(),
 ) {
-    val state by viewModel.state.collectAsStateWithLifecycle()
+    val state by viewModel.shown.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onResumed() }

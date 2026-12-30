@@ -16,6 +16,8 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import me.meeshy.sdk.lock.ConversationLockStore
+import me.meeshy.sdk.lock.InMemoryConversationLockStore
 import me.meeshy.sdk.model.MeeshyMediaConsumption
 import me.meeshy.sdk.model.QueuedAudio
 import me.meeshy.sdk.model.media.PlaybackSpeed
@@ -80,11 +82,11 @@ class MiniPlayerViewModelTest {
         override fun setConsumedLanguageProvider(provider: (() -> String?)?) = Unit
     }
 
-    private class Rig(scope: TestScope) {
+    private class Rig(scope: TestScope, val locks: ConversationLockStore) {
         val engine = FakeEngine()
         val coordinator = ConversationAudioCoordinator(engine, StandardTestDispatcher(scope.testScheduler))
         val display = MiniPlayerDisplay()
-        val viewModel = MiniPlayerViewModel(coordinator, display)
+        val viewModel = MiniPlayerViewModel(coordinator, display, locks)
     }
 
     private fun item(id: String, conversationId: String = "c1") = QueuedAudio(
@@ -93,8 +95,10 @@ class MiniPlayerViewModelTest {
         receivedAtEpochMs = 1_760_434_200_000L, isProtected = false,
     )
 
-    private fun TestScope.rig(): Rig {
-        val rig = Rig(this)
+    private fun TestScope.rig(
+        locks: ConversationLockStore = InMemoryConversationLockStore(MutableStateFlow(true)).apply { setMasterPin("123456") },
+    ): Rig {
+        val rig = Rig(this, locks)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { rig.viewModel.uiState.collect {} }
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { rig.viewModel.progress.collect {} }
         runCurrent()
@@ -118,6 +122,23 @@ class MiniPlayerViewModelTest {
         assertThat(bar?.conversationName).isEqualTo("Famille")
         assertThat(rig.viewModel.uiState.value.isPlaying).isTrue()
         assertThat(rig.display.shown.value).isTrue()
+    }
+
+    @Test
+    fun `ranger le chat dans le Kernel retire aussitot de la barre qui parle, ou, et son visage, sans arreter le vocal`() = runTest {
+        val rig = rig()
+        rig.play()
+        rig.locks.setLock("c1", "1111")
+        runCurrent()
+        assertThat(rig.viewModel.uiState.value.bar?.senderName).isEqualTo("Nour")
+
+        assertThat(rig.locks.moveToKernel("c1")).isTrue()
+        runCurrent()
+
+        val bar = checkNotNull(rig.viewModel.uiState.value.bar)
+        assertThat(bar.isUnnamed).isTrue()
+        assertThat(listOf(bar.senderName, bar.conversationName, bar.senderAvatarUrl.orEmpty()).filter(String::isNotEmpty)).isEmpty()
+        assertThat(rig.viewModel.uiState.value.isPlaying).isTrue()
     }
 
     @Test

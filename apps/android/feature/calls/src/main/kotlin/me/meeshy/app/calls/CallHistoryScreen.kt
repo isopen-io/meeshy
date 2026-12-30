@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.feature.calls.R
 import me.meeshy.sdk.model.call.CallRecord
 import me.meeshy.ui.component.chrome.MeeshyBackButton
@@ -65,6 +66,7 @@ fun CallJournal(
     viewModel: CallHistoryViewModel = hiltViewModel(),
 ) {
     var detail by remember { mutableStateOf<CallRecord?>(null) }
+    val state by viewModel.state.collectAsStateWithLifecycle()
 
     CallsTab(
         onOpenDetail = { detail = it },
@@ -75,7 +77,7 @@ fun CallJournal(
 
     detail?.let { record ->
         CallDetailSheet(
-            record = record,
+            record = remember(record, state.records) { viewModel.shown(record) },
             onRedial = { video ->
                 detail = null
                 onRedial(record, video)

@@ -26,7 +26,7 @@ import { apiDeps } from '@/lib/api/deps';
 import { attachmentSrc } from '@/lib/api/media-url';
 import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore } from '@/lib/api/session';
-import { swapPreviewForServed } from '@/lib/communities/served-image';
+import { swapPreviewForServed } from '@/lib/media/served-image';
 import { findCachedCommunity } from '@/lib/communities/view';
 import { translate } from '@/lib/i18n-catalog';
 import { translateCommunitySettings } from '@/lib/i18n-community-settings-catalog';
@@ -142,7 +142,7 @@ export default function CommunitySettingsScreen() {
         setImages((current) => ({ ...current, [kind]: outcome.url }));
         setNotice({ key: UPLOADED[kind], tone: 'status', field: null });
       };
-      await swapPreviewForServed({ src: attachmentSrc(outcome.url), preview: null, signal: controller.signal, apply });
+      await swapPreviewForServed({ src: attachmentSrc(outcome.url), signal: controller.signal, isPlain: true, apply });
       return;
     }
     flight.land();

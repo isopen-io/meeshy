@@ -44,6 +44,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":core:common"))
     implementation(project(":sdk-core"))
     implementation(project(":sdk-ui"))
 
@@ -53,6 +54,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(platform(libs.compose.bom))
     implementation(libs.bundles.compose)
+    implementation(libs.androidx.activity.compose)
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
     implementation(libs.hilt.navigation.compose)

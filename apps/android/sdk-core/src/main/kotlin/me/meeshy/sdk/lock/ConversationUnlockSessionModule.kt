@@ -13,4 +13,12 @@ internal abstract class ConversationUnlockSessionModule {
     @Binds
     @IntoSet
     abstract fun bindUnlockSession(store: ConversationUnlockSessionStore): PerAccountCache
+
+    @Binds
+    @IntoSet
+    abstract fun bindKernelPasses(kernel: KernelConversations): PerAccountCache
+
+    @Binds
+    @IntoSet
+    abstract fun bindKernelDoor(door: KernelDoor): PerAccountCache
 }

@@ -10,12 +10,14 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import me.meeshy.sdk.conversation.ConversationRepository
+import me.meeshy.sdk.lock.InMemoryConversationLockStore
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.ApiParticipant
 import me.meeshy.sdk.net.ApiError
@@ -228,5 +230,21 @@ class ProfileSharedConversationsViewModelTest {
         } finally {
             worker.finishWith(vm)
         }
+    }
+
+    private fun locksKeeping(conversationId: String) = InMemoryConversationLockStore(MutableStateFlow(true)).apply {
+        setMasterPin("123456")
+        setLock(conversationId, "1111")
+        check(moveToKernel(conversationId))
+    }
+
+    @Test
+    fun `une conversation en commun rangee dans le Kernel ne se nomme pas`() = runTest {
+        coEvery { repository.listSharedWith("u2", any()) } returns NetworkResult.Success(listOf(group, direct))
+        val vm = ProfileSharedConversationsViewModel(repository, session, locks = locksKeeping("d1"), work = Dispatchers.Main)
+
+        vm.load("u2")
+
+        assertThat(vm.state.value.rows.map { it.id }).containsExactly("g1")
     }
 }

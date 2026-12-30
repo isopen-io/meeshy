@@ -117,7 +117,7 @@ class ConversationListDialogsTest {
             obsoleter = obsoleter,
             remover = remover,
         )
-        val lock = ConversationListLockCoordinator(state, lockStore) {}
+        val lock = ConversationListLockCoordinator(backgroundScope, state, lockStore) {}
         val controller = ConversationListDialogController(
             scope = backgroundScope,
             state = state,

@@ -73,7 +73,7 @@ private object VideoFrames {
 }
 
 /** L'image la plus proche de [atMicros], réduite À LA SOURCE quand le système le permet : une vidéo 4K ne monte pas entière en mémoire. */
-private fun MediaMetadataRetriever.frameWithin(atMicros: Long, maxSide: Int): Bitmap? {
+internal fun MediaMetadataRetriever.frameWithin(atMicros: Long, maxSide: Int): Bitmap? {
     val reduced = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) {
         null
     } else {

@@ -1,6 +1,7 @@
 import UIKit
 import XCTest
 import MeeshySDK
+import MeeshyUI
 @testable import Meeshy
 
 /// #21921 — sur la fiche d'un membre, écrire et joindre se fait sur place. Le message part par le chemin unique du
@@ -286,6 +287,27 @@ final class ProfileQuickComposerModelTests: XCTestCase {
 
         reading.finish(with: nil)
         await run.value
+    }
+
+    func test_prepare_showsThePartICloudHasSent_andNeverGoesBack() async {
+        let (sut, _) = makeSUT(writesARequest: false)
+        await sut.resolveRoute()
+        let reading = Reading()
+        var say: PickedMedia.Received?
+        let choice = ProfileQuickChoice(type: .video, name: "Vidéo", preview: { nil }, read: { received in
+            say = received
+            return await reading.wait()
+        })
+        let run = Task { await sut.prepare([choice]) }
+        await until { reading.hasStarted }
+
+        say?(0.42)
+        say?(0.3)
+        XCTAssertEqual(sut.slots.first?.composerAttachment.preparation, ComposerPiecePreparation(fraction: 0.42))
+
+        reading.finish(with: makePiece())
+        await run.value
+        XCTAssertNil(sut.slots.first?.composerAttachment.preparation)
     }
 
     func test_prepare_keepsTheChosenOrder_whenTheSecondIsReadyFirst() async {

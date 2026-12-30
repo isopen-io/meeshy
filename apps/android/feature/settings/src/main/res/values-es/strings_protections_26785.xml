@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="security_protections_remove_message">El acceso con código se desactiva con él.</string>
+</resources>

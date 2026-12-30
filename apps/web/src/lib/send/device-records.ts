@@ -39,7 +39,7 @@ const withStore = <T,>(factory: IDBFactory, mode: IDBTransactionMode, work: (sto
 
 /**
  * **LES ENREGISTREMENTS DE LA BASE DES ENVOIS** (#13416) — la file y tient sa
- * liste (`all`), le studio ses publications non envoyées : une seule base sur
+ * liste et ses contenus, le studio ses publications non envoyées : une seule base sur
  * l'appareil pour tout ce qui attend de partir, jamais un troisième magasin.
  * `save(key, undefined)` efface. IndexedDB garde les `File` tels quels.
  */
@@ -76,3 +76,18 @@ export function idbDeviceRecords(factory: IDBFactory | undefined = typeof indexe
       ),
   };
 }
+
+export type DeviceChange = readonly [key: string, value: unknown];
+
+/** Plusieurs enregistrements d'un coup, ou aucun : `changesFor` lit les clés présentes et rend ce qui s'écrit (`undefined` efface). */
+export const changeDeviceRecords = (factory: IDBFactory, changesFor: (present: readonly string[]) => readonly DeviceChange[]): Promise<void> =>
+  withStore(
+    factory,
+    'readwrite',
+    (store) => {
+      const keys = store.getAllKeys();
+      keys.onsuccess = () => changesFor(keys.result.map(String)).forEach(([key, value]) => (value === undefined ? store.delete(key) : store.put(value, key)));
+      return null;
+    },
+    () => undefined,
+  );

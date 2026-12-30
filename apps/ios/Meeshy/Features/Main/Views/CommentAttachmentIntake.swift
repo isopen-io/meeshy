@@ -91,7 +91,16 @@ struct CommentPieceSource {
     /// Ce que la source laisse derrière elle quand la zone n'a pas de place.
     var discard: @MainActor () -> Void = {}
     /// Le fichier de la pièce ; `nil`, elle quitte la zone et son nom se dit.
-    let read: @MainActor () async -> (url: URL, size: Int)?
+    let read: @MainActor (_ received: @escaping PickedMedia.Received) async -> (url: URL, size: Int)?
+}
+
+extension CommentPieceSource {
+    /// Une source dont la lecture ne se mesure pas : l'anneau tourne.
+    init(piece: ComposerAttachment, preview: @escaping @MainActor () async -> UIImage? = { nil },
+         discard: @escaping @MainActor () -> Void = {},
+         read: @escaping @MainActor () async -> (url: URL, size: Int)?) {
+        self.init(piece: piece, preview: preview, discard: discard, read: { _ in await read() })
+    }
 }
 
 // ============================================================================
@@ -203,7 +212,15 @@ enum CommentAttachmentIntake {
                   let index = attachments.wrappedValue.firstIndex(where: { $0.id == id }) else { return }
             attachments.wrappedValue[index].preview = image
         }
-        settle(source.piece, with: await source.read(), in: attachments)
+        settle(source.piece, with: await source.read { advance(id, to: $0, in: attachments) }, in: attachments)
+    }
+
+    /// Ce qu'iCloud a déjà remis de la pièce (#26814) ; l'anneau ne recule pas.
+    static func advance(_ id: String, to received: Double, in attachments: Binding<[ComposerAttachment]>) {
+        guard let index = attachments.wrappedValue.firstIndex(where: { $0.id == id }),
+              let preparation = attachments.wrappedValue[index].preparation,
+              received > preparation.fraction ?? 0 else { return }
+        attachments.wrappedValue[index].preparation?.fraction = received
     }
 
     // MARK: - Photothèque
@@ -225,7 +242,10 @@ enum CommentAttachmentIntake {
         return CommentPieceSource(
             piece: placeholder(isVideo: isVideo),
             preview: { await ComposerSceneIntakePreview.tile(of: item) },
-            read: { isVideo ? await stagedVideo(item) : await writeImage(try? await PickedMedia.loadImageData(item)) })
+            read: { received in
+                isVideo ? await stagedVideo(item, received: received)
+                    : await writeImage(try? await PickedMedia.loadImageData(item, received: received))
+            })
     }
 
     // MARK: - Fichiers
@@ -358,8 +378,9 @@ enum CommentAttachmentIntake {
 
     /// Une vidéo entre par son FICHIER (`PickedMedia`, #9870) : ses octets ne
     /// traversent pas la mémoire. La taille se lit sur le fichier posé.
-    private static func stagedVideo(_ item: PhotosPickerItem) async -> (url: URL, size: Int)? {
-        guard let url = try? await PickedMedia.loadVideoFile(item) else { return nil }
+    private static func stagedVideo(_ item: PhotosPickerItem,
+                                    received: @escaping PickedMedia.Received) async -> (url: URL, size: Int)? {
+        guard let url = try? await PickedMedia.loadVideoFile(item, received: received) else { return nil }
         let size = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
         return (url, size)
     }

@@ -71,4 +71,13 @@ class InMemorySecureStoreTest {
         assertThat(store.read("bad", "A")).isEqualTo(SecureRead.Unreadable)
         assertThat(InMemorySecureStore(allUnreadable = true).read("k", "A")).isEqualTo(SecureRead.Unreadable)
     }
+
+    @Test
+    fun `une entree abimee qu'on retire redevient absente`() {
+        val store = InMemorySecureStore(unreadableKeys = setOf("A.bad"))
+
+        store.remove("bad", "A")
+
+        assertThat(store.read("bad", "A")).isEqualTo(SecureRead.Absent)
+    }
 }

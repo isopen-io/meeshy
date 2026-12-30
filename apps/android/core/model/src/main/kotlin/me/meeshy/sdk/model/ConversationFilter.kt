@@ -1,6 +1,7 @@
 package me.meeshy.sdk.model
 
 import me.meeshy.sdk.model.conversationlist.ConversationFilterComposition
+import me.meeshy.sdk.model.conversationlist.ConversationListScope
 
 /**
  * Conversation list filter — port of `MeeshyConversationFilter`
@@ -30,6 +31,7 @@ enum class ConversationFilter(val colorHex: String) {
  *   hidden from EVERY filter, including [ConversationFilter.ARCHIVED].
  * - User-archived conversations are hidden from every filter except ARCHIVED.
  * - Search is a case-insensitive substring match on the display title.
+ * - A conversation the scope does not admit (protected, or kept in the Kernel) passes no filter and no search.
  */
 object ConversationFilters {
 
@@ -46,17 +48,22 @@ object ConversationFilters {
         filters: Set<ConversationFilter>,
         searchText: String,
         currentUserId: String? = null,
+        scope: ConversationListScope = ConversationListScope(),
     ): List<ApiConversation> {
         val query = searchText.trim()
-        return conversations.filter { c -> c.matches(filters) && c.matchesSearch(query, currentUserId) }
+        return conversations.filter { c ->
+            scope.admits(c.id) && c.matches(filters, scope.showsProtected) && c.matchesSearch(query, currentUserId)
+        }
     }
 
-    private fun ApiConversation.matches(filters: Set<ConversationFilter>): Boolean {
+    /** « Chats protégés » montre aussi ses archivés et ses inactifs, qui n'ont pas d'autre place. */
+    private fun ApiConversation.matches(filters: Set<ConversationFilter>, showsProtected: Boolean): Boolean {
         val prefs = resolvedPreferences
         if (prefs?.deletedForUserAt != null) return false
         val wantsArchived = ConversationFilterComposition.includesArchived(filters)
-        if (wantsArchived != (prefs?.isArchived == true)) return false
-        if (!wantsArchived && isActive == false) return false
+        val showsEveryCorpus = showsProtected && !wantsArchived
+        if (!showsEveryCorpus && wantsArchived != (prefs?.isArchived == true)) return false
+        if (!showsEveryCorpus && !wantsArchived && isActive == false) return false
         val types = ConversationFilterComposition.selectedTypes(filters)
         val typeOk = types.isEmpty() || types.any { matchesType(it) }
         val stateOk = ConversationFilterComposition.selectedStates(filters).all { matchesState(it, prefs) }

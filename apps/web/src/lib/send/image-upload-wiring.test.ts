@@ -22,7 +22,7 @@ const PREPARATION = "from '@/lib/media/prepare-image-upload'";
 describe('les sites qui envoient une image', () => {
   const sites: ReadonlyArray<readonly [string, string, RegExp]> = [
     ['les pièces du fil', 'lib/send/perform-send.ts', /\.prepareUploads\s*\(/],
-    ['les pièces de la feuille d’envoi', 'lib/send/send-sheet-ports.ts', /\bprepare\.prepareUploads\s*\(/],
+    ['les pièces de la feuille d’envoi', 'lib/send/upload-as-ready.ts', /\bprepare\.prepare\s*\(piece\.file\)/],
     ['le TUS de la feuille d’envoi', 'lib/send/send-sheet-ports.ts', /\bprepare\.prepare\s*\(file\)/],
     ['le TUS des commentaires', 'lib/comments/comment-media.ts', /\bprepareImageForUpload\s*\(/],
     ['le TUS du studio', 'routes/use-studio-uploads.ts', /\bprepareImageForUpload\s*\(/],

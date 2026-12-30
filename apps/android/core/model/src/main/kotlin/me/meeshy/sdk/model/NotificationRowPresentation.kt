@@ -19,11 +19,12 @@ public interface NotificationRowCopy {
     }
 }
 
-/** La tête de rangée : avatar de l'acteur, médaillon de palier, ou signature Meeshy sans acteur. */
+/** La tête de rangée : avatar de l'acteur, médaillon de palier, signature Meeshy sans acteur, ou cadenas d'une ligne protégée. */
 public sealed interface RowLeading {
     public data object Avatar : RowLeading
     public data class Milestone(val milestone: NotificationMilestone) : RowLeading
     public data object Signature : RowLeading
+    public data object Locked : RowLeading
 }
 
 /**
@@ -39,6 +40,10 @@ public data class NotificationRowPresentation(
     val footer: NotificationRowFooter?,
 ) {
     public companion object {
+
+        /** Une ligne qui ne dit ni qui, ni où, ni quoi : le titre neutre que l'hôte lui donne, et rien d'autre (#26800). */
+        public fun locked(title: String): NotificationRowPresentation =
+            NotificationRowPresentation(leading = RowLeading.Locked, title = title, body = null, quote = null, footer = null)
 
         public fun of(
             notification: ApiNotification,

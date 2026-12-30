@@ -126,7 +126,7 @@ final class VoiceRecordingLiveActivityCoordinator {
         return VoiceRecordingActivityLaw.Input(
             isRecording: true,
             conversationId: session.conversationId,
-            title: session.title,
+            title: ProtectedConversationName.onLockScreen(session.title, of: session.conversationId, locks: ConversationLockManager.shared),
             startedAt: Date().addingTimeInterval(-recorder.duration),
             levels: recorder.audioLevels.map { Double($0) },
             now: Date()

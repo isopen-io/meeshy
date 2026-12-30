@@ -24,8 +24,8 @@ public interface VoiceRecordingHost {
 
     public fun retire()
 
-    /** Le titre de la conversation et les dernières mesures du micro, relayés pendant la prise (sans effet par défaut). */
-    public fun updateTake(title: String, levels: List<Float>): Unit = Unit
+    /** Le titre de la conversation, son identifiant (l'hôte tait le titre d'un chat à code) et les dernières mesures du micro, relayés pendant la prise (sans effet par défaut). */
+    public fun updateTake(title: String, levels: List<Float>, conversationId: String? = null): Unit = Unit
 }
 
 /** Sans hôte (aperçus, tests) : la prise se passe dans l'écran, sans notification. */

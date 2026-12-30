@@ -1,10 +1,14 @@
 import { forwardBodyOf, type ForwardResult, type ForwardSource } from '@/lib/api/forward';
-import type { ApiFailure, ApiResult } from '@/lib/api/http';
+import type { ApiResult } from '@/lib/api/http';
 import { canSendPlaintext, E2EE_PLAINTEXT_WITHHELD } from '@/lib/end-to-end-regime-ledger';
 import type { SendMessageBody, SentMessageAck } from '@/lib/api/messages';
 import type { PublishedPost } from '@/lib/api/share-publish';
 
+import { sendFractionOf } from './send-fraction';
+import type { SendProgressState } from './send-progress';
+import { createRunFiles, stepWithout } from './send-run-files';
 import type { PublishFormat, SendPayload, SendPlanEntry, SendStep } from './send-sheet-plan';
+import { failureOf, refusalOf, StepFailed, WentOffline, type SendFailure } from './send-step-failure';
 
 /**
  * LE MOTEUR D'EXÉCUTION D'UN ENVOI (#8884, #10948) — joue le plan de
@@ -28,24 +32,25 @@ import type { PublishFormat, SendPayload, SendPlanEntry, SendStep } from './send
  * rien, et le retour du réseau reprend où l'on s'était arrêté.
  */
 
-export type SendFailure =
-  | { readonly kind: 'network' }
-  | { readonly kind: 'download' }
-  /** Passagère (session à rafraîchir, délai, limite, panne serveur) : rejouable, jamais effacée. */
-  | { readonly kind: 'unavailable'; readonly status: number }
-  | { readonly kind: 'refused'; readonly status: number; readonly message: string; readonly code?: string };
+export type { SendFailure } from './send-step-failure';
 
 export type TargetStatus =
   | { readonly state: 'idle' }
   | { readonly state: 'queued' }
   | { readonly state: 'sending' }
   | { readonly state: 'sent'; readonly conversationId?: string }
-  | { readonly state: 'failed'; readonly failure: SendFailure };
+  | { readonly state: 'failed'; readonly failure: SendFailure }
+  /** Tous les fichiers ont été annulés (#26814) : rien n'est parti, et rien ne partira. */
+  | { readonly state: 'cancelled' };
 
 export type SendRunState = {
   readonly phase: 'idle' | 'running' | 'done';
   readonly order: readonly string[];
   readonly statuses: Readonly<Record<string, TargetStatus>>;
+  /** Les fichiers annulés un par un, par leur rang dans l'envoi. */
+  readonly withdrawn: readonly number[];
+  /** Ceux qui sont arrivés, et qu'on ne peut donc plus annuler. */
+  readonly arrived: readonly number[];
 };
 
 /** Un média téléversé comme `PostMedia` (TUS) — l'identité serveur d'un fichier publié. */
@@ -67,6 +72,8 @@ export type SendRunSnapshot = {
   readonly conversations: Readonly<Record<string, string>>;
   readonly uploads: Readonly<Record<string, Upload>>;
   readonly media: Readonly<Record<string, ReadyMedia>>;
+  /** Absent d'un envoi écrit avant #26814, et de celui dont aucun fichier n'est annulé. */
+  readonly withdrawn?: readonly number[];
 };
 
 export type SendSheetPorts = {
@@ -81,9 +88,10 @@ export type SendSheetPorts = {
     readonly ephemeralDuration?: number;
   }) => Promise<ForwardResult>;
   readonly sendMessage: (params: { readonly conversationId: string; readonly body: SendMessageBody }) => Promise<ApiResult<SentMessageAck>>;
-  readonly uploadFiles: (files: readonly File[]) => Promise<ApiResult<{ readonly attachmentIds: readonly string[] }>>;
+  /** `signals`, au rang de chaque fichier : celui qui tombe quitte l'envoi, les autres partent ; rend les identifiants de ceux qui restent. */
+  readonly uploadFiles: (files: readonly File[], signals?: readonly AbortSignal[]) => Promise<ApiResult<{ readonly attachmentIds: readonly string[] }>>;
   readonly fetchFile: (media: { readonly url: string; readonly mime: string; readonly name: string }) => Promise<File | null>;
-  readonly uploadMedia: (file: File) => Promise<ApiResult<ReadyMedia>>;
+  readonly uploadMedia: (file: File, signal?: AbortSignal) => Promise<ApiResult<ReadyMedia>>;
   readonly publishMedia: (params: { readonly format: PublishFormat; readonly media: ReadyMedia; readonly caption?: string }) => Promise<ApiResult<PublishedPost>>;
   readonly publishFromAttachment: (params: { readonly attachmentId: string; readonly target: PublishFormat; readonly content?: string }) => Promise<ApiResult<PublishedPost>>;
   readonly repost: (params: { readonly postId: string; readonly targetType: PublishFormat; readonly content?: string; readonly isQuote: boolean }) => Promise<ApiResult<PublishedPost>>;
@@ -100,6 +108,10 @@ export type SendRun = {
   readonly retry: (key: string) => Promise<void>;
   /** Rejoue les cibles échouées sur un motif rejouable ET celles en file. */
   readonly retryFailed: () => Promise<void>;
+  /** Annule UN fichier ; `false` quand il est trop tard, ou qu'il n'y en a pas. */
+  readonly withdraw: (index: number) => boolean;
+  /** La part envoyée de tout l'envoi, de 0 à 1 ; `null` quand rien ne se mesure. */
+  readonly sentPart: (pieces: SendProgressState['pieces']) => number | null;
   readonly snapshot: () => SendRunSnapshot;
 };
 
@@ -112,6 +124,9 @@ export const failedKeysOf = (state: SendRunState): readonly string[] =>
 export const queuedKeysOf = (state: SendRunState): readonly string[] =>
   state.order.filter((key) => state.statuses[key]?.state === 'queued');
 
+/** Tous ses fichiers ont été annulés : l'envoi n'est ni parti ni échoué. */
+export const isCancelled = (state: SendRunState): boolean => state.order.some((key) => state.statuses[key]?.state === 'cancelled');
+
 /** La cible n'est pas finie : ni envoyée, ni refusée pour de bon. */
 export const pendingKeysOf = (state: SendRunState): readonly string[] =>
   state.order.filter((key) => {
@@ -119,33 +134,7 @@ export const pendingKeysOf = (state: SendRunState): readonly string[] =>
     return status === undefined || status.state === 'idle' || status.state === 'queued' || status.state === 'sending' || (status.state === 'failed' && status.failure.kind !== 'refused');
   });
 
-class StepFailed extends Error {
-  constructor(readonly failure: SendFailure) {
-    super(failure.kind);
-  }
-}
-
-/** Le réseau est tombé pendant l'étape : la cible retourne en file, sans motif. */
-class WentOffline extends Error {}
-
-const isTransportFailure = (failure: ApiFailure): boolean => failure.status === 0 || failure.code === 'TIMEOUT' || failure.code === 'ABORTED';
-
-/** 401 : le jeton se rafraîchit ou la session revient ; 408, 429, 5xx : le serveur dira oui plus tard. */
-const isPassing = (status: number): boolean => status === 401 || status === 408 || status === 429 || status >= 500;
-
-function refusalOf(status: number, message: string, code: string | undefined): SendFailure {
-  if (isPassing(status)) return { kind: 'unavailable', status };
-  return { kind: 'refused', status, message, ...(code === undefined ? {} : { code }) };
-}
-
-function failureOf(failure: ApiFailure): SendFailure {
-  if (isTransportFailure(failure)) return { kind: 'network' };
-  return refusalOf(failure.status, failure.error, failure.code);
-}
-
 const contentProp = (content: string | undefined): { readonly content?: string } => (content === undefined ? {} : { content });
-
-const uploadKeyOf = (indexes: readonly number[]): string => indexes.join(',');
 
 /** Ce qui était en vol au moment de l'instantané n'a pas fini : il redevient en file. */
 const settledStatus = (status: TargetStatus): TargetStatus => (status.state === 'sending' || status.state === 'idle' ? { state: 'queued' } : status);
@@ -164,13 +153,6 @@ export function createSendRun(params: {
   const { entries, payload, language, ports } = params;
   const order = entries.map((entry) => entry.key);
   const resumed = params.resume;
-  let state: SendRunState = {
-    phase: 'idle',
-    order,
-    statuses: Object.fromEntries(
-      order.map((key): [string, TargetStatus] => [key, resumed?.statuses[key] === undefined ? { state: 'idle' } : settledStatus(resumed.statuses[key])]),
-    ),
-  };
   const listeners = new Set<() => void>();
   const completed = new Map(Object.entries(resumed?.completed ?? {}));
   const clientIds = new Map(Object.entries(resumed?.clientIds ?? {}));
@@ -178,22 +160,42 @@ export function createSendRun(params: {
     ...entries.flatMap((entry) => (entry.target.kind === 'conversation' ? [[entry.key, entry.target.conversationId] as const] : [])),
     ...Object.entries(resumed?.conversations ?? {}),
   ]);
-  const uploads = new Map(Object.entries(resumed?.uploads ?? {}));
-  const media = new Map(Object.entries(resumed?.media ?? {}));
-  let downloaded: Promise<readonly File[] | null> | null = null;
+
+  const need = async <T,>(result: Promise<ApiResult<T>>): Promise<T> => {
+    const settled = await result;
+    if (!settled.ok) {
+      const failure = failureOf(settled);
+      if (failure.kind === 'network' && !ports.online()) throw new WentOffline();
+      throw new StepFailed(failure);
+    }
+    return settled.data;
+  };
+  const files = createRunFiles({ payload, ports, resume: resumed, need, onArrived: () => announce({ ...state, arrived: files.arrived() }) });
+
+  let state: SendRunState = {
+    phase: 'idle',
+    order,
+    statuses: Object.fromEntries(
+      order.map((key): [string, TargetStatus] => [key, resumed?.statuses[key] === undefined ? { state: 'idle' } : settledStatus(resumed.statuses[key])]),
+    ),
+    withdrawn: files.withdrawn(),
+    arrived: files.arrived(),
+  };
 
   const snapshot = (): SendRunSnapshot => ({
     statuses: state.statuses,
     completed: Object.fromEntries(completed),
     clientIds: Object.fromEntries(clientIds),
     conversations: Object.fromEntries(conversations),
-    uploads: Object.fromEntries(uploads),
-    media: Object.fromEntries(media),
+    ...files.snapshot(),
   });
 
-  const publishState = (next: SendRunState): void => {
+  const announce = (next: SendRunState): void => {
     state = next;
     listeners.forEach((listener) => listener());
+  };
+  const publishState = (next: SendRunState): void => {
+    announce(next);
     params.onProgress?.(snapshot());
   };
   const setStatus = (key: string, status: TargetStatus): void => publishState({ ...state, statuses: { ...state.statuses, [key]: status } });
@@ -204,34 +206,6 @@ export function createSendRun(params: {
     const fresh = ports.newClientMessageId();
     clientIds.set(slot, fresh);
     return fresh;
-  };
-
-  const ensureFiles = (): Promise<readonly File[] | null> => {
-    if (payload.kind === 'files') return Promise.resolve(payload.files);
-    if (payload.kind !== 'media') return Promise.resolve(null);
-    if (downloaded === null) {
-      downloaded = ports
-        .fetchFile({ url: payload.url, mime: payload.mime, name: payload.name })
-        .then((file) => {
-          if (file === null) downloaded = null;
-          return file === null ? null : [file];
-        })
-        .catch(() => {
-          downloaded = null;
-          return null;
-        });
-    }
-    return downloaded;
-  };
-
-  const need = async <T,>(result: Promise<ApiResult<T>>): Promise<T> => {
-    const settled = await result;
-    if (!settled.ok) {
-      const failure = failureOf(settled);
-      if (failure.kind === 'network' && !ports.online()) throw new WentOffline();
-      throw new StepFailed(failure);
-    }
-    return settled.data;
   };
 
   /* #12949 — toute étape vers une conversation (texte, fichiers, transfert)
@@ -248,33 +222,6 @@ export function createSendRun(params: {
 
   const send = async (key: string, slot: string, body: Omit<SendMessageBody, 'originalLanguage' | 'clientMessageId'>): Promise<SentMessageAck> =>
     need(ports.sendMessage({ conversationId: conversationOf(key), body: { ...body, originalLanguage: language, clientMessageId: clientIdFor(slot) } }));
-
-  async function sendFiles(key: string, slot: string, step: Extract<SendStep, { kind: 'send-files' }>): Promise<void> {
-    conversationOf(key);
-    const all = await ensureFiles();
-    const picked = all === null ? null : step.indexes.map((index) => all[index]).filter((file): file is File => file !== undefined);
-    if (picked === null || picked.length !== step.indexes.length) throw new StepFailed({ kind: 'download' });
-    const uploadKey = uploadKeyOf(step.indexes);
-    const known = uploads.get(uploadKey);
-    if (known?.firstMessageId !== undefined && known.firstMessageId !== null) {
-      await send(key, slot, { copyAttachmentsFromMessageId: known.firstMessageId, ...contentProp(step.content) });
-      return;
-    }
-    const attachmentIds = known?.attachmentIds ?? (await need(ports.uploadFiles(picked))).attachmentIds;
-    uploads.set(uploadKey, { attachmentIds, firstMessageId: null });
-    const sent = await send(key, slot, { attachmentIds, ...contentProp(step.content) });
-    uploads.set(uploadKey, { attachmentIds, firstMessageId: sent.id });
-  }
-
-  async function publishFile(step: Extract<SendStep, { kind: 'publish-file' }>): Promise<void> {
-    const files = await ensureFiles();
-    const file = files?.[step.fileIndex];
-    if (file === undefined) throw new StepFailed({ kind: 'download' });
-    const mediaKey = String(step.fileIndex);
-    const ready = media.get(mediaKey) ?? (await need(ports.uploadMedia(file)));
-    media.set(mediaKey, ready);
-    await need(ports.publishMedia({ format: step.format, media: ready, ...(step.caption === undefined ? {} : { caption: step.caption }) }));
-  }
 
   async function playStep(key: string, index: number, step: SendStep): Promise<void> {
     const slot = `${key}#${index}`;
@@ -317,7 +264,8 @@ export function createSendRun(params: {
         await send(key, slot, { content: step.text });
         return;
       case 'send-files':
-        return sendFiles(key, slot, step);
+        conversationOf(key);
+        return files.send(step, (body) => send(key, slot, body));
       case 'publish-attachment':
         await need(ports.publishFromAttachment({ attachmentId: step.attachmentId, target: step.format, ...contentProp(step.content) }));
         return;
@@ -325,7 +273,7 @@ export function createSendRun(params: {
         await need(ports.repost({ postId: step.postId, targetType: step.format, ...contentProp(step.content), isQuote: step.isQuote }));
         return;
       case 'publish-file':
-        return publishFile(step);
+        return files.publish(step);
       case 'publish-text':
         await need(ports.createTextPost({ type: step.format, content: step.content }));
         return;
@@ -334,6 +282,7 @@ export function createSendRun(params: {
 
   async function playTarget(entry: SendPlanEntry): Promise<void> {
     const { key, steps } = entry;
+    if (files.isEmptied()) return;
     if (!ports.online()) {
       setStatus(key, { state: 'queued' });
       return;
@@ -342,14 +291,15 @@ export function createSendRun(params: {
     try {
       for (let index = completed.get(key) ?? 0; index < steps.length; index += 1) {
         if (!ports.online()) throw new WentOffline();
-        const step = steps[index];
-        if (step === undefined) continue;
-        await playStep(key, index, step);
+        const step = stepWithout(steps, index, files.isGone);
+        if (step !== null) await playStep(key, index, step);
+        if (files.isEmptied()) return;
         completed.set(key, index + 1);
       }
       const conversationId = conversations.get(key);
       setStatus(key, { state: 'sent', ...(conversationId === undefined ? {} : { conversationId }) });
     } catch (error) {
+      if (files.isEmptied()) return;
       if (error instanceof WentOffline) {
         setStatus(key, { state: 'queued' });
         return;
@@ -394,6 +344,16 @@ export function createSendRun(params: {
         if (entry === undefined || (status?.state !== 'failed' && status?.state !== 'queued')) return;
         await playAll([entry]);
       }),
+    withdraw: (index) => {
+      if (pendingKeysOf(state).length === 0 || !files.withdraw(index)) return false;
+      publishState({
+        ...state,
+        withdrawn: files.withdrawn(),
+        ...(files.isEmptied() ? { statuses: Object.fromEntries(order.map((key) => [key, { state: 'cancelled' } as const])) } : {}),
+      });
+      return true;
+    },
+    sentPart: (pieces) => sendFractionOf({ entries, payload, ...files.snapshot() }, pieces),
     retryFailed: () => enqueue(() => playAll(entries.filter((entry) => isReplayable(entry.key)))),
     snapshot,
   };

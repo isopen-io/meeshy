@@ -193,7 +193,7 @@ struct MiniAudioPlayerBar: View {
             // pourtant suivre son contexte pour savoir QUAND entrer.
             Color.clear.frame(height: 0)
             if let context = presentedContext {
-                content(for: context)
+                content(for: context.outsideKernel(ConversationLockManager.shared))
                     .transition(TopChromeBarMotion.transition(isLastBar: isLastBar, reduceMotion: reduceMotion, safeAreaTop: topInset))
             }
         }

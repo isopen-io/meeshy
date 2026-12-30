@@ -4,6 +4,7 @@ import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -138,12 +139,11 @@ internal class StoryRecompositionFetcher @Inject constructor(
 ) {
     private val cache = LocalMediaFileResolver(MediaCacheDirs(context.cacheDir, context.cacheDir))
 
-    suspend fun fetch(asset: StoryRecomposition.Asset): MediaUploadItem? = withContext(Dispatchers.IO) {
+    suspend fun fetch(asset: StoryRecomposition.Asset): MediaUploadItem? {
         val url = factory.mediaUrl(asset.url)
-        val cached = cache.fileFor(categoryOf(asset.mimeType), url)
-        if (cached != null) return@withContext copied(cached, asset)
+        withContext(Dispatchers.IO) { cache.fileFor(categoryOf(asset.mimeType), url) }?.let { return copied(it, asset) }
         val target = File(context.cacheDir, "recompose-${System.nanoTime()}")
-        try {
+        return try {
             factory.fetcher.fetch(url, target)
             copied(target, asset)
         } catch (e: CancellationException) {
@@ -151,12 +151,17 @@ internal class StoryRecompositionFetcher @Inject constructor(
         } catch (_: Exception) {
             null
         } finally {
-            target.delete()
+            withContext(NonCancellable + Dispatchers.IO) { target.delete() }
         }
     }
 
-    private fun copied(file: File, asset: StoryRecomposition.Asset): MediaUploadItem? =
-        runCatching { file.inputStream().use { MediaIntake.copy(it, context.cacheDir, file.name, asset.mimeType) } }.getOrNull()
+    /** Le composeur fermé pendant le rapatriement, la copie s'arrête et quitte le disque (#26814). */
+    private suspend fun copied(file: File, asset: StoryRecomposition.Asset): MediaUploadItem? =
+        MediaIntake.whileWanted(MediaIntake::release) { wanted ->
+            runCatching {
+                file.inputStream().use { MediaIntake.copy(it, context.cacheDir, file.name, asset.mimeType, wanted = wanted) }
+            }.getOrNull()
+        }
 
     private fun categoryOf(mime: String): MediaCacheCategory = when {
         mime.startsWith("video", ignoreCase = true) -> MediaCacheCategory.VIDEO

@@ -377,6 +377,8 @@
     <string name="location_fullscreen_directions">Directions</string>
     <string name="location_fullscreen_mapStyle">Map style</string>
     <string name="location_fullscreen_sharedPosition">Shared position</string>
+    <string name="lock_pin_kept_by_another_account">Another account keeps it in its Kernel: its code stays.</string>
+    <string name="lock_pin_wait">Too many attempts. Try again in %1$s</string>
     <string name="media_audio_open_fullscreen">Open full screen, playback %1$d%%</string>
     <string name="media_audio_open_fullscreen_hint">Shows the full-screen view with saving options</string>
     <string name="media_audio_original">Original</string>
@@ -485,6 +487,18 @@
     </plurals>
     <string name="presence_offline">Offline</string>
     <string name="presence_online">Online</string>
+    <string name="protected_chats_code_access">Access by code</string>
+    <string name="protected_chats_code_change">Change the code</string>
+    <string name="protected_chats_code_confirm">Confirm</string>
+    <string name="protected_chats_code_done">Code on: type it in the chat search</string>
+    <string name="protected_chats_code_first">Your code</string>
+    <string name="protected_chats_code_forgotten">Forgot the code? Settings, Security, “Manage”, then your master PIN.</string>
+    <string name="protected_chats_code_mismatch">The codes don\'t match</string>
+    <string name="protected_chats_code_not_saved">The code couldn\'t be saved. Try again.</string>
+    <string name="protected_chats_code_off">Pull the list down twice to see them</string>
+    <string name="protected_chats_code_on">Type your code in the search to see them</string>
+    <string name="protected_chats_code_rule">At least 4 characters: a word or digits you never search for.</string>
+    <string name="protected_chats_code_second">The same code again</string>
     <string name="publication_keeping_allow">Allow keeping in the Kernel</string>
     <string name="publication_keeping_error">Couldn’t change this permission</string>
     <string name="pull_refresh_armed">Release to refresh</string>

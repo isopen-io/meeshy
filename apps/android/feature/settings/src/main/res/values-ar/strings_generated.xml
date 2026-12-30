@@ -118,7 +118,6 @@
     <string name="common_cancel">إلغاء</string>
     <string name="common_delete">حذف</string>
     <string name="common_done">تم</string>
-    <string name="common_edit">تعديل</string>
     <string name="crash_kind_cpu">المعالج</string>
     <string name="crash_kind_crash">تعطّل</string>
     <string name="crash_kind_disk">القرص</string>
@@ -254,6 +253,23 @@
     <string name="security_lock_title_confirm_new">تأكيد رمز PIN الجديد</string>
     <string name="security_lock_title_unlock_all">إلغاء قفل الكل</string>
     <string name="security_lock_unlock_all">إلغاء قفل الكل</string>
+    <string name="security_protections_cancel">إلغاء</string>
+    <string name="security_protections_change_pin">تغيير الرمز</string>
+    <string name="security_protections_chats">المحادثات المحمية</string>
+    <string name="security_protections_enter_pin">أدخل رمز PIN الرئيسي</string>
+    <plurals name="security_protections_locks">
+        <item quantity="zero">%1$d قفل</item>
+        <item quantity="one">قفل واحد</item>
+        <item quantity="two">قفلان</item>
+        <item quantity="few">%1$d أقفال</item>
+        <item quantity="many">%1$d قفلًا</item>
+        <item quantity="other">%1$d قفل</item>
+    </plurals>
+    <string name="security_protections_manage">إدارة</string>
+    <string name="security_protections_master_pin">رمز PIN الرئيسي</string>
+    <string name="security_protections_pin_still_needed">لا تزال بعض المحادثات مقفلة. افتح قفلها أولاً.</string>
+    <string name="security_protections_title">الرموز والحماية</string>
+    <string name="security_protections_unlock_all_message">تفقد هذه المحادثات رمزها وتعود إلى القائمة.</string>
     <string name="sessions_activity_last">آخر نشاط: %1$s</string>
     <string name="sessions_activity_now">نشطة الآن</string>
     <string name="sessions_cancel">إلغاء</string>

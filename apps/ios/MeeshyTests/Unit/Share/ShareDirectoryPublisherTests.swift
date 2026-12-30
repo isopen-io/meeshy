@@ -25,6 +25,7 @@ final class ShareDirectoryPublisherTests: XCTestCase {
                 return people
             },
             shareOffersKernel: { offersKernel },
+            contentLocks: { [] },
             kernelChats: kernelChats,
             contentLockChanges: center
         )

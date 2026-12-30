@@ -1,5 +1,6 @@
 import UIKit
 import MeeshySDK
+import MeeshyUI
 
 // MARK: - Écrire sur place depuis la fiche d'un membre (#21921)
 //
@@ -54,7 +55,15 @@ struct ProfileQuickChoice {
     let name: String
     /// La vignette que la source tient déjà ; `nil`, elle paraîtra avec le fichier.
     var preview: @MainActor () async -> UIImage? = { nil }
-    let read: @MainActor () async -> ProfileQuickPiece?
+    let read: @MainActor (_ received: @escaping PickedMedia.Received) async -> ProfileQuickPiece?
+}
+
+extension ProfileQuickChoice {
+    /// Une source dont la lecture ne se mesure pas : l'anneau tourne.
+    init(type: ComposerAttachmentType, name: String, preview: @escaping @MainActor () async -> UIImage? = { nil },
+         read: @escaping @MainActor () async -> ProfileQuickPiece?) {
+        self.init(type: type, name: name, preview: preview, read: { _ in await read() })
+    }
 }
 
 /// Une place de la barre : elle paraît au choix, son fichier la remplit quand il est prêt.
@@ -65,6 +74,8 @@ struct ProfileQuickSlot: Identifiable, Equatable {
     var preview: UIImage?
     /// `nil` : la pièce se prépare encore.
     var piece: ProfileQuickPiece?
+    /// Ce qu'iCloud a déjà remis de la pièce (#26814) ; `nil`, rien ne se mesure.
+    var received: Double?
 }
 
 extension ProfileQuickSlot {
@@ -165,7 +176,7 @@ final class ProfileQuickComposerModel: ObservableObject {
             guard let image = await choice.preview() else { return }
             update(choice.id) { $0.preview = image }
         }
-        guard let piece = await choice.read() else {
+        guard let piece = await choice.read({ self.advance(choice.id, to: $0) }) else {
             guard holds(choice.id) else { return }
             remove(id: choice.id)
             return onUnreadable(choice.name)
@@ -175,6 +186,11 @@ final class ProfileQuickComposerModel: ObservableObject {
             return
         }
         update(choice.id) { $0.piece = piece.placed(at: choice.id) }
+    }
+
+    /// Une part dite dans le désordre ne fait pas reculer l'anneau.
+    private func advance(_ id: String, to received: Double) {
+        update(id) { $0.received = max($0.received ?? 0, received) }
     }
 
     private func holds(_ id: String) -> Bool { slots.contains { $0.id == id } }

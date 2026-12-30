@@ -17,6 +17,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.meeshy.core.common.DefaultDispatcher
 import me.meeshy.sdk.conversation.ConversationRepository
+import me.meeshy.sdk.lock.ConversationLockStore
+import me.meeshy.sdk.lock.InMemoryConversationLockStore
+import me.meeshy.sdk.lock.nameable
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.interlocutor
 import me.meeshy.sdk.net.NetworkResult
@@ -53,6 +56,7 @@ class ProfileSharedConversationsViewModel @Inject constructor(
     private val conversations: ConversationRepository,
     private val session: SessionRepository,
     @DefaultDispatcher private val work: CoroutineDispatcher = Dispatchers.Default,
+    private val locks: ConversationLockStore = InMemoryConversationLockStore(),
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(ProfileSharedConversationsState())
@@ -93,7 +97,7 @@ class ProfileSharedConversationsViewModel @Inject constructor(
         val result = conversations.listSharedWith(userId)
         if (result !is NetworkResult.Success) return null
         val readerId = session.currentUserId
-        return result.data.map { it.toRow(readerId) }
+        return locks.nameable(result.data).map { it.toRow(readerId) }
     }
 
     private fun ApiConversation.toRow(readerId: String?) = SharedConversationRow(

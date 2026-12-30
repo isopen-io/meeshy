@@ -8,12 +8,14 @@ import { Avatar } from '@/components/avatar';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { PROFILE_GLYPHS } from '@/components/glyphs-profile';
 import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
+import { attachmentSrc } from '@/lib/api/media-url';
 import type { ProfileImageKind } from '@/lib/api/profile';
 import { appProfileActionDeps } from '@/lib/api/profile-action-deps';
 import { performImageUpdate } from '@/lib/api/profile-actions';
 import { translateOnboarding } from '@/lib/i18n-onboarding-catalog';
 import { loadOnboardingProfileCatalog, translateOnboardingProfile } from '@/lib/i18n-onboarding-profile-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { swapPreviewForServed, type ServedImageDecode } from '@/lib/media/served-image';
 import { PROFILE_IMAGE_ACCEPT, type ImageUploadProgress } from '@/lib/profile/image-upload';
 import { useEntityImageEdit, type EntityImageEditor } from '@/lib/profile/use-entity-image-edit';
 import { localPreview, releaseLocalPreview } from '@/lib/profile/use-images-in-flight';
@@ -88,6 +90,7 @@ export function ProfileCard({
   banner,
   upload,
   preview = localPreview,
+  decode,
   editor,
   undecodable,
   onDone,
@@ -101,6 +104,8 @@ export function ProfileCard({
   readonly banner: string | null;
   readonly upload: (kind: ProfileImageKind, file: Blob, onProgress: ImageUploadProgress) => Promise<ProfileImageUpload>;
   readonly preview?: (file: Blob) => Promise<string | null>;
+  /** Le décodage de l'image servie — injectable pour les témoins. */
+  readonly decode?: ServedImageDecode;
   /** La retouche de la capture — injectable pour les témoins. */
   readonly editor?: EntityImageEditor;
   readonly undecodable?: (file: File) => Promise<boolean>;
@@ -127,8 +132,14 @@ export function ProfileCard({
     const local = await preview(file);
     if (local !== null) patch(kind, (slot) => ({ ...slot, pending: local }));
     const outcome = await upload(kind, file, (progress) => patch(kind, (slot) => ({ ...slot, progress })));
+    if (outcome.status === 'saved') {
+      const { url } = outcome;
+      const chosen = local ?? PREVIEW_PENDING;
+      const apply = () => patch(kind, (slot) => (slot.pending === chosen ? idle(url) : { ...slot, url }));
+      await swapPreviewForServed({ src: attachmentSrc(url), ...(local === null ? {} : { preview: local }), isPlain: kind === 'banner', apply, ...(decode === undefined ? {} : { decode }) });
+      return;
+    }
     releaseLocalPreview(local);
-    if (outcome.status === 'saved') return patch(kind, () => idle(outcome.url));
     patch(kind, (slot) => ({ ...idle(slot.url), failed: outcome.status === 'failed' ? file : null }));
   };
 
@@ -190,7 +201,7 @@ export function ProfileCard({
               <span>{translateOnboardingProfile(lang, 'onboarding.profile.addBanner')}</span>
             </span>
           ) : (
-            <img src={bannerShown} alt="" data-onb-profile-image="banner" />
+            <img src={attachmentSrc(bannerShown)} alt="" data-onb-profile-image="banner" />
           )}
           {slots.banner.pending === null ? null : <UploadRing kind="banner" progress={slots.banner.progress} />}
         </button>

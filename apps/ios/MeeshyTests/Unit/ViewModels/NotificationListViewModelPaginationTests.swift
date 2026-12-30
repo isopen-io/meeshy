@@ -6,7 +6,7 @@ import MeeshySDK
 final class NotificationListViewModelPaginationTests: XCTestCase {
 
     private func makeSUT(_ service: MockNotificationListService, feed: MockNotificationFeed = MockNotificationFeed()) -> NotificationListViewModel {
-        NotificationListViewModel(service: service, feed: feed)
+        NotificationListViewModel(service: service, feed: feed, locks: DeclaredKernelChats())
     }
 
     func test_loadMore_empruntesLAncreServie_pageApresPage_etSarreteAuStop() async {

@@ -5,6 +5,7 @@ import type { SendSheetRequest } from '@/lib/send/send-sheet-store';
 
 import type { IncomingShare } from './incoming-share';
 import { enterSharedContent, type ShareEntryDeps } from './web-entry';
+import type { WebShareArrival } from './web-inbox';
 
 /**
  * L'ADRESSE `/share` — l'arrivée d'un partage système sur la PWA (#8884).
@@ -14,9 +15,11 @@ import { enterSharedContent, type ShareEntryDeps } from './web-entry';
  */
 const share = (parts: Partial<IncomingShare> = {}): IncomingShare => ({ files: [], text: 'Bonjour', title: '', url: '', ...parts });
 
+const ADDRESS = '/share?s=1800000000000-a1';
+
 type Trace = { readonly opened: SendSheetRequest[]; readonly navigations: { readonly path: string; readonly replace: boolean }[]; taken: number; failures: number };
 
-function harness(overrides: Partial<ShareEntryDeps> & { readonly received?: IncomingShare | null } = {}) {
+function harness(overrides: Partial<ShareEntryDeps> & { readonly received?: WebShareArrival } = {}) {
   const trace: Trace = { opened: [], navigations: [], taken: 0, failures: 0 };
   const deps: ShareEntryDeps = {
     sessionStatus: 'authenticated',
@@ -28,6 +31,7 @@ function harness(overrides: Partial<ShareEntryDeps> & { readonly received?: Inco
     open: (request) => trace.opened.push(request),
     navigate: (path, replace) => trace.navigations.push({ path, replace }),
     home: '/chats',
+    address: ADDRESS,
     hasFailed: false,
     sayFailed: () => {
       trace.failures += 1;
@@ -58,7 +62,7 @@ describe('enterSharedContent — ouvrir la feuille sur ce qu’on vient de parta
     expect(trace.opened[0]?.moreOptions).toEqual({ url: 'https://exemple.org/a' });
   });
 
-  test('pas connecté : le partage n’est PAS lu, la connexion ramène sur /share', async () => {
+  test('pas connecté : le partage n’est PAS lu, la connexion ramène sur CE partage', async () => {
     for (const sessionStatus of ['anonymous', 'pending2fa', 'guest'] as const) {
       const { trace, run } = harness({ sessionStatus });
       expect(await run()).toBe('login');
@@ -67,7 +71,7 @@ describe('enterSharedContent — ouvrir la feuille sur ce qu’on vient de parta
       const [{ path, replace }] = trace.navigations as [{ path: string; replace: boolean }];
       expect(replace).toBe(true);
       expect(path.startsWith('/login?next=')).toBe(true);
-      expect(landingAfterSession(new URL(path, 'https://meeshy.me').searchParams.get('next'), '/')).toBe('/share');
+      expect(landingAfterSession(new URL(path, 'https://meeshy.me').searchParams.get('next'), '/')).toBe(ADDRESS);
     }
   });
 
@@ -95,6 +99,14 @@ describe('enterSharedContent — ouvrir la feuille sur ce qu’on vient de parta
       expect(trace.opened).toEqual([]);
       expect(trace.navigations).toEqual([{ path: '/chats', replace: true }]);
     }
+  });
+
+  test('un partage perdu en route (#26814) se dit aussi', async () => {
+    const { trace, run } = harness({ received: 'lost' });
+    expect(await run()).toBe('failed');
+    expect(trace.failures).toBe(1);
+    expect(trace.opened).toEqual([]);
+    expect(trace.navigations).toEqual([{ path: '/chats', replace: true }]);
   });
 
   test('rien de reçu ne se dit pas perdu', async () => {

@@ -5,8 +5,6 @@ import { ComposerAttachmentPanel, type ComposerAttachmentPanelProps } from './co
 
 /** « Éditer » une image en attente (#8416) — le studio en retouche, à la demande. */
 const ComposerRetouch = lazy(() => import('./composer-retouch'));
-/** « Éditer » un audio en attente (#9136) — sa coupe, à la demande. */
-const ComposerAudioTrim = lazy(() => import('./composer-audio-trim'));
 import { Glyph, GlyphSvg } from './glyph';
 import { COMPOSER_GLYPHS } from './glyphs-composer';
 import { translate } from '@/lib/i18n-catalog';
@@ -28,6 +26,7 @@ import { mirroredLevels, voiceLevels, type VoiceMark } from '@/lib/send/composer
 import { interpolatedLevel, waveformBarCount } from '@/lib/view/waveform';
 import { audioPresentationOf } from '@/lib/view/audio-kind-presentation';
 
+import { AudioTrimLayer } from './audio-trim-layer';
 import { CompactAudioPlayer } from './compact-audio-player';
 import { ComposerCountdownRing } from './composer-countdown-ring';
 import { confirmSendGesture } from './composer-send-rebound';
@@ -602,21 +601,16 @@ function PreviewStrip({
             document.body,
           )
         : null}
-      {trimmed !== null && onReplace !== undefined
-        ? createPortal(
-            <Suspense fallback={null}>
-              <ComposerAudioTrim
-                attachment={trimmed}
-                onCancel={() => setTrimming(null)}
-                onDone={(file) => {
-                  onReplace(trimmed.localId, file);
-                  setTrimming(null);
-                }}
-              />
-            </Suspense>,
-            document.body,
-          )
-        : null}
+      {trimmed !== null && onReplace !== undefined ? (
+        <AudioTrimLayer
+          attachment={trimmed}
+          onCancel={() => setTrimming(null)}
+          onDone={(file) => {
+            onReplace(trimmed.localId, file);
+            setTrimming(null);
+          }}
+        />
+      ) : null}
       {previewed !== null ? createPortal(<PendingMediaPreview attachment={previewed} onClose={() => setPreviewing(null)} />, document.body) : null}
     </>
   );

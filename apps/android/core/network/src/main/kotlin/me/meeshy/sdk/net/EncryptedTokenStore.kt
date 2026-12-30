@@ -1,7 +1,9 @@
 package me.meeshy.sdk.net
 
 import me.meeshy.sdk.model.AuthStorageKeys
+import me.meeshy.sdk.model.security.SecureRead
 import me.meeshy.sdk.model.security.SecureStore
+import me.meeshy.sdk.model.security.VaultCondition
 
 /**
  * [TokenStore] on the secure vault. Tokens of the active account live under
@@ -45,9 +47,16 @@ class EncryptedTokenStore(
                 store.remove(KEY_USER_ID)
                 return
             }
+            acceptLostVault()
             store.put(KEY_USER_ID, value)
             vault.adoptLegacyTokens(value)
         }
+
+    /** Une session s'ouvre sur un coffre recréé : ce qu'il ne porte pas est parti pour de bon, il refait foi. */
+    private fun acceptLostVault() {
+        val condition = store.condition()
+        if (condition == VaultCondition.LOST || condition == VaultCondition.DOUBTFUL) store.acknowledgeRecovery(null)
+    }
 
     override val tokenDateMillis: Long?
         get() = read(EncryptedAccountTokenVault.KEY_TOKEN_DATE)?.toLongOrNull()
@@ -55,6 +64,17 @@ class EncryptedTokenStore(
     override val isAuthenticated: Boolean get() = jwt != null || sessionToken != null
 
     override fun accountsWithTokens(candidates: Collection<String>): Set<String> = vault.accountsWithTokens(candidates)
+
+    override fun knownAccountsWithTokens(candidates: Collection<String>): Set<String>? {
+        if (store.read(KEY_USER_ID) == SecureRead.Unreadable) return null
+        val held = vault.accountsWithTokens(candidates)
+        return held.takeUnless { it.isEmpty() && candidates.any(::hasDamagedTokens) }
+    }
+
+    /** Une entrée abîmée d'un coffre qui, lui, fait foi. Perdues avec le coffre entier, ces entrées ne reviendront pas. */
+    private fun hasDamagedTokens(userId: String): Boolean = store.condition(userId) == VaultCondition.READABLE &&
+        listOf(EncryptedAccountTokenVault.KEY_JWT, EncryptedAccountTokenVault.KEY_SESSION)
+            .any { store.read(it, userId) == SecureRead.Unreadable }
 
     override fun tokensOf(userId: String): AccountTokens? {
         adoption.value
