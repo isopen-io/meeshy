@@ -138,6 +138,16 @@ describe('useThreadSearch', () => {
     expect(state().hasMore).toBe(false);
   });
 
+  test('une première page vide qui a une suite la demande d’elle-même (#26907)', async () => {
+    const { state, calls } = mount(async (call) => (call.cursor === null ? page([], 'm9') : page([row('m1', 'mot')])));
+    act(() => state().openSearch());
+    act(() => state().setQuery('mot'));
+    await settle();
+    expect(calls.map((c) => c.cursor)).toEqual([null, 'm9']);
+    expect(state().hits.map((h) => h.messageId)).toEqual(['m1']);
+    expect(state().hasMore).toBe(false);
+  });
+
   test('un échec se dit, et « Réessayer » relance la même requête', async () => {
     let fail = true;
     const { state, calls } = mount(async () => (fail ? null : page([row('m1', 'mot')])));

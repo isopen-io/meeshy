@@ -13,6 +13,7 @@ import {
 import { decodeCommunity, type CommunitySummary } from './communities';
 import type { DataSource } from './config';
 import { CANVAS_CAPS_HEADERS, type FeedPost } from './feed-pages';
+import { firstAnsweringPage } from './first-answering-page';
 import type { ApiResult, HttpTransport } from './http';
 
 /**
@@ -119,7 +120,7 @@ const isPost = (raw: unknown): raw is FeedPost => {
   return typeof row?.id === 'string' && typeof row.type === 'string';
 };
 
-export async function searchEverywhereMessages(params: SearchParams): Promise<ApiResult<MessageSearchResults>> {
+async function messagesPage(params: SearchParams): Promise<ApiResult<MessageSearchResults>> {
   if (__FIXTURES__ && params.source === 'fixtures') {
     const { fixtureSearchMessages } = await import('./fixtures-global-search');
     return { ok: true, data: fixtureSearchMessages(params.query) };
@@ -134,6 +135,14 @@ export async function searchEverywhereMessages(params: SearchParams): Promise<Ap
   const rows = Array.isArray(result.data) ? result.data : [];
   return { ...result, data: { hits: rows.filter(isHit).map(normalizedHit), nextCursor: nextCursorOf(result.pagination) } };
 }
+
+/** Une page qui répond, ou la dernière : une page vide qui a une suite la demande d'elle-même (`firstAnsweringPage`). */
+export const searchEverywhereMessages = (params: SearchParams): Promise<ApiResult<MessageSearchResults>> =>
+  firstAnsweringPage(
+    (cursor) => messagesPage({ ...params, cursor }),
+    (result) => (result.ok && result.data.hits.length === 0 ? result.data.nextCursor : null),
+    { cursor: params.cursor ?? null, signal: params.signal },
+  );
 
 export async function searchEverywherePosts(params: SearchParams): Promise<ApiResult<PostSearchResults>> {
   if (__FIXTURES__ && params.source === 'fixtures') {
