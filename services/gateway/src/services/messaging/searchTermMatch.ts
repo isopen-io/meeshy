@@ -46,7 +46,7 @@ export function searchTermMatch(term: string): Prisma.MessageWhereInput {
  * Ajoute la clause de recherche à un `where` déjà construit, SANS écraser un
  * `AND` qu'il porterait (la fenêtre keyset de la collection en pose un).
  */
-export function withSearchTerm<W extends Record<string, unknown>>(where: W, term: string): W & { AND: unknown[] } {
+export function withSearchTerm<W extends Prisma.MessageWhereInput>(where: W, term: string): W & { AND: Prisma.MessageWhereInput[] } {
   const prior = where.AND;
   const conjuncts = prior === undefined ? [] : Array.isArray(prior) ? prior : [prior];
   return { ...where, AND: [...conjuncts, searchTermMatch(term)] };
