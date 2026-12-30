@@ -315,7 +315,7 @@ extension KernelVaultModel {
             if !created.isCommitted {
                 let transfer = KernelItemTransfer(itemId: created.id, partCount: partCount, dek: dek, service: service, session: token)
                 try await transfer.send(incoming.data, remembering: sent) { try stillInside(since: startedAt) }
-                try await commits.commit(incoming, as: created.id, by: service, token: token)
+                try await sent.validating(created.id) { try await commits.commit(incoming, as: created.id, by: service, token: token) }
             }
             guard epoch == startedAt else { return true }
             show(KernelEntry(id: created.id, row: KernelItemRow(

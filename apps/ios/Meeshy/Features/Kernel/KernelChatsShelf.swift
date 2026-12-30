@@ -3,12 +3,12 @@ import MeeshyUI
 import SwiftUI
 
 private struct KernelOpensOnKey: EnvironmentKey {
-    static let defaultValue = KernelHomeChip.home
+    static let defaultValue = KernelHomeOpening()
 }
 
 extension EnvironmentValues {
     /// La puce que l'accueil du Kernel montre tant que rien n'y est touché.
-    var kernelOpensOn: KernelHomeChip {
+    var kernelOpensOn: KernelHomeOpening {
         get { self[KernelOpensOnKey.self] }
         set { self[KernelOpensOnKey.self] = newValue }
     }

@@ -69,6 +69,8 @@ final class KernelPhone {
     let service: KernelService
     /// Le compte part sans crochet de sortie : session close par le serveur, compte retiré.
     let losses = PassthroughSubject<Void, Never>()
+    /// Le compte de la session, à chaque changement.
+    let accounts = PassthroughSubject<String?, Never>()
     private let revocations: KernelRevocations
     let depositor: KernelDepositor
     let keeper: KernelBackgroundKeep
@@ -82,7 +84,7 @@ final class KernelPhone {
                                     now: { [around] in around.now })
         keeper = KernelBackgroundKeep(
             announcer: said, retry: { [around] in around.again = KernelKeepBatch(items: $0, isRetry: true, owner: around.account) }, center: center,
-            owner: { [around] in around.account }, accounts: Empty<String?, Never>().eraseToAnyPublisher(), sessionEnding: nil, revocations: revocations,
+            owner: { [around] in around.account }, accounts: accounts.eraseToAnyPublisher(), sessionEnding: nil, revocations: revocations,
             retryMessage: { [around] in around.again = KernelKeepBatch(items: [], message: $0, isRetry: true, owner: around.account) }, depositor: depositor,
             askCode: { [around] in around.asked.append($0); return true }, backgroundTasks: tasks, isAway: { [around] in around.isAway },
             released: released, onTheirWay: { [around] in around.onTheirWay() }, queue: queue)
@@ -91,6 +93,16 @@ final class KernelPhone {
     var hasRetried: Bool { around.again != nil }
 
     var pin: KernelDepositPin? { around.account.flatMap(pins.pin(for:)) }
+
+    /// « Changer de compte », dans l'ordre de l'app : la session sort, plus aucun compte, puis l'autre.
+    func switchAccount(to account: String?) async {
+        await keeper.endBeforeSignOut()
+        await revocations.leaveAll()
+        around.account = nil
+        accounts.send(nil)
+        around.account = account
+        accounts.send(account)
+    }
 
     // MARK: - Ajouter
 

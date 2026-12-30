@@ -17,6 +17,8 @@ final class KernelGatewayDouble: @unchecked Sendable {
         var retryAfter: Int?
         /// La panne est venue après la preuve du code : la place de l'essai est rendue.
         var dropsTry = false
+        /// Sans statut : ce qui a coupé.
+        var breakdown = URLError.Code.networkConnectionLost
     }
 
     struct Item {
@@ -102,6 +104,11 @@ final class KernelGatewayDouble: @unchecked Sendable {
     /// Le réseau tombe. `afterActing` : la réponse seule s'est perdue.
     func cut(_ call: String, afterActing: Bool = false, times: Int = 1) {
         add(Fault(status: nil, code: "", isDone: afterActing), to: call, times: times)
+    }
+
+    /// La requête est partie, aucune réponse n'est venue.
+    func stall(_ call: String, times: Int = 1) {
+        add(Fault(status: nil, code: "", isDone: false, breakdown: .timedOut), to: call, times: times)
     }
 
     /// Une fois, pendant cet appel.
@@ -206,7 +213,7 @@ final class KernelGatewayDouble: @unchecked Sendable {
     }
 
     private static func reply(to fault: Fault) throws -> (status: Int, data: Data, retryAfter: Int?) {
-        guard let status = fault.status else { throw URLError(.networkConnectionLost) }
+        guard let status = fault.status else { throw URLError(fault.breakdown) }
         let refused = refusal(status, fault.code)
         return (refused.0, refused.1, fault.retryAfter)
     }

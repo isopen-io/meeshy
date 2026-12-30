@@ -75,6 +75,22 @@ nonisolated enum KernelHomeChip: Hashable, Sendable {
     }
 }
 
+/// Ce que l'accueil montre tant que rien n'y est touché. Chaque « Ouvrir » est une demande neuve : vers la même puce que la
+/// précédente, il y ramène quand même.
+nonisolated struct KernelHomeOpening: Equatable, Sendable {
+    var chip = KernelHomeChip.home
+    private var request = 0
+
+    init(chip: KernelHomeChip = .home) { self.chip = chip }
+
+    func asking(for chip: KernelHomeChip) -> KernelHomeOpening {
+        var next = self
+        next.chip = chip
+        next.request += 1
+        return next
+    }
+}
+
 /// Récents (#23820) : TOUTES les photos et vidéos des dossiers lisibles qui
 /// héritent du code du Kernel, du plus récent au plus ancien, servies par pages
 /// au défilement. Un dossier à code propre n'y montre rien : il se lit depuis sa

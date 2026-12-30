@@ -55,6 +55,9 @@ struct KernelHomeView: View {
                                    servesMessages: model.servesMessages, showsChats: deliver == nil)
                     .padding(.top, MeeshySpacing.sm)
             }
+            if query?.isSearching != true {
+                KernelQueueStrip(showing: current, onOpen: show, onRetry: { KernelQueueRunner.shared.resume(with: model) })
+            }
             content.frame(maxHeight: .infinity)
                 .scrollDismissesKeyboard(.immediately)
                 .modifier(KernelSearchReading(model: model, bookmarks: bookmarks,
@@ -145,7 +148,7 @@ struct KernelHomeView: View {
     }
 
     private var current: KernelHomeChip {
-        let chip = shown ?? opensOn
+        let chip = shown ?? opensOn.chip
         return KernelHomeChip.scrolling(servesMessages: model.servesMessages, showsChats: deliver == nil).contains(chip) ? chip : .home
     }
 

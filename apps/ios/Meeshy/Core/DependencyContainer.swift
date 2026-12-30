@@ -270,7 +270,10 @@ final class DependencyContainer {
         let retained = retainedAccountKeys()
         let dropped = storeRouter.dropSessions(keeping: retained)
         // Les pièces de commentaire des comptes que l'appareil ne garde plus.
-        OfflineQueue.purgePendingCommentMedia(keepingOwners: Set(retained.map(\.userId)))
+        let accounts = Set(retained.map(\.userId))
+        OfflineQueue.purgePendingCommentMedia(keepingOwners: accounts)
+        // Leurs ajouts au Kernel en attente, chiffrés mais datés et mesurables (#22949).
+        Task { await KernelKeepQueue.shared.keepOnly(accounts) }
         MessageStoreRouter.sweepDormantAccountStores(
             in: storeDirectory,
             keeping: storeRouter.openAccountFileNames

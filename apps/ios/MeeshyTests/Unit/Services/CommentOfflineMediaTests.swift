@@ -484,6 +484,7 @@ final class CommentOfflineMediaWiringGuardTests: XCTestCase {
                        "La déconnexion ET le retrait d'un compte emportent ses pièces en attente.")
         XCTAssertTrue(container.contains("OfflineQueue.purgePendingCommentMedia(keepingOwners:"),
                       "Les comptes que l'appareil ne garde plus laissent leurs pièces sur le disque.")
+        XCTAssertTrue(container.contains("KernelKeepQueue.shared.keepOnly("), "Ni leurs ajouts au Kernel en attente (#22949).")
     }
 }
 
