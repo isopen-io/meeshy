@@ -183,6 +183,7 @@ export class AuthService {
 
       if (!found) {
         logger.warn(`[AUTH_SERVICE] ❌ Aucun utilisateur trouvé pour identifiant=${redactIdentifierForLog(normalizedIdentifier)}`);
+        await openWithPassword(this.prisma, [], credentials.password);
         return null;
       }
 

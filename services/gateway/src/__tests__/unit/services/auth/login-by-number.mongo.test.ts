@@ -7,7 +7,8 @@
 import bcrypt from 'bcrypt';
 import { PasswordNotSetError, UserLockedError } from '../../../../errors/custom-errors';
 import { AuthService } from '../../../../services/AuthService';
-import { hashPassword } from '../../../../utils/password-hash';
+import { LOGIN_ATTEMPTS_CEILING } from '../../../../services/LoginAttemptService';
+import { BCRYPT_COST, UNMATCHED_PASSWORD_HASH, hashPassword } from '../../../../utils/password-hash';
 import { describeWithMongod } from '../../../helpers/mongod-suite';
 import { phoneRegistrationWorld, type PhoneRegistrationWorld } from '../../../helpers/phone-registration-world';
 
@@ -311,6 +312,47 @@ describeWithMongod('se connecter par un numéro que plusieurs comptes portent, s
       await expect(login(`06115100${suffix}`, OWN_PASSWORD)).rejects.toBeInstanceOf(UserLockedError);
 
       expect(await lockOf(`autre-${suffix}`)).toEqual({ failedLoginAttempts: 5, lockedUntil: expect.any(Date) });
+    });
+  });
+
+  describe('une réponse demande toujours au moins une comparaison', () => {
+    const comparedHashes = async (username: string, typed: string) => {
+      const compared = jest.spyOn(bcrypt, 'compare');
+      compared.mockClear();
+      expect(await opened(username, typed)).toBeNull();
+      return compared.mock.calls.map(([, hash]) => hash);
+    };
+    const atCeiling = () => ({ failedLoginAttempts: LOGIN_ATTEMPTS_CEILING, lockedUntil: new Date(Date.now() + 10 * 60_000), lockedReason: 'FAILED_LOGIN' });
+
+    it.each(['personne-32', 'personne-32@example.com', '0611510032'])('« %s », qui ne désigne aucun compte, en demande une', async (typed) => {
+      expect(await comparedHashes(typed, PASSWORD)).toEqual([UNMATCHED_PASSWORD_HASH]);
+    });
+
+    it('un compte au plafond en demande une aussi, et ce n’est pas la sienne', async () => {
+      await world.account('plafond-33', '+33611510033', { password, ...atCeiling() });
+
+      expect(await comparedHashes('plafond-33', PASSWORD)).toEqual([UNMATCHED_PASSWORD_HASH]);
+    });
+
+    it('deux comptes au plafond n’en demandent qu’une à eux deux', async () => {
+      await unverified('plafond-34', '+33611510034', 3, atCeiling());
+      await world.account('titulaire-34', '+33611510034', { password, ...atCeiling() });
+
+      expect(await comparedHashes('0611510034', PASSWORD)).toEqual([UNMATCHED_PASSWORD_HASH]);
+    });
+
+    it('dès qu’un compte est comparé, aucune ne s’ajoute', async () => {
+      await unverified('plafond-35', '+33611510035', 3, atCeiling());
+      await world.account('titulaire-35', '+33611510035', { password });
+
+      expect(await comparedHashes('titulaire-35', 'faux')).toEqual([password]);
+      expect(await comparedHashes('0611510035', 'faux')).toEqual([password]);
+    });
+
+    it('elle coûte autant que celle d’un compte, et aucun mot de passe ne l’ouvre', async () => {
+      expect(bcrypt.getRounds(UNMATCHED_PASSWORD_HASH)).toBe(BCRYPT_COST);
+      expect(UNMATCHED_PASSWORD_HASH).toHaveLength(password.length);
+      expect(await bcrypt.compare(PASSWORD, UNMATCHED_PASSWORD_HASH)).toBe(false);
     });
   });
 });

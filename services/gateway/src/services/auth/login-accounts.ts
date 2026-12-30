@@ -1,5 +1,5 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
-import { verifyPassword } from '../../utils/password-hash';
+import { UNMATCHED_PASSWORD_HASH, verifyPassword } from '../../utils/password-hash';
 import {
   MAX_FAILED_LOGIN_ATTEMPTS,
   recordFailedLoginAttempt,
@@ -69,9 +69,11 @@ const NO_LOCK: LoginLockState = { attempts: 0, lockedUntil: null };
  * Essaie le mot de passe sur chaque compte, et rend celui qu'il ouvre.
  *
  * Chaque essai se réserve sur son compte AVANT la comparaison : le plafond vaut
- * aussi pour des essais simultanés, et au plafond plus rien n'est comparé. Les
- * comparaisons partent ensemble, pour qu'un refus dure autant avec deux comptes
- * qu'avec un seul.
+ * aussi pour des essais simultanés, et au plafond un compte n'est plus comparé.
+ * Les comparaisons partent ensemble, pour qu'un refus dure autant avec deux
+ * comptes qu'avec un seul. Quand aucun compte n'est comparé (la saisie n'en
+ * désigne pas, ou tous sont au plafond), UNE comparaison sans compte a lieu à la
+ * place (#26875).
  *
  * Le premier compte juste, sans verrou et SOUS le seuil s'ouvre. Il n'en ferme
  * aucun autre : ceux essayés avant lui gardent leur essai compté tant qu'il
@@ -97,6 +99,8 @@ export async function openWithPassword<Account extends { readonly id: string; re
       matches: attempt !== null && await verifyPassword(password, account.password),
     };
   }));
+  if (trials.every(({ attempt }) => attempt === null)) await verifyPassword(password, UNMATCHED_PASSWORD_HASH);
+
   const underThreshold = trials.findIndex(({ matches, locked, atThreshold }) => matches && !locked && !atThreshold);
   const unlocked = trials.findIndex(({ matches, locked }) => matches && !locked);
   const right = trials.findIndex(({ matches }) => matches);

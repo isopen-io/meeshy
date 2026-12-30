@@ -107,7 +107,7 @@ jest.mock('../../../services/PhonePasswordResetService', () => ({
   maskDisplayName: jest.fn((name: string) => `${name[0]}***`)
 }));
 
-import { BCRYPT_COST } from '../../../utils/password-hash';
+import { BCRYPT_COST, UNMATCHED_PASSWORD_HASH } from '../../../utils/password-hash';
 import { executeurImmediat } from '../../helpers/after-response';
 import { freshLoginAttempts } from '../../helpers/login-attempt-store';
 import { AuthService, LoginCredentials, RegisterData, TokenPayload } from '../../../services/AuthService';
@@ -379,7 +379,7 @@ describe('AuthService', () => {
       const result = await authService.authenticate(validCredentials);
 
       expect(result).toBeNull();
-      expect(mockBcryptCompare).not.toHaveBeenCalled();
+      expect(mockBcryptCompare.mock.calls).toEqual([[validCredentials.password, UNMATCHED_PASSWORD_HASH]]);
     });
 
     it('should return null for invalid password', async () => {

@@ -43,6 +43,7 @@ import speakeasy from 'speakeasy';
 import { AuthService } from '../../../services/AuthService';
 import { PasswordNotSetError, UserLockedError } from '../../../errors/custom-errors';
 import { LOGIN_ATTEMPTS_CEILING, MAX_FAILED_LOGIN_ATTEMPTS } from '../../../services/LoginAttemptService';
+import { UNMATCHED_PASSWORD_HASH } from '../../../utils/password-hash';
 import { runLoginAttemptCommand } from '../../helpers/login-attempt-store';
 import { matchesMongoWhere, type MongoDocument } from '../../helpers/mongo-where';
 
@@ -225,7 +226,9 @@ describe('AuthService.authenticate — l’essai se réserve avant la comparaiso
     for (let n = 0; n < essais; n += 1) await svc.authenticate({ username: 'cible', password: FAUX });
   };
 
-  it('trente essais ensemble : dix comparaisons, pas une de plus', async () => {
+  const comparaisonsAvecLeCompte = () => mockCompare.mock.calls.filter(([, empreinte]) => empreinte === makeUser().password);
+
+  it('trente essais ensemble : dix comparaisons avec le compte, pas une de plus', async () => {
     const { prisma, etat } = makePrisma();
     comparer();
     const svc = makeService(prisma);
@@ -233,11 +236,12 @@ describe('AuthService.authenticate — l’essai se réserve avant la comparaiso
     const issues = await Promise.all(Array.from({ length: 30 }, () => svc.authenticate({ username: 'cible', password: FAUX })));
 
     expect(issues.every((issue) => issue === null)).toBe(true);
-    expect(mockCompare).toHaveBeenCalledTimes(LOGIN_ATTEMPTS_CEILING);
+    expect(comparaisonsAvecLeCompte()).toHaveLength(LOGIN_ATTEMPTS_CEILING);
+    expect(mockCompare).toHaveBeenCalledTimes(30);
     expect(etat().failedLoginAttempts).toBe(LOGIN_ATTEMPTS_CEILING);
   });
 
-  it('au plafond, le bon mot de passe reçoit la réponse d’un mauvais, sans comparaison', async () => {
+  it('au plafond, le bon mot de passe reçoit la réponse d’un mauvais, sans être comparé au compte', async () => {
     const { prisma } = makePrisma();
     comparer();
     const svc = makeService(prisma);
@@ -245,7 +249,8 @@ describe('AuthService.authenticate — l’essai se réserve avant la comparaiso
     mockCompare.mockClear();
 
     await expect(svc.authenticate({ username: 'cible', password: 'le-vrai' })).resolves.toBeNull();
-    expect(mockCompare).not.toHaveBeenCalled();
+    expect(comparaisonsAvecLeCompte()).toEqual([]);
+    expect(mockCompare.mock.calls).toEqual([['le-vrai', UNMATCHED_PASSWORD_HASH]]);
   });
 
   it('entre le seuil et le plafond, le titulaire apprend jusqu’à quand — autant de fois qu’il essaie', async () => {
