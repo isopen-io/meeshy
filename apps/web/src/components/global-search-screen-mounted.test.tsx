@@ -383,3 +383,39 @@ describe('#25788 — l’onglet Communautés de la recherche générale', () => 
     expect(block?.textContent).toContain('Aucune communauté ne correspond');
   });
 });
+
+describe('la croix d’effacement entre et sort en mouvement (#18334)', () => {
+  test('elle reste peinte et inerte le temps de sa sortie, puis s’en va', async () => {
+    const host = await mounter.mount(screen('plage', null));
+    const cross = host.querySelector<HTMLButtonElement>('[data-search-clear]');
+    const ends: (() => void)[] = [];
+    if (cross !== null) cross.animate = (() => ({ finished: new Promise<void>((done) => ends.push(done)), cancel: () => undefined })) as unknown as typeof cross.animate;
+    await mounter.click(cross);
+    expect(field(host)?.value).toBe('');
+    expect(host.querySelector('[data-search-clear]')).toBe(cross);
+    expect(cross?.hasAttribute('inert')).toBe(true);
+    await act(async () => ends.forEach((done) => done()));
+    expect(host.querySelector('[data-search-clear]')).toBeNull();
+  });
+});
+
+describe('sur grand écran, la recherche est une fenêtre centrée, et son voile la ferme (#18334)', () => {
+  const press = (dialog: HTMLDialogElement | null, at: { readonly clientX: number; readonly clientY: number }) =>
+    act(async () => void dialog?.dispatchEvent(new MouseEvent('click', { bubbles: true, ...at })));
+
+  test('un toucher hors de la fenêtre ferme, un toucher sur son bord ou dans son contenu ne ferme pas', async () => {
+    let closed = 0;
+    const host = await mounter.mount(
+      <QueryClientProvider client={appQueryClient}>
+        <GlobalSearchScreen initialQuery="li" initialTab={null} onClose={() => (closed += 1)} />
+      </QueryClientProvider>,
+    );
+    const dialog = host.querySelector<HTMLDialogElement>('dialog[data-global-search]');
+    if (dialog !== null) dialog.getBoundingClientRect = () => new DOMRect(100, 50, 640, 700);
+    await press(dialog, { clientX: 101, clientY: 51 });
+    await mounter.click(field(host));
+    expect(closed).toBe(0);
+    await press(dialog, { clientX: 20, clientY: 300 });
+    expect(closed).toBe(1);
+  });
+});

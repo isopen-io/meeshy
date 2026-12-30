@@ -1,7 +1,7 @@
 import { lazy, Suspense } from 'react';
 
 import type { InterfaceLanguage } from '@/lib/interface-language';
-import { hasNavigatedInApp, useSearch } from '@/lib/router';
+import { useSearch } from '@/lib/router';
 import { useLayerPresence } from '@/lib/view/dialog-exit';
 
 /**
@@ -17,9 +17,10 @@ import { useLayerPresence } from '@/lib/view/dialog-exit';
  */
 
 export const GLOBAL_SEARCH_PARAM = 'search';
+export const GLOBAL_SEARCH_TAB_PARAM = 'tab';
 
 const ListMessageSearch = lazy(() => import('@/components/list-message-search').then((m) => ({ default: m.ListMessageSearch })));
-const GlobalSearchScreen = lazy(() => import('@/components/global-search-screen'));
+const GlobalSearchCover = lazy(() => import('@/components/global-search-cover'));
 
 const MESSAGE_SEARCH_MIN = 2;
 
@@ -47,23 +48,12 @@ export function ListMessageSearchMount({
 }
 
 export function GlobalSearchOverlay() {
-  const [params, setParams] = useSearch();
-  const query = params.get(GLOBAL_SEARCH_PARAM);
-  const layer = useLayerPresence(query);
+  const [params] = useSearch();
+  const layer = useLayerPresence(params.get(GLOBAL_SEARCH_PARAM));
   if (layer.value === null) return null;
-  const close = () => {
-    if (hasNavigatedInApp()) {
-      window.history.back();
-      return;
-    }
-    const next = new URLSearchParams(params);
-    next.delete(GLOBAL_SEARCH_PARAM);
-    next.delete('tab');
-    setParams(next, true);
-  };
   return (
     <Suspense fallback={null}>
-      <GlobalSearchScreen initialQuery={layer.value} initialTab={params.get('tab')} onClose={close} leaving={layer.leaving} />
+      <GlobalSearchCover query={layer.value} leaving={layer.leaving} />
     </Suspense>
   );
 }

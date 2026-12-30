@@ -1,5 +1,6 @@
 import '@/styles/discover-rows.css';
-import { useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type SyntheticEvent } from 'react';
+import '@/styles/list-search-bar.css';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type SyntheticEvent } from 'react';
 import { useStore } from 'zustand/react';
 
 import { CommunitySearchRow, CommunitySearchStatus, LoadMore, MessageSearchRow, PersonSearchRow, PostSearchRow, SearchStatus } from '@/components/global-search-results';
@@ -18,6 +19,7 @@ import { impact } from '@/lib/view/haptics';
 import { messageSearchRowModel } from '@/lib/view/message-search-row';
 import { useEverywhereCommunities, useEverywhereMessages, useEverywherePeople, useEverywherePosts } from '@/lib/view/use-global-search';
 import { useMinute } from '@/lib/view/use-minute';
+import { useSettled } from '@/lib/view/use-settled';
 import { useDisplayLanguages } from '@/lib/view/use-display-languages';
 
 /**
@@ -45,11 +47,19 @@ import { useDisplayLanguages } from '@/lib/view/use-display-languages';
  * l'appelle au lieu de fermer le dialogue, et la sortie ferme la modale tout de
  * suite, un fantôme jouant le geste de la couche (`leaveDialogAsGhost`). Le
  * bandeau étant couvert, la hauteur que la coquille lui réserve
- * (`--top-band`) ne descend pas l'en-tête : son haut est l'encoche nue.
+ * (`--top-band`) ne descend pas l'en-tête : son haut est l'encoche nue. Dès 768 px, elle est une fenêtre centrée,
+ * comme la feuille plein écran de `Sheet`, et son voile la ferme (#18334).
  */
 
 export const SEARCH_TABS = ['messages', 'posts', 'people', 'communities'] as const;
 export type SearchTab = (typeof SEARCH_TABS)[number];
+
+/** Où en est la recherche : ce que l'hôte garde dans l'adresse (#18334). */
+export type SearchPlace = { readonly query: string; readonly tab: SearchTab };
+
+const PLACE_SETTLE_MS = 300;
+
+const noPlace = (): void => undefined;
 
 const TAB_KEY: Readonly<Record<SearchTab, GlobalSearchCatalogKey>> = { messages: 'tab.messages', posts: 'tab.posts', people: 'tab.people', communities: 'tab.communities' };
 
@@ -214,15 +224,43 @@ function RecentSearches({
   );
 }
 
+/** La croix d'effacement entre en pop et fond sur place en partant, comme sur iOS (#18334). */
+function ClearQuery({ label, onClear }: { readonly label: string; readonly onClear: () => void }) {
+  const ref = useRef<HTMLButtonElement | null>(null);
+  useExitMotion(ref, 'lift');
+  return (
+    <button
+      ref={ref}
+      type="button"
+      data-search-clear=""
+      onClick={onClear}
+      className="btn-press -me-2 grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2"
+      style={{ outlineColor: 'var(--color-ios-brand)' }}
+      aria-label={label}
+    >
+      <Glyph name="x" size={14} style={{ color: 'var(--color-ios-ink-2)' }} />
+    </button>
+  );
+}
+
+/** Le voile d'une fenêtre centrée est le `<dialog>` lui-même, hors de sa boîte ; un plein écran n'en laisse aucun. */
+const isOnVeil = (event: MouseEvent<HTMLDialogElement>): boolean => {
+  if (event.target !== event.currentTarget) return false;
+  const box = event.currentTarget.getBoundingClientRect();
+  return event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom;
+};
+
 export default function GlobalSearchScreen({
   initialQuery,
   initialTab,
   onClose,
+  onPlace = noPlace,
   leaving = false,
 }: {
   readonly initialQuery: string;
   readonly initialTab: string | null;
   readonly onClose: () => void;
+  readonly onPlace?: (place: SearchPlace) => void;
   readonly leaving?: boolean;
 }) {
   const language = currentInterfaceLanguage();
@@ -235,6 +273,10 @@ export default function GlobalSearchScreen({
   const panelId = useId();
   const short = query.trim().length < 2;
   const TabPanel = TAB_PANEL[tab];
+  const settled = useSettled(query, PLACE_SETTLE_MS);
+  useEffect(() => {
+    if (!leaving) onPlace({ query: settled, tab });
+  }, [settled, tab, leaving, onPlace]);
   const clearQuery = () => {
     setQuery('');
     input.current?.focus();
@@ -253,9 +295,17 @@ export default function GlobalSearchScreen({
   };
   const remember = () => keep(rememberRecentSearch(recent, query));
   const rememberOnOpen = (event: MouseEvent<HTMLDivElement>) => {
-    if (event.target instanceof Element && event.target.closest('a') !== null) remember();
+    if (event.target instanceof Element && event.target.closest('a') !== null) {
+      remember();
+      onPlace({ query, tab });
+    }
   };
   const dialog = useCoverDialog(leaving);
+  /* Le catalogue arrive après le dialogue, qui a pris le focus faute de champ : le champ le reprend, sans l'ôter à qui
+     l'aurait déjà ailleurs. */
+  useLayoutEffect(() => {
+    if (ready && document.activeElement === dialog.current) input.current?.focus();
+  }, [ready, dialog]);
   const onCancel = (event: SyntheticEvent<HTMLDialogElement>) => {
     event.preventDefault();
     onClose();
@@ -264,7 +314,11 @@ export default function GlobalSearchScreen({
     ref: dialog,
     'data-global-search': '',
     onCancel,
-    className: 'fixed inset-0 m-0 size-full max-h-none max-w-none overflow-hidden border-0 p-0 pt-safe backdrop:bg-transparent open:flex open:flex-col',
+    onClick: (event: MouseEvent<HTMLDialogElement>) => {
+      if (isOnVeil(event)) onClose();
+    },
+    className:
+      'fixed inset-0 m-0 size-full max-h-none max-w-none overflow-hidden border-0 p-0 pt-safe backdrop:bg-transparent open:flex open:flex-col md:m-auto md:w-[min(40rem,calc(100%-4rem))] md:h-[min(85dvh,calc(100%-4rem))] md:rounded-card md:pt-0 md:backdrop:bg-veil',
     ...layerMotion(false, {
       '--layer-shift': '0 24px',
       '--safe-top': 'env(safe-area-inset-top, 0px)',
@@ -285,7 +339,7 @@ export default function GlobalSearchScreen({
           data={{ 'data-global-search-close': '' }}
         />
         <label
-          className="field-box glass-card flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-chip px-3 focus-within:outline-2 focus-within:outline-offset-2"
+          className="field-box glass-card relative flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-chip px-3 focus-within:outline-2 focus-within:outline-offset-2"
           style={{ outlineColor: 'var(--color-ios-brand)' }}
         >
           <Glyph name="magnifyingGlass" size={16} style={{ color: 'var(--color-ios-ink-2)' }} />
@@ -301,17 +355,7 @@ export default function GlobalSearchScreen({
             className="min-w-0 flex-1 bg-transparent text-body outline-none [&::-webkit-search-cancel-button]:appearance-none"
             style={{ color: 'var(--color-ios-ink)' }}
           />
-          {query ? (
-            <button
-              type="button"
-              onClick={clearQuery}
-              className="btn-press -me-2 grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2"
-              style={{ outlineColor: 'var(--color-ios-brand)' }}
-              aria-label={globalSearchText(language, 'search.clear')}
-            >
-              <Glyph name="x" size={14} style={{ color: 'var(--color-ios-ink-2)' }} />
-            </button>
-          ) : null}
+          <ExitPresence scope="clear">{query ? <ClearQuery key="clear" label={globalSearchText(language, 'search.clear')} onClear={clearQuery} /> : null}</ExitPresence>
         </label>
       </header>
       <div className="shrink-0 px-3 pb-2">
