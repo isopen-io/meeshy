@@ -6,7 +6,7 @@ import { createHttpTransport } from '@/lib/api/http';
 import { fakeIndexedDb } from '@/lib/share-incoming/idb-double';
 
 import { acrossTabs, type AcrossTabs } from './across-tabs';
-import { idbDeviceRecords, SEND_QUEUE_DB_NAME } from './device-records';
+import { idbDeviceLeases, idbDeviceRecords, SEND_QUEUE_DB_NAME } from './device-records';
 import { createOutboxDurability } from './outbox-durability';
 import { eraseStoredOutbox, outboxRecordKey, readStoredOutbox } from './outbox-records';
 import { createOutboxStore } from './outbox-store';
@@ -18,16 +18,23 @@ import { performSend, type SendDeps } from './perform-send';
  */
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** `navigator.locks` : un nom à la fois, partagé par les onglets. */
+/** `navigator.locks` : un nom à la fois, partagé par les onglets ; le navigateur rend ceux d'un onglet qui meurt (`die`). */
 function browserLocks() {
-  const held = new Set<string>();
-  return {
-    request: async (name: string, _options: unknown, callback: (lock: unknown) => Promise<boolean>): Promise<boolean> => {
-      if (held.has(name)) return callback(null);
-      held.add(name);
-      return callback({ name }).finally(() => held.delete(name));
-    },
+  const held = new Map<string, symbol>();
+  const tabLocks = () => {
+    const owner = Symbol('onglet');
+    return {
+      request: async (name: string, _options: unknown, callback: (lock: unknown) => Promise<boolean>): Promise<boolean> => {
+        if (held.has(name)) return callback(null);
+        held.set(name, owner);
+        return callback({ name }).finally(() => {
+          if (held.get(name) === owner) held.delete(name);
+        });
+      },
+      die: () => [...held].forEach(([name, holder]) => (holder === owner ? held.delete(name) : false)),
+    };
   };
+  return { ...tabLocks(), tabLocks };
 }
 
 function browser(options: { readonly acrossTabs?: AcrossTabs } = {}) {
@@ -37,26 +44,33 @@ function browser(options: { readonly acrossTabs?: AcrossTabs } = {}) {
   const sent: string[] = [];
   const thread: string[] = [];
   const scheduled: (() => void)[] = [];
-  const fetchImpl = (async (_input: unknown, init?: RequestInit) => {
+  const delays: number[] = [];
+  const fetchImplOf = (dead: { value: boolean }) => (async (_input: unknown, init?: RequestInit) => {
     const body = JSON.parse(String(init?.body)) as { readonly content: string; readonly clientMessageId: string };
     sent.push(body.content);
     await pause(body.content.startsWith('lent') ? 60 : net.answersIn);
+    if (dead.value) return new Promise<Response>(() => undefined);
     if (!thread.includes(body.content)) thread.push(body.content);
     return new Response(JSON.stringify({ success: true, data: { id: `srv-${sent.length}`, clientMessageId: body.clientMessageId, conversationId: 'c', senderId: 'ada', createdAt: '2026-12-30T10:00:00.000Z' } }), { status: 200 });
   }) as unknown as typeof fetch;
-  const tab = () => {
+  const tab = (own: { readonly acrossTabs?: AcrossTabs } = {}) => {
+    const dead = { value: false };
+    const fetchImpl = fetchImplOf(dead);
     const outbox = createOutboxStore();
     const queryClient = new QueryClient();
     const deps = (): SendDeps => ({ source: 'gateway', transport: createHttpTransport({ base: '', fetchImpl }), queryClient, outbox, online: net.online });
-    const durability = createOutboxDurability({ outbox, records, activeViewer: () => 'ada', deps, schedule: (work) => void scheduled.push(work), ...options });
+    const durability = createOutboxDurability({ outbox, records, activeViewer: () => 'ada', deps, schedule: (work, ms) => {
+      scheduled.push(work);
+      delays.push(ms);
+    }, acrossTabs: acrossTabs({ locks: null, leases: idbDeviceLeases(idb.factory), now: () => Date.now() }), ...options, ...own });
     const send = async (content: string, at?: number) => {
       await performSend({ conversationId: 'c', draft: { content, originalLanguage: 'fr' }, viewerId: 'ada', deps: { ...deps(), ...(at === undefined ? {} : { now: () => at }) } });
       await durability.settled();
     };
-    return { outbox, durability, send };
+    return { outbox, durability, send, dies: () => void (dead.value = true) };
   };
   const waiting = async () => ((await readStoredOutbox(records, 'ada'))?.['c'] ?? []).map((entry) => entry.message.content).sort();
-  return { idb, records, net, sent, thread, scheduled, tab, waiting };
+  return { idb, records, net, sent, thread, scheduled, delays, tab, waiting };
 }
 
 describe('deux onglets, une file', () => {
@@ -225,6 +239,96 @@ describe('un premier envoi en vol dans un autre onglet', () => {
     expect(w.sent).toEqual(['lent, en vol', 'lent, en vol']);
     await sending;
   });
+});
+
+describe('la page se recharge pendant un premier envoi (#8682)', () => {
+  test('le message repart aussitôt, et passe avant celui qu’on écrit ensuite', async () => {
+    const w = browser();
+    const locks = browserLocks();
+    const before = locks.tabLocks();
+    const old = w.tab({ acrossTabs: acrossTabs({ locks: before }) });
+    await old.durability.start();
+    w.net.online = true;
+    w.net.answersIn = 5;
+    void old.send('le premier');
+    await pause(2);
+    old.dies();
+    before.die();
+    const page = w.tab({ acrossTabs: acrossTabs({ locks: locks.tabLocks() }) });
+    await page.durability.start();
+    expect(w.sent).toEqual(['le premier', 'le premier']);
+    await page.send('le second');
+    expect(w.thread).toEqual(['le premier', 'le second']);
+    expect(w.scheduled).toEqual([]);
+  });
+
+  test('l’autre onglet, déjà ouvert, le reprend aussi dès que le premier est mort — jamais tant qu’il vit', async () => {
+    const w = browser();
+    const locks = browserLocks();
+    const first = locks.tabLocks();
+    const one = w.tab({ acrossTabs: acrossTabs({ locks: first }) });
+    const two = w.tab({ acrossTabs: acrossTabs({ locks: locks.tabLocks() }) });
+    await one.durability.start();
+    await two.durability.start();
+    w.net.online = true;
+    void one.send('lent, en vol');
+    await pause(10);
+    const real = Date.now;
+    Date.now = () => real() + 400_000;
+    try {
+      await two.durability.flush();
+      expect(w.sent).toEqual(['lent, en vol']);
+      one.dies();
+      first.die();
+      await two.durability.flush();
+      expect(w.sent).toEqual(['lent, en vol', 'lent, en vol']);
+    } finally {
+      Date.now = real;
+    }
+  });
+
+  test('sans Web Locks, la relance n’attend pas plus que le bail de l’onglet mort', async () => {
+    const w = browser();
+    const old = w.tab();
+    await old.durability.start();
+    w.net.online = true;
+    void old.send('lent, laissé');
+    await pause(10);
+    old.dies();
+    const page = w.tab();
+    await page.durability.start();
+    const real = Date.now;
+    let ahead = 0;
+    Date.now = () => real() + ahead;
+    try {
+      for (let turn = 0; turn < 6 && w.sent.length < 2; turn += 1) {
+        ahead += w.delays.shift() ?? 0;
+        w.scheduled.shift()?.();
+        await pause(20);
+      }
+    } finally {
+      Date.now = real;
+    }
+    expect(w.sent).toEqual(['lent, laissé', 'lent, laissé']);
+    expect(ahead).toBeLessThanOrEqual(182_000);
+  });
+});
+
+test('dans un même onglet, ce qui attend derrière un message en vol part après lui (#8682)', async () => {
+  const w = browser();
+  const one = w.tab();
+  await one.durability.start();
+  w.net.online = true;
+  const sending = one.send('lent, le premier');
+  await pause(10);
+  w.net.online = false;
+  await one.send('le second');
+  w.net.online = true;
+  await one.durability.flush();
+  expect(w.sent).toEqual(['lent, le premier']);
+  await sending;
+  await pause(60);
+  expect(w.thread).toEqual(['lent, le premier', 'le second']);
 });
 
 test('appareil plein : l’ancienne liste d’un compte part avec lui, ses envois déjà repris compris', async () => {

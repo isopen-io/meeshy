@@ -9,8 +9,8 @@ const defaultSchedule: Schedule = (work, ms) => {
 };
 
 export type RetryLater = {
-  /** Une seule relance armée à la fois ; chacune attend plus que la précédente. */
-  readonly arm: () => void;
+  /** Une seule relance armée à la fois ; chacune attend plus que la précédente, sans dépasser `atMost`. */
+  readonly arm: (atMost?: number) => void;
   /** Plus rien n'attend : la prochaine relance repart du délai le plus court. */
   readonly calm: () => void;
 };
@@ -19,9 +19,9 @@ export function retryLater(work: () => void, schedule: Schedule = defaultSchedul
   let attempt = 0;
   let armed = false;
   return {
-    arm: () => {
+    arm: (atMost = Number.POSITIVE_INFINITY) => {
       if (armed) return;
-      const delay = SEND_RETRY_DELAYS_MS[Math.min(attempt, SEND_RETRY_DELAYS_MS.length - 1)] ?? 300_000;
+      const delay = Math.min(atMost, SEND_RETRY_DELAYS_MS[Math.min(attempt, SEND_RETRY_DELAYS_MS.length - 1)] ?? 300_000);
       attempt += 1;
       armed = true;
       schedule(() => {

@@ -182,10 +182,15 @@ const stillCutOff = (outbox: StoreApi<OutboxState>, conversationId: string, clie
   return entry !== undefined && neverReachedServer(entry);
 };
 
-/** Un onglet l'envoie en ce moment ; passé le délai d'un bail, il est tenu pour mort. */
-const inFlight = (entry: OutboxEntry): boolean => entry.delivery === 'pending' && Date.now() - entry.startedAt < LEASE_MS;
+const isPending = (entry: OutboxEntry): boolean => entry.delivery === 'pending';
 
-const NONE_HELD: ReadonlySet<string> = new Set();
+const lockOf = (clientMessageId: string): string => `meeshy.outbox:${clientMessageId}`;
+
+/** Ce que d'autres onglets envoient ; `leaseEndsIn` : sans Web Locks, le bail d'un onglet mort finit au plus tard là. */
+type Elsewhere = { readonly ids: ReadonlySet<string>; readonly conversations: ReadonlySet<string>; readonly leaseEndsIn: number };
+const NOWHERE_ELSE: Elsewhere = { ids: new Set(), conversations: new Set(), leaseEndsIn: Number.POSITIVE_INFINITY };
+/** Le bail se prend juste après l'horloge de l'envoi. */
+const LEASE_MARGIN_MS = 1_000;
 
 const isThreadKey = (key: readonly unknown[]): boolean => key[0] === 'conversations' && key[2] === 'messages';
 
@@ -270,6 +275,7 @@ export function createOutboxDurability(params: {
   let replaying: { readonly owner: SendDeps['owner']; readonly done: Promise<void> } | null = null;
   let following: (() => void) | null = null;
   let playedElsewhere = false;
+  let behindOwn = false;
   const later = retryLater(() => void flush(), params.schedule);
   const holding = (): string | null => held?.viewerId ?? null;
 
@@ -277,28 +283,39 @@ export function createOutboxDurability(params: {
     writing = writing.then(work).catch(() => undefined);
   };
 
-  /** Les tentatives de CET onglet, à leur horloge : le compte revenu, sa ligne « en vol » n'est celle de personne d'autre. */
-  const attempted = new Map<string, ReadonlyMap<string, number>>();
-  const remember = (viewerId: string, state: OutboxState): void => {
-    const before = attempted.get(viewerId);
-    const now = new Map(
-      Object.values(state.entries).flatMap((entries) =>
-        entries.flatMap(({ message: { clientMessageId }, delivery, startedAt }) => {
-          const at = delivery === 'pending' ? startedAt : before?.get(clientMessageId);
-          return at === undefined ? [] : [[clientMessageId, at] as const];
-        }),
-      ),
-    );
-    if (now.size === 0) attempted.delete(viewerId);
-    else attempted.set(viewerId, now);
-  };
-
   const follow = (state: OutboxState): void => {
     if (held === null || held.viewerId !== activeViewer()) return;
-    remember(held.viewerId, state);
     held.follow(sendsOf(state, mayPersist)).forEach(write);
   };
   outbox.subscribe(follow);
+
+  /**
+   * UN ENVOI TIENT SON VERROU DÈS LE PREMIER ENVOI (#8682) — du geste jusqu'à ce que sa ligne soit à jour sur l'appareil.
+   * Une ligne « en vol » dont le verrou est libre est donc celle d'un onglet mort ou rechargé : elle repart aussitôt. Ce
+   * que le rejeu joue tient déjà le sien (`replayed`).
+   */
+  const replayed = new Set<string>();
+  const flying = new Map<string, { readonly land: () => void; readonly done: Promise<void> }>();
+  const hold = (id: string): void => {
+    let land = (): void => undefined;
+    const release = new Promise<void>((resolve) => (land = resolve)).then(() => within(writing, undefined));
+    const done = exclusively(lockOf(id), () => release)
+      .then((held) => (held ? undefined : release), () => release)
+      .then(() => {
+        flying.delete(id);
+        holdFlying(outbox.getState());
+        if (!behindOwn) return;
+        behindOwn = false;
+        void (replaying?.done ?? Promise.resolve()).then(flush);
+      });
+    flying.set(id, { land, done });
+  };
+  const holdFlying = (state: OutboxState): void => {
+    const pending = new Set(Object.values(state.entries).flatMap((entries) => entries.filter(isPending).map(({ message }) => message.clientMessageId)));
+    flying.forEach(({ land }, id) => (pending.has(id) ? undefined : land()));
+    pending.forEach((id) => (flying.has(id) || replayed.has(id) ? undefined : hold(id)));
+  };
+  outbox.subscribe(holdFlying);
 
   /** Ce qui vient d'être relu entre en mémoire sans se réécrire. */
   const adopt = (reading: OutboxFollower, stored: StoredOutbox | undefined): void => {
@@ -310,22 +327,30 @@ export function createOutboxDurability(params: {
     if (threads !== undefined) settleCached(outbox, threads);
   };
 
-  /** Les conversations dont un autre onglet envoie un message en ce moment : leur suite l'attend, l'ordre du fil en dépend. */
-  const isElsewhere = (entry: OutboxEntry): boolean => inFlight(entry) && attempted.get(activeViewer() ?? '')?.get(entry.message.clientMessageId) !== entry.startedAt;
-  const heldElsewhere = (stored: StoredOutbox | undefined): ReadonlySet<string> =>
-    new Set(Object.entries(stored ?? {}).flatMap(([id, rows]) => (rows.some(isElsewhere) ? [id] : [])));
+  /** Les envois qu'un autre onglet joue en ce moment : leur conversation les attend, l'ordre du fil en dépend. */
+  const playedByOthers = async (stored: StoredOutbox | undefined): Promise<Elsewhere> => {
+    const pending = Object.entries(stored ?? {}).flatMap(([conversationId, rows]) => rows.filter((entry) => isPending(entry) && !flying.has(entry.message.clientMessageId)).map((entry) => ({ conversationId, entry })));
+    const free = await Promise.all(pending.map(({ entry }) => exclusively(lockOf(entry.message.clientMessageId), async () => undefined).catch(() => true)));
+    const taken = pending.filter((_send, index) => free[index] === false);
+    return {
+      ids: new Set(taken.map(({ entry }) => entry.message.clientMessageId)),
+      conversations: new Set(taken.map(({ conversationId }) => conversationId)),
+      leaseEndsIn: Math.min(...taken.map(({ entry }) => entry.startedAt + LEASE_MS - Date.now()).filter((left) => left > 0)) + LEASE_MARGIN_MS,
+    };
+  };
 
   /* Un onglet fermé a pu laisser un message depuis la dernière lecture (#8682). */
-  const catchUp = async (): Promise<ReadonlySet<string>> => {
+  const catchUp = async (): Promise<Elsewhere> => {
     const reading = held;
-    if (reading === null) return NONE_HELD;
+    if (reading === null) return NOWHERE_ELSE;
     await within(writing, undefined);
     const stored = await within(reading.load(), undefined);
-    if (stored === undefined || held !== reading || activeViewer() !== reading.viewerId) return NONE_HELD;
-    const elsewhere = heldElsewhere(stored);
+    if (stored === undefined || held !== reading || activeViewer() !== reading.viewerId) return NOWHERE_ELSE;
+    const elsewhere = await playedByOthers(stored);
+    if (held !== reading || activeViewer() !== reading.viewerId) return NOWHERE_ELSE;
     const known = new Set(Object.values(outbox.getState().entries).flatMap((entries) => entries.map(({ message }) => message.clientMessageId)));
     const arrived = Object.entries(stored)
-      .map(([id, rows]) => [id, rows.filter((entry) => !known.has(entry.message.clientMessageId) && !isElsewhere(entry))] as const)
+      .map(([id, rows]) => [id, rows.filter((entry) => !known.has(entry.message.clientMessageId) && !elsewhere.ids.has(entry.message.clientMessageId))] as const)
       .filter(([, rows]) => rows.length > 0);
     if (arrived.length > 0) adopt(reading, Object.fromEntries(arrived));
     return elsewhere;
@@ -334,24 +359,32 @@ export function createOutboxDurability(params: {
   /* Sous son verrou, sa ligne relue. `elsewhere` : un autre onglet le joue, et la suite de SA conversation l'attend. */
   const replayOne = async (conversationId: string, clientMessageId: string, deps: SendDeps): Promise<'next' | 'stop' | 'elsewhere'> => {
     const turn = { goesOn: true };
-    const played = await exclusively(`meeshy.outbox:${clientMessageId}`, async () => {
+    await flying.get(clientMessageId)?.done;
+    replayed.add(clientMessageId);
+    const played = await exclusively(lockOf(clientMessageId), async () => {
       if (held !== null && !(await within(held.holds(clientMessageId), true))) {
         outbox.getState().discard(conversationId, clientMessageId);
         return;
       }
       turn.goesOn = (await whileHeld(retrySend({ conversationId, clientMessageId, deps }), deps.owner)) && !stillCutOff(outbox, conversationId, clientMessageId);
       await within(writing, undefined);
-    });
+    }).finally(() => replayed.delete(clientMessageId));
     if (!turn.goesOn) return 'stop';
     return played ? 'next' : 'elsewhere';
   };
 
   /* La réponse d'un compte parti ne se règle jamais : son rejeu finit avec lui, et la suite lui reste (#8682). */
-  const replay = async (owner: SendDeps['owner'], elsewhere: ReadonlySet<string>): Promise<void> => {
-    const waiting = new Set(elsewhere);
-    if (elsewhere.size > 0) playedElsewhere = true;
+  const replay = async (owner: SendDeps['owner'], elsewhere: Elsewhere): Promise<void> => {
+    const waiting = new Set(elsewhere.conversations);
+    if (waiting.size > 0) playedElsewhere = true;
     for (const { conversationId, entry } of queuedSendsInOrder(outbox.getState())) {
       if (waiting.has(conversationId)) continue;
+      /* Mon propre envoi, encore en vol, a été écrit avant : la suite part à son atterrissage. */
+      if (outbox.getState().entries[conversationId]?.some((other) => isPending(other) && byComposition(other, entry) < 0) === true) {
+        behindOwn = true;
+        waiting.add(conversationId);
+        continue;
+      }
       const deps = { ...params.deps(), ...(owner === undefined ? {} : { owner }) };
       if (!deps.online || owner?.held() === false) return;
       const outcome = await replayOne(conversationId, entry.message.clientMessageId, deps);
@@ -362,23 +395,27 @@ export function createOutboxDurability(params: {
     }
   };
 
-  const armRetry = (): void => {
-    if (playedElsewhere) later.arm();
+  const armRetry = (atMost: number): void => {
+    if (playedElsewhere) later.arm(atMost);
     else later.calm();
     playedElsewhere = false;
   };
 
-  const play = (read: () => Promise<ReadonlySet<string>>): Promise<void> => {
+  const play = (read: () => Promise<Elsewhere>): Promise<void> => {
     if (replaying !== null && replaying.owner?.held() !== false) return replaying.done;
     const { owner, online } = params.deps();
     if (!online) return Promise.resolve();
+    let leaseEndsIn = Number.POSITIVE_INFINITY;
     const started = {
       owner,
       done: read()
-        .then((elsewhere) => replay(owner, elsewhere))
+        .then((elsewhere) => {
+          leaseEndsIn = elsewhere.leaseEndsIn;
+          return replay(owner, elsewhere);
+        })
         .finally(() => {
           if (replaying === started) replaying = null;
-          armRetry();
+          armRetry(leaseEndsIn);
         }),
     };
     replaying = started;
@@ -402,7 +439,9 @@ export function createOutboxDurability(params: {
     if (activeViewer() !== viewer) return;
     if (holding() === viewer) return flush();
     /* Ce qu'un autre onglet envoie se montre ici, mais ne part pas d'ici : ses pièces seraient téléversées deux fois. */
-    const elsewhere = heldElsewhere(stored);
+    const elsewhere = await playedByOthers(stored);
+    if (activeViewer() !== viewer) return;
+    if (holding() === viewer) return flush();
     adopt(reading, stored);
     return nothingQueued() ? undefined : play(async () => elsewhere);
   };
