@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { afterAll, describe, expect, test } from 'bun:test';
 
 import { typingStore, typistsOf } from '@/lib/api/typing-store';
 import { pillTypingArmed } from '@/lib/view/pill-armed';
@@ -15,6 +15,9 @@ import { pillTypingArmed } from '@/lib/view/pill-armed';
  * `presence-isolation.ts:42-50`) doit donc éteindre `byConversation` ET le
  * portillon, sans que ce fichier — ni aucun autre — ait à nettoyer chez lui.
  */
+const { byConversation } = typingStore.getState();
+afterAll(() => typingStore.setState({ byConversation }));
+
 describe('la frappe ne traverse pas les témoins (#18596)', () => {
   test('un témoin fait `start` et prouve la frappe visible', () => {
     const now = 1_000;

@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test';
+import { afterAll, describe, expect, test } from 'bun:test';
 
 import { callStore, type ActiveCall } from '@/lib/calls/call-store';
 
@@ -43,6 +43,9 @@ const call: ActiveCall = {
   initiatorId: null,
   invitedBy: null,
 };
+
+const { call: callBefore, waiting, notice, feedback } = callStore.getState();
+afterAll(() => callStore.setState({ call: callBefore, waiting, notice, feedback }));
 
 describe('l’état d’appel ne traverse pas les témoins (#18596)', () => {
   test('un témoin pose un appel, un waiting, un notice et un feedback', () => {
