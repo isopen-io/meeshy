@@ -143,4 +143,27 @@ final class BoundedLaneTests: XCTestCase {
         XCTAssertEqual(trace.peak, 2)
         XCTAssertEqual(trace.started, Array(0..<6))
     }
+
+    /// Des places qui se libèrent presque ensemble réveillent les suivants un par un : jamais inversés.
+    func test_run_whenPlacesFreeTogether_startsInOrderOfArrival() async {
+        let lane = BoundedLane(limit: 3)
+        let trace = Trace()
+        var tasks: [Task<Void, Never>] = []
+        for index in 0..<200 {
+            tasks.append(Task { @MainActor in
+                await lane.run {
+                    trace.started.append(index)
+                    trace.running += 1
+                    trace.peak = max(trace.peak, trace.running)
+                    await Task.yield()
+                    trace.running -= 1
+                }
+            })
+            if index.isMultiple(of: 7) { await Task.yield() }
+        }
+        for task in tasks { await task.value }
+
+        XCTAssertEqual(trace.peak, 3)
+        XCTAssertEqual(trace.started, Array(0..<200))
+    }
 }
