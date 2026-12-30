@@ -108,7 +108,8 @@ describe('le scellé suit la hiérarchie de clés existante', () => {
 describe('les dossiers du Kernel', () => {
   it('KEPT est un dossier, jamais une catégorie : les clients livrés ne connaissent que quatre valeurs', () => {
     expect(KERNEL_CATEGORIES).toEqual(['IMAGE', 'VIDEO', 'DOCUMENT', 'AUDIO']);
-    expect(KERNEL_FOLDERS).toEqual(['IMAGE', 'VIDEO', 'DOCUMENT', 'AUDIO', 'KEPT']);
+    expect(KERNEL_FOLDERS).toEqual(['IMAGE', 'VIDEO', 'DOCUMENT', 'AUDIO', 'KEPT', 'KEPT_MESSAGE', 'KEPT_POST', 'KEPT_COMMUNITY']);
+    expect(KERNEL_FOLDERS.filter(isKernelCategory)).toEqual([...KERNEL_CATEGORIES]);
     expect(isKernelFolder(KERNEL_KEPT_FOLDER)).toBe(true);
     expect(isKernelCategory(KERNEL_KEPT_FOLDER)).toBe(false);
     expect(isKernelFolder('toString')).toBe(false);

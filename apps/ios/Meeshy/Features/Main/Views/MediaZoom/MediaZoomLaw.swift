@@ -18,6 +18,7 @@ nonisolated enum MediaZoomLaw {
         case audio = "audio"
         case place = "place"
         case publication = "publication-card"
+        case kernel = "kernel-media"
     }
 
     static func id(_ surface: Surface, _ piece: String) -> String {

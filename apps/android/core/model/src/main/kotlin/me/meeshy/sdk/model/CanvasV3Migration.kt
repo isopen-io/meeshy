@@ -29,8 +29,8 @@ import kotlinx.serialization.json.put
  */
 public object CanvasV3Migration {
 
-    /** Le plafond du contrat (`scenes.min(1).max(10)`), tenu AVANT le fil. */
-    public const val MAX_SCENES: Int = 10
+    /** Le plafond du contrat (`CANVAS_SCENES_MAX`), tenu AVANT le fil. */
+    public const val MAX_SCENES: Int = MAX_POST_MEDIA
 
     private const val SCENE_ASPECT = 9.0 / 16.0
     private const val BAND_TOP_Y = 0.08

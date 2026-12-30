@@ -1,13 +1,11 @@
-import AVKit
 import MeeshySDK
 import MeeshyUI
 import PDFKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// N10 — visionneuse : image, vidéo, audio, PDF, texte, et la liste d'un zip. Rien n'est écrit en
-/// clair sur le disque : la vidéo et l'audio sont servis depuis la mémoire
-/// par un chargeur de ressources AVFoundation. En mode choisir (#23117), c'est
+/// N10 — la visionneuse des documents : PDF, texte, et la liste d'un zip. Photos, vidéos et sons s'ouvrent dans
+/// `KernelGalleryView`. Rien n'est écrit en clair sur le disque. En mode choisir (#23117), c'est
 /// l'aperçu : « Envoyer » part sans confirmation (#23822) et remet le contenu
 /// déjà déchiffré, que l'envoi ne relit pas.
 struct KernelViewerView: View {
@@ -133,7 +131,7 @@ struct KernelContentView: View {
         } else if mime.hasPrefix("audio/") {
             KernelSoundPlayer(data: data, manifest: manifest)
         } else if mime.hasPrefix("video/") {
-            KernelMemoryPlayer(data: data, mimeType: mime)
+            KernelHeldVideoPlayer(data: data, mimeType: mime)
         } else if mime.hasPrefix("text/"), let text = String(data: data, encoding: .utf8) {
             ScrollView { Text(text).font(.body.monospaced()).padding() }
         } else if KernelZipListing.mimeTypes.contains(mime), let listing = KernelZipListing(data), !listing.names.isEmpty || !listing.isCut {
@@ -247,30 +245,3 @@ private struct KernelPDFView: UIViewRepresentable {
     }
     func updateUIView(_ uiView: PDFView, context: Context) {}
 }
-
-/// Lecture d'un média depuis la mémoire (schéma d'URL privé + chargeur de ressources).
-private struct KernelMemoryPlayer: View {
-    let data: Data
-    let mimeType: String
-    @State private var player: AVPlayer?
-    @State private var loader: KernelMemoryResourceLoader?
-
-    var body: some View {
-        VideoPlayer(player: player)
-            .onAppear {
-                let loader = KernelMemoryResourceLoader(data: data, mimeType: mimeType)
-                guard let asset = loader.asset(scheme: "kernel-memory") else { return }
-                self.loader = loader
-                let item = AVPlayerItem(asset: asset)
-                MediaPolicyMonitor.shared.adopt(item, role: .watched)
-                PlaybackCoordinator.shared.quietForCover()
-                player = AVPlayer(playerItem: item)
-            }
-            .onDisappear {
-                player?.pause()
-                player = nil
-                loader = nil
-            }
-    }
-}
-

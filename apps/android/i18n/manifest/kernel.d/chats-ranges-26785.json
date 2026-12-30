@@ -6,7 +6,7 @@
       "entries": [
         { "catalog": "app", "iosKey": "kernel.chats.folder", "status": "adopted" },
         { "catalog": "app", "iosKey": "kernel.chats.empty", "status": "adopted" },
-        { "catalog": "app", "iosKey": "kernel.chats.takeOut", "status": "adopted" },
+        { "catalog": "app", "iosKey": "kernel.takeOut", "status": "adopted" },
         { "catalog": "app", "iosKey": "kernel.chats.unread", "status": "adopted" }
       ]
     }

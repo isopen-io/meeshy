@@ -208,8 +208,19 @@ public class KernelService(
         return KernelKeptCreated(out.id, isCommitted = out.state in KEPT_STATES, wrappedDek = out.wrappedDek)
     }
 
-    override suspend fun keptItems(cursor: String?, session: String): KernelKeptPage {
-        val query = listOfNotNull("category" to KernelKept.FOLDER, "limit" to PAGE_SIZE.toString(), cursor?.let { "cursor" to it })
+    override suspend fun ensureSeparateFolder(folder: String, wrappedKey: String, session: String): String? =
+        data(SeparateFolderWire.serializer(), send("POST", KernelRoute.FOLDERS.path(), json = obj("folder" to folder, "wrappedKey" to wrappedKey), session = session)).wrappedKey
+
+    override suspend fun moveKeptItems(items: List<KernelKeptMove>, from: String, to: String, session: String): List<String> {
+        val body = json.encodeToString(MoveBody.serializer(), MoveBody(from, to, items))
+        val out = data(MovedWire.serializer(), send("POST", KernelRoute.ITEMS_MOVE.path(), json = body, session = session))
+        return out.moved + out.already
+    }
+
+    override suspend fun keptItems(cursor: String?, session: String): KernelKeptPage = keptItems(KernelKept.FOLDER, cursor, session)
+
+    override suspend fun keptItems(folder: String, cursor: String?, session: String): KernelKeptPage {
+        val query = listOfNotNull("category" to folder, "limit" to PAGE_SIZE.toString(), cursor?.let { "cursor" to it })
         val page = decode(KeptPageWire.serializer(), send("GET", KernelRoute.ITEMS.path(), query = query, session = session))
         return KernelKeptPage(page.data, page.pagination?.nextCursor)
     }
@@ -374,6 +385,9 @@ public class KernelService(
     @Serializable private data class Pagination(val nextCursor: String? = null)
     @Serializable private data class ItemPageWire(val data: List<KernelItemRow>, val pagination: Pagination? = null)
     @Serializable private data class KeptFolderWire(val wrappedKey: String)
+    @Serializable private data class SeparateFolderWire(val wrappedKey: String? = null)
+    @Serializable private data class MoveBody(val from: String, val to: String, val items: List<KernelKeptMove>)
+    @Serializable private data class MovedWire(val moved: List<String> = emptyList(), val already: List<String> = emptyList())
     @Serializable private data class CreatedKeptWire(val id: String, val state: String? = null, val wrappedDek: String = "")
     @Serializable private data class KeptPageWire(val data: List<KernelKeptRow>, val pagination: Pagination? = null)
     @Serializable private data class CreateKeptBody(val clientItemId: String, val category: String, val encryptedManifest: String, val wrappedDek: String, val cipherSize: Long, val partCount: Int)

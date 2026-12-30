@@ -2,7 +2,7 @@ import { sameBytes, wipe, type Bytes } from './bytes';
 import { kek, ownCategoryWrappingKey, unwrapCategoryKey, unwrapMasterKey, VAULT, wrapCategoryKey, wrapMasterKey } from './kernel-crypto';
 import { KernelCodeNotProven } from './kernel-laws';
 import type { KernelOpaque } from './kernel-opaque';
-import type { KernelCategory, KernelCategoryMode, KernelCodeProof, KernelCodeTrial, KernelTarget } from './kernel-wire';
+import type { KernelCategory, KernelCategoryMode, KernelCodeFolder, KernelCodeProof, KernelCodeTrial, KernelTarget } from './kernel-wire';
 
 /** Efface ces clés, quoi qu'il arrive à l'usage. */
 export async function withKey<T>(key: Bytes, use: (key: Bytes) => Promise<T>): Promise<T> {
@@ -14,7 +14,7 @@ export async function withKey<T>(key: Bytes, use: (key: Bytes) => Promise<T>): P
 }
 
 /** Ce qu'un code protège : la clé maîtresse du coffre, ou celle d'un dossier à code propre. */
-export type KernelCodeDoor = { readonly category: KernelCategory | null; readonly key: Bytes; readonly masterKey: Bytes };
+export type KernelCodeDoor = { readonly category: KernelCodeFolder | null; readonly key: Bytes; readonly masterKey: Bytes };
 
 export const doorTarget = ({ category }: KernelCodeDoor): KernelTarget => category ?? VAULT;
 export const doorMode = ({ category }: KernelCodeDoor): KernelCategoryMode => (category === null ? 'INHERITED' : 'OWN_CODE');
@@ -52,7 +52,7 @@ export async function proveFolders(trial: KernelCodeTrial, keys: ReadonlyMap<Ker
 }
 
 /** Un dossier rend son code propre : sa clé reçue doit s'ouvrir avec la clé maîtresse seule (#26438). */
-export async function proveReturned(trial: KernelCodeTrial, category: KernelCategory, key: Bytes, masterKey: Bytes): Promise<KernelCodeProof> {
+export async function proveReturned(trial: KernelCodeTrial, category: KernelCodeFolder, key: Bytes, masterKey: Bytes): Promise<KernelCodeProof> {
   if (!(await opensTo(unwrapCategoryKey(trial.wrappedKey, masterKey, category), key))) throw new KernelCodeNotProven();
   return { trialToken: trial.trialToken, finishLoginRequest: '' };
 }

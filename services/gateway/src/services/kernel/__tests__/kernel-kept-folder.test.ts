@@ -8,7 +8,7 @@ import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as opaque from '@serenity-kit/opaque';
-import { KERNEL_CATEGORIES, KERNEL_LIMITS } from '@meeshy/shared/types/kernel-kept';
+import { KERNEL_CATEGORIES, KERNEL_KEPT_FOLDERS, KERNEL_LIMITS } from '@meeshy/shared/types/kernel-kept';
 import kernelMeRoutes from '../../../routes/me/kernel';
 import type { KernelSideEffects } from '../KernelVaultService';
 import { serenityKernelOpaqueServer, KERNEL_OPAQUE_SERVER_IDENTIFIER } from '../KernelOpaqueServer';
@@ -134,15 +134,15 @@ describe('un client livré voit le même coffre qu’avant', () => {
   it('la capacité se dit dans les trois états, la même pour tous, sans rien dire des dossiers', async () => {
     const h = await harness();
     const status = async () => (await h.call('GET', '/kernel')).body.data;
-    expect(await status()).toEqual({ state: 'NONE', supportedFolders: ['KEPT'] });
+    expect(await status()).toEqual({ state: 'NONE', supportedFolders: [...KERNEL_KEPT_FOLDERS] });
 
     const session = await h.opened();
     await h.keep(session, 'kept-1');
-    expect(await status()).toMatchObject({ state: 'ACTIVE', supportedFolders: ['KEPT'], folders: [{ folder: 'KEPT', ready: true, itemCount: 1 }] });
+    expect(await status()).toMatchObject({ state: 'ACTIVE', supportedFolders: [...KERNEL_KEPT_FOLDERS], folders: [{ folder: 'KEPT', ready: true, itemCount: 1 }] });
 
     h.prisma.kernelVault.rows.forEach((row) => { row.state = 'DESTROYED'; });
     const destroyed = await status();
-    expect(destroyed.supportedFolders).toEqual(['KEPT']);
+    expect(destroyed.supportedFolders).toEqual([...KERNEL_KEPT_FOLDERS]);
     expect(Object.keys(destroyed).sort()).toEqual(['destroyedAt', 'epoch', 'reason', 'state', 'supportedFolders']);
   });
 

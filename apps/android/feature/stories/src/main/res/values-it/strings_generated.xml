@@ -163,7 +163,7 @@
     <string name="composer_selection_selected_text">Testo selezionato</string>
     <string name="composer_selection_selected_video">Video selezionato</string>
     <string name="composer_slide_rail">Scene della pubblicazione</string>
-    <string name="composer_slide_rail_capReached">Al massimo dieci scene — eliminane una per crearne un\'altra</string>
+    <string name="composer_slide_rail_capReached">Pubblicazione piena — elimina una scena per crearne un\'altra</string>
     <string name="composer_slide_rail_delete">Elimina la scena %1$d</string>
     <string name="composer_slide_rail_position">Scena %1$d di %2$d</string>
     <string name="composer_socle_audience">Pubblico</string>

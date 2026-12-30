@@ -4,6 +4,7 @@ import java.util.Locale
 import me.meeshy.core.kernel.kept.KernelKeptLink
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.vault.KernelKeptSummary
+import me.meeshy.core.kernel.vault.KernelSeparateFolder
 import me.meeshy.core.kernel.vault.KernelPhase
 
 /**
@@ -32,6 +33,14 @@ public enum class KernelHomeChip(public val folder: KernelCategory?) {
 
     /** Le dossier gardé (#26081) : des messages, ou des cartes relues en direct ; jamais des fichiers. */
     public val showsKept: Boolean get() = this == CONVERSATIONS || this == PUBLICATIONS || this == COMMUNITIES
+
+    /** Le genre gardé que cette puce montre, quand il a son propre code (#26896). */
+    public val separate: KernelSeparateFolder? get() = when (this) {
+        CONVERSATIONS -> KernelSeparateFolder.MESSAGES
+        PUBLICATIONS -> KernelSeparateFolder.PUBLICATIONS
+        COMMUNITIES -> KernelSeparateFolder.COMMUNITIES
+        RECENTS, CHATS, IMAGES, VIDEOS, DOCUMENTS, MUSIC, SETTINGS -> null
+    }
 
     public companion object {
         public val scrolling: List<KernelHomeChip> = listOf(RECENTS, CONVERSATIONS, PUBLICATIONS, COMMUNITIES, IMAGES, VIDEOS, DOCUMENTS, MUSIC)

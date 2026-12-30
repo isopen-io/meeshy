@@ -15,34 +15,34 @@ public class KernelCodeNotProven : Exception("kernel code not proven")
 /** Une création ne finit que si CHAQUE clé de dossier reçue s'ouvre avec la clé maîtresse (#26438). */
 internal fun KernelCodeTrial.proveFolders(keys: Map<KernelCategory, ByteArray>, masterKey: ByteArray) {
     val received = categories.orEmpty().associate { it.category to it.wrappedKey }
-    keys.forEach { (category, key) -> if (received[category]?.opensTo(key, category, masterKey) != true) throw KernelCodeNotProven() }
+    keys.forEach { (category, key) -> if (received[category]?.opensTo(key, category.name, masterKey) != true) throw KernelCodeNotProven() }
 }
 
 /** Un dossier rend son code propre : sa clé reçue doit s'ouvrir avec la clé maîtresse seule (#26438). */
-internal fun KernelCodeTrial.proveReturned(category: KernelCategory, key: ByteArray, masterKey: ByteArray): KernelCodeProof {
-    if (!wrappedKey.opensTo(key, category, masterKey)) throw KernelCodeNotProven()
+internal fun KernelCodeTrial.proveReturned(folder: String, key: ByteArray, masterKey: ByteArray): KernelCodeProof {
+    if (!wrappedKey.opensTo(key, folder, masterKey)) throw KernelCodeNotProven()
     return KernelCodeProof(trialToken, finishLoginRequest = "")
 }
 
-private fun String.opensTo(key: ByteArray, category: KernelCategory, masterKey: ByteArray): Boolean =
-    runCatching { KernelCrypto.unwrapCategoryKey(this, masterKey, category.name) }.getOrNull()?.use { MessageDigest.isEqual(it, key) } ?: false
+private fun String.opensTo(key: ByteArray, folder: String, masterKey: ByteArray): Boolean =
+    runCatching { KernelCrypto.unwrapCategoryKey(this, masterKey, folder) }.getOrNull()?.use { MessageDigest.isEqual(it, key) } ?: false
 
 /**
  * Ce qu'un code protège : la clé maîtresse du coffre, ou celle d'un dossier à code propre. Miroir de `KernelCodeDoor`
  * (MeeshySDK). Les clés sont celles de l'appelant, qui les efface.
  */
-internal class KernelCodeDoor private constructor(private val category: KernelCategory?, private val key: ByteArray, private val masterKey: ByteArray) {
+internal class KernelCodeDoor private constructor(private val folder: String?, private val key: ByteArray, private val masterKey: ByteArray) {
 
-    val target: String get() = category?.name ?: VAULT
-    val mode: KernelCategoryMode get() = if (category == null) KernelCategoryMode.INHERITED else KernelCategoryMode.OWN_CODE
+    val target: String get() = folder ?: VAULT
+    val mode: KernelCategoryMode get() = if (folder == null) KernelCategoryMode.INHERITED else KernelCategoryMode.OWN_CODE
 
     fun wrap(exportKey: ByteArray): String = wrapping(exportKey).use {
-        if (category == null) KernelCrypto.wrapMasterKey(key, it) else KernelCrypto.wrapCategoryKey(key, it, category.name)
+        if (folder == null) KernelCrypto.wrapMasterKey(key, it) else KernelCrypto.wrapCategoryKey(key, it, folder)
     }
 
     /** La clé enveloppée rend-elle bien celle que ce code protège ? */
     fun isOpenedBy(exportKey: ByteArray, wrapped: String): Boolean = wrapping(exportKey).use { wrapping ->
-        runCatching { if (category == null) KernelCrypto.unwrapMasterKey(wrapped, wrapping) else KernelCrypto.unwrapCategoryKey(wrapped, wrapping, category.name) }
+        runCatching { if (folder == null) KernelCrypto.unwrapMasterKey(wrapped, wrapping) else KernelCrypto.unwrapCategoryKey(wrapped, wrapping, folder) }
             .getOrNull()?.use { MessageDigest.isEqual(it, key) } ?: false
     }
 
@@ -55,12 +55,15 @@ internal class KernelCodeDoor private constructor(private val category: KernelCa
     }
 
     private fun wrapping(exportKey: ByteArray): ByteArray =
-        if (category == null) KernelCrypto.kek(exportKey, VAULT) else KernelCrypto.ownCategoryWrappingKey(masterKey, exportKey, category.name)
+        if (folder == null) KernelCrypto.kek(exportKey, VAULT) else KernelCrypto.ownCategoryWrappingKey(masterKey, exportKey, folder)
 
     companion object {
         private const val VAULT = "VAULT"
 
         fun vault(masterKey: ByteArray) = KernelCodeDoor(null, masterKey, masterKey)
-        fun category(category: KernelCategory, key: ByteArray, masterKey: ByteArray) = KernelCodeDoor(category, key, masterKey)
+        fun category(category: KernelCategory, key: ByteArray, masterKey: ByteArray) = KernelCodeDoor(category.name, key, masterKey)
+
+        /** Un genre gardé à part (#26896). */
+        fun separate(folder: KernelSeparateFolder, key: ByteArray, masterKey: ByteArray) = KernelCodeDoor(folder.folder, key, masterKey)
     }
 }

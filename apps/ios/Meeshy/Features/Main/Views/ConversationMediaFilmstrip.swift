@@ -130,12 +130,17 @@ struct ConversationMediaFilmstrip: View {
     /// La largeur MESURÉE du conteneur de la galerie (sa colonne, son plein écran), remise par la galerie.
     let containerWidth: CGFloat?
 
+    /// La vignette tenue en mémoire par l'hôte (le Kernel) : une pièce sans adresse n'a rien à demander au réseau.
+    let heldPicture: ((String) -> UIImage?)?
+
     init(
         attachments: [MessageAttachment],
         currentPageID: Binding<String?>,
         accentColor: String,
-        containerWidth: CGFloat? = nil
+        containerWidth: CGFloat? = nil,
+        heldPicture: ((String) -> UIImage?)? = nil
     ) {
+        self.heldPicture = heldPicture
         self.containerWidth = containerWidth
         self.attachments = attachments
         self._currentPageID = currentPageID
@@ -233,6 +238,7 @@ struct ConversationMediaFilmstrip: View {
             isCurrent: attachment.id == currentPageID,
             accentColor: accentColor,
             side: FilmstripMetrics.itemSide,
+            heldPicture: heldPicture?(attachment.id),
             accessibilityLabel: String(
                 format: String(localized: "gallery.position", defaultValue: "Média %1$d sur %2$d", bundle: .main),
                 index + 1,
@@ -275,6 +281,7 @@ private struct FilmstripThumbnail: View, Equatable {
     let isCurrent: Bool
     let accentColor: String
     let side: CGFloat
+    let heldPicture: UIImage?
     let accessibilityLabel: String
     let onTap: () -> Void
 
@@ -287,6 +294,7 @@ private struct FilmstripThumbnail: View, Equatable {
             && lhs.isCurrent == rhs.isCurrent
             && lhs.accentColor == rhs.accentColor
             && lhs.side == rhs.side
+            && lhs.heldPicture === rhs.heldPicture
             && lhs.accessibilityLabel == rhs.accessibilityLabel
     }
 
@@ -302,16 +310,8 @@ private struct FilmstripThumbnail: View, Equatable {
 
     var body: some View {
         CardBounceButton(action: onTap) {
-            ProgressiveCachedImage(
-                thumbHash: attachment.thumbHash,
-                thumbnailUrl: thumbnailURL,
-                fullUrl: thumbnailURL,
-                targetSize: CGSize(width: side, height: side),
-                onFullImageFailure: { isUnavailable = true }
-            ) {
-                Color(hex: attachment.thumbnailColor).opacity(MeeshyOpacity.strong)
-            }
-            .aspectRatio(contentMode: .fill)
+            picture
+                .aspectRatio(contentMode: .fill)
             .frame(width: side, height: side)
             .overlay { unavailableMark }
             .clipShape(shape)
@@ -334,6 +334,24 @@ private struct FilmstripThumbnail: View, Equatable {
             position: accessibilityLabel, isUnavailable: isUnavailable
         ))
         .accessibilityAddTraits(isCurrent ? [.isButton, .isSelected] : .isButton)
+    }
+
+    @ViewBuilder
+    private var picture: some View {
+        if let heldPicture {
+            Image(uiImage: heldPicture).resizable()
+        } else {
+            ProgressiveCachedImage(
+                thumbHash: attachment.thumbHash,
+                thumbnailUrl: thumbnailURL,
+                fullUrl: thumbnailURL,
+                targetSize: CGSize(width: side, height: side),
+                onFullImageFailure: { isUnavailable = true }
+            ) {
+                Color(hex: attachment.thumbnailColor).opacity(MeeshyOpacity.strong)
+                    .overlay { if attachment.type == .audio { Image(systemName: "waveform").foregroundStyle(MeeshyColors.mediaChromeForeground) } }
+            }
+        }
     }
 
     /// Même pictogramme que la page de la visionneuse, sur un fond sombre qui

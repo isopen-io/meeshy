@@ -1643,3 +1643,4 @@ tant que la forme arrive. En audio, aucun relais : le bandeau paraît comme avan
 - [Les gestes d'un média tiennent dans une seule table (2026-12-26, #25206)](decisions/2026-12-26-les-gestes-d-un-media-tiennent-dans-une-seule-table-25206.md)
 - [La rangée plate d'Android applique #25144 : une loi de suite, un rythme par densité, un liseré, des grilles aux ratios (2026-12-26, #26600)](decisions/2026-12-26-la-rangee-plate-d-android-suit-25144-une-loi-de-suite-un-rythme-par-densite-un-lisere-des-grilles-aux-ratios-26600.md)
 - [Les fiches de la carte posent leurs boutons par le kit : K32 dense en rangée, ⋯ en disque K02 (2026-12-26, #26590)](decisions/2026-12-26-les-fiches-de-la-carte-posent-leurs-boutons-par-le-kit-26590.md)
+- [Un genre gardé à part a sa clé dans l'anneau du Kernel, et son propre code (2026-12-30, #26896)](decisions/2026-12-30-un-genre-garde-a-part-a-sa-cle-dans-l-anneau-et-son-code-26896.md)

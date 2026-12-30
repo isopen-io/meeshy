@@ -1,7 +1,11 @@
+import { isKernelCategory, isKernelSeparateFolder } from '@meeshy/shared/types/kernel-kept';
+
 import type { KernelLockInfo } from './kernel-laws';
 import { KERNEL_SHELVES, keptShelfOf, type KernelShelf } from './kernel-kept';
+import { separateOf, shelfOfSeparate } from './kernel-separate-shelves';
 import type { KernelEntry, KernelLibraryState } from './kernel-library';
-import { KERNEL_FOLDER_ORDER, type KernelCategory, type KernelFolder } from './kernel-wire';
+import type { KernelVault } from './kernel-vault';
+import { KERNEL_FOLDER_ORDER, type KernelCategory, type KernelCodeFolder, type KernelFolder } from './kernel-wire';
 
 export type KernelRemaining = { readonly kind: 'destroy'; readonly attempts: number } | { readonly kind: 'pause'; readonly attempts: number; readonly pauseMs: number };
 
@@ -17,10 +21,35 @@ export type KernelTab = 'RECENTS' | KernelShelf | KernelCategory;
 export const isShelf = (tab: KernelTab): tab is KernelShelf => KERNEL_SHELVES.some((shelf) => shelf === tab);
 
 /** Où un élément se range à l'écran : son dossier de médias, ou l'étage de ce qu'on a gardé. */
-export const placeOfEntry = ({ category, kept }: KernelEntry): KernelCategory | KernelShelf => (category !== 'KEPT' ? category : kept === undefined ? 'CONVERSATIONS' : keptShelfOf(kept));
+export const placeOfEntry = ({ category, kept }: KernelEntry): KernelCategory | KernelShelf => {
+  if (isKernelCategory(category)) return category;
+  // Rangé à part, il y reste même illisible : c'est lui qui retient le code de ce dossier.
+  if (isKernelSeparateFolder(category)) return shelfOfSeparate(category);
+  return kept === undefined ? 'CONVERSATIONS' : keptShelfOf(kept);
+};
 
-/** Ce qu'un étage tient, dans l'ordre du coffre. */
-export const keptOn = ({ entries }: KernelLibraryState, shelf: KernelShelf): readonly KernelEntry[] => (entries.KEPT ?? []).filter((entry) => placeOfEntry(entry) === shelf);
+/** Le dossier que cette puce ouvre avec un code à lui ; Récents n'en a pas. */
+export const folderOf = (tab: KernelTab): KernelCodeFolder | null => (tab === 'RECENTS' ? null : isShelf(tab) ? separateOf(tab) : tab);
+
+/** Le dossier dont cette puce demande le code avant de rien montrer ; `null` : elle montre. */
+export function doorOf(vault: Pick<KernelVault, 'mode' | 'isReadable'>, tab: KernelTab): KernelCodeFolder | null {
+  const folder = folderOf(tab);
+  if (folder === null || vault.isReadable(folder)) return null;
+  return isKernelSeparateFolder(folder) && vault.mode(folder) !== 'OWN_CODE' ? null : folder;
+}
+
+/**
+ * Ce qu'un étage tient, du plus récent au plus ancien : son dossier à part s'il en a un, et ce que le dossier commun a encore de
+ * ce genre. Son code pas encore donné, il ne dit rien, pas même ce qu'il y aurait à y ranger.
+ */
+export function keptOn(vault: Pick<KernelVault, 'mode' | 'isReadable'>, { entries }: KernelLibraryState, shelf: KernelShelf): readonly KernelEntry[] {
+  if (doorOf(vault, shelf) !== null) return [];
+  const common = (entries.KEPT ?? []).filter((entry) => placeOfEntry(entry) === shelf);
+  const apart = entries[separateOf(shelf)] ?? [];
+  if (apart.length === 0) return common;
+  const ids = new Set(apart.map(({ id }) => id));
+  return [...apart, ...common.filter(({ id }) => !ids.has(id))].toSorted((a, b) => b.createdAt - a.createdAt);
+}
 
 /** Les puces, dans l'ordre d'iOS (`KernelHomeChip.scrolling`) : Récents, les trois étages si cette passerelle les garde, même vides (#26081), puis les quatre dossiers. */
 export const kernelTabs = (keepsMessages: boolean): readonly KernelTab[] => ['RECENTS', ...(keepsMessages ? KERNEL_SHELVES : []), ...KERNEL_FOLDER_ORDER];

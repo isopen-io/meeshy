@@ -1,5 +1,5 @@
 /**
- * My Kernel — ce que le dossier `KEPT` ajoute au coffre (#26055) : sa clé, et
+ * My Kernel — ce que les dossiers d'éléments gardés ajoutent au coffre (#26055, #26896) : leur clé, et
  * une page d'éléments dont le POIDS est borné. Un message gardé porte tout son
  * corps dans son manifeste scellé (1,4 Mo au plus) : cent lignes lues d’un
  * coup en feraient 140.
@@ -8,13 +8,16 @@ import { createHash } from 'node:crypto';
 import {
   KERNEL_KEPT_FOLDER,
   KERNEL_LIMITS,
+  isKernelKeptFolder,
   type KernelFolder,
+  type KernelKeptFolder,
 } from '@meeshy/shared/types/kernel-kept';
 import type { Prisma } from '@meeshy/shared/prisma/client';
 import type { KernelPrisma } from './kernel-writes';
 
-export type KernelKeptFolder = typeof KERNEL_KEPT_FOLDER;
 export type KernelFolderKey = { readonly folder: KernelKeptFolder; readonly wrappedKey: string };
+/** La clé d'un dossier telle qu'elle sort. `mode` : présent sur un dossier à part seulement ; à code propre, sa clé ne sort qu'à SON ouverture. */
+export type KernelServedFolderKey = { readonly folder: KernelKeptFolder; readonly wrappedKey: string | null; readonly mode?: 'INHERITED' | 'OWN_CODE' };
 
 const SEALED_KEY = /^[A-Za-z0-9_-]{80}$/;
 /** Une clé de 32 octets scellée (nonce 12 + tag 16), base64url sans bourrage : la seule forme que scellent les clients. Tout le reste se refuse à l'entrée. */
@@ -37,25 +40,39 @@ export function readKeptFolderKey(folders: ReadonlyArray<{ folder: string; wrapp
   return isSealedKey(kept.wrappedKey) ? { folder: KERNEL_KEPT_FOLDER, wrappedKey: kept.wrappedKey } : undefined;
 }
 
-type KeyRow = { readonly category: string; readonly wrappedKey: string; readonly epoch: number };
+/** La clé qu'un appareil propose pour un dossier d'éléments gardés, à part ou non ; `null` : dossier inconnu ou clé mal formée. */
+export const readFolderKey = ({ folder, wrappedKey }: { folder: string; wrappedKey: string }): KernelFolderKey | null =>
+  isKernelKeptFolder(folder) && isSealedKey(wrappedKey) ? { folder, wrappedKey } : null;
 
-/** La clé KEPT de l'époque en cours : une clé d'un coffre détruit n'ouvre plus rien. */
-export const keptFolderKeys = (keys: readonly KeyRow[], epoch: number): KernelFolderKey[] =>
-  keys
-    .filter((key) => key.category === KERNEL_KEPT_FOLDER && key.epoch === epoch)
-    .map(({ wrappedKey }) => ({ folder: KERNEL_KEPT_FOLDER, wrappedKey }));
+type KeyRow = { readonly category: string; readonly wrappedKey: string; readonly epoch: number; readonly mode?: string };
+
+/** Les clés de dossier de l'époque en cours : une clé d'un coffre détruit n'ouvre plus rien. */
+export const keptFolderKeys = (keys: readonly KeyRow[], epoch: number): KernelServedFolderKey[] =>
+  keys.flatMap(({ category, wrappedKey, mode, epoch: born }): KernelServedFolderKey[] => {
+    if (!isKernelKeptFolder(category) || born !== epoch) return [];
+    if (category === KERNEL_KEPT_FOLDER) return [{ folder: category, wrappedKey }];
+    return [mode === 'OWN_CODE' ? { folder: category, mode, wrappedKey: null } : { folder: category, mode: 'INHERITED' as const, wrappedKey }];
+  });
+
+/** Ce que l'état dit des dossiers : `KEPT` toujours, un dossier à part seulement s'il existe. */
+export const folderStates = (keys: readonly KeyRow[], epoch: number, itemCountOf: (folder: KernelFolder) => number) => {
+  const served = keptFolderKeys(keys, epoch);
+  const kept = { folder: KERNEL_KEPT_FOLDER, ready: served.some(({ folder }) => folder === KERNEL_KEPT_FOLDER), itemCount: itemCountOf(KERNEL_KEPT_FOLDER) };
+  const apart = served.flatMap(({ folder, mode }) => (mode ? [{ folder, ready: true, itemCount: itemCountOf(folder), mode }] : []));
+  return [kept, ...apart];
+};
 
 const folderKeyId = (place: { vaultId: string; category: string }, epoch: number): string =>
   createHash('sha256').update(`${place.vaultId}:${place.category}:${epoch}`).digest('hex').slice(0, 24);
 
 /**
- * Pose la clé KEPT si elle manque et rend TOUJOURS celle qui est en place :
+ * Pose la clé d'un dossier si elle manque et rend TOUJOURS celle qui est en place :
  * l'écraser perdrait tout le dossier. Son `_id` se déduit du coffre, du
  * dossier et de l'époque : MongoDB en garantit l'unicité même là où l'index
  * `[vaultId, category]` n'a pas été posé (#22266). Entre deux appareils, le
  * perdant relit la clé du gagnant.
  */
-export async function ensureKeptFolderKey(prisma: KernelPrisma, vault: { vaultId: string; epoch: number }, key: KernelFolderKey): Promise<KernelFolderKey> {
+export async function ensureKeptFolderKey(prisma: KernelPrisma, vault: { vaultId: string; epoch: number }, key: KernelFolderKey): Promise<KernelServedFolderKey> {
   const place = { vaultId: vault.vaultId, category: key.folder };
   const current = async () => keptFolderKeys(await prisma.kernelCategoryKey.findMany({ where: place }), vault.epoch)[0];
   const existing = await current();
@@ -63,7 +80,7 @@ export async function ensureKeptFolderKey(prisma: KernelPrisma, vault: { vaultId
   await prisma.kernelCategoryKey.deleteMany({ where: { ...place, epoch: { lt: vault.epoch } } });
   try {
     await prisma.kernelCategoryKey.create({ data: { id: folderKeyId(place, vault.epoch), ...place, mode: 'INHERITED', wrappedKey: key.wrappedKey, epoch: vault.epoch } });
-    return key;
+    return key.folder === KERNEL_KEPT_FOLDER ? key : { ...key, mode: 'INHERITED' };
   } catch (error) {
     const winner = await current();
     if (winner) return winner;
@@ -82,7 +99,7 @@ const MIB = 1024 * 1024;
  * Le poids des manifestes d'une page. Une page de médias ne l'atteint pas avec
  * les vignettes de 256 px des clients livrés : ils la reçoivent entière.
  */
-const pageBudget = (folder: KernelFolder): number => (folder === KERNEL_KEPT_FOLDER ? 2 : 16) * MIB;
+const pageBudget = (folder: KernelFolder): number => (isKernelKeptFolder(folder) ? 2 : 16) * MIB;
 
 const KERNEL_ITEM_SELECT = {
   id: true, clientItemId: true, category: true, cipherSize: true, partCount: true, encryptedManifest: true, wrappedDek: true, createdAt: true,
@@ -124,7 +141,7 @@ export async function kernelItemServed(prisma: KernelPrisma, id: string, deposit
  */
 function rowsWithin(folder: KernelFolder, rows: ReadonlyArray<{ manifestBytes: number | null }>): number {
   const budget = pageBudget(folder);
-  const unweighed = folder === KERNEL_KEPT_FOLDER ? KERNEL_LIMITS.maxSealedManifestBytes : 0;
+  const unweighed = isKernelKeptFolder(folder) ? KERNEL_LIMITS.maxSealedManifestBytes : 0;
   const totals = rows.reduce<number[]>((sums, row) => [...sums, (sums.at(-1) ?? 0) + (row.manifestBytes ?? unweighed)], []);
   return Math.max(1, totals.filter((total) => total <= budget).length);
 }

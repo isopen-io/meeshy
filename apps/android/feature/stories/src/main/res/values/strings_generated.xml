@@ -163,7 +163,7 @@
     <string name="composer_selection_selected_text">Text selected</string>
     <string name="composer_selection_selected_video">Video selected</string>
     <string name="composer_slide_rail">Publication scenes</string>
-    <string name="composer_slide_rail_capReached">Ten scenes at most — delete one to create another</string>
+    <string name="composer_slide_rail_capReached">This post is full — delete a scene to create another</string>
     <string name="composer_slide_rail_delete">Delete scene %1$d</string>
     <string name="composer_slide_rail_position">Scene %1$d of %2$d</string>
     <string name="composer_socle_audience">Audience</string>

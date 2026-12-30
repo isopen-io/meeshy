@@ -561,8 +561,15 @@ export function isPostMediaUploadContext(context: unknown): context is PostMedia
  * Historiquement recopié en dur : `.max(10)` × 2 côté gateway (création,
  * édition), `MEDIA_LIMIT = 10` × 2 côté web (`ComposerDocumentSurface`,
  * `PostComposer`) — cinq copies qu'aucun site ne tenait ensemble.
+ *
+ * Ce n'est plus un plafond de produit (directive porteur 2026-12-30, #26893) :
+ * on choisit autant de médias qu'on veut, la borne technique d'un message
+ * protège seule le serveur, et une publication tient la même.
+ *
+ * Miroirs : `PostMediaLimits.swift`, `PostMediaLimits.kt`, et
+ * `CANVAS_SCENES_MAX` (`canvas-v3.ts`) pour le nombre de scènes.
  */
-export const MAX_POST_MEDIA = 10;
+export const MAX_POST_MEDIA = MAX_ATTACHMENTS_PER_MESSAGE;
 
 export const MAX_CONCURRENT_UPLOADS = 3;
 

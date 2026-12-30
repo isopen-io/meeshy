@@ -69,7 +69,7 @@ const ar = {
   'sendSheet.blocked.ok': 'فهمت',
   'sendSheet.withheld.singlePhoto': 'صورة واحدة لا تصنع مقطع ريل.',
   'sendSheet.withheld.notAReel': 'هذا المحتوى لا يصنع مقطع ريل.',
-  'sendSheet.withheld.tooMany': 'يحمل المنشور 10 وسائط على الأكثر.',
+  'sendSheet.withheld.tooMany': 'وسائط كثيرة جدًا لمنشور واحد.',
   'sendSheet.withheld.flame': 'الشعلة لا تُنشر ولا تُحفظ ولا تُنسخ.',
   'sendSheet.withheld.blurred': 'يُعاد توجيه المحتوى المموّه مع تمويهه، ولا يغادر شيء آخر.',
   'sendSheet.withheld.encrypted': 'الرسالة المشفّرة لا تُنشر.',

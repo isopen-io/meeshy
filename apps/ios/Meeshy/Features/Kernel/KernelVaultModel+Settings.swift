@@ -9,35 +9,47 @@ extension KernelVaultModel {
     /// Nouveau code du coffre : nouvel enregistrement OPAQUE, MK ré-enveloppée.
     /// Aucun fichier n'est rechiffré.
     func changeVaultCode(to code: String, kind: KernelCodeKind? = nil) async -> Bool {
-        await reRegister(code, kind: kind, reason: "code-changed") { .vault(masterKey: $0) }
+        await setCode(code, kind: kind, reason: "code-changed") { .vault(masterKey: $0) }
     }
 
     /// Active (ou change) le code propre d'une catégorie : sa clé est
     /// ré-enveloppée sous HKDF(MK ‖ export_key de la catégorie). Le code peut
     /// être identique à celui du Kernel : il garde son propre enregistrement.
     func setOwnCode(_ code: String, for category: KernelCategory) async -> Bool {
-        await reRegister(code, reason: "category-code-changed") { .category(category, key: try self.key(for: category), masterKey: $0) }
+        await setCode(code, reason: "category-code-changed") { .category(category, key: try self.key(for: category), masterKey: $0) }
     }
 
-    /// Retire le code propre : la catégorie hérite de nouveau du code du Kernel. La clé reçue par la passerelle se
-    /// rouvre AVANT de remplacer l'ancienne (#26438).
+    /// Retire le code propre : la catégorie hérite de nouveau du code du Kernel.
     func removeOwnCode(for category: KernelCategory) async -> Bool {
+        await removeOwnCode(of: .media(category)) { try self.key(for: category) }
+    }
+
+    func removeOwnCode(of folder: KernelFolderDoor, key: () throws -> SymmetricKey) async -> Bool {
+        await post(reason: "category-code-changed") { mk, token in
+            try await .inherited(folder: folder.target, key: try key(), masterKey: mk, session: token, service: self.service)
+        }
+    }
+
+    /// `door` : ce que ce code ouvre, sous la clé maîtresse en mémoire.
+    func setCode(_ code: String, kind: KernelCodeKind? = nil, reason: String, door: (SymmetricKey) throws -> KernelCodeDoor) async -> Bool {
+        guard let opaque else { return false }
+        return await post(reason: reason) { mk, token in
+            try await .own(code, kind: kind, door: try door(mk), session: token, service: self.service, opaque: opaque)
+        }
+    }
+
+    /// Un code ne se pose qu'une fois prouvé (#26067, #26438) ; sinon l'ancien reste.
+    private func post(reason: String, prove: (SymmetricKey, String) async throws -> KernelProvenCode?) async -> Bool {
         isWorking = true
         defer { isWorking = false }
         var sentAt: Int?
         do {
-            guard let mk = masterKeyIfOpen else { throw KernelServiceError.sessionRequired }
-            let folderKey = try key(for: category)
-            let wrapped = try KernelCrypto.wrapCategoryKey(folderKey, with: mk, category: category.rawValue)
             let token = try session()
             sentAt = epoch
-            let trial = try await service.codeTrial(target: category.rawValue, mode: .inherited, registrationRecord: "", wrappedKey: wrapped,
-                                                    startLoginRequest: "", session: token)
-            let proof = try trial?.proveReturned(category, key: folderKey, masterKey: mk)
+            guard let mk = masterKeyIfOpen else { throw KernelServiceError.sessionRequired }
+            guard let proven = try await prove(mk, token) else { return false }
             guard isOpen else { throw KernelServiceError.sessionRequired }
-            try await withOwnEcho("category-code-changed") { origin in
-                _ = try await self.service.codeFinish(target: category.rawValue, mode: .inherited, registrationRecord: nil, wrappedKey: wrapped, session: token, origin: origin, proof: proof, codeKind: nil)
-            }
+            try await withOwnEcho(reason) { try await proven.post(session: token, origin: $0, service: self.service) }
             await refresh()
             return true
         } catch {
@@ -87,39 +99,6 @@ extension KernelVaultModel {
         } catch {
             cancelOwnEcho(origin)
             throw error
-        }
-    }
-
-    /// Le nouveau code ouvre une fois AVANT d'être posé (#26067) : s'il n'ouvre pas, l'ancien reste.
-    private func reRegister(_ code: String, kind: KernelCodeKind? = nil, reason: String, door makeDoor: (SymmetricKey) throws -> KernelCodeDoor) async -> Bool {
-        guard let opaque else { return false }
-        isWorking = true
-        defer { isWorking = false }
-        var sentAt: Int?
-        do {
-            let token = try session()
-            sentAt = epoch
-            guard let mk = masterKeyIfOpen else { throw KernelServiceError.sessionRequired }
-            let door = try makeDoor(mk)
-            let reg = try await opaque.startRegistration(code: code)
-            let response = try await service.codeStart(target: door.target, registrationRequest: reg.request, session: token)
-            let fin = try await opaque.finishRegistration(code: code, state: reg.state, response: response)
-            guard let exportKey = Data(base64URLKernel: fin.exportKey) else { return false }
-            let wrapped = try door.wrap(exportKey: exportKey)
-            let login = try await opaque.startLogin(code: code)
-            let trial = try await service.codeTrial(target: door.target, mode: door.mode, registrationRecord: fin.record, wrappedKey: wrapped,
-                                                    startLoginRequest: login.request, session: token)
-            let proof = try await trial?.prove(door, code: code, state: login.state, with: opaque)
-            guard isOpen else { throw KernelServiceError.sessionRequired }
-            try await withOwnEcho(reason) { origin in
-                _ = try await self.service.codeFinish(target: door.target, mode: door.mode, registrationRecord: fin.record, wrappedKey: wrapped,
-                                                      session: token, origin: origin, proof: proof, codeKind: kind)
-            }
-            await refresh()
-            return true
-        } catch {
-            handle(error, sentAt: sentAt)
-            return false
         }
     }
 

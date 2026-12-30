@@ -29,6 +29,7 @@ class KernelRouteParityTest {
         KernelRoute.ITEM to ApiRoutesMe.KERNEL_ITEMS_BY_ID,
         KernelRoute.ITEM_COMMIT to ApiRoutesMe.KERNEL_ITEMS_BY_ID_COMMIT,
         KernelRoute.ITEM_PART to ApiRoutesMe.KERNEL_ITEMS_BY_ID_PARTS_BY_N,
+        KernelRoute.ITEMS_MOVE to ApiRoutesMe.KERNEL_ITEMS_MOVE,
         KernelRoute.DEPOSIT_KEYS to ApiRoutesMe.KERNEL_DEPOSIT_KEYS,
         KernelRoute.DEPOSIT_SETTING to ApiRoutesMe.KERNEL_DEPOSIT_SETTING,
         KernelRoute.DEPOSITS to ApiRoutesMe.KERNEL_DEPOSITS,

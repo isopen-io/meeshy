@@ -44,6 +44,7 @@ import { IDENTITY_POSE } from './studio-pose';
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars -- @meeshy/shared importé UNIQUEMENT pour épingler l'égalité des deux plafonds (voir plus bas), jamais en production.
 import { MAX_POST_MEDIA } from '@meeshy/shared/types/attachment';
+import { CANVAS_SCENES_MAX } from '@meeshy/shared/types/canvas-v3';
 
 const file = (name: string, type: string): File => new File([new Uint8Array([1, 2, 3])], name, { type });
 
@@ -149,12 +150,11 @@ describe('withAddedPage — ajoute une page VIDE et la rend COURANTE (#7684)', (
     expect(allIds).toEqual(['text-1', 'text-2', 'text-3']);
   });
 
-  test('au PLAFOND, le brouillon reste INCHANGÉ (même identité) — jamais une onzième page silencieuse', () => {
+  test('au PLAFOND, le brouillon reste INCHANGÉ (même identité) — jamais une page de trop en silence', () => {
     // Le plafond de PAGES épingle CELUI de MAX_POST_MEDIA (@meeshy/shared) —
-    // les deux valent 10 pour des raisons distinctes (§ CLAUDE.md studio.ts),
-    // et ce témoin prouve qu'elles ne divergent pas en silence.
+    // ce témoin prouve qu'ils ne divergent pas en silence (#26893).
     expect(STUDIO_PAGE_MAX).toBe(MAX_POST_MEDIA);
-    expect(STUDIO_PAGE_MAX).toBe(10);
+    expect(STUDIO_PAGE_MAX).toBe(CANVAS_SCENES_MAX);
 
     let draft = typed('Une');
     for (let i = 1; i < STUDIO_PAGE_MAX; i += 1) draft = withAddedPage(draft, 'fr');
@@ -282,23 +282,27 @@ describe('studioMediaCount / studioPlaceRefusal — le plafond du DOCUMENT ENTIE
     expect(studioPlaceRefusal(draft, 'visual', 'image/jpeg')).toBeNull();
   });
 
-  test('dix médias déjà posés (prêts OU en vol) ⇒ `media-max`', () => {
-    let draft = typed('Une');
-    for (let i = 0; i < 4; i += 1) {
-      draft = withVisual(draft, 'visual', visualAsset());
-      draft = withVisual(draft, 'overlay', visualAsset());
-      if (i < 2) draft = withSound(draft, soundAsset());
-      draft = withAddedPage(draft, 'fr');
-    }
-    expect(studioMediaCount(draft)).toBe(10);
+  const filled = (draft: StudioDraft): StudioDraft => withVisual(withVisual(draft, 'visual', visualAsset()), 'overlay', visualAsset());
+  /** Deux visuels par page, puis un son sur la première : le plafond, impair, tombe juste. */
+  const atCeiling = (): StudioDraft => {
+    const pages = Array.from({ length: (STUDIO_PAGE_MAX - 1) / 2 - 1 }).reduce<StudioDraft>((draft) => filled(withAddedPage(draft, 'fr')), filled(typed('Une')));
+    return withSound(withCurrentPage(pages, pages.pages[0]!.id), soundAsset());
+  };
+
+  test('onze médias se posent sans refus (#26893)', () => {
+    const eleven = Array.from({ length: 4 }).reduce<StudioDraft>((draft) => filled(withAddedPage(draft, 'fr')), filled(typed('Une')));
+    expect(studioPlaceRefusal(withAddedPage(eleven, 'fr'), 'visual', 'image/jpeg')).toBeNull();
+  });
+
+  test('le plafond de médias atteint (prêts OU en vol) ⇒ `media-max`', () => {
+    const draft = withAddedPage(atCeiling(), 'fr');
+    expect(studioMediaCount(draft)).toBe(STUDIO_PAGE_MAX);
     expect(studioPlaceRefusal(draft, 'visual', 'image/jpeg')).toBe('media-max');
   });
 
   test('au plafond, REMPLACER un média de la page courante passe — le compte ne monte pas ; en AJOUTER un, non', () => {
-    const filled = (draft: StudioDraft): StudioDraft => withVisual(withVisual(draft, 'visual', visualAsset()), 'overlay', visualAsset());
-    const tenOnFivePages = [1, 2, 3, 4].reduce((draft) => filled(withAddedPage(draft, 'fr')), filled(typed('Une')));
-    expect(studioMediaCount(tenOnFivePages)).toBe(10);
-    const onLastFilledPage = withCurrentPage(tenOnFivePages, tenOnFivePages.pages[2]!.id);
+    const full = atCeiling();
+    const onLastFilledPage = withCurrentPage(full, full.pages[2]!.id);
     expect(studioPlaceRefusal(onLastFilledPage, 'visual', 'image/jpeg')).toBeNull();
     expect(studioPlaceRefusal(onLastFilledPage, 'overlay', 'image/png')).toBeNull();
     expect(studioPlaceRefusal(onLastFilledPage, 'sound', 'audio/mp4')).toBe('media-max');

@@ -37,7 +37,6 @@
     <string name="kernel_category_video">مقاطع فيديو</string>
     <string name="kernel_chats_empty">في «المحادثات المحمية»، اسحب محادثة جانبًا لوضعها هنا</string>
     <string name="kernel_chats_folder">المحادثات</string>
-    <string name="kernel_chats_takeOut">إخراج من الـ Kernel</string>
     <string name="kernel_chats_unread">تعذّرت قراءة هذه المحادثة</string>
     <string name="kernel_close">إغلاق</string>
     <string name="kernel_code_date">التاريخ، كتاريخ الميلاد، يسهل تخمينه.</string>
@@ -124,11 +123,13 @@
     <string name="kernel_keep_unconfirmed">تعذّر التحقق من حفظ الوسيط. تحقّق في Kernel.</string>
     <string name="kernel_keep_unreadable">الملف غير موجود</string>
     <string name="kernel_kept_already">موجود بالفعل في Kernel</string>
+    <string name="kernel_kept_apartNotEmptied">بعض عناصر هذا المجلد لا تُفتح. أزلها أولًا، أو أبقِ هذا الرمز.</string>
+    <string name="kernel_kept_apartNotice">تنضم الإضافات عند فتح المجلد. يرى Meeshy عندها عددها، لا محتواها.</string>
     <string name="kernel_kept_author_guest">ضيف</string>
     <string name="kernel_kept_author_unknown">مؤلف غير معروف</string>
     <string name="kernel_kept_conversationGone">لم تعد هذه المحادثة موجودة. نسختك باقية في Kernel.</string>
     <string name="kernel_kept_conversationUnreachable">تعذّر فتح المحادثة. تحقّق من اتصالك.</string>
-    <string name="kernel_kept_delete_question">هل تريد حذف هذه الرسالة نهائيًا من Kernel؟ لا يمكن استرجاعها.</string>
+    <string name="kernel_kept_delete_question">هل تريد إزالة هذه الرسالة من Kernel؟ ستفقد نسختك.</string>
     <string name="kernel_kept_done">حُفظت الرسالة في Kernel</string>
     <string name="kernel_kept_editedOn">عُدّلت في %1$s</string>
     <string name="kernel_kept_empty">اضغط مطوّلًا على رسالة لحفظها هنا</string>
@@ -306,6 +307,7 @@
     <string name="kernel_setup_title">إنشاء الـ Kernel</string>
     <string name="kernel_setup_welcome_body">احتفظ بصورك وفيديوهاتك ومستنداتك وموسيقاك دون نشرها.</string>
     <string name="kernel_setup_welcome_title">خزانة لا يفتحها أحد سواك</string>
+    <string name="kernel_takeOut">إزالة من Kernel</string>
     <string name="kernel_title">Kernel</string>
     <string name="kernel_unavailable">My Kernel غير متاح بعد على هذا الجهاز.</string>
     <plurals name="kernel_unlock_beforeDestroy">

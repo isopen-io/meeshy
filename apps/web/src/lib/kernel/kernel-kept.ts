@@ -1,4 +1,4 @@
-import type { KernelCategory, KernelFolder, KernelKeptReading } from '@meeshy/shared/types/kernel-kept';
+import type { KernelCategory, KernelFolder, KernelKeptReading, KernelSeparateFolder } from '@meeshy/shared/types/kernel-kept';
 
 /** Ce qu'un lien gardé désigne (#26059) : jamais une copie. `type` : celui de la publication, écrit tel quel. */
 export type KernelLinkTarget = { readonly kind: 'post'; readonly id: string; readonly type: string } | { readonly kind: 'community'; readonly id: string };
@@ -6,6 +6,9 @@ export type KernelLinkTarget = { readonly kind: 'post'; readonly id: string; rea
 /** Un genre que la passerelle tait est un post ; sans identifiant, il n'y a pas d'adresse à garder. */
 export const postLinkOf = ({ id, type }: { readonly id: string; readonly type: string }): KernelLinkTarget | null =>
   id === '' ? null : { kind: 'post', id, type: type === '' ? 'POST' : type.toUpperCase() };
+
+/** Un ajout ne vise jamais un dossier à part : il y sera rangé à sa prochaine ouverture (#26896). */
+export type KernelAddFolder = Exclude<KernelFolder, KernelSeparateFolder>;
 
 /** Le dossier des éléments gardés est UN pour la passerelle ; à l'écran, il se range en trois. */
 export type KernelShelf = 'CONVERSATIONS' | 'PUBLICATIONS' | 'COMMUNITIES';
@@ -26,7 +29,7 @@ export const keptShelfOf = (reading: KernelKeptReading): KernelShelf => {
 };
 
 /** Où ce qu'on garde se range à l'écran : son dossier de médias, ou l'étage de ce que son lien désigne. */
-export const placeOf = ({ category, link }: { readonly category: KernelFolder; readonly link?: KernelLinkTarget }): KernelCategory | KernelShelf =>
+export const placeOf = ({ category, link }: { readonly category: KernelAddFolder; readonly link?: KernelLinkTarget }): KernelCategory | KernelShelf =>
   category !== 'KEPT' ? category : link === undefined ? 'CONVERSATIONS' : shelfOfTarget(link);
 
 export const isSameLink = (a: KernelLinkTarget, b: KernelLinkTarget | null): boolean => b !== null && a.kind === b.kind && a.id === b.id;

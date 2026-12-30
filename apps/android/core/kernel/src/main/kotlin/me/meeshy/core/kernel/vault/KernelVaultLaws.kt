@@ -42,7 +42,7 @@ public enum class KernelDestroyCause {
 }
 
 /** Ce qu'un échec dit à l'utilisateur ; l'écran le traduit dans sa langue. */
-public enum class KernelProblem { UNAVAILABLE, LOCKED, PASSWORD, PASSWORD_NOT_SET, TOO_MANY_ATTEMPTS, TOO_MANY_CODE_CHANGES, CATEGORY_CLOSED, CODE_NOT_PROVEN, DESTROYED, INTERRUPTED, OPENING_IN_PROGRESS, NOT_RESPONDING, FULL, GENERIC }
+public enum class KernelProblem { UNAVAILABLE, LOCKED, PASSWORD, PASSWORD_NOT_SET, TOO_MANY_ATTEMPTS, TOO_MANY_CODE_CHANGES, CATEGORY_CLOSED, CODE_NOT_PROVEN, DESTROYED, INTERRUPTED, OPENING_IN_PROGRESS, NOT_RESPONDING, FULL, APART_NOT_EMPTIED, GENERIC }
 
 /**
  * L'issue d'une création (N1). `UNCONFIRMED` : la requête finale est partie et sa réponse s'est perdue — seul cas
@@ -164,6 +164,7 @@ public object KernelPhases {
         is KernelServiceError.TooManyAttempts -> KernelProblem.TOO_MANY_ATTEMPTS
         is KernelServiceError.TooManyCodeChanges -> KernelProblem.TOO_MANY_CODE_CHANGES
         is KernelCategoryClosed -> KernelProblem.CATEGORY_CLOSED
+        is KernelApartNotEmptied -> KernelProblem.APART_NOT_EMPTIED
         is KernelCodeNotProven -> KernelProblem.CODE_NOT_PROVEN
         is KernelServiceError.Destroyed -> KernelProblem.DESTROYED
         is KernelServiceError.AttemptInProgress -> if (error.interrupted) KernelProblem.INTERRUPTED else KernelProblem.OPENING_IN_PROGRESS
@@ -226,22 +227,25 @@ public class KernelOwnEchoes {
 }
 
 /** K3 — la minute des dossiers à code propre dont on vient de sortir. */
-public class KernelCategoryGrace {
-    private val leftAt = mutableMapOf<KernelCategory, Long>()
-
-    @Synchronized public fun left(category: KernelCategory, at: Long) { leftAt[category] = at }
-
-    @Synchronized public fun entered(category: KernelCategory) { leftAt.remove(category) }
-
-    @Synchronized public fun expired(now: Long): Set<KernelCategory> = leftAt.filterValues { now - it >= DURATION_MS }.keys.toSet()
-
-    @Synchronized public fun drop(categories: Set<KernelCategory>) { categories.forEach(leftAt::remove) }
-
-    @Synchronized public fun reset() { leftAt.clear() }
-
-    @Synchronized public fun nextDeadline(): Long? = leftAt.values.minOrNull()?.plus(DURATION_MS)
-
+public class KernelCategoryGrace : KernelFolderGrace<KernelCategory>() {
     public companion object {
         public const val DURATION_MS: Long = 60_000
     }
+}
+
+/** La même minute pour tout dossier à code propre, de médias ou d'un genre gardé. */
+public open class KernelFolderGrace<K : Any> {
+    private val leftAt = mutableMapOf<K, Long>()
+
+    @Synchronized public fun left(category: K, at: Long) { leftAt[category] = at }
+
+    @Synchronized public fun entered(category: K) { leftAt.remove(category) }
+
+    @Synchronized public fun expired(now: Long): Set<K> = leftAt.filterValues { now - it >= KernelCategoryGrace.DURATION_MS }.keys.toSet()
+
+    @Synchronized public fun drop(categories: Set<K>) { categories.forEach(leftAt::remove) }
+
+    @Synchronized public fun reset() { leftAt.clear() }
+
+    @Synchronized public fun nextDeadline(): Long? = leftAt.values.minOrNull()?.plus(KernelCategoryGrace.DURATION_MS)
 }

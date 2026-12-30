@@ -4,10 +4,10 @@ import { kernelContentDigest, kernelPartDigest } from '@meeshy/shared/types/kern
 import { bytesOf, wipe, type Bytes } from './bytes';
 import { newClientItemId, partCount, randomKey, readPart } from './kernel-crypto';
 import { createKernelProvenance, type KernelProvenance } from './kernel-deposit-provenance';
-import type { KernelLinkTarget } from './kernel-kept';
+import type { KernelAddFolder, KernelLinkTarget } from './kernel-kept';
 import type { KernelKeptRefusal } from './kernel-kept-gate';
 import { optional, type KernelKeptDraft, type KernelManifest } from './kernel-manifest';
-import type { KernelCategory, KernelFolder } from './kernel-wire';
+import type { KernelCategory } from './kernel-wire';
 
 export type KernelIncomingInput = {
   readonly source: Blob;
@@ -36,7 +36,7 @@ export type KernelKeptParcel = {
  * un élément à jamais illisible (audit #23850).
  */
 export type KernelIncoming = KernelIncomingInput & {
-  readonly category: KernelFolder;
+  readonly category: KernelAddFolder;
   /** Un lien (#26059) : `name` ne sert alors qu'à l'écran, il n'est ni scellé ni envoyé. */
   readonly link?: KernelLinkTarget;
   /** Un message entier : `name` est alors celui de son auteur, pour l'écran. */
@@ -57,7 +57,7 @@ export function kernelCategoryOf(mimeType: string): KernelCategory {
   return family === 'audio' ? 'AUDIO' : 'DOCUMENT';
 }
 
-function born(input: KernelIncomingInput, category: KernelFolder): KernelIncoming {
+function born(input: KernelIncomingInput, category: KernelAddFolder): KernelIncoming {
   let dek: Bytes | null = randomKey();
   return {
     ...input,

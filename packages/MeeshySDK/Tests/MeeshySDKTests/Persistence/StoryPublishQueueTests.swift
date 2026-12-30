@@ -484,11 +484,22 @@ final class StoryPublishQueueTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: oldestMedia.path), "ses médias restent aussi")
     }
 
+    /// #26893 — une story d'autant de scènes qu'une publication en prend entre ENTIÈRE dans la file.
+    func test_enqueue_aStoryOfEveryAllowedScene_staysWhole() async {
+        await queue.setPublishHandler { _ in throw StoryPublishDeferredError() }
+        await queue._testSetItems((1..<MAX_POST_MEDIA).map { _ in makeItem(visibility: "PUBLIC") })
+
+        await queue.enqueue(makeItem(visibility: "PUBLIC"))
+
+        let failed = await queue.failedPendingItems
+        XCTAssertTrue(failed.isEmpty)
+    }
+
     /// #13415 — une file pleine ne JETTE plus la story la plus ancienne : elle
     /// passe dans l'historique des échecs, où l'auteur la reprend ou la supprime.
     func test_enqueue_onAFullQueue_movesTheOldestToTheFailures_neverLosesIt() async {
         await queue.setPublishHandler { _ in throw StoryPublishDeferredError() }
-        let pending = (0..<50).map { _ in makeItem(visibility: "PUBLIC") }
+        let pending = (0..<StoryPublishQueue.maxQueueSize).map { _ in makeItem(visibility: "PUBLIC") }
         await queue._testSetItems(pending)
 
         await queue.enqueue(makeItem(visibility: "PUBLIC"))

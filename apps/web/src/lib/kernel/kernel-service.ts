@@ -27,10 +27,13 @@ import {
   type KernelGrant,
   type KernelItemRow,
   type KernelSetupProposal,
+  type KernelSeparateFolder,
   type KernelStatus,
   type KernelTarget,
 } from './kernel-wire';
 
+/** Un élément qui change de dossier : seule l'enveloppe de sa clé change. */
+export type KernelItemMove = { readonly id: string; readonly wrappedDek: string };
 export type KernelCodeChange = { readonly target: KernelTarget; readonly mode: KernelCategoryMode; readonly registrationRecord: string | null; readonly wrappedKey: string };
 
 /** Les appels de `/me/kernel`, sans décision d'écran. Tout refus lève `KernelRefused`. */
@@ -51,6 +54,10 @@ export type KernelService = {
   codeFinish(change: KernelCodeChange, options: { readonly session: string; readonly origin: string; readonly proof: KernelCodeProof | null; readonly codeKind: KernelCodeKind | null }): Promise<void>;
   /** Pose la clé du dossier des éléments gardés si elle manque ; rend TOUJOURS celle qui est en place. */
   ensureKeptFolder(wrappedKey: string, session: string): Promise<string>;
+  /** Pose la clé d'un dossier à part s'il n'existe pas ; rend celle qui est EN PLACE. `null` : il a déjà son propre code. */
+  ensureSeparateFolder(folder: KernelSeparateFolder, wrappedKey: string, session: string): Promise<string | null>;
+  /** Rend ceux qui sont dans l'autre dossier : déplacés à l'instant, ou par une demande dont la réponse s'est perdue. Au plus cinquante. */
+  moveItems(move: { readonly from: KernelFolder; readonly to: KernelFolder; readonly items: readonly KernelItemMove[] }, session: string): Promise<readonly string[]>;
   createItem(
     item: { readonly clientItemId: string; readonly category: KernelFolder; readonly encryptedManifest: string; readonly wrappedDek: string; readonly cipherSize: number; readonly partCount: number },
     session: string,
@@ -172,6 +179,14 @@ export function createKernelService(params: { readonly transport: KernelTranspor
       await post(meEndpoints.kernelCodeFinish, { ...change, origin, ...(proof === null ? {} : { proof }), ...(codeKind === null ? {} : { codeKind }) }, session);
     },
     ensureKeptFolder: async (wrappedKey, session) => textOf(fieldsOf(await post(meEndpoints.kernelFolders, { folder: KERNEL_KEPT_FOLDER, wrappedKey }, session)).wrappedKey),
+    async ensureSeparateFolder(folder, wrappedKey, session) {
+      const held = fieldsOf(await post(meEndpoints.kernelFolders, { folder, wrappedKey }, session));
+      return typeof held.wrappedKey === 'string' && held.wrappedKey !== '' ? held.wrappedKey : null;
+    },
+    async moveItems(move, session) {
+      const { moved, already } = fieldsOf(await post(meEndpoints.kernelItemsMove, move, session));
+      return [moved, already].flatMap((ids) => (Array.isArray(ids) ? ids : [])).filter((id): id is string => typeof id === 'string');
+    },
     async createItem(item, session) {
       const data = fieldsOf(await post(meEndpoints.kernelItems, item, session));
       return { id: textOf(data.id), kept: KEPT_STATES.has(data.state) };

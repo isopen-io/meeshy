@@ -117,10 +117,10 @@ struct KernelChatsShelf: View {
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
             .swipeActions(allowsFullSwipe: false) {
-                Button { takeOut(row) } label: { Label(KernelShelfCopy.takeOut, systemImage: "lock.fill") }
+                Button { takeOut(row) } label: { Label(KernelItemCopy.takeOut, systemImage: "lock.fill") }
                     .tint(MeeshyColors.indigo500)
             }
-            .accessibilityActions { Button(KernelShelfCopy.takeOut) { takeOut(row) } }
+            .modifier(KernelTakeOutMenu { takeOut(row) })
     }
 
     private func open(_ id: String) {
@@ -174,6 +174,5 @@ enum KernelShelfCopy {
     static var empty: String {
         String(localized: "kernel.chats.empty", defaultValue: "Dans « Chats protégés », balaie un chat vers la droite pour le ranger ici")
     }
-    static var takeOut: String { String(localized: "kernel.chats.takeOut", defaultValue: "Sortir du Kernel") }
     static var unread: String { String(localized: "kernel.chats.unread", defaultValue: "Ce chat n'a pas pu être lu") }
 }

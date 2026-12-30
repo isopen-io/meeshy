@@ -846,7 +846,7 @@
     <string name="share_withheld_flame">Une flamme ne se publie pas, ne s’enregistre pas, ne se copie pas.</string>
     <string name="share_withheld_not_a_reel">Ce contenu ne fait pas un réel.</string>
     <string name="share_withheld_single_photo">Une photo seule ne fait pas un réel.</string>
-    <string name="share_withheld_too_many">Une publication porte au plus 10 médias.</string>
+    <string name="share_withheld_too_many">Trop de médias pour une publication.</string>
     <string name="share_zone_content">Ce qui part</string>
     <string name="starred_back">Retour</string>
     <string name="starred_empty_title">Aucun message favori</string>

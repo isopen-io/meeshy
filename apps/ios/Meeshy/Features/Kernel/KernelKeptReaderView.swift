@@ -28,14 +28,14 @@ struct KernelKeptReaderView: View {
                     }
                     ToolbarItem(placement: .destructiveAction) {
                         if deletes {
-                            Button(role: .destructive) { confirmsDelete = true } label: { Label(KernelHomeCopy.delete, systemImage: "trash") }
+                            Button(role: .destructive) { confirmsDelete = true } label: { Label(KernelItemCopy.takeOut, systemImage: KernelItemCopy.takeOutSymbol) }
                         }
                     }
                 }
         }
         .task(id: attempt) { await open() }
         .alert(KernelKeptCopy.deleteQuestion, isPresented: $confirmsDelete) {
-            Button(KernelHomeCopy.delete, role: .destructive) {
+            Button(KernelItemCopy.takeOut, role: .destructive) {
                 dismiss()
                 Task { await model.deleteKept(entry) }
             }

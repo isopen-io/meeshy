@@ -832,7 +832,7 @@ final class KernelKeptVaultTests: XCTestCase {
         defer { screen.dismount() }
 
         XCTAssertNotNil(screen.frame(labeled: line), "le message gardé se lit dans le panneau")
-        XCTAssertFalse(screen.perform(action: KernelHomeCopy.delete, on: line))
+        XCTAssertFalse(screen.perform(action: KernelItemCopy.takeOut, on: line))
     }
 
     /// La lecture elle-même n'offre la corbeille que là où l'on range son Kernel.
@@ -846,9 +846,9 @@ final class KernelKeptVaultTests: XCTestCase {
         for deletes in [true, false] {
             let screen = RenderedScreen(KernelKeptReaderView(model: model, entry: entry, deletes: deletes), size: CGSize(width: 402, height: 874))
             // La barre d'outils se pose après le texte : « Fermer » dit qu'elle est là.
-            await waitUntil { screen.says("Bonjour toi") && screen.says(close) && screen.says(KernelHomeCopy.delete) == deletes }
+            await waitUntil { screen.says("Bonjour toi") && screen.says(close) && screen.says(KernelItemCopy.takeOut) == deletes }
             XCTAssertTrue(screen.says("Bonjour toi") && screen.says(close))
-            XCTAssertEqual(screen.says(KernelHomeCopy.delete), deletes)
+            XCTAssertEqual(screen.says(KernelItemCopy.takeOut), deletes)
             screen.dismount()
         }
     }
@@ -857,7 +857,7 @@ final class KernelKeptVaultTests: XCTestCase {
         let (screen, line) = try await keptFolderOnScreen(mode: .browse)
         defer { screen.dismount() }
 
-        XCTAssertTrue(screen.perform(action: KernelHomeCopy.delete, on: line))
+        XCTAssertTrue(screen.perform(action: KernelItemCopy.takeOut, on: line))
     }
 
     /// Le Kernel ouvert, sa puce « Conversations » touchée, et la ligne du message gardé.

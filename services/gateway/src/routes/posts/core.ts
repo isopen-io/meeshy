@@ -59,6 +59,7 @@ import { HashtagService } from '../../services/HashtagService';
 import { EngagementService } from '../../services/engagement/EngagementService';
 import {
   createSocialTranslateRateLimitConfig,
+  createPostWriteRateLimitPreHandler,
   createSharedWriteRateLimitPreHandler,
 } from './socialRateLimit';
 import { withMutationVerdict } from '../../utils/withMutationLog';
@@ -173,7 +174,7 @@ export function registerCoreRoutes(
   // POST /posts — Create a new post
   //
   // Per-route bodyLimit 1MB : suffisant pour content (5KB max) + storyEffects
-  // (256KB max via StoryEffectsSchema refine) + autres champs ≈ 300KB worst-case.
+  // (`STORY_EFFECTS_MAX_BYTES`, 768KB, via StoryEffectsSchema refine) + autres champs.
   // Le bodyLimit global serveur (50MB) reste actif pour les routes d'upload
   // audio/TUS qui en ont besoin ; ici on durcit avant que Zod parse, évite
   // le DoS où un attaquant force 50MB de JSON à parser (CPU/RAM).
@@ -398,7 +399,7 @@ export function registerCoreRoutes(
     // #8476 — publier suit le délai de grâce de l'adresse (#8238) ; avant le
     // budget d'écriture partagé pour ne pas le consommer en pure perte.
     preValidation: [requiredAuth, requirePublishingGrace],
-    preHandler: [sharedWriteRateLimit],
+    preHandler: [createPostWriteRateLimitPreHandler()],
     bodyLimit: 1 * 1024 * 1024,
   }, async (request: FastifyRequest, reply: FastifyReply) => {
     try {

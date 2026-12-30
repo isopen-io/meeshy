@@ -1,5 +1,6 @@
 package me.meeshy.app.stories
 
+import me.meeshy.sdk.model.MAX_POST_MEDIA
 import me.meeshy.sdk.model.StorySlidePublishMatter
 import me.meeshy.sdk.model.media.MediaTrimBounds
 
@@ -757,7 +758,7 @@ data class StorySlideDeck(
 
     companion object {
         /** Maximum slides per story — parity with the iOS composer's `maxSlides`. */
-        const val MAX_SLIDES: Int = 10
+        const val MAX_SLIDES: Int = MAX_POST_MEDIA
 
         /** Maximum media attachments per slide — each slide becomes one ≤10-media story (iOS parity). */
         const val MAX_MEDIA_PER_SLIDE: Int = SceneObjectCaps.MEDIA

@@ -34,7 +34,9 @@ import me.meeshy.core.kernel.vault.KernelKeptEntry
 import me.meeshy.core.kernel.vault.KernelKeptOpening
 import me.meeshy.core.kernel.vault.KernelOpenVaults
 import me.meeshy.core.kernel.vault.KernelPickEvent
+import me.meeshy.core.kernel.vault.KernelOwnCodeRemoval
 import me.meeshy.core.kernel.vault.KernelProblem
+import me.meeshy.core.kernel.vault.KernelSeparateFolder
 import me.meeshy.core.kernel.vault.KernelUnlockOutcome
 import me.meeshy.core.kernel.vault.KernelVault
 
@@ -136,6 +138,12 @@ class KernelViewModel @Inject constructor(
 
     suspend fun removeOwnCode(category: KernelCategory): Boolean = vault?.removeOwnCode(category) ?: false
 
+    /** Un genre gardé mis à part (#26896), et de retour sous le code du Kernel. */
+    suspend fun setKeptCode(code: String, folder: KernelSeparateFolder): Boolean = vault?.apart?.setCode(code, folder, readerLanguages()) ?: false
+
+    suspend fun removeKeptCode(folder: KernelSeparateFolder): KernelOwnCodeRemoval =
+        vault?.apart?.removeCode(folder) ?: KernelOwnCodeRemoval.Refused(KernelProblem.UNAVAILABLE)
+
     suspend fun setCodeOnAdd(required: Boolean): Boolean = vault?.deposits?.setRequiresCode(required) ?: false
 
     suspend fun setAlertPosition(enabled: Boolean): Boolean = vault?.setAlertPosition(enabled) ?: false
@@ -148,6 +156,10 @@ class KernelViewModel @Inject constructor(
 
     internal suspend fun unlock(attempt: KernelCodeTry, category: KernelCategory?): KernelUnlockOutcome? =
         vault?.unlock(attempt.code, category, KernelUnlockLaw.warmsRecents(category), attempt.lastTryAccepted)
+
+    /** Le code d'un genre gardé à part (#26896). */
+    internal suspend fun unlockKept(attempt: KernelCodeTry, folder: KernelSeparateFolder): KernelUnlockOutcome? =
+        vault?.unlock(attempt.code, lastTryAccepted = attempt.lastTryAccepted, kept = folder)
 
     suspend fun decodeEverything() {
         vault?.library?.decodeEverything()
@@ -173,6 +185,22 @@ class KernelViewModel @Inject constructor(
 
     suspend fun loadMoreKept() {
         vault?.kept?.loadMore()
+    }
+
+    suspend fun arriveKept(folder: KernelSeparateFolder) {
+        vault?.apart?.arrive(folder, readerLanguages())
+    }
+
+    suspend fun readKept(folder: KernelSeparateFolder, fromStart: Boolean) {
+        vault?.apart?.read(folder, fromStart, readerLanguages())
+    }
+
+    fun keptEntered(folder: KernelSeparateFolder) {
+        vault?.apart?.entered(folder)
+    }
+
+    fun keptLeft(folder: KernelSeparateFolder) {
+        vault?.apart?.left(folder)
     }
 
     fun deleteKept(entry: KernelKeptEntry): Job = viewModelScope.launch { vault?.kept?.delete(entry) }

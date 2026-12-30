@@ -79,23 +79,10 @@ struct RecentMediaCell: View {
                 }
 
                 if asset.mediaType == .video {
-                    VStack {
-                        Spacer()
-                        HStack {
-                            Image(systemName: "video.fill")
-                                .font(.caption2)
-                            Text(MediaFormat.duration(asset.duration))
-                                .font(.caption2.weight(.semibold))
-                                .lineLimit(1)
-                                .minimumScaleFactor(0.6)
-                            Spacer()
-                        }
+                    MediaDurationPill(seconds: asset.duration)
                         .modifier(DiscGlyphScale())
-                        .foregroundStyle(Color.white)
-                        .padding(.horizontal, MeeshySpacing.xs)
-                        .padding(.vertical, MeeshySpacing.xxs)
-                        .background(LinearGradient(colors: [.black.opacity(0.5), .clear], startPoint: .bottom, endPoint: .top))
-                    }
+                        .padding(MediaDurationPill.inset)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                 }
 
                 selectionBadge

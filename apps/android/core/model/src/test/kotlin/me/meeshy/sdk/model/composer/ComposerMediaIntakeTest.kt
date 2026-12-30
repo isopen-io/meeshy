@@ -1,6 +1,7 @@
 package me.meeshy.sdk.model.composer
 
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.model.MAX_POST_MEDIA
 import org.junit.Test
 
 class ComposerMediaIntakeTest {
@@ -30,9 +31,9 @@ class ComposerMediaIntakeTest {
     }
 
     @Test
-    fun `a series is capped at ten and at the free slides, and the overflow is refused`() {
-        val picked = (1..14).toList()
-        assertThat(ComposerMediaSeries.admit(picked, freeSlides = 20).kept).hasSize(10)
+    fun `a series is capped at the publication bound and at the free slides, and the overflow is refused`() {
+        val picked = (1..MAX_POST_MEDIA + 4).toList()
+        assertThat(ComposerMediaSeries.admit(picked, freeSlides = MAX_POST_MEDIA + 10).kept).hasSize(MAX_POST_MEDIA)
         assertThat(ComposerMediaSeries.admit(picked, freeSlides = 3).kept).containsExactly(1, 2, 3).inOrder()
         assertThat(ComposerMediaSeries.admit(picked, freeSlides = 3).hasOverflow).isTrue()
         assertThat(ComposerMediaSeries.admit(listOf(1), freeSlides = 0).kept).isEmpty()

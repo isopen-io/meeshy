@@ -6816,6 +6816,8 @@ Un appel GSM déjà en cours livre une piste micro muette dès son acquisition :
 
 **Ce que ce lot ne couvre pas.** Tout ce que D-283 excepte, et : le mode base n'authentifie pas qui dépose (le détail dit « Ajouté sans code ») ; X25519 n'est pas post-quantique, d'où la remise sous la clé du dossier à chaque ouverture ; la mémoire du module WASM ne s'efface pas de façon garantie. Une revue cryptographique externe reste nécessaire.
 
+**Un genre gardé peut avoir son propre code (2026-12-30, #26896).** Mêmes règles que l'iPhone (`lib/kernel/kernel-apart.ts`, `kernel-kept-moving.ts`) : un ajout va toujours au dossier commun et ne demande jamais ce code ; il rejoint son dossier quand celui-ci s'ouvre, en ne remballant que sa clé, donnée associée d'origine gardée. Retirer le code ramène tout d'abord, et se refuse si quelque chose reste. Ce qui ne se lit pas ou ne se range pas reste visible et retirable. Gardes : `lib/kernel/kernel-apart.test.ts`, `components/kernel/kernel-apart-screen.test.tsx`.
+
 **Gardes.** `lib/kernel/kernel-deposit*.test.ts`, `components/kernel/kernel-deposit*.test.tsx`, `packages/shared/fixtures/kernel-deposit.vectors.json`.
 
 ## D-285 — Ce que la connexion temps réel tient ne se relit pas : une vague au retour, un filet de cinq minutes (2026-12-27, #26643, #26645, #26647, #26648, #26649, #26650, #26651, #26657)

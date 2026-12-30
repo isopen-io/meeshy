@@ -23,6 +23,17 @@ enum KernelKeptCopy {
     /// La pièce d'un message, quand le message ne part pas avec elle (#26551).
     static var pieceOnly: String { String(localized: "kernel.kept.goes.pieceOnly", defaultValue: "Seulement la pièce, pas le message.") }
 
+    /// Sous les interrupteurs des genres à part : quand un ajout y entre, et ce que Meeshy en sait alors.
+    static var apartNotice: String {
+        String(localized: "kernel.kept.apartNotice",
+               defaultValue: "Ajouts rangés à l'ouverture. Meeshy voit alors leur nombre, pas leur contenu.")
+    }
+
+    static var apartNotEmptied: String {
+        String(localized: "kernel.kept.apartNotEmptied",
+               defaultValue: "Certains éléments ne s'ouvrent pas. Enlève-les d'abord, ou garde ce code.")
+    }
+
     static var opensWithKernelCode: String {
         String(localized: "kernel.kept.opensWithKernelCode",
                defaultValue: "Gardés dans un message, photos et fichiers s'ouvrent avec le code du Kernel.")
@@ -83,7 +94,7 @@ enum KernelKeptCopy {
     static var newer: String { String(localized: "kernel.kept.newer", defaultValue: "Mets Meeshy à jour pour le lire") }
     static var unreadable: String { String(localized: "kernel.kept.unreadable", defaultValue: "Message illisible") }
     static var deleteQuestion: String {
-        String(localized: "kernel.kept.delete.question", defaultValue: "Supprimer définitivement ce message du Kernel ? Sans récupération possible.")
+        String(localized: "kernel.kept.delete.question", defaultValue: "Enlever ce message du Kernel ? Ta copie sera perdue.")
     }
 
     /// Ce qu'une ligne dit d'un message sans texte.

@@ -13,6 +13,8 @@ internal class KernelKeyRing {
     private var masterKey: ByteArray? = null
     private val categoryKeys = mutableMapOf<KernelCategory, ByteArray>()
     private var keptKey: ByteArray? = null
+    /** Les genres gardés à part (#26896), ouverts par leur code. Aucun ajout n'y va : ils n'ont pas de clé de dépôt. */
+    private val separateKeys = mutableMapOf<KernelSeparateFolder, ByteArray>()
     /** Les clés privées de dépôt (#25158) : TOUJOURS un sous-ensemble des dossiers dont la clé est là, et la même durée de vie. */
     private val depositKeys = mutableMapOf<String, KernelDepositKey>()
     private var token: String? = null
@@ -83,6 +85,22 @@ internal class KernelKeyRing {
         return true
     }
 
+    /** La clé d'un genre à part, SI aucune sortie n'a eu lieu depuis [at] et que la clé maîtresse est encore là. [expiresAt] : la session prolongée, si une ouverture vient de l'accorder. */
+    @Synchronized
+    fun addSeparate(at: Int, folder: KernelSeparateFolder, key: ByteArray, expiresAt: Long? = null): Boolean {
+        if (epoch != at || token == null || masterKey == null) return false
+        separateKeys.put(folder, key.copyOf())?.fill(0)
+        expiresAt?.let { this.expiresAt = it }
+        return true
+    }
+
+    @Synchronized
+    fun closeSeparate(folder: KernelSeparateFolder) {
+        separateKeys.remove(folder)?.fill(0)
+    }
+
+    @Synchronized fun separateKey(folder: KernelSeparateFolder): ByteArray? = separateKeys[folder]?.copyOf()
+
     /** Efface tout ; rend le jeton de la session qu'il faut révoquer. */
     @Synchronized
     fun forget(): String? {
@@ -106,6 +124,7 @@ internal class KernelKeyRing {
         if (!keepsKept) forgetKept()
         masterKey?.fill(0)
         masterKey = null
+        forgetSeparate()
         (categoryKeys.keys - to).forEach { categoryKeys.remove(it)?.fill(0) }
         dropOrphanDeposits()
     }
@@ -139,6 +158,8 @@ internal class KernelKeyRing {
 
     @Synchronized fun depositFolders(): Set<String> = depositKeys.keys.toSet()
 
+    @Synchronized fun hasMasterKey(): Boolean = masterKey != null
+
     @Synchronized fun masterKey(): ByteArray? = masterKey?.copyOf()
 
     @Synchronized fun touch(expiresAt: Long?) { this.expiresAt = expiresAt }
@@ -148,12 +169,18 @@ internal class KernelKeyRing {
         masterKey = null
         categoryKeys.values.forEach { it.fill(0) }
         categoryKeys.clear()
+        forgetSeparate()
         forgetKept()
         dropOrphanDeposits()
     }
 
     private fun dropOrphanDeposits() {
         (depositKeys.keys - openFolders()).forEach { depositKeys.remove(it)?.erase() }
+    }
+
+    private fun forgetSeparate() {
+        separateKeys.values.forEach { it.fill(0) }
+        separateKeys.clear()
     }
 
     private fun forgetKept() {

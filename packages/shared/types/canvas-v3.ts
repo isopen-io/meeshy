@@ -224,11 +224,18 @@ const SceneV3Schema = z.object({
 export const MosaicLayoutModeSchema = z.enum(['wave', 'hero', 'reel', 'sine', 'carousel']);
 export type MosaicLayoutMode = z.infer<typeof MosaicLayoutModeSchema>;
 
+/**
+ * Le nombre de scènes d'une publication : une par média, donc la borne de
+ * `MAX_POST_MEDIA` (#26893). Écrite ici pour qu'un lecteur de canevas n'embarque
+ * pas `attachment.ts` ; un test tient les deux égales.
+ */
+export const CANVAS_SCENES_MAX = 199;
+
 export const CanvasV3Schema = z.object({
   v: z.literal(3),
   // O3 — `scenes` absent tant qu'aucun objet visuel : jamais de cadre vide.
   // Présent, il porte au moins une scène.
-  scenes: z.array(SceneV3Schema).min(1).max(10).optional(),
+  scenes: z.array(SceneV3Schema).min(1).max(CANVAS_SCENES_MAX).optional(),
   sound: BackgroundSoundSchema.optional(),
   // OPTIONNEL et ADDITIF : absent de toute publication antérieure au
   // 2026-09-06, et le lecteur retombe alors sur `carousel`. Un canvas

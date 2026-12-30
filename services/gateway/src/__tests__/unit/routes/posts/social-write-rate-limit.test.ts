@@ -91,6 +91,7 @@ jest.mock('../../../../services/CacheStore', () => ({
 
 // ─── Import after mocks ───────────────────────────────────────────────────────
 
+import { CANVAS_SCENES_MAX } from '@meeshy/shared/types/canvas-v3';
 import { registerInteractionRoutes } from '../../../../routes/posts/interactions';
 import { registerCoreRoutes } from '../../../../routes/posts/core';
 import { checkSharedRateLimit, type IncrementableRedis } from '../../../../routes/posts/socialRateLimit';
@@ -214,12 +215,12 @@ function repost(app: FastifyInstance, userId: string, payload: Record<string, un
   });
 }
 
-function createPost(app: FastifyInstance, userId: string, content: string) {
+function createPost(app: FastifyInstance, userId: string, content: string, type = 'POST') {
   return app.inject({
     method: 'POST',
     url: '/posts',
     headers: { 'x-test-user-id': userId },
-    payload: { content, type: 'POST', visibility: 'PUBLIC' },
+    payload: { content, type, visibility: 'PUBLIC' },
   });
 }
 
@@ -383,6 +384,33 @@ describe('POST /posts/:postId/repost partage le budget `create` avec POST /posts
     // Compte B, frais : le budget PARTAGÉ de A ne le concerne pas.
     const otherAccount = await createPost(app, USER_B, 'post from B');
     expect(otherAccount.statusCode).not.toBe(429);
+
+    await app.close();
+  });
+
+  it('une story de plus de dix scènes part entière, et n\'use pas le budget des autres créations (#26893)', async () => {
+    const app = await buildApp();
+
+    for (let i = 0; i < 30; i += 1) {
+      const scene = await createPost(app, USER_A, `scène ${i}`, 'STORY');
+      expect(scene.statusCode).not.toBe(429);
+    }
+    const post = await createPost(app, USER_A, 'un post');
+    expect(post.statusCode).not.toBe(429);
+
+    await app.close();
+  });
+
+  it('le budget des stories a sa borne, et « STORY » ne l\'ouvre pas à un repost', async () => {
+    const app = await buildApp();
+
+    for (let i = 0; i < 2 * CANVAS_SCENES_MAX; i += 1) {
+      expect((await createPost(app, USER_A, `scène ${i}`, 'STORY')).statusCode).not.toBe(429);
+    }
+    expect((await createPost(app, USER_A, 'de trop', 'STORY')).statusCode).toBe(429);
+
+    for (let i = 0; i < 10; i += 1) await repost(app, USER_B);
+    expect((await repost(app, USER_B)).statusCode).toBe(429);
 
     await app.close();
   });

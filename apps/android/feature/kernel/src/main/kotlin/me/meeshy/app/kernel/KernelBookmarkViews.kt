@@ -43,6 +43,7 @@ import me.meeshy.core.kernel.screen.KernelHomeChip
 import me.meeshy.core.kernel.vault.KernelKeptEntry
 import me.meeshy.core.kernel.vault.KernelKeptState
 import me.meeshy.core.kernel.vault.KernelKeptSummary
+import me.meeshy.core.kernel.vault.KernelSeparateFolder
 import me.meeshy.feature.kernel.R
 import me.meeshy.sdk.model.KernelLinkMark
 import me.meeshy.ui.component.composer.ComposerConfirmationDialog
@@ -129,6 +130,8 @@ internal fun KernelBookmarkList(
     state: KernelKeptState,
     bookmarks: KernelLiveBookmarks,
     actions: KernelKeptActions,
+    apart: KernelSeparateFolder? = null,
+    onRead: (KernelKeptEntry) -> Unit = {},
     onOpen: ((KernelKeptLink.Target) -> Unit)?,
 ) {
     val isCommunities = chip == KernelHomeChip.COMMUNITIES
@@ -140,19 +143,30 @@ internal fun KernelBookmarkList(
         emptyIcon = MeeshyIcons.Link,
         empty = stringResource(if (isCommunities) R.string.kernel_bookmark_community_empty else R.string.kernel_bookmark_empty),
         failed = stringResource(R.string.kernel_bookmark_unreachable),
+        apart = apart,
     ) { entries ->
         items(entries, key = { it.id }) { entry ->
-            (entry.summary as? KernelKeptSummary.Link)?.link?.target?.let { target ->
-                KernelKeptRow(onDelete = { asked = entry }.takeIf { onOpen != null }) {
+            val target = (entry.summary as? KernelKeptSummary.Link)?.link?.target
+            KernelKeptRow(onDelete = { asked = entry }.takeIf { onOpen != null && state.canDelete(entry) }) {
+                if (target != null) {
                     KernelBookmarkCard(target, entry.createdAtEpochMs, bookmarks, onOpen?.let { open -> { open(target) } })
+                } else {
+                    // Gardé à part et illisible, ou d'une version plus récente : la ligne le dit.
+                    KeptMessageRow(entry, bookmarks.now(), onOpen = { onRead(entry) }.takeIf { entry.summary is KernelKeptSummary.Message })
                 }
             }
         }
     }
     asked?.let { entry ->
         ComposerConfirmationDialog(
-            title = stringResource(if (isCommunities) R.string.kernel_bookmark_community_delete_question else R.string.kernel_bookmark_delete_question),
-            destructiveLabel = stringResource(R.string.kernel_delete),
+            title = stringResource(
+                when {
+                    entry.summary !is KernelKeptSummary.Link -> R.string.kernel_kept_delete_question
+                    isCommunities -> R.string.kernel_bookmark_community_delete_question
+                    else -> R.string.kernel_bookmark_delete_question
+                },
+            ),
+            destructiveLabel = stringResource(R.string.kernel_takeOut),
             onDestructive = {
                 asked = null
                 actions.delete(entry)

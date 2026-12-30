@@ -3,7 +3,7 @@ import { kernelAttemptsBeforeNextConsequence } from '@meeshy/shared/utils/kernel
 import { encodeBase64Url } from './bytes';
 import type { KernelKeptRefusal } from './kernel-kept-gate';
 import { KernelRefused, type KernelRefusal } from './kernel-refusal';
-import type { KernelCategory, KernelStatus } from './kernel-wire';
+import type { KernelCodeFolder, KernelStatus } from './kernel-wire';
 
 export type KernelLockInfo = {
   readonly failures: number;
@@ -31,6 +31,8 @@ export type KernelProblem =
   | 'too-many-attempts'
   | 'too-many-code-changes'
   | 'category-closed'
+  /** Des éléments de ce dossier à part n'ont pas pu en sortir : son code reste. */
+  | 'apart-not-emptied'
   | 'code-not-proven'
   | 'destroyed'
   | 'interrupted'
@@ -72,6 +74,13 @@ export type KernelUnlockOutcome =
 export class KernelCategoryClosed extends Error {
   constructor() {
     super('kernel category closed');
+  }
+}
+
+/** Retirer le code d'un dossier à part laisserait derrière ce qui n'a pas pu en sortir (#26896) : rien n'est retiré. */
+export class KernelApartNotEmptied extends Error {
+  constructor() {
+    super('kernel separate folder not emptied');
   }
 }
 
@@ -146,6 +155,7 @@ export function statusAfter(status: KernelStatus, refusal: KernelRefusal, now: n
 
 export function problemOf(error: unknown): KernelProblem {
   if (error instanceof KernelCategoryClosed) return 'category-closed';
+  if (error instanceof KernelApartNotEmptied) return 'apart-not-emptied';
   if (error instanceof KernelCodeNotProven) return 'code-not-proven';
   if (error instanceof KernelTooLarge) return 'too-large';
   if (error instanceof KernelFileChanged) return 'file-changed';
@@ -211,23 +221,40 @@ export const CATEGORY_GRACE_MS = 60_000;
 
 /** La minute des dossiers à code propre dont on vient de sortir. */
 export function createCategoryGrace() {
-  let leftAt: ReadonlyMap<KernelCategory, number> = new Map();
-  const without = (categories: readonly KernelCategory[]) => new Map([...leftAt].filter(([category]) => !categories.includes(category)));
+  let leftAt: ReadonlyMap<KernelCodeFolder, number> = new Map();
+  const without = (categories: readonly KernelCodeFolder[]) => new Map([...leftAt].filter(([category]) => !categories.includes(category)));
+  /** Les puces à l'écran : leur dossier ne se referme pas sous les yeux. */
+  let shown: ReadonlySet<KernelCodeFolder> = new Set();
+  const start = (category: KernelCodeFolder, at: number): void => {
+    leftAt = new Map([...leftAt, [category, at]]);
+  };
   return {
-    left(category: KernelCategory, at: number): void {
-      leftAt = new Map([...leftAt, [category, at]]);
+    /** `isOpen` faux : il n'y a rien à refermer. */
+    left(category: KernelCodeFolder, at: number, isOpen = true): void {
+      shown = new Set([...shown].filter((one) => one !== category));
+      if (isOpen) start(category, at);
     },
-    entered(category: KernelCategory): void {
+    entered(category: KernelCodeFolder): void {
+      shown = new Set([...shown, category]);
+      leftAt = without([category]);
+    },
+    /** Il vient de servir sans que sa puce soit forcément à l'écran. */
+    closeSoon(category: KernelCodeFolder, at: number): void {
+      if (!shown.has(category)) start(category, at);
+    },
+    /** Le temps d'une opération, il ne se referme pas. */
+    hold(category: KernelCodeFolder): void {
       leftAt = without([category]);
     },
     /** Rend les dossiers dont la minute est passée, et les oublie. */
-    takeExpired(now: number): readonly KernelCategory[] {
+    takeExpired(now: number): readonly KernelCodeFolder[] {
       const expired = [...leftAt].filter(([, at]) => now - at >= CATEGORY_GRACE_MS).map(([category]) => category);
       leftAt = without(expired);
       return expired;
     },
     nextDeadline: (): number | null => (leftAt.size === 0 ? null : Math.min(...leftAt.values()) + CATEGORY_GRACE_MS),
     reset(): void {
+      shown = new Set();
       leftAt = new Map();
     },
   };

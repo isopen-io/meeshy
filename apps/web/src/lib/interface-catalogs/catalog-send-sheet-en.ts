@@ -69,7 +69,7 @@ const en = {
   'sendSheet.blocked.ok': 'Got it',
   'sendSheet.withheld.singlePhoto': 'A single photo doesn’t make a reel.',
   'sendSheet.withheld.notAReel': 'This content doesn’t make a reel.',
-  'sendSheet.withheld.tooMany': 'A post carries at most 10 media.',
+  'sendSheet.withheld.tooMany': 'Too many media for one post.',
   'sendSheet.withheld.flame': 'A flame can’t be posted, saved or copied.',
   'sendSheet.withheld.blurred': 'Blurred content can be forwarded, blur included, and nothing else leaves.',
   'sendSheet.withheld.encrypted': 'An encrypted message can’t be posted.',

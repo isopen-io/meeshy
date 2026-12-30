@@ -64,9 +64,9 @@ class CanvasV3MigrationTypedTest {
     }
 
     @Test
-    fun `la onzieme scene est coupee avant le fil`() {
-        val slides = List(12) { kotlinx.serialization.json.buildJsonObject { put("background", kotlinx.serialization.json.JsonPrimitive("color:#000000")) } }
+    fun `la scene de trop est coupee avant le fil`() {
+        val slides = List(CanvasV3Migration.MAX_SCENES + 2) { kotlinx.serialization.json.buildJsonObject { put("background", kotlinx.serialization.json.JsonPrimitive("color:#000000")) } }
         val doc = CanvasV3Migration.convertDocument(slides)
-        assertThat((doc["scenes"] as kotlinx.serialization.json.JsonArray)).hasSize(10)
+        assertThat((doc["scenes"] as kotlinx.serialization.json.JsonArray)).hasSize(CanvasV3Migration.MAX_SCENES)
     }
 }

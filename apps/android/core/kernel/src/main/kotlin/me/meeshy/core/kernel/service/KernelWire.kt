@@ -55,7 +55,17 @@ public data class KernelStatus(
 ) {
     /** [folder] reste un texte brut : un dossier d'une version plus récente ne rend pas l'état illisible. */
     @Serializable
-    public data class Folder(val folder: String, val ready: Boolean, val itemCount: Int)
+    public data class Folder(
+        val folder: String,
+        val ready: Boolean,
+        val itemCount: Int,
+        /** Un texte brut, comme le nom : [OWN_CODE], ou autre chose. */
+        val mode: String? = null,
+    ) {
+        public companion object {
+            public const val OWN_CODE: String = "OWN_CODE"
+        }
+    }
 
     @Serializable
     public enum class State {

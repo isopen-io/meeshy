@@ -29,7 +29,7 @@ extension StoryComposerViewModel {
         }
     }
 
-    public var canAddSlide: Bool { slides.count < 10 }
+    public var canAddSlide: Bool { slides.count < MAX_POST_MEDIA }
 
     public var currentSlideDuration: Float {
         // Source de vérité = `effects.timelineDuration` (autoritaire, lu par

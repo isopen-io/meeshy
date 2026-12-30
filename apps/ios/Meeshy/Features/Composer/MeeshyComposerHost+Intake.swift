@@ -155,8 +155,8 @@ extension MeeshyComposerHost {
                     viewModel.addSlide()
                     target = viewModel.currentSlide.id
                 } else {
-                    // Le cap de dix slides est un REFUS, pas une pose sur la
-                    // dixième : `addSlide()` y est un no-op, et lire
+                    // Le plafond de slides est un REFUS, pas une pose sur la
+                    // dernière : `addSlide()` y est un no-op, et lire
                     // `currentSlide.id` ensuite fabriquerait une seconde
                     // entrée de `slideIdByMediaURL` sur le même id.
                     FeedbackToastManager.shared.showError(ComposerDocumentCopy.mediaCapReached)

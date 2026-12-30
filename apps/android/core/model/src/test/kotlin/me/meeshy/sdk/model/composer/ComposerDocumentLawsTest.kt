@@ -62,10 +62,10 @@ class ComposerDocumentLawsTest {
     }
 
     @Test
-    fun `the document takes ten media at most`() {
-        assertThat(ComposerDocumentRules.MAX_MEDIA).isEqualTo(10)
-        assertThat(ComposerDocumentRules.freeMediaSlots(4)).isEqualTo(6)
-        assertThat(ComposerDocumentRules.freeMediaSlots(12)).isEqualTo(0)
+    fun `the document takes as many media as a message`() {
+        assertThat(ComposerDocumentRules.MAX_MEDIA).isEqualTo(199)
+        assertThat(ComposerDocumentRules.freeMediaSlots(4)).isEqualTo(195)
+        assertThat(ComposerDocumentRules.freeMediaSlots(201)).isEqualTo(0)
     }
 
     @Test

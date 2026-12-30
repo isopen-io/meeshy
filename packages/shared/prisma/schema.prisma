@@ -7914,6 +7914,7 @@ model KernelCategoryKey {
   id       String @id @default(auto()) @map("_id") @db.ObjectId
   vaultId  String @db.ObjectId
   /// "IMAGE" | "VIDEO" | "DOCUMENT" | "AUDIO" | "KEPT" (éléments gardés, #26055, toujours INHERITED)
+  /// | "KEPT_MESSAGE" | "KEPT_POST" | "KEPT_COMMUNITY" (rangés à part au geste du propriétaire, #26896)
   category String
   /// "INHERITED" | "OWN_CODE"
   mode     String @default("INHERITED")
