@@ -180,18 +180,19 @@ export function registerShareRoutes(
  * Les cercles (#13932) pour le lien suivi : relire l'auteur, puis compter une
  * `share` envers lui. Best-effort et DÉTACHÉ — un délégué absent, une lecture
  * en échec ou un post disparu donnent aucun comptage, jamais un 500 ni un
- * retard sur la réponse (le `.catch()` d'une promesse seule ne couvrirait
- * pas un jet synchronique, comme un `findUnique` manquant).
+ * retard sur la réponse. Le `.catch` est posé AU SITE (leçon 230) : un jet
+ * synchronique dans la fonction async devient un rejet, que seul le `.catch`
+ * de la promesse détachée voit — un `try/catch` interne ne suffirait pas à
+ * satisfaire le cliquet, et un `findUnique` manquant ne doit pas faire
+ * échouer le partage déjà acté.
  */
 function noteTrackedShareInteraction(prisma: PrismaClient, postId: string, actorId: string): void {
   void (async () => {
-    try {
-      const author = await prisma.post.findUnique({ where: { id: postId }, select: { authorId: true } });
-      if (author) {
-        notePairInteraction(prisma, { actorId, otherId: author.authorId, nature: 'share' });
-      }
-    } catch {
-      // Aucun comptage : le partage, lui, est déjà acté.
+    const author = await prisma.post.findUnique({ where: { id: postId }, select: { authorId: true } });
+    if (author) {
+      notePairInteraction(prisma, { actorId, otherId: author.authorId, nature: 'share' });
     }
-  })();
+  })().catch(() => {
+    // Aucun comptage : le partage, lui, est déjà acté.
+  });
 }
