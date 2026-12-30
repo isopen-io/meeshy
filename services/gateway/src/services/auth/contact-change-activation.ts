@@ -19,7 +19,7 @@ import { maskEmail } from '../PhonePasswordResetService';
 import { scheduleContactJoinedAnnouncement } from '../notifications/contact-joined';
 import type { NotificationService } from '../notifications/NotificationService';
 import { creditContactProof } from './contact-proof-engagement';
-import { contactChangeToAnnounce, emailBeforeHold, recordContactReplacement, type ContactHolder, type ContactProof } from './contact-replacement';
+import { contactChangeToAnnounce, emailBeforeHold, eraseKeptAddresses, recordContactReplacement, type ContactHolder, type ContactProof } from './contact-replacement';
 import { contactReplacementText, type ContactAlertType, type ContactChangeKind, type ContactChannel } from './contact-replacement-texts';
 import { sendPhoneCheckUnavailable } from './phone-check-unavailable';
 import { PhoneNumberBusy, PhoneNumberLockUnavailable, numberHeldElsewhere, withPhoneNumberLock } from './phone-number-lock';
@@ -153,9 +153,13 @@ export async function settleContactChange({ prisma, notifications }: ContactChan
   const { channel, holder } = change;
   await forgetServedIdentity(holder.id);
   const kind = contactChangeToAnnounce(change);
-  if (kind) {
-    deferAfterResponse(async () => informOfContactChange(notifications, change, kind, await addressesToInform(prisma, change)), 'contact-change-notice');
-  }
+  deferAfterResponse(async () => {
+    const addresses = kind ? await addressesToInform(prisma, change) : [];
+    await Promise.all([
+      kind ? informOfContactChange(notifications, change, kind, addresses) : undefined,
+      eraseKeptAddresses(prisma, holder.id),
+    ]);
+  }, 'contact-change-notice');
   // « X a rejoint Meeshy » (#8105) : un identifiant NEUVEMENT vérifié.
   scheduleContactJoinedAnnouncement(prisma, holder.id);
   creditContactProof({ prisma }, holder.id, channel === 'email' ? 'profile.email_verified' : 'profile.phone_verified');
@@ -172,7 +176,9 @@ export async function prepareTeamContactNotices(
 ): Promise<() => Promise<void>> {
   const notices = await Promise.all(changes.map(async (change) => ({ change, addresses: await addressesToInform(prisma, change) })));
   return async () => {
-    await Promise.all([...new Set(changes.map(({ holder }) => holder.id))].map(forgetServedIdentity));
+    const holders = [...new Set(changes.map(({ holder }) => holder.id))];
+    await Promise.all(holders.map(forgetServedIdentity));
+    holders.forEach((userId) => deferAfterResponse(() => eraseKeptAddresses(prisma, userId), 'kept-address-erasure'));
     notices.forEach(({ change, addresses }) =>
       deferAfterResponse(() => informOfContactChange(notifications, change, 'team', addresses), 'team-contact-change-notice'));
   };

@@ -30,6 +30,7 @@ import type { FastifyReply } from 'fastify';
 import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import { DEVICE_SENIORITY_DELAYS_MS, DEVICE_TOO_RECENT_CODE, deviceTooRecentResponseSchema } from '@meeshy/shared/types/device-seniority';
+import { deferAfterResponse } from '../../utils/after-response';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { verifyPassword } from '../../utils/password-hash';
 import { RECIPIENT_LANG_SELECT } from '../../utils/recipient-language';
@@ -177,12 +178,13 @@ const EVENTS = {
 } as const satisfies Record<ContactChannel, Record<ContactChangeKind | 'team', unknown>>;
 
 const RECOVERY_HOLD_MS = DEVICE_SENIORITY_DELAYS_MS.changePassword;
+const holdWindowStart = (now: Date): Date => new Date(now.getTime() - RECOVERY_HOLD_MS);
 
 type SecurityEvents<Method extends 'create' | 'findFirst'> = { readonly securityEvent: Pick<Prisma.TransactionClient['securityEvent'], Method> };
 
 type ChangeMetadata = {
   readonly recoveryHeld?: unknown;
-  /** La dernière adresse vérifiée AVANT l'attente : prévenue tant qu'elle dure, jamais servie (`forAdministration`). */
+  /** La dernière adresse vérifiée AVANT l'attente : prévenue tant qu'elle dure, jamais servie (`security-event-view`), effacée ensuite (`eraseKeptAddresses`). */
   readonly emailBeforeHold?: unknown;
 };
 
@@ -196,7 +198,7 @@ async function lastContactChange(
     where: {
       userId,
       eventType: { in: Object.values(EVENTS[channel]).map(({ eventType }) => eventType) },
-      createdAt: { gt: new Date(now.getTime() - RECOVERY_HOLD_MS) },
+      createdAt: { gt: holdWindowStart(now) },
     },
     orderBy: { createdAt: 'desc' },
     select: { metadata: true },
@@ -255,18 +257,46 @@ export async function emailBeforeHold(store: SecurityEvents<'findFirst'>, { chan
   return channel === 'email' || isHeld(last) ? addressIn(last) : null;
 }
 
+type RawCommands = Pick<PrismaClient, '$runCommandRaw'>;
+
+const unsetKeptAddresses = (prisma: RawCommands, userId: string, until: Date) => prisma.$runCommandRaw({
+  update: 'SecurityEvent',
+  updates: [{
+    q: {
+      userId: { $oid: userId },
+      eventType: { $in: Object.values(EVENTS.email).map(({ eventType }) => eventType) },
+      createdAt: { $lte: { $date: until.toISOString() } },
+      'metadata.emailBeforeHold': { $exists: true },
+    },
+    u: { $unset: { 'metadata.emailBeforeHold': '' } },
+    multi: true,
+  }],
+});
+
+/**
+ * L'adresse d'avant ne se garde que le temps de l'attente ; l'événement, lui,
+ * reste. À appeler une fois les adresses à prévenir lues : l'attente levée, plus
+ * aucune ne sert ; en cours, seules celles d'une attente finie s'effacent.
+ */
+export async function eraseKeptAddresses(prisma: SecurityEvents<'findFirst'> & RawCommands, userId: string, now: Date = new Date()): Promise<void> {
+  const waiting = isHeld(await lastContactChange(prisma, { userId, channel: 'email' }, now));
+  await unsetKeptAddresses(prisma, userId, waiting ? holdWindowStart(now) : now);
+}
+
 /**
  * Le contact actuel du compte attend-il encore avant de servir à le récupérer ?
  * Le DERNIER changement du canal décide : prouvé par mot de passe ou fait par
  * l'équipe, il lève l'attente d'un précédent ; l'autre canal garde la sienne. Les
  * portes lisent ceci APRÈS avoir lu le contact, et rendent leur réponse
- * habituelle. Une lecture en panne retient.
+ * habituelle. Une lecture en panne retient. Lire l'attente efface, après la
+ * réponse, l'adresse gardée par celles qui sont finies.
  */
 export async function isContactRecoveryHeld(
-  prisma: SecurityEvents<'findFirst'>,
+  prisma: SecurityEvents<'findFirst'> & RawCommands,
   account: { readonly userId: string; readonly channel: ContactChannel },
   now: Date = new Date(),
 ): Promise<boolean> {
+  deferAfterResponse(async () => { await unsetKeptAddresses(prisma, account.userId, holdWindowStart(now)); }, 'kept-address-erasure');
   try {
     return isHeld(await lastContactChange(prisma, account, now));
   } catch (error) {
