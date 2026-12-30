@@ -16,7 +16,8 @@ import me.meeshy.ui.theme.MeeshyTheme
 /**
  * Affiche la feuille de code avant tout contenu quand la conversation est verrouillee ; [content]
  * (le fil, ses ViewModels, la presence « ici ») n'est compose qu'une fois la conversation admise.
- * Fermer la feuille quitte l'ecran : rien ne reste arme ([ChatLockGateViewModel.abandon]).
+ * Fermer la feuille quitte l'ecran : rien ne reste arme ([ChatLockGateViewModel.abandon]). Un chat range dans le Kernel
+ * passe par le code du Kernel, jamais par le sien ([KernelKeepsChat]).
  */
 @Composable
 fun ChatLockGate(
@@ -30,6 +31,13 @@ fun ChatLockGate(
     val admitted by admittedFlow.collectAsStateWithLifecycle(initialValue = initial)
     if (admitted) {
         content()
+        return
+    }
+    val keptFlow = remember(conversationId) { viewModel.keptInKernel(conversationId) }
+    val kept by keptFlow.collectAsStateWithLifecycle(initialValue = remember(conversationId) { viewModel.isKeptInKernel(conversationId) })
+    if (kept) {
+        Box(modifier = Modifier.fillMaxSize().background(MeeshyTheme.tokens.backgroundPrimary))
+        KernelKeepsChat(conversationId, viewModel, onBack)
         return
     }
     LaunchedEffect(conversationId) { viewModel.loadName(conversationId) }

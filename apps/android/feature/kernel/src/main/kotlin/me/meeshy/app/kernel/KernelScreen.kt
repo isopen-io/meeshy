@@ -42,6 +42,7 @@ import me.meeshy.core.kernel.vault.KernelPhases
 import me.meeshy.core.kernel.vault.KernelVault
 import me.meeshy.core.kernel.vault.KernelVaultState
 import me.meeshy.feature.kernel.R
+import me.meeshy.sdk.lock.KernelOpening
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.chrome.MeeshyBackground
 import me.meeshy.ui.icons.MeeshyIcons
@@ -72,9 +73,11 @@ fun KernelScreen(
     onCreatePassword: () -> Unit,
     onOpenLink: (KernelKeptLink.Target) -> Unit = {},
     onOpenConversation: (KernelKeptOrigin) -> Unit = {},
+    onOpenChat: (String) -> Unit = {},
     viewModel: KernelViewModel = hiltViewModel(),
 ) {
     KernelSecureWindow()
+    LaunchedEffect(viewModel) { viewModel.shelf.presented() }
     var closed by remember { mutableStateOf(false) }
     val isRecreating = rememberIsRecreating()
     DisposableEffect(viewModel) { onDispose { if (!closed) viewModel.screenLeft(isRecreating()) } }
@@ -84,14 +87,20 @@ fun KernelScreen(
         viewModel.leave()
         onClose()
     }
-    val openLink: (KernelKeptLink.Target) -> Unit = {
-        closed = true
-        viewModel.leaveTo { onOpenLink(it) }
-    }
-    val openConversation: (KernelKeptOrigin) -> Unit = {
-        closed = true
-        viewModel.leaveTo { onOpenConversation(it) }
-    }
+    val exits = KernelExits(
+        link = {
+            closed = true
+            viewModel.leaveTo { onOpenLink(it) }
+        },
+        conversation = {
+            closed = true
+            viewModel.leaveTo { onOpenConversation(it) }
+        },
+        chat = {
+            closed = true
+            viewModel.leaveTo { onOpenChat(it) }
+        },
+    )
     MeeshyBackground {
         Column(modifier = Modifier.fillMaxSize().statusBarsPadding()) {
             KernelTopBar(onClose = leave)
@@ -99,12 +108,19 @@ fun KernelScreen(
                 when (val current = host) {
                     KernelHost.Probing -> KernelLoading(stringResource(R.string.kernel_loading))
                     KernelHost.Unavailable -> KernelMessage(stringResource(R.string.kernel_unavailable))
-                    is KernelHost.Ready -> KernelVaultContent(current.vault, viewModel, leave, onCreatePassword, openLink = openLink, openConversation = openConversation)
+                    is KernelHost.Ready -> KernelVaultContent(current.vault, viewModel, leave, onCreatePassword, exits = exits)
                 }
             }
         }
     }
 }
+
+/** Où l'on va en quittant le Kernel : il est refermé avant. [chat] absent, on n'y montre ni n'y sert aucun chat rangé. */
+internal class KernelExits(
+    val link: (KernelKeptLink.Target) -> Unit = {},
+    val conversation: (KernelKeptOrigin) -> Unit = {},
+    val chat: ((String) -> Unit)? = null,
+)
 
 @Composable
 internal fun KernelVaultContent(
@@ -113,12 +129,12 @@ internal fun KernelVaultContent(
     leave: () -> Unit,
     createPassword: () -> Unit,
     pick: KernelPick? = null,
-    openLink: (KernelKeptLink.Target) -> Unit = {},
-    openConversation: (KernelKeptOrigin) -> Unit = {},
+    exits: KernelExits = KernelExits(),
 ) {
     val state by vault.state.collectAsStateWithLifecycle()
     val library by vault.library.state.collectAsStateWithLifecycle()
     val kept by vault.kept.state.collectAsStateWithLifecycle()
+    val asked by viewModel.shelf.asked.collectAsStateWithLifecycle()
     var settingUp by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf<KernelSettingsPage?>(null) }
     val homeState = rememberSaveableStateHolder()
@@ -131,77 +147,25 @@ internal fun KernelVaultContent(
             homeState.removeState(HOME_STATE)
         }
     }
-    val flow = remember(viewModel) {
-        KernelFlowActions(
-            create = viewModel::create,
-            unlock = { attempt -> viewModel.unlock(attempt, category = null) },
-            destroy = viewModel::destroy,
-            createPassword = createPassword,
-            pauseElapsed = viewModel::pauseElapsed,
-            retry = viewModel::retry,
-            leave = leave,
-            accountHasPassword = viewModel::accountHasPassword,
-        )
-    }
+    if (exits.chat != null) LaunchedEffect(state.phase, asked) { viewModel.shelf.handOver(state.phase)?.let(exits.chat) }
+    val flow = remember(viewModel) { kernelFlowActions(viewModel, leave, createPassword) }
     KernelVaultFlow(vault, state, settingUp, onSettingUp = { settingUp = it }, actions = flow) { requestDestroy ->
-        val facts = homeFacts(vault, state, library).copy(kept = KernelHomeKept(kept, bookmarks).takeIf { vault.kept.isAvailable })
+        val facts = homeFacts(vault, state, library).copy(
+            kept = KernelHomeKept(kept, bookmarks).takeIf { vault.kept.isAvailable },
+            opensOn = viewModel.shelf.opensOn,
+        )
         val actions = remember(viewModel, vault) {
-            KernelHomeActions(
-                decodeEverything = viewModel::decodeEverything,
-                read = { entry, progress -> viewModel.content(entry, progress) },
-                unlockCategory = viewModel::unlock,
-                delete = { viewModel.delete(it) },
-                discardUnreadable = viewModel::discardUnreadable,
-                categoryEntered = viewModel::categoryEntered,
-                categoryLeft = viewModel::categoryLeft,
-                codePadShown = vault::codePadShown,
-                openSettings = { settings = KernelSettingsPage.Main },
-                exit = leave,
-                kept = KernelKeptActions(
-                    reload = viewModel::reloadKept,
-                    loadMore = viewModel::loadMoreKept,
-                    delete = { viewModel.deleteKept(it) },
-                    open = viewModel::openKept,
-                    bytes = viewModel::keptBytes,
-                    languages = viewModel::readerLanguages,
-                    chats = viewModel::chats,
-                    openConversation = openConversation,
-                ),
-                openLink = openLink,
-            )
+            kernelHomeActions(viewModel, vault, leave, exits, openSettings = { settings = KernelSettingsPage.Main })
         }
-        val settingsActions = remember(viewModel, requestDestroy) {
-            KernelSettingsActions(
-                changeVaultCode = viewModel::changeVaultCode,
-                setOwnCode = viewModel::setOwnCode,
-                removeOwnCode = viewModel::removeOwnCode,
-                attempts = viewModel::attempts,
-                requestDestroy = requestDestroy,
-                setCodeOnAdd = viewModel::setCodeOnAdd,
-                setAlertPosition = viewModel::setAlertPosition,
-            )
-        }
-        val reduce = LocalReduceMotion.current
-        AnimatedContent(
-            targetState = settings,
-            contentKey = { it == null },
-            transitionSpec = { kernelPageTransform(reduce, deeper = targetState != null) },
-            label = "kernel-home-settings",
-            modifier = Modifier.fillMaxSize(),
-        ) { page ->
-            if (page == null) {
-                homeState.SaveableStateProvider(HOME_STATE) { KernelHome(facts, thumbnails, actions, pick) }
-            } else {
+        val settingsActions = remember(viewModel, requestDestroy) { kernelSettingsActions(viewModel, requestDestroy) }
+        if (exits.chat != null && asked is KernelOpening.Chat) {
+            // Le chat demandé arrive : l'accueil du Kernel ne passe pas devant lui.
+            KernelLoading(stringResource(R.string.kernel_loading))
+        } else {
+            HomeOrSettings(settings, home = { homeState.SaveableStateProvider(HOME_STATE) { KernelHome(facts, thumbnails, actions, pick) } }) { page ->
                 KernelSettings(
                     page = page,
-                    facts = KernelSettingsFacts(
-                        modes = KernelCategory.entries.associateWith(vault::mode),
-                        isWorking = state.isWorking,
-                        problem = state.lastError,
-                        codeOnAdd = vault.deposits.requiresCode.takeIf { vault.deposits.isAvailable },
-                        alertPosition = state.status?.alertPosition,
-                        codeKind = state.status?.codeKind,
-                    ),
+                    facts = kernelSettingsFacts(vault, state),
                     actions = settingsActions,
                     onPage = { next -> settings = next?.takeIf { vault.isOpen } },
                 )
@@ -209,6 +173,84 @@ internal fun KernelVaultContent(
         }
     }
 }
+
+@Composable
+private fun HomeOrSettings(shown: KernelSettingsPage?, home: @Composable () -> Unit, settings: @Composable (KernelSettingsPage) -> Unit) {
+    val reduce = LocalReduceMotion.current
+    AnimatedContent(
+        targetState = shown,
+        contentKey = { it == null },
+        transitionSpec = { kernelPageTransform(reduce, deeper = targetState != null) },
+        label = "kernel-home-settings",
+        modifier = Modifier.fillMaxSize(),
+    ) { page -> if (page == null) home() else settings(page) }
+}
+
+private fun kernelFlowActions(viewModel: KernelViewModel, leave: () -> Unit, createPassword: () -> Unit) = KernelFlowActions(
+    create = viewModel::create,
+    unlock = { attempt -> viewModel.unlock(attempt, category = null) },
+    destroy = viewModel::destroy,
+    createPassword = createPassword,
+    pauseElapsed = viewModel::pauseElapsed,
+    retry = viewModel::retry,
+    leave = leave,
+    accountHasPassword = viewModel::accountHasPassword,
+)
+
+private fun kernelHomeActions(viewModel: KernelViewModel, vault: KernelVault, leave: () -> Unit, exits: KernelExits, openSettings: () -> Unit) = KernelHomeActions(
+    decodeEverything = viewModel::decodeEverything,
+    read = { entry, progress -> viewModel.content(entry, progress) },
+    unlockCategory = viewModel::unlock,
+    delete = { viewModel.delete(it) },
+    discardUnreadable = viewModel::discardUnreadable,
+    categoryEntered = viewModel::categoryEntered,
+    categoryLeft = viewModel::categoryLeft,
+    codePadShown = vault::codePadShown,
+    openSettings = openSettings,
+    exit = leave,
+    kept = KernelKeptActions(
+        reload = viewModel::reloadKept,
+        loadMore = viewModel::loadMoreKept,
+        delete = { viewModel.deleteKept(it) },
+        open = viewModel::openKept,
+        bytes = viewModel::keptBytes,
+        languages = viewModel::readerLanguages,
+        chats = viewModel::chats,
+        openConversation = exits.conversation,
+    ),
+    openLink = exits.link,
+    chats = exits.chat?.let { open -> kernelChatsActions(viewModel.shelf, vault, open) },
+)
+
+private fun kernelChatsActions(shelf: KernelChatShelf, vault: KernelVault, open: (String) -> Unit) = KernelChatsActions(
+    rows = shelf.rows,
+    readerId = shelf.readerId,
+    now = vault::now,
+    open = { id ->
+        shelf.admit(id)
+        open(id)
+    },
+    takeOut = shelf::takeOut,
+)
+
+private fun kernelSettingsActions(viewModel: KernelViewModel, requestDestroy: () -> Unit) = KernelSettingsActions(
+    changeVaultCode = viewModel::changeVaultCode,
+    setOwnCode = viewModel::setOwnCode,
+    removeOwnCode = viewModel::removeOwnCode,
+    attempts = viewModel::attempts,
+    requestDestroy = requestDestroy,
+    setCodeOnAdd = viewModel::setCodeOnAdd,
+    setAlertPosition = viewModel::setAlertPosition,
+)
+
+private fun kernelSettingsFacts(vault: KernelVault, state: KernelVaultState) = KernelSettingsFacts(
+    modes = KernelCategory.entries.associateWith(vault::mode),
+    isWorking = state.isWorking,
+    problem = state.lastError,
+    codeOnAdd = vault.deposits.requiresCode.takeIf { vault.deposits.isAvailable },
+    alertPosition = state.status?.alertPosition,
+    codeKind = state.status?.codeKind,
+)
 
 private fun homeFacts(vault: KernelVault, state: KernelVaultState, library: KernelLibraryState): KernelHomeFacts {
     val opened = state.openedCategories

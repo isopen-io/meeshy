@@ -35,6 +35,10 @@
     <string name="kernel_category_empty">لا يوجد شيء هنا حتى الآن</string>
     <string name="kernel_category_image">صور</string>
     <string name="kernel_category_video">مقاطع فيديو</string>
+    <string name="kernel_chats_empty">في «المحادثات المحمية»، اسحب محادثة جانبًا لوضعها هنا</string>
+    <string name="kernel_chats_folder">المحادثات</string>
+    <string name="kernel_chats_takeOut">إخراج من الـ Kernel</string>
+    <string name="kernel_chats_unread">تعذّرت قراءة هذه المحادثة</string>
     <string name="kernel_close">إغلاق</string>
     <string name="kernel_code_date">التاريخ، كتاريخ الميلاد، يسهل تخمينه.</string>
     <string name="kernel_code_repeated">الرمز المكوّن من حرف واحد فقط يُخمَّن بسرعة كبيرة.</string>
