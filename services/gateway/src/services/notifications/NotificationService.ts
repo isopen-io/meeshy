@@ -2837,7 +2837,7 @@ export class NotificationService {
   }
 
   private readonly badgeSync = new BadgeSyncDebouncer((userId) =>
-    this.deviceWork.enqueue(() => sendBadgeSyncToIos({ prisma: this.prisma, pushService: this.pushService, userId }), accountDeviceLane(userId)));
+    this.deviceWork.schedule(() => sendBadgeSyncToIos({ prisma: this.prisma, pushService: this.pushService, userId }), accountDeviceLane(userId)));
 
   /**
    * #18910 — une lecture ÉCRITE (`broadcastReadStatus`, après le curseur, que des notifications soient marquées ou
@@ -3220,7 +3220,7 @@ export class NotificationService {
     }
 
     this.revokeDeliveredPushes(revoked);
-    this.deviceWork.enqueue(() => this.pushReproducedNotifications(replacements));
+    this.deviceWork.schedule(() => this.pushReproducedNotifications(replacements));
 
     await settleWithConcurrency([...affectedUserIds], NOTIFICATION_FANOUT_CONCURRENCY, (userId) => this.emitCountsUpdate(userId));
   }
@@ -3251,7 +3251,7 @@ export class NotificationService {
     if (!this.pushService) return;
 
     for (const replacement of replacements) {
-      await this.deviceWork.enqueueOn(accountDeviceLane(replacement.row.userId as string), async () => {
+      await this.deviceWork.scheduleOn(accountDeviceLane(replacement.row.userId as string), async () => {
         const handled = await this.pushReproducedNotification(replacement).catch((error) => {
           notificationLogger.warn('reproduced notification push failed — rewrite already durable', {
             notificationId: replacement.row.id,
@@ -3341,7 +3341,7 @@ export class NotificationService {
    */
   private revokeDeliveredPushes(revoked: readonly RetractedNotification[], lane = BULK_DEVICE_LANE): void {
     const pending = this.pendingOriginalPushes.capture(revoked);
-    this.deviceWork.enqueue(async () => {
+    this.deviceWork.schedule(async () => {
       const resolved = await this.pendingOriginalPushes.resolveRevoked(revoked, pending);
       await sendNotificationRevocationPushes({ pushService: this.pushService, revoked: resolved, bannerLedger: this.prisma });
     }, lane);

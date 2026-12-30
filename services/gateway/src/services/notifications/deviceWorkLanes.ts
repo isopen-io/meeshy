@@ -84,11 +84,13 @@ export class DeviceWorkQueue {
     onError: (lane, error) => notificationLogger.error('device push queue step failed', { lane, error }),
   });
 
-  enqueue(work: () => Promise<void>, lane = BULK_DEVICE_LANE): void {
+  // `schedule`, pas `enqueue` : ces files sont mémoire et bornées, ce n'est
+  // pas la file hors ligne durable — dont `enqueue` est le nom de la porte.
+  schedule(work: () => Promise<void>, lane = BULK_DEVICE_LANE): void {
     this.lanes.schedule(lane, work);
   }
 
-  enqueueOn(lane: string, work: () => Promise<void>): Promise<void> {
+  scheduleOn(lane: string, work: () => Promise<void>): Promise<void> {
     return this.lanes.schedule(lane, work);
   }
 
