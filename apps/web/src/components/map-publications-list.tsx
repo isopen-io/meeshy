@@ -19,7 +19,7 @@ import { authorNameOf, headlineText, kindLabel, zonePinLabel } from './map-publi
  * flottant (`unified-map-chrome.tsx`). Le texte descend le Prisme du lecteur (`resolveFeedText`).
  */
 
-const ROW_CLASS = 'grid min-h-[44px] w-full gap-0.5 rounded-card px-3 py-2 text-start transition-transform active:scale-[0.98] motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2';
+const ROW_CLASS = 'grid min-h-[44px] w-full gap-0.5 rounded-card px-3 py-2 text-start focus-visible:outline-2 focus-visible:outline-offset-2';
 const ROW_STYLE = { backgroundColor: 'var(--color-panel)', border: '1px solid var(--color-border)' } as const;
 
 /** Les lignes de publications, la plus proche d'abord : la liste du cadre et la feuille d'une zone les partagent. */
@@ -38,7 +38,7 @@ export function PublicationRows<Row extends PublicationLine>({ language, rows, p
               type="button"
               data-map-publication-row={row.id}
               onClick={() => onOpen(row)}
-              className={ROW_CLASS}
+              className={`btn-press ${ROW_CLASS}`}
               style={ROW_STYLE}
             >
               <span className="flex items-baseline justify-between gap-2">
@@ -87,7 +87,7 @@ function ZoneRows({ language, zones, enabled, me, onOpen }: { readonly language:
         const detail = [zoneContents(language, cell, enabled), away].filter((part) => part !== null).join(' · ');
         return (
           <li key={`${cell.cellLat},${cell.cellLng}`}>
-            <button type="button" data-map-zone-row={`${cell.cellLat},${cell.cellLng}`} onClick={() => onOpen(cell)} className={ROW_CLASS} style={ROW_STYLE}>
+            <button type="button" data-map-zone-row={`${cell.cellLat},${cell.cellLng}`} onClick={() => onOpen(cell)} className={`btn-press ${ROW_CLASS}`} style={ROW_STYLE}>
               <span className="text-body font-semibold" style={{ color: 'var(--color-ink)' }}>
                 {zonePinLabel(language, count)}
               </span>

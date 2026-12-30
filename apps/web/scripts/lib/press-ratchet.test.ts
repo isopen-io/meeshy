@@ -149,8 +149,9 @@ const sourcesOfTree = () =>
  * La barre et la feuille de langue des publications partent avec les stories (#26316) : 479.
  * Les écrans de liens et la feuille de création de lien répondent à l'appui (#18332), avec les tuiles de média : 469.
  * La galerie, le plateau et les modèles d’Imager, l’aperçu de conversation et « Post it » (#18317), avec les lots d’écran voisins : 446.
+ * Les lignes de la liste de la carte (#21626), avec les lots d’écran voisins : 443.
  */
-const PLAFOND = { mute: 446, durations: 10 } as const;
+const PLAFOND = { mute: 443, durations: 10 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 
