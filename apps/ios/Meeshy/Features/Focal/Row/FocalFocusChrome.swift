@@ -133,6 +133,7 @@ struct FocalFocusChrome {
             let margin = FocalScrollPerspective.electedCardMargin
             let span = electedSpan(elected, in: proxy)
             FocalGlassBlock()
+                .modifier(FocalCardReveal())
                 .padding(.leading, -margin)
                 .padding(.trailing, -(margin + span.extraWidth))
                 .padding(.top, -(focusLift + margin))
