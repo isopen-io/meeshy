@@ -196,7 +196,7 @@ final class QuotedReferenceFactoryTests: XCTestCase {
             XCTAssertFalse(asked, name)
             XCTAssertEqual(reference.previewText, MediaKindLabel.summary(.audio), name)
             XCTAssertEqual(preview(of: quotedDocument), MediaKindLabel.summary(.file), name)
-            XCTAssertEqual(preview(of: quotedCard), MediaKindLabel.summary(.file), name)
+            XCTAssertEqual(preview(of: quotedCard), ContactCardFile.kindLabel(mimeType: card.mimeType, fileName: card.originalName), name)
         }
     }
 
