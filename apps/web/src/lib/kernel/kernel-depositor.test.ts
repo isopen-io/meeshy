@@ -3,12 +3,14 @@ import { describe, expect, test } from 'bun:test';
 import { CODE, failureOf, secretFile, settle } from '@/test-support/kernel-bench';
 import { depositBox, kernelDepositBench, LEA, settled } from '@/test-support/kernel-deposit-bench';
 
-import { SEGMENT_SIZE, SEGMENTS_PER_PART } from './kernel-crypto';
+import type { Bytes } from './bytes';
+import { openManifestText, SEGMENT_SIZE, SEGMENTS_PER_PART } from './kernel-crypto';
 import { depositObstacleOf, KernelDepositStopped, sendDeposit } from './kernel-deposit-sender';
 import { createKernelDepositService, type KernelDepositSending } from './kernel-deposit-service';
 import { createKernelDepositor } from './kernel-depositor';
-import { kernelIncoming } from './kernel-incoming';
+import { contentDigestOf, isHeld, kernelIncoming } from './kernel-incoming';
 import { KernelMessageRefused } from './kernel-laws';
+import { decodeManifest } from './kernel-manifest';
 import { createKernelTransport } from './kernel-transport';
 import { KernelRefused, type KernelRefusal } from './kernel-refusal';
 
@@ -158,6 +160,35 @@ describe('le parcours sans code, Kernel fermé', () => {
     expect(await failureOf(browser.depositor.deposit(incoming, decision.pin, live()))).not.toBeNull();
     expect(incoming.itemKey()).not.toBeNull();
     expect([...bench.gateway.items.values()].filter(({ state }) => state === 'DEPOSITED')).toEqual([]);
+  });
+
+  /** `textAt` : ce que le fichier contient à chaque lecture, comptée depuis 1. */
+  async function changing(textAt: (reading: number) => string, abandon?: () => never) {
+    const { bench, browser } = await closed();
+    let readings = 0;
+    const source = Object.assign(new Blob(['port']), { slice: (from?: number, to?: number): Blob => new Blob([textAt((readings += 1))]).slice(from, to) });
+    const incoming = kernelIncoming({ source, name: 'passeport.pdf', mimeType: 'application/pdf' });
+    const dek = incoming.itemKey()?.slice() as Bytes;
+    const decision = await browser.depositor.decide(['DOCUMENT']);
+    if (decision.kind !== 'deposit') throw new Error(decision.reason);
+    const service = createKernelDepositService(async (request) => (request.method === 'DELETE' && abandon !== undefined ? abandon() : bench.gateway.transport(request)));
+    const depositor = createKernelDepositor({ service, box: depositBox, pins: browser.pins, account: LEA, now: bench.now });
+    const failed = await failureOf(depositor.deposit(incoming, decision.pin, live()));
+    return { failed, incoming, dek, rows: [...bench.gateway.items.values()], starts: bench.gateway.seen.filter(({ path }) => path === START).length };
+  }
+
+  test('ce qui est scellé n’est pas ce qui était promis : la ligne se retire, et l’ajout repart à neuf sous la bonne marque (#26489)', async () => {
+    const { failed, dek, rows, starts } = await changing((reading) => (reading === 1 ? 'port' : 'dune'));
+    expect([failed, starts, rows.map(({ state }) => state)]).toEqual([null, 2, ['DEPOSITED']]);
+    const manifest = decodeManifest(await openManifestText(String(rows[0]?.json.encryptedManifest), dek));
+    expect(manifest?.object).toBe(`media:${await contentDigestOf(new Blob(['dune']))}`);
+  });
+
+  test('un fichier qui change sans cesse, ou une ligne qui ne se retire pas : rien ne se valide, la clé reste (#26489)', async () => {
+    const restless = await changing((reading) => `${String(reading)}ort`);
+    expect([restless.failed === null, restless.starts, restless.rows, isHeld(restless.incoming)]).toEqual([false, 2, [], true]);
+    const stuck = await changing((reading) => (reading === 1 ? 'port' : 'dune'), () => { throw refused('unreachable'); });
+    expect([stuck.failed === null, stuck.starts, stuck.rows.some(({ state }) => state === 'DEPOSITED'), isHeld(stuck.incoming)]).toEqual([false, 1, false, true]);
   });
 
   test('un essai sans réponse, puis un fichier changé : la reprise ne dit pas gardé ce qui ne l’est pas (#26489)', async () => {

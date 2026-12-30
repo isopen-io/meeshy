@@ -12,6 +12,13 @@ export class KernelDepositStopped extends Error {
   }
 }
 
+/** Ce qui est scellé n'est pas ce que la ligne promet : le fichier a changé pendant qu'on le lisait. */
+export class KernelDepositOutdated extends Error {
+  constructor() {
+    super('kernel deposit outdated');
+  }
+}
+
 /**
  * La suite à donner à un échec (conception § 7). `unanswered` : pas de réponse, le même essai peut se refaire. Tout ce qu'on ne
  * nomme pas retombe sur le code : aucun refus n'est sans sortie.
@@ -37,8 +44,10 @@ export function depositObstacleOf(error: unknown): KernelDepositObstacle {
 export type KernelDepositJob = {
   readonly body: KernelDepositCreateBody;
   readonly sealPart: (index: number) => Promise<Bytes>;
-  /** La validation va partir. Lève si elle ne le doit plus : le portillon d'un message se relit ici (#26055). */
+  /** La validation va partir. Lève si elle ne le doit plus : le portillon d'un message se relit ici (#26055), et l'empreinte promise. */
   readonly validates: (itemId: string) => void;
+  /** Sa ligne a quitté la passerelle, sans être validée. */
+  readonly abandoned?: () => void;
   /** La passerelle vient de dire où en est l'élément. */
   readonly started?: (ticket: KernelDepositTicket) => void;
 };
@@ -68,9 +77,9 @@ export async function sendDeposit(service: KernelDepositSending, job: KernelDepo
       check();
       job.validates(id);
     } catch (error) {
-      const isRefused = error instanceof KernelMessageRefused;
+      const isRefused = error instanceof KernelMessageRefused || error instanceof KernelDepositOutdated;
       if (!signal.aborted && !isRefused) throw error;
-      await service.abandon(id, token).catch(() => undefined);
+      await service.abandon(id, token).then(job.abandoned, () => undefined);
       throw isRefused ? error : new KernelDepositStopped();
     }
     await service.commit(id, token);

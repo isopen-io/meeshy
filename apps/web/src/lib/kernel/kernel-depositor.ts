@@ -7,7 +7,7 @@ import type { KernelDepositBox } from './kernel-deposit-box';
 import { decideDeposit, pinnedKeyIds, sealUnder, type KernelDepositDecision } from './kernel-deposit-gate';
 import { hardening, owingWithdrawal, reading, type KernelDepositPin, type KernelDepositPins } from './kernel-deposit-pin';
 import type { KernelDepositProvenance } from './kernel-deposit-provenance';
-import { depositObstacleOf, KernelDepositStopped, sendDeposit } from './kernel-deposit-sender';
+import { depositObstacleOf, KernelDepositOutdated, KernelDepositStopped, sendDeposit } from './kernel-deposit-sender';
 import type { KernelDepositSending, KernelDepositTicket } from './kernel-deposit-service';
 import type { KernelIncoming } from './kernel-incoming';
 import { KernelMessageRefused, KernelTooLarge } from './kernel-laws';
@@ -79,6 +79,7 @@ export function createKernelDepositor(params: {
       validates: (itemId: string) => {
         const refusal = message?.recheck() ?? null;
         if (refusal !== null) throw new KernelMessageRefused(refusal);
+        if (sealed !== null && !provenance.keepsPromise(sealed)) throw new KernelDepositOutdated();
         provenance.validates({ itemId, ...(sealed === null ? {} : { sealed }) });
       },
     };
@@ -119,11 +120,23 @@ export function createKernelDepositor(params: {
       };
       try {
         const wasKept = await withKey(dek, async (key) => {
-          const { contentDigest, ...job } = await jobOf(incoming, pin, key, signal);
-          const isKept = await sendDeposit(service, { ...job, started }, signal);
-          // Déjà gardée par un essai dont la réponse s'est perdue : elle ne tient que ce qu'il a scellé.
-          if (isKept && !provenance.holds(contentDigest)) throw new Error('kernel deposit: the file changed since it was kept');
-          return isKept;
+          for (let mayRestart = true; ; mayRestart = false) {
+            const { contentDigest, ...job } = await jobOf(incoming, pin, key, signal);
+            let isGone = false;
+            const abandoned = (): void => {
+              isGone = true;
+              provenance.restarts();
+            };
+            try {
+              const isKept = await sendDeposit(service, { ...job, started, abandoned }, signal);
+              // Déjà gardée par un essai dont la réponse s'est perdue : elle ne tient que ce qu'il a scellé.
+              if (isKept && !provenance.holds(contentDigest)) throw new Error('kernel deposit: the file changed since it was kept');
+              return isKept;
+            } catch (error) {
+              // Validée, sa ligne aurait porté la marque d'un autre contenu : elle s'en est allée, et l'ajout repart à neuf, une fois.
+              if (!mayRestart || !isGone || !(error instanceof KernelDepositOutdated)) throw error;
+            }
+          }
         });
         if (wasKept) refuseIfGone(incoming, signal);
       } catch (error) {
