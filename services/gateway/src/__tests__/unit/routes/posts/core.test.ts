@@ -847,12 +847,12 @@ describe('PUT /posts/:postId — with resolved mentions in edit triggers persist
 
 // ─── PUT /posts/:postId — invalid body (line 222) ────────────────────────────
 
-describe('PUT /posts/:postId — invalid body (EXCEPT without visibilityUserIds)', () => {
+describe('PUT /posts/:postId — invalid body (unknown visibility)', () => {
   it('returns 400 when body fails UpdatePostSchema validation', async () => {
     const app = await buildApp();
     const res = await app.inject({
       method: 'PUT', url: `/posts/${POST_ID}`,
-      payload: { visibility: 'EXCEPT' },
+      payload: { visibility: 'EVERYBODY' },
     });
     expect(res.statusCode).toBe(400);
     expect(res.json().code).toBe('VALIDATION_ERROR');

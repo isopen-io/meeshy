@@ -411,6 +411,15 @@ describe('POST /posts/:id/repost — forbidden', () => {
     expect(res.statusCode).toBe(403);
     await app.close();
   });
+
+  it('nomme le refus d’audience, comme POST /posts et PUT /posts (#7422)', async () => {
+    mockRepostPost.mockRejectedValueOnce(Object.assign(new Error('too broad'), { statusCode: 403, code: 'REPOST_AUDIENCE_WIDENING' }));
+    const app = await buildApp();
+    const res = await app.inject({ method: 'POST', url: `/posts/${POST_ID}/repost`, payload: {} });
+    expect(res.statusCode).toBe(403);
+    expect(res.json().code).toBe('REPOST_AUDIENCE_WIDENING');
+    await app.close();
+  });
 });
 
 describe('POST /posts/:id/repost — service error', () => {

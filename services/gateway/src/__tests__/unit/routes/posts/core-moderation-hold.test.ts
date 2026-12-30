@@ -103,7 +103,7 @@ jest.mock('../../../../services/CacheStore', () => ({
 // ─── Import after mocks ───────────────────────────────────────────────────────
 
 import { registerCoreRoutes } from '../../../../routes/posts/core';
-import { RepostAudienceWideningError } from '../../../../services/posts/repostEditAudience';
+import { AudienceListRequiredError, RepostAudienceWideningError } from '../../../../services/posts/repostEditAudience';
 import { registerClientMutationIdHook } from '../../../../middleware/clientMutationId';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -274,6 +274,26 @@ describe('PUT /posts/:postId — élargissement d’une republication (#7422)', 
     const { prisma } = prismaForRepost();
     const app = await buildApp({ prisma });
     const res = await app.inject({ method: 'PUT', url: `/posts/${POST_ID}`, payload: { visibilityUserIds: [USER_ID] } });
+    expect(res.statusCode).toBe(403);
+    expect(res.json().code).toBe('REPOST_AUDIENCE_WIDENING');
+    await app.close();
+  });
+});
+
+describe('Les refus d’audience se disent à la porte (#7422)', () => {
+  it('PUT : une audience nominative sans liste rend 400, jamais 500', async () => {
+    mockUpdatePost.mockRejectedValueOnce(new AudienceListRequiredError('ONLY'));
+    const app = await buildApp();
+    const res = await app.inject({ method: 'PUT', url: `/posts/${POST_ID}`, payload: { visibility: 'ONLY', visibilityUserIds: [] } });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().code).toBe('VALIDATION_ERROR');
+    await app.close();
+  });
+
+  it('POST : une republication plus large que sa source rend 403 et son code, jamais 500', async () => {
+    mockCreatePost.mockRejectedValueOnce(new RepostAudienceWideningError('PUBLIC'));
+    const app = await buildApp();
+    const res = await app.inject({ method: 'POST', url: '/posts', payload: { type: 'POST', content: 'hop', visibility: 'PUBLIC' } });
     expect(res.statusCode).toBe(403);
     expect(res.json().code).toBe('REPOST_AUDIENCE_WIDENING');
     await app.close();

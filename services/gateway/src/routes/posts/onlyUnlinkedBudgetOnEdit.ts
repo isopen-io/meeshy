@@ -21,16 +21,18 @@ export async function spendOnlyUnlinkedBudgetOnEdit(
   if (params.update.visibility === undefined && params.update.visibilityUserIds === undefined) return allowed;
   const stored = await prisma.post.findFirst({
     where: { id: params.postId, authorId: params.authorId },
-    select: { visibility: true, visibilityUserIds: true, authorId: true, repostOfId: true, snapshotAuthorId: true },
+    select: { visibility: true, visibilityUserIds: true, authorId: true, repostOfId: true, originalRepostOfId: true, snapshotAuthorId: true },
   });
   if (!stored || (params.update.visibility ?? stored.visibility) !== 'ONLY') return allowed;
   const written = await editedAudience(prisma, stored, params.update);
-  if (written.chosenByAnother) return allowed;
+  // Compter la liste déjà écrite, ou en dispenser les noms qui y figurent, dirait
+  // par le plafond qui un autre a choisi : seuls les noms de la requête comptent.
+  if (written.chosenByAnother || (written.storedMayBeInherited && !params.update.visibilityUserIds?.length)) return allowed;
   return spendOnlyUnlinkedBudget({
     fastify,
     prisma,
     authorId: params.authorId,
     chosenIds: written.list ?? stored.visibilityUserIds ?? [],
-    previouslyChosen: stored.visibility === 'ONLY' ? stored.visibilityUserIds ?? [] : [],
+    previouslyChosen: stored.visibility === 'ONLY' && !written.storedMayBeInherited ? stored.visibilityUserIds ?? [] : [],
   });
 }

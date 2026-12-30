@@ -7,6 +7,9 @@
  * rattrape ici (l'auteur d'origine de la source, ou à défaut son auteur). Une copie déjà détachée n'a plus de trace :
  * elle reste jugée sur son seul auteur.
  *
+ * À REJOUER après le lot #7422 de décembre 2026 : jusque-là, republier par le composeur (`POST /posts` avec
+ * `repostOfId`) n'écrivait pas `snapshotAuthorId`. Les mêmes règles rattrapent ces lignes ; `DRY_RUN=1` les compte.
+ *
  * Règles :
  * - ne touche QUE les posts dont `repostOfId` vise une source STORY ou STATUS et dont `snapshotAuthorId` est absent ou
  *   nul — jamais une valeur posée ; rejouer ne trouve plus rien : idempotente ;
@@ -43,9 +46,12 @@ for (;;) {
     .toArray();
   const originOf = new Map(sources.map((source) => [String(source._id), source.snapshotAuthorId || source.authorId]));
 
+  // Une copie du lot peut republier une copie du même lot, écrite avant elle :
+  // la chaîne remonte à l'auteur d'origine, jamais au relayeur.
   for (const copy of copies) {
     const origin = originOf.get(String(copy.repostOfId));
     if (!origin) continue;
+    if (originOf.has(String(copy._id))) originOf.set(String(copy._id), origin);
     if (!dryRun) posts.updateOne({ _id: copy._id, ...missing }, { $set: { snapshotAuthorId: origin } });
     filled += 1;
   }

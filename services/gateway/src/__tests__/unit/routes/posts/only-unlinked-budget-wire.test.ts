@@ -251,6 +251,16 @@ describe('POST /posts — plafond des choisis sans lien (#14105)', () => {
     expect(mockSpendOnlyUnlinkedBudget).toHaveBeenCalledWith(expect.objectContaining({ authorId: USER_ID, chosenIds }));
   });
 
+  it.each([
+    ['repostOfId', { repostOfId: '507f1f77bcf86cd799439088' }],
+    ['originalRepostOfId', { originalRepostOfId: '507f1f77bcf86cd799439088' }],
+    ['snapshotAuthorId', { snapshotAuthorId: '507f1f77bcf86cd799439077' }],
+  ])('republier SA republication ONLY (%s) ne débite rien : les choisis sont ceux d’un autre (#7422)', async (_marque, mark) => {
+    const res = await republier({ authorId: USER_ID, visibility: 'ONLY', visibilityUserIds: CHOISIS, ...mark });
+    expect(res.statusCode).toBe(201);
+    expect(mockSpendOnlyUnlinkedBudget).not.toHaveBeenCalled();
+  });
+
   it('republier une source ONLY d’un AUTRE ne débite rien : il n’a choisi personne (#7422)', async () => {
     const res = await republier({ visibility: 'ONLY', visibilityUserIds: CHOISIS });
     expect(res.statusCode).toBe(201);
@@ -319,7 +329,7 @@ describe('PUT /posts/:postId — plafond des choisis sans lien (#14105)', () => 
     mockSpendOnlyUnlinkedBudget.mockReset().mockResolvedValue(PASSE);
     const app = await buildApp({ prisma: prismaForRepost({ authorId: USER_ID, visibility: 'ONLY', visibilityUserIds: CHOISIS }) });
     await app.inject({ method: 'PUT', url: `/posts/${POST_ID}`, payload: { visibilityUserIds: [CHOISIS[0]] } });
-    expect(mockSpendOnlyUnlinkedBudget).toHaveBeenCalledWith(expect.objectContaining({ chosenIds: CHOISIS, previouslyChosen: [CHOISIS[0]] }));
+    expect(mockSpendOnlyUnlinkedBudget).toHaveBeenCalledWith(expect.objectContaining({ chosenIds: [CHOISIS[0]], previouslyChosen: [CHOISIS[0]] }));
     await app.close();
   });
 
@@ -327,6 +337,18 @@ describe('PUT /posts/:postId — plafond des choisis sans lien (#14105)', () => 
     mockSpendOnlyUnlinkedBudget.mockReset().mockResolvedValue(PASSE);
     const app = await buildApp({ prisma: prismaForRepost({ visibility: 'PUBLIC' }, { visibility: 'PUBLIC', visibilityUserIds: [] }) });
     await app.inject({ method: 'PUT', url: `/posts/${POST_ID}`, payload: { visibility: 'ONLY', visibilityUserIds: CHOISIS } });
+    expect(mockSpendOnlyUnlinkedBudget).toHaveBeenCalledWith(expect.objectContaining({ chosenIds: CHOISIS, previouslyChosen: [] }));
+    await app.close();
+  });
+
+  // La source a pu être ONLY quand sa liste a été héritée, puis passer PUBLIC :
+  // le plafond ne doit dire ni combien de choisis elle compte, ni lesquels.
+  it('liste peut-être héritée : le plafond compte les seuls noms de la requête, sans en dispenser aucun (#7422)', async () => {
+    mockSpendOnlyUnlinkedBudget.mockReset().mockResolvedValue(PASSE);
+    const app = await buildApp({ prisma: prismaForRepost({ visibility: 'PUBLIC' }, { visibility: 'ONLY', visibilityUserIds: [CHOISIS[0]] }) });
+    await app.inject({ method: 'PUT', url: `/posts/${POST_ID}`, payload: { visibility: 'ONLY', visibilityUserIds: [] } });
+    expect(mockSpendOnlyUnlinkedBudget).not.toHaveBeenCalled();
+    await app.inject({ method: 'PUT', url: `/posts/${POST_ID}`, payload: { visibilityUserIds: CHOISIS } });
     expect(mockSpendOnlyUnlinkedBudget).toHaveBeenCalledWith(expect.objectContaining({ chosenIds: CHOISIS, previouslyChosen: [] }));
     await app.close();
   });

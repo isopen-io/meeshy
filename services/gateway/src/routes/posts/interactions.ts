@@ -972,8 +972,9 @@ export function registerInteractionRoutes(
         return sendConflict(reply, 'Repost already in flight', { code: 'MUTATION_IN_FLIGHT' });
       }
       if (error instanceof OnlyUnlinkedBudgetRefused) return refuseOnlyUnlinkedBudget(reply, error.verdict);
-      if (error instanceof Error && (error as any).statusCode === 403) {
-        return sendForbidden(reply, error.message);
+      if (error instanceof Error && (error as { statusCode?: unknown }).statusCode === 403) {
+        const { code } = error as { code?: unknown };
+        return sendForbidden(reply, error.message, typeof code === 'string' ? { code } : undefined);
       }
       enhancedLogger.error('[POST /posts/:postId/repost]', error);
       return sendInternalError(reply, 'Internal server error', { code: 'INTERNAL_ERROR' });

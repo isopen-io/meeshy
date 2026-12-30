@@ -72,6 +72,18 @@ describe('2026-11-01-post-snapshot-author-backfill.mongodb.js', () => {
     expect([of('b1'), of('b2'), of('b3'), of('b4'), of('a1')]).toEqual(['origin', 'origine-premiere', undefined, 'deja-pose', undefined]);
   });
 
+  it('une chaîne du même lot remonte à l’auteur d’origine, jamais au relayeur (#7422)', () => {
+    const database = fakeDatabase([
+      { _id: 'a1', type: 'STORY', authorId: 'origin', repostOfId: null },
+      { _id: 'c1', type: 'STORY', authorId: 'relayeur', repostOfId: 'a1' },
+      { _id: 'c2', type: 'STORY', authorId: 'relayeur', repostOfId: 'c1' },
+    ]);
+
+    run(database);
+
+    expect(database.docs.slice(1).map((doc) => doc.snapshotAuthorId)).toEqual(['origin', 'origin']);
+  });
+
   it('se rejoue sans rien changer', () => {
     const database = fakeDatabase(monde());
     run(database);

@@ -233,6 +233,70 @@ describe('createPost — loi d\'audience de la republication', () => {
     );
   });
 
+  it('#7422 — SA propre source ONLY republiée à moins de monde : la liste demandée est écrite', async () => {
+    prisma.post.findFirst.mockResolvedValue(makeSource({ authorId: 'user-2', visibility: 'ONLY', visibilityUserIds: ['x', 'y'] }));
+
+    await service.createPost({ visibility: 'ONLY', visibilityUserIds: ['x'], repostOfId: 'source-1', content: 'hop' }, 'user-2');
+
+    expect(prisma.post.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ visibilityUserIds: ['x'] }) }),
+    );
+  });
+
+  // Republier SA republication : la source est « à soi », ses choisis sont ceux
+  // d'un autre. Chaque marque d'une republication, seule, doit le dire.
+  it.each([
+    ['repostOfId', { repostOfId: 'alice-1' }],
+    ['originalRepostOfId', { originalRepostOfId: 'alice-1' }],
+    ['snapshotAuthorId', { snapshotAuthorId: 'alice' }],
+  ])('#7422 — republier SA republication ONLY (%s) ne dit pas qui l’autre a choisi', async (_marque, mark) => {
+    prisma.post.findFirst.mockResolvedValue(makeSource({ authorId: 'user-2', snapshotAuthorId: null, visibility: 'ONLY', visibilityUserIds: ['carole', 'david'], ...mark }));
+
+    for (const named of ['carole', 'zoe']) {
+      await service.createPost({ visibility: 'ONLY', visibilityUserIds: [named], repostOfId: 'source-1', content: 'hop' }, 'user-2');
+    }
+
+    const lists = prisma.post.create.mock.calls.map(([args]) => (args as { data: { visibilityUserIds: string[] } }).data.visibilityUserIds);
+    expect(lists).toEqual([['carole', 'david'], ['carole', 'david']]);
+  });
+
+  it.each([
+    ['par le composeur', (s: PostService) => s.createPost({ visibility: 'FRIENDS', repostOfId: 'source-1', content: 'hop' }, 'user-2')],
+    ['par le geste', (s: PostService) => s.repostPost('source-1', 'user-2', {})],
+  ])('#7422 — republier %s SA republication encore sans trace remonte à l’auteur d’origine', async (_porte, republish) => {
+    prisma.post.findFirst.mockImplementation(async (args: { where: { id: string } }) => args.where.id === 'alice-1'
+      ? { authorId: 'alice', snapshotAuthorId: null }
+      : makeSource({ authorId: 'user-2', snapshotAuthorId: null, visibility: 'FRIENDS', repostOfId: 'alice-1', originalRepostOfId: 'alice-1' }));
+
+    await republish(service);
+
+    expect(prisma.post.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ snapshotAuthorId: 'alice' }) }),
+    );
+  });
+
+  it.each([
+    ['STORY', { authorId: 'user-1', snapshotAuthorId: null }, 'user-1'],
+    ['STATUS', { authorId: 'user-1', snapshotAuthorId: null }, 'user-1'],
+    ['STORY', { authorId: 'user-1', snapshotAuthorId: 'user-0' }, 'user-0'],
+  ])('#7422 — republier une source %s %j par le composeur garde l’auteur d’origine', async (type, source, origin) => {
+    prisma.post.findFirst.mockResolvedValue(makeSource({ type, visibility: 'FRIENDS', ...source }));
+
+    await service.createPost({ visibility: 'FRIENDS', repostOfId: 'source-1', content: 'hop' }, 'user-2');
+
+    expect(prisma.post.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ snapshotAuthorId: origin }) }),
+    );
+  });
+
+  it('#7422 — citer une source durable n’est pas une copie : aucun auteur d’origine écrit', async () => {
+    prisma.post.findFirst.mockResolvedValue(makeSource({ type: 'POST', visibility: 'PUBLIC' }));
+
+    await service.createPost({ visibility: 'PUBLIC', repostOfId: 'source-1', content: 'hop' }, 'user-2');
+
+    expect((prisma.post.create.mock.calls[0]?.[0] as { data: object }).data).not.toHaveProperty('snapshotAuthorId');
+  });
+
   it('#7422 — source PUBLIC republiée en EXCEPT sans exclusion : refusée, par les deux portes', async () => {
     prisma.post.findFirst.mockResolvedValue(makeSource({ visibility: 'PUBLIC', visibilityUserIds: ['stale'] }));
 

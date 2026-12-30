@@ -44,7 +44,7 @@ import { canAccessConversation } from '../conversations/utils/access-control';
 import { mayServePostToAnonymous } from './anonymousPostGate';
 import { noteRepostInteraction, notifyRepostedAuthor, readRepostedSource, repostedAuthorToNotify } from './repostedAuthorNotification';
 import { audienceChangeVerdict, mayRepostSource } from '../../services/posts/moderationHold';
-import { RepostAudienceWideningError } from '../../services/posts/repostEditAudience';
+import { AudienceListRequiredError, RepostAudienceWideningError } from '../../services/posts/repostEditAudience';
 import { sendSuccess, sendUnauthorized, sendBadRequest, sendNotFound, sendForbidden, sendInternalError, sendError } from '../../utils/response';
 import { rejectBelowAppVersionFloor as rejectBelowFloor } from '../../middleware/app-version-floor';
 import { issuesServies } from '../../utils/zod-issue-schema';
@@ -590,6 +590,7 @@ export function registerCoreRoutes(
       }
       if (error instanceof OnlyUnlinkedBudgetRefused) return refuseOnlyUnlinkedBudget(reply, error.verdict);
       if (error instanceof MediaNotClaimedError) return sendBadRequest(reply, 'A requested media is gone - upload it again', { code: MEDIA_NOT_CLAIMED, details: { mediaIds: error.mediaIds } });
+      if (error instanceof RepostAudienceWideningError) return sendForbidden(reply, 'A repost cannot be broader than its source', { code: error.code });
       if (mutationRefusal(reply, error, 'Post')) return;
       logError(fastify.log, '[POST /posts] Error', error);
       return sendInternalError(reply, 'Internal server error', { code: 'INTERNAL_ERROR' });
@@ -843,6 +844,7 @@ export function registerCoreRoutes(
         return sendForbidden(reply, 'Not authorized to edit this post', { code: 'FORBIDDEN' });
       }
       if (error instanceof RepostAudienceWideningError) return sendForbidden(reply, 'A repost cannot be broader than its source', { code: error.code });
+      if (error instanceof AudienceListRequiredError) return rejectInvalidBody(reply, [{ path: ['visibilityUserIds'], code: 'custom', message: error.message }]);
       // Business-rule rejections from updatePost (invalid type switch, reel
       // without media, type change on a repost) carry a 422 statusCode.
       if (error instanceof Error && (error as { statusCode?: number }).statusCode === 422) {

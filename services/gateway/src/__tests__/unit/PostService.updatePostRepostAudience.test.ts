@@ -121,34 +121,109 @@ describe('updatePost — loi d’audience d’une republication (#7422)', () => 
     expect(writtenData()).toMatchObject({ visibility: 'FRIENDS' });
   });
 
-  it('ONLY demandée : la liste écrite est celle de la source, pas celle du client', async () => {
+  it.each([
+    ['avec l’audience', { visibility: PostVisibility.ONLY, visibilityUserIds: ['source-only-1'] }],
+    ['seule', { visibilityUserIds: ['source-only-1'] }],
+    ['hors de la liste', { visibilityUserIds: ['client-1'] }],
+  ])('ONLY choisie par un AUTRE, liste du client %s : refusée d’une seule voix, elle ne dit pas qui y figure', async (_forme, request) => {
     arrange({
-      repost: { visibility: 'ONLY', visibilityUserIds: ['repost-own'] },
+      repost: { visibility: 'ONLY', visibilityUserIds: ['source-only-1', 'source-only-2'] },
       source: { visibility: 'ONLY', visibilityUserIds: ['source-only-1', 'source-only-2'] },
     });
-    await service.updatePost(REPST_ID, AUTHOR, { visibility: PostVisibility.ONLY, visibilityUserIds: ['client-1'] });
-    expect(writtenData()).toMatchObject({
-      visibility: 'ONLY',
-      visibilityUserIds: ['source-only-1', 'source-only-2'],
-    });
+    await expectWidening(request);
   });
 
-  it('ONLY demandée sans liste : la liste de la source est écrite quand même', async () => {
+  it.each([
+    ['sans liste', { visibility: PostVisibility.ONLY }],
+    ['avec une liste vide, la seule qu’un republieur puisse renvoyer', { visibility: PostVisibility.ONLY, visibilityUserIds: [] }],
+  ])('PRIVATE → ONLY %s : les choisis de la source', async (_forme, request) => {
     arrange({
-      repost: { visibility: 'ONLY', visibilityUserIds: ['repost-own'] },
+      repost: { visibility: 'PRIVATE', visibilityUserIds: [] },
       source: { visibility: 'ONLY', visibilityUserIds: ['source-only-1'] },
     });
-    await service.updatePost(REPST_ID, AUTHOR, { visibility: PostVisibility.ONLY });
+    await service.updatePost(REPST_ID, AUTHOR, request);
     expect(writtenData()).toMatchObject({ visibility: 'ONLY', visibilityUserIds: ['source-only-1'] });
   });
 
-  it('ONLY conservée, seule la liste envoyée : la liste reste celle de la source', async () => {
+  it('ONLY de SA source : retirer une personne la retire', async () => {
     arrange({
-      repost: { visibility: 'ONLY', visibilityUserIds: ['repost-own'] },
-      source: { visibility: 'ONLY', visibilityUserIds: ['source-only-1', 'source-only-2'] },
+      repost: { visibility: 'ONLY', visibilityUserIds: ['x', 'y'] },
+      source: { authorId: AUTHOR, visibility: 'ONLY', visibilityUserIds: ['x', 'y'] },
     });
-    await service.updatePost(REPST_ID, AUTHOR, { visibilityUserIds: ['client-1'] });
-    expect(writtenData()).toMatchObject({ visibilityUserIds: ['source-only-1', 'source-only-2'] });
+    await service.updatePost(REPST_ID, AUTHOR, { visibility: PostVisibility.ONLY, visibilityUserIds: ['x'] });
+    expect(writtenData()).toMatchObject({ visibility: 'ONLY', visibilityUserIds: ['x'] });
+  });
+
+  it('ONLY de SA source, resserrée puis renvoyée sans liste : la personne retirée ne revient pas', async () => {
+    arrange({
+      repost: { visibility: 'ONLY', visibilityUserIds: ['x'] },
+      source: { authorId: AUTHOR, visibility: 'ONLY', visibilityUserIds: ['x', 'y'] },
+    });
+    await service.updatePost(REPST_ID, AUTHOR, { visibility: PostVisibility.ONLY });
+    expect(writtenData()).toMatchObject({ visibilityUserIds: ['x'] });
+  });
+
+  it('ONLY de SA source : une personne de plus n’entre pas, et aucune de la liste est un refus', async () => {
+    arrange({
+      repost: { visibility: 'ONLY', visibilityUserIds: ['x', 'y'] },
+      source: { authorId: AUTHOR, visibility: 'ONLY', visibilityUserIds: ['x', 'y'] },
+    });
+    await expectWidening({ visibilityUserIds: ['z'] });
+    await service.updatePost(REPST_ID, AUTHOR, { visibilityUserIds: ['x', 'z'] });
+    expect(writtenData()).toMatchObject({ visibilityUserIds: ['x'] });
+  });
+
+  // La source a pu être ONLY quand la liste en a été héritée : son audience
+  // d'aujourd'hui ne prouve pas qui a choisi. Refus, jamais un succès muet.
+  it('source PUBLIC d’un autre, supprimée : resserrer la liste ONLY est refusé, pas ignoré', async () => {
+    arrange({
+      repost: { visibility: 'ONLY', visibilityUserIds: ['x', 'y'] },
+      source: { visibility: 'PUBLIC', deletedAt: new Date('2026-12-01T00:00:00Z') },
+    });
+    await expectWidening({ visibilityUserIds: ['x'] });
+  });
+
+  it.each([
+    ['repostOfId', { repostOfId: 'alice-1' }, false],
+    ['originalRepostOfId', { originalRepostOfId: 'alice-1' }, false],
+    ['snapshotAuthorId', { snapshotAuthorId: 'alice' }, false],
+    ['repostOfId, source supprimée', { repostOfId: 'alice-1' }, true],
+  ])('source ONLY qui est SA republication (%s) : le même refus, que la personne y figure ou non', async (_marque, mark, deleted) => {
+    const refusals = [];
+    for (const named of ['carole', 'zoe', 'david']) {
+      jest.clearAllMocks();
+      arrange({
+        repost: { visibility: 'ONLY', visibilityUserIds: ['carole', 'david'] },
+        source: { authorId: AUTHOR, visibility: 'ONLY', visibilityUserIds: ['carole', 'david'], ...mark, ...(deleted ? { deletedAt: new Date('2026-12-01T00:00:00Z') } : {}) },
+      });
+      const error = await service.updatePost(REPST_ID, AUTHOR, { visibilityUserIds: [named] }).catch((e: unknown) => e);
+      const { name, message, code, statusCode } = error as Error & { code?: string; statusCode?: number };
+      refusals.push({ name, message, code, statusCode, reads: prisma.post.findFirst.mock.calls.length, writes: prisma.post.update.mock.calls.length });
+    }
+    expect(refusals[0]).toMatchObject({ statusCode: 403, code: 'REPOST_AUDIENCE_WIDENING', writes: 0 });
+    expect(new Set(refusals.map((refusal) => JSON.stringify(refusal))).size).toBe(1);
+  });
+
+  it('racine seule encore reliée : la republication reste bornée à elle-même', async () => {
+    arrange({ repost: { repostOfId: null, originalRepostOfId: 'alice-1', visibility: 'FRIENDS' } });
+    await expectWidening({ visibility: PostVisibility.PUBLIC });
+  });
+
+  it('source PUBLIC, ONLY renvoyée avec une liste vide : les choisis du republieur restent', async () => {
+    arrange({ repost: { visibility: 'ONLY', visibilityUserIds: ['mine'] }, source: { visibility: 'PUBLIC' } });
+    await service.updatePost(REPST_ID, AUTHOR, { visibility: PostVisibility.ONLY, visibilityUserIds: [] });
+    expect(writtenData()).toMatchObject({ visibilityUserIds: ['mine'] });
+  });
+
+  it.each([
+    ['republication d’une source PUBLIC', {}, 'ONLY'],
+    ['publication ordinaire', { repostOfId: null }, 'ONLY'],
+    ['publication ordinaire', { repostOfId: null }, 'EXCEPT'],
+  ] as const)('%s passée en audience nominative sans nommer personne : liste exigée', async (_titre, repost, visibility) => {
+    arrange({ repost: { visibility: 'PUBLIC', ...repost }, source: { visibility: 'PUBLIC' } });
+    await expect(service.updatePost(REPST_ID, AUTHOR, { visibility, visibilityUserIds: [] }))
+      .rejects.toMatchObject({ statusCode: 400, code: 'AUDIENCE_LIST_REQUIRED' });
+    expect(prisma.post.update).not.toHaveBeenCalled();
   });
 
   it('EXCEPT demandée : les exclusions de la source ET celles du client', async () => {
@@ -241,10 +316,9 @@ describe('updatePost — loi d’audience d’une republication (#7422)', () => 
     expect(writtenData()).toMatchObject({ visibility: 'CLOSE' });
   });
 
-  it('copie détachée ONLY : la liste du client ne remplace pas celle héritée', async () => {
+  it('copie détachée ONLY : la liste du client ne remplace pas celle héritée, et le refus se dit', async () => {
     arrange({ repost: { repostOfId: null, snapshotAuthorId: 'user-source', visibility: 'ONLY', visibilityUserIds: ['source-only-1'] } });
-    await service.updatePost(REPST_ID, AUTHOR, { visibilityUserIds: ['client-1'] });
-    expect(writtenData()).toMatchObject({ visibilityUserIds: ['source-only-1'] });
+    await expectWidening({ visibilityUserIds: ['client-1'] });
   });
 
   it('copie de SON propre contenu, détachée : l’auteur garde la main', async () => {

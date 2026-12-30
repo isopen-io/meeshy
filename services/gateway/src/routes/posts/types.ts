@@ -495,12 +495,9 @@ export const UpdatePostSchema = z.object({
   // objet = remplacement (validé par parseSharedPlace côté route, comme à
   // la création). Écrit/effacé dans metadata.location par le service.
   location: z.unknown().optional(),
-}).refine((data) => {
-  if ((data.visibility === 'EXCEPT' || data.visibility === 'ONLY') && (!data.visibilityUserIds || data.visibilityUserIds.length === 0)) {
-    return false;
-  }
-  return true;
-}, { message: 'EXCEPT and ONLY visibility require at least one userId in visibilityUserIds' })
+})
+  // `EXCEPT`/`ONLY` sans liste se juge au service (`AUDIENCE_LIST_REQUIRED`) :
+  // l'auteur d'une republication ne peut pas lire la sienne (#7422).
   .superRefine(enforceMediaIdsOnUpdate);
 
 /// Surfaces d'où peut partir un « Enregistrer ». Volontairement plus courte que

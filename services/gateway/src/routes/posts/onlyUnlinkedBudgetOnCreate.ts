@@ -20,10 +20,10 @@ async function chosenByAuthor({ prisma, authorId, visibility, visibilityUserIds,
   if (!repostOfId) return visibility === 'ONLY' ? visibilityUserIds ?? [] : [];
   const source = await prisma.post.findFirst({
     where: { id: repostOfId },
-    select: { authorId: true, visibility: true, visibilityUserIds: true },
+    select: { authorId: true, repostOfId: true, originalRepostOfId: true, snapshotAuthorId: true, visibility: true, visibilityUserIds: true },
   });
   if (!source || (visibility ?? source.visibility) !== 'ONLY' || inheritsAnotherOnesChoice(source, authorId)) return [];
-  return repostAudienceList(source, 'ONLY', visibilityUserIds);
+  return repostAudienceList(source, 'ONLY', visibilityUserIds, authorId);
 }
 
 /**

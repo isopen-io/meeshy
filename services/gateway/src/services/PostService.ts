@@ -4,7 +4,7 @@ import type { Prisma } from '@meeshy/shared/prisma/client';
 import { PostVisibility, PostType } from '@meeshy/shared/prisma/client';
 import { PostReactionService } from './PostReactionService';
 import type { MobileTranscription } from './posts/mobile-transcription';
-import { editedAudienceList, repostAudienceList } from './posts/repostEditAudience';
+import { editedAudienceList, originAuthorId, repostAudienceList, RepostAudienceWideningError } from './posts/repostEditAudience';
 import { repostCommunityId } from './posts/repostCommunity';
 import { PostAudioService } from './posts/PostAudioService';
 import { NOT_DELETED } from './posts/postIncludes';
@@ -25,7 +25,7 @@ import { recordAnonymousView } from './posts/anonymousReach';
 import { qualifiesAsReel } from '@meeshy/shared/utils/reel-composition';
 import { isPrivilegedPlatformRole } from '@meeshy/shared/utils/platform-privilege';
 import { ephemeralExpiresAt } from './posts/ephemeralPosts';
-import { type RepostPassage } from './posts/postVisibility';
+import { isEphemeralPostType, type RepostPassage } from './posts/postVisibility';
 import { isRepostVisibilityAllowed } from '@meeshy/shared/utils/repost-audience';
 import { buildViewerVisibilityFilter } from './posts/viewerAudience';
 import { MediaService } from './MediaService';
@@ -213,6 +213,7 @@ export class PostService {
 
     let repostOfId: string | undefined;
     let originalRepostOfId: string | undefined;
+    let snapshotAuthorId: string | undefined;
     let voice: PublicationVoice | null = null;
 
     // #10524 (aucune puce « Reposté de ») et #9853 (aucun son retiré dans un post neuf),
@@ -226,7 +227,7 @@ export class PostService {
         where: { id: data.repostOfId, deletedAt: NOT_DELETED },
         // `visibility`/`visibilityUserIds` sont lus pour la LOI D'AUDIENCE
         // ci-dessous — sans eux ce chemin ne pouvait rien vérifier.
-        select: { id: true, repostOfId: true, originalRepostOfId: true, visibility: true, visibilityUserIds: true, communityId: true, audioUrl: true, audioDuration: true, media: { select: { fileUrl: true } } },
+        select: { id: true, authorId: true, type: true, snapshotAuthorId: true, repostOfId: true, originalRepostOfId: true, visibility: true, visibilityUserIds: true, communityId: true, audioUrl: true, audioDuration: true, media: { select: { fileUrl: true } } },
       });
       if (!sourcePost) {
         const err: any = new Error('Repost source not found');
@@ -250,14 +251,12 @@ export class PostService {
       // vivant.
       const sourceVisibility = sourcePost.visibility as PostVisibility;
       if (!isRepostVisibilityAllowed(sourceVisibility, data.visibility as PostVisibility)) {
-        const err: any = new Error(
-          `Repost audience ${data.visibility} is broader than the source ${sourceVisibility}`,
-        );
-        err.statusCode = 403;
-        err.code = 'REPOST_AUDIENCE_WIDENING';
-        throw err;
+        throw new RepostAudienceWideningError(data.visibility as PostVisibility);
       }
 
+      // Seule une source éphémère se balaie et se détache : cette trace garde
+      // alors la loi d'audience et la séparation des bloqués (#7422, #14247).
+      if (isEphemeralPostType(sourcePost.type)) snapshotAuthorId = await originAuthorId(this.prisma, sourcePost);
       data = { ...data, communityId: repostCommunityId(sourcePost, data.communityId) };
       repostOfId = sourcePost.id;
       if (data.audioUrl) voice = await publicationVoice(this.prisma, sourcePost);
@@ -267,7 +266,7 @@ export class PostService {
 
       // `EXCEPT`/`ONLY` : la portée EST la liste. La source la borne, la requête
       // ne peut que resserrer (`repostAudienceList`, #7422).
-      data = { ...data, visibilityUserIds: repostAudienceList(sourcePost, data.visibility as PostVisibility, data.visibilityUserIds) };
+      data = { ...data, visibilityUserIds: repostAudienceList(sourcePost, data.visibility as PostVisibility, data.visibilityUserIds, userId) };
     }
 
     // Règle produit (directive user 2026-08-02, étendue par la directive durée
@@ -336,6 +335,7 @@ export class PostService {
         ...(sharedPlace ? { metadata: { location: sharedPlace } as unknown as Prisma.InputJsonValue } : {}),
         ...geoColumnsWritten(geo),
         ...(repostOfId !== undefined ? { repostOfId, originalRepostOfId } : {}),
+        ...(snapshotAuthorId !== undefined ? { snapshotAuthorId } : {}),
       },
       select: postInclude,
     });
@@ -1678,18 +1678,13 @@ export class PostService {
     const requestedVisibility = opts.visibility ?? originalVisibility;
 
     if (!isRepostVisibilityAllowed(originalVisibility, requestedVisibility)) {
-      const err: any = new Error(
-        `Repost audience ${requestedVisibility} is broader than the original ${originalVisibility}`,
-      );
-      err.statusCode = 403;
-      err.code = 'REPOST_AUDIENCE_WIDENING';
-      throw err;
+      throw new RepostAudienceWideningError(requestedVisibility);
     }
 
     // `EXCEPT`/`ONLY` ne se lisent pas sans leur liste : « même audience »
     // avec une liste plus longue est plus LARGE. Ce geste n'en porte aucune :
     // celle de l'original, ou un refus quand `EXCEPT` n'exclurait personne.
-    const effectiveVisibilityUserIds = repostAudienceList(original, requestedVisibility, undefined);
+    const effectiveVisibilityUserIds = repostAudienceList(original, requestedVisibility, undefined, userId);
 
     // Reposter crée un POST, quel que soit le type de l'original (2026-08-19).
     //
@@ -1746,8 +1741,7 @@ export class PostService {
     // / content makes every ephemeral repost self-contained. This is the same
     // guarantee the story→POST path always relied on, now generalized to
     // story→story, status→status, status→post, etc.
-    const isEphemeralSourceRepost =
-      original.type === PostType.STORY || original.type === PostType.STATUS;
+    const isEphemeralSourceRepost = isEphemeralPostType(original.type);
 
     // ── Ce que la copie doit dire de SES PROPRES PIXELS ────────────────────
     //
@@ -1921,7 +1915,7 @@ export class PostService {
             content: snapshotContent ?? undefined,
             originalLanguage: snapshotOriginalLanguage,
             repostOfId: postId, communityId: repostCommunityId(original, undefined),
-            originalRepostOfId, snapshotAuthorId: (original.snapshotAuthorId as string | null | undefined) ?? original.authorId,
+            originalRepostOfId, snapshotAuthorId: await originAuthorId(this.prisma, original),
             isQuote,
             ...(sourceMoodEmoji !== undefined ? { moodEmoji: sourceMoodEmoji } : {}),
             ...(expiresAt !== undefined ? { expiresAt } : {}),

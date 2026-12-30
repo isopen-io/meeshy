@@ -323,14 +323,12 @@ describe('UpdatePostSchema', () => {
     expect(result.success).toBe(true);
   });
 
-  it('rejects EXCEPT visibility without visibilityUserIds', () => {
-    const result = UpdatePostSchema.safeParse({ visibility: 'EXCEPT' });
-    expect(result.success).toBe(false);
-  });
-
-  it('rejects ONLY visibility without visibilityUserIds', () => {
-    const result = UpdatePostSchema.safeParse({ visibility: 'ONLY' });
-    expect(result.success).toBe(false);
+  // Le schéma ne sait pas si la ligne est une republication, dont l'auteur ne
+  // peut pas lire la liste : c'est `updatePost` qui exige la liste (#7422,
+  // `AUDIENCE_LIST_REQUIRED`, PostService.updatePostRepostAudience.test.ts).
+  it.each(['EXCEPT', 'ONLY'])('leaves %s without a list to the service', (visibility) => {
+    expect(UpdatePostSchema.safeParse({ visibility }).success).toBe(true);
+    expect(UpdatePostSchema.safeParse({ visibility, visibilityUserIds: [] }).success).toBe(true);
   });
 
   it('accepts empty update (all fields optional)', () => {
