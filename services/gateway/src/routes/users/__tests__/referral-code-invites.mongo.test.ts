@@ -117,4 +117,16 @@ describeWithMongod('un code de parrainage invite, sur un MongoDB réel', () => {
     expect(listed.data.map((row: { token: string }) => row.token)).toEqual([campaign]);
     expect((await as(zoe, 'GET', `/users/${zoe}/affiliate-token`)).data).toEqual({ token: campaign });
   });
+
+  it('ses statistiques comptent ses filleuls, mais pas son code parmi ses liens', async () => {
+    const zoe = await person('Zoé');
+    await as(zoe, 'POST', '/affiliate/tokens', { name: 'Ma campagne' });
+    const campaign = (await prisma.affiliateToken.findFirstOrThrow({ where: { createdBy: zoe } })).token;
+    await AffiliateTrackingService.convertAffiliateVisit(prisma, await codeOf(zoe), await person('Léo'));
+
+    const { data } = await as(zoe, 'GET', '/affiliate/stats');
+
+    expect(data.tokens.map((row: { token: string }) => row.token)).toEqual([campaign]);
+    expect(data.totalReferrals).toBe(1);
+  });
 });

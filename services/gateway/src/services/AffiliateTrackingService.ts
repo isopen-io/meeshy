@@ -5,6 +5,7 @@ import { enhancedLogger } from '../utils/logger-enhanced.js';
 import { EngagementService } from './engagement/EngagementService.js';
 import { recordFriendship } from './relations/userRelationWriter.js';
 import { isBlockedBetween } from '../utils/blocking.js';
+import { CAMPAIGN_TOKENS_ONLY } from './ReferralCodeService';
 import type { AffiliateReferralJoined } from './affiliate-referral-announce';
 import type { AffiliateFriendshipLinked } from './affiliate-friendship-announce';
 
@@ -419,10 +420,11 @@ export class AffiliateTrackingService {
           }
         }),
 
-        // Tokens d'affiliation de l'utilisateur
+        // Les liens que la personne a créés — les mêmes que `GET /affiliate/tokens`, sans le jeton de son code.
         prisma.affiliateToken.findMany({
           where: {
-            createdBy: userId
+            createdBy: userId,
+            ...CAMPAIGN_TOKENS_ONLY
           },
           include: {
             _count: {
