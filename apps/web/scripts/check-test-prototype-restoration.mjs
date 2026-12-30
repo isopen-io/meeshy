@@ -66,6 +66,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isEntryPoint } from './lib/entry-point.mjs';
 
 const WEB_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SRC = 'src';
@@ -758,5 +759,5 @@ const main = async () => {
 // self-test et les sondes importent `collectPrototypeSites` / `verdict`).
 // Sans cette garde, un simple `import` lançait la mesure entière et sortait du
 // processus de l'appelant.
-const estPointDEntree = process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-if (estPointDEntree) process.exit(await main());
+const invokedDirectly = isEntryPoint({ moduleUrl: import.meta.url, invokedPath: process.argv[1] });
+if (invokedDirectly) process.exit(await main());

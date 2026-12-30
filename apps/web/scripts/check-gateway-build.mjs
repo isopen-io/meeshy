@@ -41,7 +41,6 @@ import { spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { readFile, rm, stat } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
-import { pathToFileURL } from 'node:url';
 
 import { launchChromium } from './lib/browser.mjs';
 import { auRepos } from './lib/reach-at-rest.mjs';
@@ -52,6 +51,7 @@ import { allFiles } from './lib/files.mjs';
 import { awaitCarriedRows, carriedRowCount, listedRowCount, revealRow } from './lib/reveal-row.mjs';
 import { FIXTURE_MARKERS } from './lib/fixture-markers.mjs';
 import { screenRoutes } from './lib/v31-routes.mjs';
+import { isEntryPoint } from './lib/entry-point.mjs';
 
 const ROOT = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 const OUT_DIR = 'dist-gateway';
@@ -987,4 +987,4 @@ async function main() {
   );
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
+if (isEntryPoint({ moduleUrl: import.meta.url, invokedPath: process.argv[1] })) await main();

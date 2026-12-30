@@ -31,8 +31,9 @@
 
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isEntryPoint } from './lib/entry-point.mjs';
 
 const WEB_ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SCANNED = ['src', 'scripts'];
@@ -147,5 +148,5 @@ export const main = (ts, root = WEB_ROOT) => {
   return 0;
 };
 
-const isEntryPoint = process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-if (isEntryPoint) process.exit(main(loadTypeScript()));
+const invokedDirectly = isEntryPoint({ moduleUrl: import.meta.url, invokedPath: process.argv[1] });
+if (invokedDirectly) process.exit(main(loadTypeScript()));

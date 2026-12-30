@@ -41,12 +41,12 @@ import { spawnSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { readFileSync, rmSync } from 'node:fs';
 import { extname, join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 
 import { launchChromium } from './lib/browser.mjs';
 import { chunkManifestPath } from './lib/chunk-manifest.mjs';
 import { allFiles } from './lib/files.mjs';
 import { INSTITUTIONAL_ROUTES } from './lib/institutional-routes.mjs';
+import { isEntryPoint } from './lib/entry-point.mjs';
 
 const APP = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 const OUT_DIR = 'dist-capacitor';
@@ -451,7 +451,7 @@ async function main() {
 
 /* Le pilote ne tourne QUE si ce fichier est le point d'entrée : importé (par
    son témoin), le module n'expose que `auditShellDist`, sans construire. */
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isEntryPoint({ moduleUrl: import.meta.url, invokedPath: process.argv[1] })) {
   main().catch((err) => {
     console.error('\n  check-shell-dist.mjs a échoué :', err);
     rmSync(OUT, { recursive: true, force: true });

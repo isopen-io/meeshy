@@ -45,7 +45,6 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 
 import { ANDROID_VERSION_CODE_MAX, declaredShellBuildNumber } from '../src/lib/shell-build-number.js';
 
@@ -56,6 +55,7 @@ import {
 } from './lib/android-release.mjs';
 import { allFiles } from './lib/files.mjs';
 import { FIXTURE_MARKERS } from './lib/fixture-markers.mjs';
+import { isEntryPoint } from './lib/entry-point.mjs';
 
 const APP = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 
@@ -863,7 +863,7 @@ async function main() {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isEntryPoint({ moduleUrl: import.meta.url, invokedPath: process.argv[1] })) {
   main().catch((err) => {
     console.error('\n  build-shells.mjs a échoué :', err instanceof Error ? err.message : err);
     process.exit(1);

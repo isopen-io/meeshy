@@ -24,6 +24,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isEntryPoint } from './lib/entry-point.mjs';
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 
@@ -132,7 +133,7 @@ export function auditRatchet({ found, known }) {
   });
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isEntryPoint({ moduleUrl: import.meta.url, invokedPath: process.argv[1] })) {
   const failures = auditRatchet({ found: scanSources(), known: KNOWN_GEOMETRY_ANIMATIONS });
   for (const failure of failures) console.error(`  FAIL  ${failure}`);
   if (failures.length > 0) process.exit(1);

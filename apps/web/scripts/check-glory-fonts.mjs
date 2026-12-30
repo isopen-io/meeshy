@@ -34,7 +34,7 @@
  */
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { isEntryPoint } from './lib/entry-point.mjs';
 
 const APP = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 const FONTS_DIR = join(APP, 'src', 'styles', 'fonts');
@@ -142,7 +142,7 @@ export function collectGloryFonts() {
 
 /* Le pilote ne tourne QUE si ce fichier est le point d'entrée : importé (par
    son témoin), le module n'expose que la loi et le relevé. */
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isEntryPoint({ moduleUrl: import.meta.url, invokedPath: process.argv[1] })) {
   const facts = collectGloryFonts();
   const failures = auditGloryFonts(facts);
   if (failures.length > 0) {

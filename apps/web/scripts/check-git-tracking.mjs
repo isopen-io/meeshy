@@ -29,7 +29,7 @@
 import { execFileSync } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { isEntryPoint } from './lib/entry-point.mjs';
 
 const APP = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 const ROOT = new URL('../../..', import.meta.url).pathname.replace(/\/$/, '');
@@ -89,7 +89,7 @@ const files = (dir) =>
 /* Le pilote ne tourne QUE si ce fichier est le point d'entrée : importé (par
    son témoin), le module n'expose que `isOutOfScope`, sans marcher l'arbre ni
    appeler git — même motif que `check-shell-dist.mjs:384-386`. */
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isEntryPoint({ moduleUrl: import.meta.url, invokedPath: process.argv[1] })) {
   const tracked = new Set(
     execFileSync('git', ['ls-files', '--', relative(ROOT, APP)], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 })
       .split('\n')
