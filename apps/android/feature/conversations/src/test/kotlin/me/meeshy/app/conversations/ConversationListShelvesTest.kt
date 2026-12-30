@@ -54,6 +54,7 @@ class ConversationListShelvesTest {
         val foreground = AppForegroundSignal()
         val state = MutableStateFlow(ConversationListUiState().withVisible(conversations))
         val notices = mutableListOf<ConversationShelfNotice>()
+        val codesAsked = mutableListOf<String>()
         var searchCleared = 0
         val shelves = ConversationListShelves(
             scope = scope.backgroundScope,
@@ -70,6 +71,7 @@ class ConversationListShelvesTest {
             ),
             clearSearch = { searchCleared += 1 },
             onLocksRead = {},
+            askKernelCode = { codesAsked += it },
         )
 
         init {
@@ -268,6 +270,20 @@ class ConversationListShelvesTest {
     }
 
     @Test
+    fun `the Kernel gesture asks the code of the chat first, and moves nothing by itself`() = runTest {
+        val bench = bench(offersKernel = true)
+        bench.locks.setLock("secret", "1234")
+        runCurrent()
+
+        bench.shelves.requestKernel("secret")
+        runCurrent()
+
+        assertThat(bench.codesAsked).containsExactly("secret")
+        assertThat(bench.locks.shelter.protectedIds).containsExactly("secret")
+        assertThat(bench.notices).isEmpty()
+    }
+
+    @Test
     fun `a chat put in the Kernel leaves the protected ones and says where it went`() = runTest {
         val bench = bench(offersKernel = true)
         bench.locks.setLock("secret", "1234")
@@ -288,14 +304,15 @@ class ConversationListShelvesTest {
         bench.locks.setLock("secret", "1234")
         runCurrent()
 
-        bench.shelves.moveToKernel("secret")
+        bench.shelves.requestKernel("secret")
         runCurrent()
         assertThat(bench.door.requested.value).isEqualTo(KernelOpening.Chats)
 
         bench.gate.readiness = KernelReadiness.UNKNOWN
-        bench.shelves.moveToKernel("secret")
+        bench.shelves.requestKernel("secret")
         runCurrent()
         assertThat(bench.notices).containsExactly(ConversationShelfNotice.NeedsKernel, ConversationShelfNotice.KernelRefused).inOrder()
+        assertThat(bench.codesAsked).isEmpty()
         assertThat(bench.locks.shelter.protectedIds).containsExactly("secret")
     }
 
@@ -303,9 +320,10 @@ class ConversationListShelvesTest {
     fun `a chat that is not protected never goes to the Kernel`() = runTest {
         val bench = bench(offersKernel = true)
 
-        bench.shelves.moveToKernel("open")
+        bench.shelves.requestKernel("open")
         runCurrent()
 
+        assertThat(bench.codesAsked).isEmpty()
         assertThat(bench.notices).isEmpty()
         assertThat(bench.locks.shelter.kernelIds).isEmpty()
     }

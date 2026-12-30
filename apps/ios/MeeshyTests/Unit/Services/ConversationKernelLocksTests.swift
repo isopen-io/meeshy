@@ -48,6 +48,43 @@ final class ConversationKernelLocksTests: XCTestCase {
         XCTAssertFalse(sut.opensThroughKernel(other))
     }
 
+    // MARK: - Son code d'abord (#26897)
+
+    func test_moveToKernelBehindCode_withoutTheCode_movesNothing() {
+        let sut = makeSUT()
+        protect(chat, in: sut)
+
+        XCTAssertFalse(sut.moveToKernelBehindCode(chat))
+        guard case .rejected = sut.attemptLock(conversationId: chat, pin: "0000") else { return XCTFail("le code est faux") }
+        XCTAssertFalse(sut.moveToKernelBehindCode(chat))
+
+        XCTAssertEqual(sut.protectedConversationIds, [chat])
+        XCTAssertTrue(sut.kernelConversationIds.isEmpty)
+    }
+
+    func test_moveToKernelBehindCode_withTheCode_movesTheChat_andOnlyThatOne() {
+        let sut = makeSUT()
+        protect(chat, other, in: sut)
+        XCTAssertEqual(sut.attemptLock(conversationId: chat, pin: "1234"), .granted)
+
+        XCTAssertFalse(sut.moveToKernelBehindCode(other), "le code d'un chat n'en range pas un autre")
+        XCTAssertTrue(sut.moveToKernelBehindCode(chat))
+
+        XCTAssertEqual(sut.kernelConversationIds, [chat])
+        XCTAssertFalse(sut.admitsOpening(chat), "le code a servi au rangement : il n'ouvre plus rien")
+    }
+
+    func test_moveToKernelBehindCode_aCodeServesOnce() {
+        let sut = makeSUT()
+        protect(chat, in: sut)
+        XCTAssertEqual(sut.attemptLock(conversationId: chat, pin: "1234"), .granted)
+        XCTAssertTrue(sut.moveToKernelBehindCode(chat))
+        XCTAssertTrue(sut.removeFromKernel(chat))
+
+        XCTAssertFalse(sut.moveToKernelBehindCode(chat))
+        XCTAssertEqual(sut.protectedConversationIds, [chat])
+    }
+
     func test_moveToKernel_aChatWithoutACode_isRefused() {
         let sut = makeSUT()
 

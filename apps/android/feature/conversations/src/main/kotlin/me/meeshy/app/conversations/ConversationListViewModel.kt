@@ -138,6 +138,7 @@ class ConversationListViewModel @Inject constructor(
         unlockSession = unlockSession,
         openInfo = { avatarEffectRequests.trySend(ConversationAvatarEffect.OpenInfo(it)) },
         onLocked = { shelves.noteProtected(it) },
+        onKernelCodeAccepted = { shelves.moveToKernel(it) },
         onLocksLost = { shelves.noteLocksLost() },
     )
 
@@ -152,6 +153,7 @@ class ConversationListViewModel @Inject constructor(
         clearSearch = { setSearch("") },
         onLocksRead = { messageSearcher.onLocksChanged() },
         onPutAway = { protectedSettings.close() },
+        askKernelCode = lock::askKernelCode,
     )
 
     /** La roue dentée de « Chats protégés ». */

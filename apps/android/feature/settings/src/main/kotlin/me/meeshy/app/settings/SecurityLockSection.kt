@@ -189,7 +189,9 @@ internal fun LockPinCopy.lockTitleRes(): Int = when (this) {
     LockPinCopy.CONFIRM_NEW_MASTER_PIN -> R.string.security_lock_title_confirm_new
     LockPinCopy.REMOVE_MASTER_PIN -> R.string.security_lock_title_remove_master
     LockPinCopy.OPEN_PROTECTIONS -> R.string.security_protections_title
-    LockPinCopy.UNLOCK_ALL, LockPinCopy.ENTER_CODE, LockPinCopy.CONFIRM_CODE, LockPinCopy.UNLOCK, LockPinCopy.OPEN ->
+    LockPinCopy.UNLOCK_ALL, LockPinCopy.ENTER_CODE, LockPinCopy.CONFIRM_CODE, LockPinCopy.UNLOCK, LockPinCopy.OPEN,
+    LockPinCopy.MOVE_TO_KERNEL,
+    ->
         R.string.security_lock_title_unlock_all
 }
 
@@ -202,7 +204,9 @@ internal fun LockPinCopy.lockSubtitleRes(): Int = when (this) {
     LockPinCopy.CONFIRM_NEW_MASTER_PIN -> R.string.security_lock_subtitle_confirm_new
     LockPinCopy.REMOVE_MASTER_PIN -> R.string.security_lock_subtitle_remove_master
     LockPinCopy.OPEN_PROTECTIONS -> R.string.security_protections_enter_pin
-    LockPinCopy.UNLOCK_ALL, LockPinCopy.ENTER_CODE, LockPinCopy.CONFIRM_CODE, LockPinCopy.UNLOCK, LockPinCopy.OPEN ->
+    LockPinCopy.UNLOCK_ALL, LockPinCopy.ENTER_CODE, LockPinCopy.CONFIRM_CODE, LockPinCopy.UNLOCK, LockPinCopy.OPEN,
+    LockPinCopy.MOVE_TO_KERNEL,
+    ->
         R.string.security_lock_subtitle_unlock_all
 }
 

@@ -507,6 +507,12 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
         return (knownKernelOwners == nil || !knowsLockedIds || ranged.contains(conversationId)) && hasKernel()
     }
 
+    /// Le geste de ranger (#26897) : le code du chat vient d'être accepté (`attemptLock`), et vaut CE rangement. `false` :
+    /// il ne l'a pas été, ou il l'a été il y a trop longtemps ; rien n'a bougé.
+    func moveToKernelBehindCode(_ conversationId: String) -> Bool {
+        admitsOpening(conversationId) && moveToKernel(conversationId)
+    }
+
     /// `false` : rien n'a bougé. Seul un chat déjà protégé se range.
     @discardableResult
     func moveToKernel(_ conversationId: String) -> Bool {

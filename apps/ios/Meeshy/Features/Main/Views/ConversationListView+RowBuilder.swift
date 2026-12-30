@@ -120,9 +120,9 @@ extension ConversationListView {
 
     var swipeActions: ConversationSwipeActions {
         ConversationSwipeActions(
-            viewModel: conversationViewModel,
-            currentUser: AuthManager.shared.currentUser,
-            offersKernel: conversationViewModel.shelves.scope.showsProtected && ConversationKernelMove.isOffered
+            viewModel: conversationViewModel, currentUser: AuthManager.shared.currentUser,
+            offersKernel: conversationViewModel.shelves.scope.showsProtected && ConversationKernelMove.isOffered,
+            keepInKernel: { ConversationKernelMove.begin($0, mode: $lockSheetMode, sheet: $sheetTargets.lockSheet) }
         )
     }
     func triggerLoadMoreIfNeeded(conversation: Conversation) {

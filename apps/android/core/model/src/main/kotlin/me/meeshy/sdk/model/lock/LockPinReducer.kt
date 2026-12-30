@@ -36,6 +36,12 @@ public enum class LockPinMode {
     OPEN_CONVERSATION,
 
     /**
+     * « Kernel », au bord de tête d'un chat protégé : son code se demande avant de l'y ranger (#26897, iOS
+     * `ConversationLockSheet.Mode.moveToKernel`). Rangé, il ne se demande plus.
+     */
+    MOVE_TO_KERNEL,
+
+    /**
      * Settings-level "change the master PIN": verify the current 6-digit master PIN
      * (step 0), enter a new one (step 1), confirm it (step 2), then commit the new PIN
      * (parity iOS `ConversationLockSheet.Mode.changeMasterPin`). Every per-conversation
@@ -77,6 +83,7 @@ public enum class LockPinCopy {
     CONFIRM_CODE,
     UNLOCK,
     OPEN,
+    MOVE_TO_KERNEL,
     UNLOCK_ALL,
 
     /** Change flow step 0 — verify the *current* master PIN before choosing a new one. */
@@ -128,7 +135,8 @@ public data class LockPinState(
         get() = when (mode) {
             LockPinMode.SETUP_MASTER_PIN -> MASTER_PIN_LENGTH
             LockPinMode.LOCK_CONVERSATION -> if (step == 0) MASTER_PIN_LENGTH else CONVERSATION_PIN_LENGTH
-            LockPinMode.UNLOCK_CONVERSATION, LockPinMode.OPEN_CONVERSATION -> CONVERSATION_PIN_LENGTH
+            LockPinMode.UNLOCK_CONVERSATION, LockPinMode.OPEN_CONVERSATION, LockPinMode.MOVE_TO_KERNEL,
+            -> CONVERSATION_PIN_LENGTH
             LockPinMode.CHANGE_MASTER_PIN, LockPinMode.REMOVE_MASTER_PIN, LockPinMode.UNLOCK_ALL,
             LockPinMode.OPEN_PROTECTIONS,
             -> MASTER_PIN_LENGTH
@@ -155,6 +163,7 @@ public data class LockPinState(
             }
             LockPinMode.UNLOCK_CONVERSATION -> LockPinCopy.UNLOCK
             LockPinMode.OPEN_CONVERSATION -> LockPinCopy.OPEN
+            LockPinMode.MOVE_TO_KERNEL -> LockPinCopy.MOVE_TO_KERNEL
             LockPinMode.CHANGE_MASTER_PIN -> when (step) {
                 0 -> LockPinCopy.CHANGE_VERIFY_MASTER_PIN
                 1 -> LockPinCopy.NEW_MASTER_PIN
@@ -211,6 +220,9 @@ public sealed interface LockPinEffect {
      */
     public data class OpenConversation(val conversationId: String) : LockPinEffect
 
+    /** Le code du chat est le bon : il se range dans le Kernel (#26897). Son verrou reste. */
+    public data class MoveToKernel(val conversationId: String) : LockPinEffect
+
     /** The flow finished successfully — dismiss the sheet (or chain the next one). */
     public object Completed : LockPinEffect
 }
@@ -245,6 +257,7 @@ public class LockPinReducer(private val oracle: LockPinOracle) {
         LockPinMode.LOCK_CONVERSATION -> completeLock(state)
         LockPinMode.UNLOCK_CONVERSATION -> completeUnlock(state)
         LockPinMode.OPEN_CONVERSATION -> completeOpen(state)
+        LockPinMode.MOVE_TO_KERNEL -> completeMoveToKernel(state)
         LockPinMode.CHANGE_MASTER_PIN -> completeChange(state)
         LockPinMode.REMOVE_MASTER_PIN -> completeRemove(state)
         LockPinMode.UNLOCK_ALL -> completeUnlockAll(state)
@@ -285,6 +298,9 @@ public class LockPinReducer(private val oracle: LockPinOracle) {
 
     private suspend fun completeOpen(state: LockPinState): LockPinResult =
         behindLock(state) { LockPinResult(state, listOf(LockPinEffect.OpenConversation(it), LockPinEffect.Completed)) }
+
+    private suspend fun completeMoveToKernel(state: LockPinState): LockPinResult =
+        behindLock(state) { LockPinResult(state, listOf(LockPinEffect.MoveToKernel(it), LockPinEffect.Completed)) }
 
     private suspend fun completeChange(state: LockPinState): LockPinResult = when (state.step) {
         0 ->

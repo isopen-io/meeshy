@@ -27,7 +27,8 @@ struct ConversationSwipeActions {
     let currentUser: MeeshyUser?
     /// « Chats protégés » est ouvert, et cet appareil sait ouvrir un Kernel.
     var offersKernel = false
-    var keepInKernel: (Conversation) -> Void = { ConversationKernelMove.perform(on: $0.id, name: $0.displayName) }
+    /// Demande le code du chat avant de le ranger (#26897) : la liste présente la feuille.
+    var keepInKernel: (Conversation) -> Void = { _ in }
 
     /// Labels des swipe actions précalculés UNE fois par vie de process.
     /// Les builders ci-dessous tournent pour CHAQUE conversation à CHAQUE

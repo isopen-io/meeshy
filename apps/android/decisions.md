@@ -1624,6 +1624,7 @@ tant que la forme arrive. En audio, aucun relais : le bandeau paraît comme avan
 - [Les codes des chats suivent l'appareil, pas le compte ouvert (2026-12-30, #20761)](decisions/2026-12-30-les-codes-des-chats-suivent-l-appareil-pas-le-compte-ouvert-20761.md)
 - [Un chat rangé dans le Kernel est à qui l'a rangé (2026-12-30, #20761)](decisions/2026-12-30-un-chat-range-dans-le-kernel-est-a-qui-l-a-range-20761.md)
 - [Un code faux fait attendre, et aucun code ne se garde plus en hachage nu (2026-12-30, #15076)](decisions/2026-12-30-un-code-faux-fait-attendre-et-ne-se-garde-plus-en-hachage-nu-15076.md)
+- [Ranger un chat dans le Kernel demande d'abord son code (2026-12-30, #26897)](decisions/2026-12-30-ranger-un-chat-dans-le-kernel-demande-son-code-26897.md)
 - [Un Keystore qui ne répond pas ne fait pas perdre les codes des chats (2026-12-30, #26785)](decisions/2026-12-30-un-keystore-qui-ne-repond-pas-ne-fait-pas-perdre-les-codes-des-chats-26785.md)
 - [Aucune déconnexion ne lève les codes des chats (2026-12-30, #26829)](decisions/2026-12-30-aucune-deconnexion-ne-leve-les-codes-des-chats-26829.md)
 - [Les réponses suggérées ont leur interrupteur, dans un bloc « Messages » des Réglages, et la conversation ouverte le lit en direct (2026-12-28, #22911)](decisions/2026-12-28-les-reponses-suggerees-ont-leur-interrupteur-dans-un-bloc-messages-22911.md)

@@ -281,6 +281,29 @@ class LockPinReducerTest {
         assertThat(done.effects).isEmpty()
     }
 
+    // MARK: - Ranger dans le Kernel : le code du chat d'abord (#26897)
+
+    @Test
+    fun the_kernel_asks_the_four_digits_of_the_chat_under_its_own_words() {
+        val asked = LockPinState(LockPinMode.MOVE_TO_KERNEL, "c1")
+        assertThat(asked.pinLength).isEqualTo(4)
+        assertThat(asked.copy).isEqualTo(LockPinCopy.MOVE_TO_KERNEL)
+    }
+
+    @Test
+    fun the_correct_code_moves_the_chat_and_leaves_its_lock_in_place() {
+        val done = reducer(locks = mapOf("c1" to "4321")).type(LockPinState(LockPinMode.MOVE_TO_KERNEL, "c1"), "4321")
+        assertThat(done.effects).containsExactly(LockPinEffect.MoveToKernel("c1"), LockPinEffect.Completed).inOrder()
+    }
+
+    @Test
+    fun a_wrong_code_moves_nothing_and_keeps_the_sheet_open() {
+        val wrong = reducer(locks = mapOf("c1" to "4321")).type(LockPinState(LockPinMode.MOVE_TO_KERNEL, "c1"), "0000")
+        assertThat(wrong.state.pin).isEmpty()
+        assertThat(wrong.state.error).isEqualTo(LockPinError.CODE_INCORRECT)
+        assertThat(wrong.effects).isEmpty()
+    }
+
     // MARK: - Unlock-all (Settings master-PIN → drop every lock) flow
 
     @Test

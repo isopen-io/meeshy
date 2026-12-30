@@ -137,7 +137,7 @@ internal data class ConversationRowActions(
             onRemoveCategory = { viewModel.removeCategory(conversationId) },
             onLoadPreview = { viewModel.openPreview(conversationId) },
             onLockToggle = { viewModel.dialogs.requestLock(conversationId) },
-            onMoveToKernel = { viewModel.shelves.moveToKernel(conversationId) },
+            onMoveToKernel = { viewModel.shelves.requestKernel(conversationId) },
             onRemove = { viewModel.dialogs.requestRemoval(conversationId) },
             onRequestObsolete = { viewModel.dialogs.requestObsolete(conversationId) },
             onRequestRename = { viewModel.dialogs.requestRename(conversationId) },
