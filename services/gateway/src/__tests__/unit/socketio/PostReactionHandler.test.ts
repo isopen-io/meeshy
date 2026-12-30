@@ -225,7 +225,7 @@ describe('PostReactionHandler', () => {
       deletedAt: null,
     });
     // Même post vu par la garde d'audience + la redirection repost simple →
-    // racine (`resolveInteractionTarget`, tâche 9) : `id` doit matcher
+    // racine (`resolveReactionTarget`, tâche 9) : `id` doit matcher
     // `POST_ID` pour que les assertions `toHaveBeenCalledWith({ postId:
     // POST_ID, ... })` restent vraies, et `isQuote:false, repostOfId:null`
     // signale « pas un repost » — aucune redirection par défaut.

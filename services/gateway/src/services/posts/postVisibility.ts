@@ -93,11 +93,13 @@ export const NO_POST_CIRCLES: PostCircles = { acquaintance: [], close: [], blood
  *
  * ASYMÉTRIE VOLONTAIRE voir ⊇ interagir : ce filtre (ce qu'un viewer peut VOIR
  * / dont la vue est ENREGISTRÉE) admet friends ∪ DM-contacts, tandis que
- * l'audience d'INTERACTION (RÉAGIR / COMMENTER) reste amis stricts. Un
- * DM-contact peut donc ouvrir une story FRIENDS et compter comme viewer, mais
- * pas y réagir. C'est un choix produit (décision 2026-07-08) — les deux ne sont
- * PAS identiques ; ne pas « réaligner » l'un sur l'autre sans re-décider l'ACL
- * d'interaction.
+ * l'audience d'INTERACTION (RÉAGIR / COMMENTER) reste amis stricts. C'est un
+ * choix produit (décision 2026-07-08) — les deux ne sont PAS identiques ; ne pas
+ * « réaligner » l'un sur l'autre sans re-décider l'ACL d'interaction.
+ *
+ * UNE exception, redécidée le 2026-12-30 (#26885) : qui voit une STORY peut y
+ * RÉAGIR — `resolveReactionTarget`. Commenter une story, et réagir à toute autre
+ * publication, gardent les amis stricts.
  *
  * Les deux côtés de l'asymétrie ont chacun leur verdict unitaire en bas de
  * fichier — `canUserConsumePost` et `canUserInteractWithPost` — et c'est par
@@ -584,7 +586,8 @@ export async function canUserConsumePost(
  * toujours — « `canUserViewPost` (amis stricts) garde RÉAGIR / COMMENTER » —
  * mais qu'aucune route du fil n'appliquait. L'asymétrie voir ⊇ interagir est un
  * choix produit (décision 2026-07-08) : ne pas réaligner l'un sur l'autre sans
- * re-décider l'ACL.
+ * re-décider l'ACL. La réaction à une STORY suit la lecture (#26885) :
+ * `resolveReactionTarget`.
  */
 export async function canUserInteractWithPost(
   prisma: PostAclPrisma,
@@ -790,6 +793,25 @@ export function resolveConsumptionTarget(
   userId?: string,
 ): Promise<PostRedirectRecord | null> {
   return resolveRedirectTarget(prisma, postId, userId, canUserConsumePost);
+}
+
+/**
+ * Redirection pour RÉAGIR et retirer sa réaction : qui voit une STORY peut y
+ * réagir (#26885, décision du porteur du 2026-12-30). Tout autre contenu garde
+ * les amis stricts de {@link resolveInteractionTarget}, jugés d'abord pour que
+ * leur réponse et leur coût restent les mêmes. Une publication partagée en story
+ * se touche par la story qui la montre, jamais par sa propre adresse.
+ */
+export async function resolveReactionTarget(
+  prisma: PostAclPrisma,
+  postId: string,
+  userId: string,
+): Promise<PostRedirectRecord | null> {
+  const open = await resolveInteractionTarget(prisma, postId, userId);
+  if (open !== null) return open;
+  const seen = await resolveConsumptionTarget(prisma, postId, userId);
+  const shown = seen?.redirectedFrom?.type ?? seen?.type;
+  return shown === PostType.STORY ? seen : null;
 }
 
 /**

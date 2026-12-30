@@ -145,7 +145,7 @@ function makePrisma() {
       update: jest.fn<any>().mockResolvedValue({}),
       updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
       // Audience déclarée PUBLIC (cf. `interactions-audience.test.ts`). Pas un
-      // repost (`isQuote:false, repostOfId:null`) — `resolveInteractionTarget`
+      // repost (`isQuote:false, repostOfId:null`) — `resolveReactionTarget`
       // (tâche 9) renvoie donc directement ce post, `id` compris : la
       // redirection repost simple → racine est couverte séparément dans
       // `interactions-audience.test.ts`.

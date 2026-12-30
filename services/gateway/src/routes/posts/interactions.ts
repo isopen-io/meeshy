@@ -17,7 +17,7 @@ import {
   createSharedWriteRateLimitPreHandler,
   hardenedRateLimitConfig,
 } from './socialRateLimit';
-import { resolveInteractionTarget } from '../../services/posts/postVisibility';
+import { resolveReactionTarget } from '../../services/posts/postVisibility';
 import { idlePostRemovalSeparated } from '../../services/posts/idlePostRemovalGate';
 import { OnlyUnlinkedBudgetRefused, refuseOnlyUnlinkedBudget } from './onlyUnlinkedBudget';
 import { withOnlyUnlinkedBudget } from './onlyUnlinkedBudgetOnCreate';
@@ -114,13 +114,13 @@ export function registerInteractionRoutes(
 
       // Aimer est une INTERACTION. Un repost SIMPLE (`isQuote:false`,
       // `repostOfId` renseigné) n'a pas de vie sociale propre : la cible
-      // réelle est sa RACINE (`resolveInteractionTarget`, point unique
+      // réelle est sa RACINE (`resolveReactionTarget`, point unique
       // partagé avec le chemin socket) — une citation ou un post normal
       // garde sa propre cible. La redirection ne dépasse jamais la
       // visibilité de la racine (refus standard sinon, jamais un crédit
       // silencieux). Même refus indistinct que le jumeau socket
       // `post:reaction-add` — sinon l'ACL dépendrait du transport.
-      const target = await resolveInteractionTarget(prisma, postId, authContext.registeredUser.id);
+      const target = await resolveReactionTarget(prisma, postId, authContext.registeredUser.id);
       if (!target) {
         return sendNotFound(reply, 'Post not found', { code: 'POST_NOT_FOUND' });
       }
@@ -236,7 +236,7 @@ export function registerInteractionRoutes(
           }, post.authorId, activiteSeparee);
         } else {
           // L'audience du broadcast vient de `target`, la tranche ACL de la
-          // CIBLE réelle déjà chargée plus haut par `resolveInteractionTarget`
+          // CIBLE réelle déjà chargée plus haut par `resolveReactionTarget`
           // — pas d'un cast sur la forme rendue par `likePost`, qui laissait
           // un `?? 'PUBLIC'` décider de la diffusion si le champ manquait.
           socialEvents.broadcastPostLiked({
@@ -321,9 +321,9 @@ export function registerInteractionRoutes(
       const requestedEmoji = parsed.data.emoji;
 
       // Retirer reste une interaction avec le post — même garde et même
-      // redirection repost simple → racine que la pose (`resolveInteractionTarget`),
+      // redirection repost simple → racine que la pose (`resolveReactionTarget`),
       // pour que ni l'ACL ni la cible ne dépendent du sens du geste.
-      const target = await resolveInteractionTarget(prisma, postId, authContext.registeredUser.id);
+      const target = await resolveReactionTarget(prisma, postId, authContext.registeredUser.id);
       if (!target) {
         return sendNotFound(reply, 'Post not found', { code: 'POST_NOT_FOUND' });
       }

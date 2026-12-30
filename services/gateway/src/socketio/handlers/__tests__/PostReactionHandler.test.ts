@@ -64,13 +64,13 @@ jest.mock('../../../services/posts/postVisibility', () => ({
   // résolue est le post lui-même, avec le POST_ID passé par l'appelant. La
   // redirection vers la racine elle-même est couverte, avec le vrai module,
   // par `src/__tests__/unit/socketio/PostReactionHandler.test.ts`.
-  resolveInteractionTarget: jest.fn<(_p: unknown, postId: string) => Promise<unknown>>()
+  resolveReactionTarget: jest.fn<(_p: unknown, postId: string) => Promise<unknown>>()
     .mockImplementation((_prisma: unknown, postId: string) => Promise.resolve({
       id: postId, authorId: 'author-1', visibility: 'PUBLIC', visibilityUserIds: [],
       isQuote: false, repostOfId: null, originalRepostOfId: null,
     })),
   // `post:join`/`post:leave` (review task-9, important #1) : même passthrough
-  // par défaut que `resolveInteractionTarget` ci-dessus — l'audience/la
+  // par défaut que `resolveReactionTarget` ci-dessus — l'audience/la
   // redirection elles-mêmes restent couvertes par le vrai module dans
   // `src/__tests__/unit/socketio/PostReactionHandler.test.ts`.
   resolveConsumptionTarget: jest.fn<(_p: unknown, postId: string) => Promise<unknown>>()
@@ -640,7 +640,7 @@ describe('PostReactionHandler', () => {
     // qui laisse entrer dans la room où ce même état est ensuite diffusé —
     // sinon la garde de la room ne borne rien : il suffit de demander l'état
     // directement au lieu de s'abonner. Les frères `handleAddReaction` /
-    // `handleRemoveReaction` passent déjà par `resolveInteractionTarget`.
+    // `handleRemoveReaction` passent déjà par `resolveReactionTarget`.
     it('denies sync when the post is not consumable by the viewer', async () => {
       const { handler, postReactionService } = buildHandler();
       const callback = jest.fn<any>();
