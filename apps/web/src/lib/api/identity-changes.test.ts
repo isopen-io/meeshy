@@ -81,7 +81,7 @@ describe('changeUsername — PATCH /users/me/username', () => {
 
   test('un mot de passe erroné se pose sous le mot de passe, un pseudo pris sous le pseudo', async () => {
     const wrong = scriptedGateway({ [USERNAME]: { ok: false, status: 400, error: 'Current password is incorrect' } });
-    expect((await changeUsername(wrong.deps, { newUsername: 'ada-nouvelle', currentPassword: 'faux' })).ok ? null : (await changeUsername(wrong.deps, { newUsername: 'ada-nouvelle', currentPassword: 'faux' })).field).toBe('currentPassword');
+    expect(await changeUsername(wrong.deps, { newUsername: 'ada-nouvelle', currentPassword: 'faux' })).toMatchObject({ ok: false, field: 'currentPassword' });
 
     const taken = scriptedGateway({ [USERNAME]: { ok: false, status: 400, error: 'This username is already taken' } });
     const result = await changeUsername(taken.deps, { newUsername: 'pris', currentPassword: 'mot-de-passe' });
@@ -243,7 +243,7 @@ describe('verifyContactChange — POST /users/me/contact-changes/:channel/verify
 
   test('code faux ou expiré se posent sous le code', async () => {
     const wrong = scriptedGateway({ [VERIFY_PHONE]: { ok: false, status: 400, error: 'Invalid verification code' } });
-    expect((await verifyContactChange(wrong.deps, 'phone', '000000')).ok ? null : (await verifyContactChange(wrong.deps, 'phone', '000000')).field).toBe('code');
+    expect(await verifyContactChange(wrong.deps, 'phone', '000000')).toMatchObject({ ok: false, field: 'code' });
 
     const expired = scriptedGateway({ [VERIFY_PHONE]: { ok: false, status: 400, error: 'Verification code has expired' } });
     const expiredResult = await verifyContactChange(expired.deps, 'phone', '123456');
@@ -364,9 +364,8 @@ describe('identityFailureOf — un refus motivé', () => {
 
   test('sans session, trop de tentatives, hors ligne, panne', () => {
     expect(identityFailureOf({ ok: false, status: 401, error: 'Authentication required' })).toBe('signed-out');
-    expect(identityFailureOf({ ok: false, status: 429, error: 'Too many invalid codes. The phone change request has been cancelled.' })).toBe(
-      'rate-limited',
-    );
+    expect(identityFailureOf({ ok: false, status: 429, error: 'Too many invalid codes. The phone change request has been cancelled.' })).toBe('no-pending');
+    expect(identityFailureOf({ ok: false, status: 429, error: 'Trop de demandes de changement de contact. Veuillez patienter.' })).toBe('rate-limited');
     expect(identityFailureOf({ ok: false, status: 0, error: 'x' })).toBe('offline');
     expect(identityFailureOf({ ok: false, status: 500, error: 'x' })).toBe('unavailable');
   });

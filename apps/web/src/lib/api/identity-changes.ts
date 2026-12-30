@@ -55,12 +55,23 @@ const REASONS: ReadonlyArray<readonly [RegExp, IdentityFailure]> = [
   [/invalid verification/i, 'invalid-code'],
 ];
 
+/** Trop de codes faux : la passerelle a ANNULÉ la demande. Attendre n'y changerait rien. */
+const CANCELLED = /has been cancelled/i;
+
+/** L'attente que le renvoi trop proche ne sert que dans sa phrase, en secondes. */
+const WAIT_SECONDS = /please wait (\d+) seconds/i;
+
+export function retryDelayOf(failure: ApiFailure): number | undefined {
+  const said = WAIT_SECONDS.exec(failure.error)?.[1];
+  return failure.retryAfter ?? (said === undefined ? undefined : Number(said));
+}
+
 export function identityFailureOf(failure: ApiFailure): IdentityFailure {
   if (failure.code === 'EMAIL_DOMAIN_NOT_ALLOWED') return 'domain-refused';
   if (failure.code === INVALID_VALUE) return 'invalid';
   if (failure.status === 0) return 'offline';
   if (failure.status === 401) return 'signed-out';
-  if (failure.status === 429) return 'rate-limited';
+  if (failure.status === 429) return CANCELLED.test(failure.error) ? 'no-pending' : 'rate-limited';
   if (failure.status === 400) return REASONS.find(([pattern]) => pattern.test(failure.error))?.[1] ?? 'invalid';
   return 'unavailable';
 }

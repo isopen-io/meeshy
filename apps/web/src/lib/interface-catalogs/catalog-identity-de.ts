@@ -34,6 +34,10 @@ const de = {
   'identity.error.offline': 'Keine Verbindung. Prüfe dein Netz und versuche es erneut.',
   'identity.error.unavailable': 'Die Änderung hat nicht geklappt. Versuche es erneut.',
   'identity.error.nextChange': 'Nächste Änderung möglich am {date}.',
+  'identity.waiting': 'Änderung zu {value} angefordert.',
+  'identity.notSent': 'Die Nachricht an {value} ging nicht raus.',
+  'identity.error.rateLimitedIn': 'Zu viele Versuche. Wartezeit: {delay}.',
+  'identity.error.replaced': 'Die Anfrage hat sich geändert. Gib den neuen Code ein.',
 } as const satisfies IdentityCatalog;
 
 export default de;

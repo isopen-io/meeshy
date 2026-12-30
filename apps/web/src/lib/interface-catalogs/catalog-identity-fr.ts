@@ -35,6 +35,10 @@ const fr = {
   'identity.error.offline': 'Pas de connexion. Vérifiez votre réseau et réessayez.',
   'identity.error.unavailable': 'Le changement n’a pas abouti. Réessayez.',
   'identity.error.nextChange': 'Prochain changement possible le {date}.',
+  'identity.waiting': 'Changement demandé vers {value}.',
+  'identity.notSent': 'Le message n’est pas parti vers {value}.',
+  'identity.error.rateLimitedIn': 'Trop de tentatives. Attendez {delay}.',
+  'identity.error.replaced': 'La demande a changé. Saisissez le nouveau code.',
 } as const;
 
 export default fr;

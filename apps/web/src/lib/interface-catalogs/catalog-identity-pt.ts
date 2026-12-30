@@ -34,6 +34,10 @@ const pt = {
   'identity.error.offline': 'Sem ligação. Verifique a rede e tente novamente.',
   'identity.error.unavailable': 'A mudança não foi concluída. Tente novamente.',
   'identity.error.nextChange': 'Próxima mudança possível em {date}.',
+  'identity.waiting': 'Alteração pedida para {value}.',
+  'identity.notSent': 'A mensagem não saiu para {value}.',
+  'identity.error.rateLimitedIn': 'Demasiadas tentativas. Aguarde {delay}.',
+  'identity.error.replaced': 'O pedido mudou. Escreva o novo código.',
 } as const satisfies IdentityCatalog;
 
 export default pt;

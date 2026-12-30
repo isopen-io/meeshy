@@ -34,6 +34,10 @@ const it = {
   'identity.error.offline': 'Nessuna connessione. Controlla la rete e riprova.',
   'identity.error.unavailable': 'La modifica non è riuscita. Riprova.',
   'identity.error.nextChange': 'Prossima modifica possibile il {date}.',
+  'identity.waiting': 'Modifica richiesta verso {value}.',
+  'identity.notSent': 'Il messaggio non è partito verso {value}.',
+  'identity.error.rateLimitedIn': 'Troppi tentativi. Attendi {delay}.',
+  'identity.error.replaced': 'La richiesta è cambiata. Inserisci il nuovo codice.',
 } as const satisfies IdentityCatalog;
 
 export default it;

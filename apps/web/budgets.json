@@ -1461,7 +1461,7 @@
       "kb": {
         "value": 6,
         "status": "CIBLE -- MESUREE LE 2026-12-30, NON ARBITREE",
-        "source": "Mesure du 2026-12-30 (`bun run build` puis `node scripts/measure-weight.mjs`) : 5,33 Ko pour les SEPT langues. Les trente-deux cles `identity.*` des feuilles « changer de pseudo, d adresse, de numero » (#6326), hors du catalogue d interface (plafonds `interface_catalogs` et `first_paint` inchanges) et chargees au premier toucher de ces feuilles, jamais au demarrage."
+        "source": "Mesure du 2026-12-30 (`bun run build` puis `node scripts/measure-weight.mjs`) : 5,33 Ko pour les SEPT langues ; quatre phrases ajoutees depuis (attente, message non parti, duree, demande remplacee), estimees a 5,91 Ko. Les trente-six cles `identity.*` des feuilles « changer de pseudo, d adresse, de numero » (#6326), hors du catalogue d interface (plafonds `interface_catalogs` et `first_paint` inchanges) et chargees au premier toucher de ces feuilles, jamais au demarrage."
       }
     },
     "interface_catalogs_phone_recovery": {

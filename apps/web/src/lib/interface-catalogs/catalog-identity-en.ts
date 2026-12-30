@@ -34,6 +34,10 @@ const en = {
   'identity.error.offline': 'No connection. Check your network and try again.',
   'identity.error.unavailable': 'The change didn’t go through. Try again.',
   'identity.error.nextChange': 'Next change possible on {date}.',
+  'identity.waiting': 'Change requested to {value}.',
+  'identity.notSent': 'The message didn’t go out to {value}.',
+  'identity.error.rateLimitedIn': 'Too many attempts. Wait {delay}.',
+  'identity.error.replaced': 'The request has changed. Enter the new code.',
 } as const satisfies IdentityCatalog;
 
 export default en;

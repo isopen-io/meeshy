@@ -34,6 +34,10 @@ const ar = {
   'identity.error.offline': 'لا يوجد اتصال. تحقّق من الشبكة وأعد المحاولة.',
   'identity.error.unavailable': 'لم يكتمل التغيير. أعد المحاولة.',
   'identity.error.nextChange': 'التغيير التالي ممكن في {date}.',
+  'identity.waiting': 'طُلب التغيير إلى {value}.',
+  'identity.notSent': 'لم تُرسل الرسالة إلى {value}.',
+  'identity.error.rateLimitedIn': 'محاولات كثيرة. انتظر {delay}.',
+  'identity.error.replaced': 'تغيّر الطلب. أدخل الرمز الجديد.',
 } as const satisfies IdentityCatalog;
 
 export default ar;
