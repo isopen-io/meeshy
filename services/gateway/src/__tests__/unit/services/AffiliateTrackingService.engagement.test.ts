@@ -26,7 +26,7 @@ import { AffiliateTrackingService } from '../../../services/AffiliateTrackingSer
 
 const makePrisma = (existingRelation: { id: string; status: string } | null) => ({
   user: {
-    findUnique: jest.fn(async () => ({ id: 'newcomer-1', createdAt: new Date() })),
+    findUnique: jest.fn(async () => ({ id: 'newcomer-1', createdAt: new Date(), displayName: 'Parrain', isActive: true, deletedAt: null })),
     findFirst: jest.fn(async () => null),
   },
   affiliateToken: {

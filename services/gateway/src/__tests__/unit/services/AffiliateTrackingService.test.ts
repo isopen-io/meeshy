@@ -62,7 +62,7 @@ function makePrisma(overrides: {
     // Le filleul : un compte qui vient de naître (`createdAt`), que ni lui ni le
     // parrain n'ont bloqué (`isBlockedBetween` lit `user.findFirst`).
     user: {
-      findUnique: jest.fn<any>().mockResolvedValue(referredCreatedAt ? { id: 'user-new', createdAt: referredCreatedAt } : null),
+      findUnique: jest.fn<any>().mockResolvedValue(referredCreatedAt ? { id: 'user-new', createdAt: referredCreatedAt, displayName: 'Parrain', isActive: true, deletedAt: null } : null),
       findFirst: jest.fn<any>().mockResolvedValue(blockedBetween ? { id: 'user-affiliate' } : null),
     },
     affiliateToken: {

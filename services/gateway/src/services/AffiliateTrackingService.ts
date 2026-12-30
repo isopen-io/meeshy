@@ -1,3 +1,4 @@
+import { AFFILIATE_INVITER_SELECT, affiliateInviterOf } from './linkUnfurl/affiliate';
 import { createHash, randomUUID } from 'crypto';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { enhancedLogger } from '../utils/logger-enhanced.js';
@@ -138,6 +139,13 @@ export class AffiliateTrackingService {
             status: existingRelation.status
           }
         };
+      }
+
+      // Un parrain qui ne se nomme plus — désactivé, supprimé — ne recrute plus, et
+      // personne ne se parraine : la règle de la validation du lien, relue ici.
+      const sponsor = await prisma.user.findUnique({ where: { id: affiliateToken.createdBy }, select: AFFILIATE_INVITER_SELECT });
+      if (affiliateToken.createdBy === userId || !affiliateInviterOf(sponsor)) {
+        return { success: false, error: 'Token invalide' };
       }
 
       // Ni un blocage, ni un compte ancien : la conversion crée une amitié,
