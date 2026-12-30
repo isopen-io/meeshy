@@ -133,6 +133,16 @@ describe('/forgot-password prend la forme de /login', () => {
     expect(el.querySelector('button[type="submit"]')?.textContent).toBe('Recevoir le lien');
   });
 
+  test('au repos, la phrase se dit sans se répéter à l’œil : le choix « Email » et le bouton la montrent déjà', () => {
+    const el = mount();
+    const lead = [...el.querySelectorAll('p')].find((p) => p.textContent === 'Recevez un lien par e-mail.');
+    expect(lead?.classList.contains('sr-only')).toBe(true);
+  });
+
+  test('le choix Email / Téléphone se lit sur le fond clair de la page, pas dans les tons d’un média', () => {
+    expect(mount().querySelector('.kit-seg')?.getAttribute('data-tone')).toBe('theme');
+  });
+
   test('champ vide ou adresse incomplète : le bouton est désactivé et rien ne part (#10885)', async () => {
     const { calls, deps } = acceptedRequest();
     const el = mount(deps);

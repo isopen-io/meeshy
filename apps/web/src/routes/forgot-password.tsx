@@ -165,9 +165,8 @@ export default function ForgotPasswordScreen({
               </h1>
               {PhoneFlow === null ? (
                 <>
-                  <p className="text-title" style={{ color: 'var(--color-ios-ink-2)' }}>
-                    {translateRecovery(language, 'recovery.forgot.lead')}
-                  </p>
+                  {/* Dite, pas montrée : le choix « Email » et « Recevoir le lien » la disent déjà à l'œil. */}
+                  <p className="sr-only">{translateRecovery(language, 'recovery.forgot.lead')}</p>
                   <InfoHintButton hint={neverHadAPasswordHint} state={neverHadOne} showsLabel />
                   <InfoHintText hint={neverHadAPasswordHint} state={neverHadOne} />
                 </>
@@ -175,6 +174,7 @@ export default function ForgotPasswordScreen({
             </div>
 
             <MeeshySegmented
+              tone="theme"
               label={translate(language, 'login.forgotPassword.label')}
               value={PhoneFlow === null ? 'email' : 'phone'}
               onChange={(channel) => void choose(channel)}
