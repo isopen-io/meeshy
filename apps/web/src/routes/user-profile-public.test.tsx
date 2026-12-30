@@ -65,7 +65,7 @@ async function mountAsVisitor(): Promise<HTMLDivElement> {
   await mountPage();
   unmount();
   deps.source = 'gateway';
-  deps.transport = { request: () => new Promise<never>(() => undefined) };
+  deps.transport = { request: () => new Promise<never>(() => undefined) } as unknown as HttpTransport;
   return mountPage();
 }
 

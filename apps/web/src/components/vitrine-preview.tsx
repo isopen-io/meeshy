@@ -11,7 +11,7 @@ import { RingedAvatar } from '@/components/peer-avatar';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { relationLevelIcon, relationLevelLabel, relationLevelTint } from '@/lib/relations/level-labels';
-import { VITRINE_LEVELS, localVitrineView, vitrinePreviewOf, vitrineSteps, type VitrineRow } from '@/lib/profile/vitrine-preview';
+import { VITRINE_LEVELS, vitrinePreviewOf, vitrineSteps, type VitrineRow } from '@/lib/profile/vitrine-preview';
 import { initialsOf } from '@/lib/view/conversation';
 
 /**

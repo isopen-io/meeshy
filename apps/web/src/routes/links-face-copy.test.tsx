@@ -25,7 +25,7 @@ const FIXTURES = { source: apiDeps.source, transport: apiDeps.transport };
 beforeAll(async () => {
   await Promise.all([loadInterfaceCatalog('fr'), loadLinkFamiliesCatalog('fr')]);
   deps.source = 'gateway';
-  deps.transport = { request: () => new Promise<never>(() => undefined) };
+  deps.transport = { request: () => new Promise<never>(() => undefined) } as unknown as HttpTransport;
   ensureHappyDomRegistered({ url: 'http://localhost/links' });
   globals.IS_REACT_ACT_ENVIRONMENT = true;
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text: string) => void copied.push(text) } });

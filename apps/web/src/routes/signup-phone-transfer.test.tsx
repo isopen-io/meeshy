@@ -247,7 +247,7 @@ describe('la preuve ne vaut que pour le numéro prouvé', () => {
     type(el, '#signup-phone', '698765432');
     await submitForm(el);
     expect(registerCalls[2]?.phoneNumber).toBe('698765432');
-    expect(registerCalls[2]).not.toHaveProperty('phoneTransferToken');
+    expect('phoneTransferToken' in (registerCalls[2] ?? {})).toBe(false);
   });
 
   test('numéro inchangé après une panne : la preuve ressert, sans second SMS', async () => {
