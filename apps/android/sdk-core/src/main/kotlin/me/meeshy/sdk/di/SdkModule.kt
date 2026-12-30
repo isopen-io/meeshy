@@ -321,7 +321,14 @@ object SdkModule {
         @ConversationLockVault store: SecureStore,
         kernel: me.meeshy.sdk.net.ServedKernelMemory,
         account: me.meeshy.sdk.lock.SessionOpenAccount,
-    ): ConversationLockStore = EncryptedConversationLockStore(store, kernel.served, account, derivation = Dispatchers.Default)
+        keptSessions: dagger.Lazy<me.meeshy.sdk.session.DeviceKeptAccountSessions>,
+    ): ConversationLockStore = EncryptedConversationLockStore(
+        store,
+        kernel.served,
+        account,
+        derivation = Dispatchers.Default,
+        keptSessions = { keptSessions.get().ids() },
+    )
 
     @Provides
     @Singleton

@@ -12,6 +12,7 @@ final class ConversationKernelLocksTests: XCTestCase {
     private final class Capability {
         var hasKernel = true
         var account: String?
+        var keptAccounts: Set<String> = ["alice", "bob"]
     }
 
     private func makeSUT(vault: InMemoryConversationLockVault = InMemoryConversationLockVault(), defaults: UserDefaults? = nil,
@@ -21,7 +22,8 @@ final class ConversationKernelLocksTests: XCTestCase {
         return ConversationLockManager(vault: vault, defaults: defaults ?? UserDefaults(suiteName: "kernel-locks-\(UUID().uuidString)")!,
                                        biometrics: StubBiometricUnlocker(), iterations: 1_000, contentLockMirror: mirror, purgeDeliveredBanners: purge,
                                        isProtectedDataAvailable: { isProtectedDataAvailable }, hasKernel: { capability.hasKernel },
-                                       notificationCenter: NotificationCenter(), account: { capability.account })
+                                       notificationCenter: NotificationCenter(), keptAccountIds: { capability.keptAccounts },
+                                       account: { capability.account })
     }
 
     private func protect(_ ids: String..., in sut: ConversationLockManager) {
@@ -240,6 +242,23 @@ final class ConversationKernelLocksTests: XCTestCase {
 
         capability.account = "alice"
         XCTAssertTrue(sut.isInKernel(chat))
+        XCTAssertTrue(sut.removeLock(conversationId: chat))
+        XCTAssertFalse(sut.isLocked(chat))
+    }
+
+    /// Retiré de l'appareil, il n'y rouvre plus rien sans mot de passe : son rangement bloquerait le code pour toujours.
+    func test_anAccountRemovedFromTheDevice_holdsNoCodeAnymore() {
+        let capability = Capability()
+        capability.account = "alice"
+        let sut = makeSUT(capability: capability)
+        protect(chat, other, in: sut)
+        sut.moveToKernel(chat)
+        capability.account = "bob"
+        XCTAssertEqual(sut.removableLockIds, [other])
+
+        capability.keptAccounts = ["bob"]
+
+        XCTAssertEqual(sut.removableLockIds, [chat, other])
         XCTAssertTrue(sut.removeLock(conversationId: chat))
         XCTAssertFalse(sut.isLocked(chat))
     }

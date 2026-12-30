@@ -99,8 +99,8 @@ interface ConversationLockStore {
     fun verifyLock(conversationId: String, pin: String): Boolean = attemptLock(conversationId, pin) == PinAttemptOutcome.Granted
 
     /**
-     * Sans verrou, le chat quitte aussi le Kernel. `false` : un autre compte de l'appareil le range dans le sien, et l'aurait
-     * retrouvé sans aucun code ; rien n'a bougé.
+     * Sans verrou, le chat quitte aussi le Kernel. `false` : un autre compte que l'appareil rouvre sans mot de passe le range
+     * dans le sien, et l'aurait retrouvé sans aucun code ; rien n'a bougé.
      */
     fun removeLock(conversationId: String): Boolean
     fun removeAllLocks()

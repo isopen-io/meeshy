@@ -15,6 +15,7 @@ import me.meeshy.sdk.model.lock.ProtectedChatsCredential
 import me.meeshy.sdk.model.security.SecureRead
 import me.meeshy.sdk.model.security.SecureStore
 import me.meeshy.sdk.model.security.VaultCondition
+import me.meeshy.sdk.session.KeptAccountSessions
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 
@@ -41,6 +42,7 @@ class EncryptedConversationLockStore(
     override val derivation: CoroutineContext = EmptyCoroutineContext,
     private val iterations: Int = ConversationPinCredential.ITERATIONS,
     private val now: () -> Long = System::currentTimeMillis,
+    private val keptSessions: KeptAccountSessions = KeptAccountSessions { null },
 ) : ConversationLockStore {
 
     private val writes = Any()
@@ -92,7 +94,7 @@ class EncryptedConversationLockStore(
             locked = locked,
             keptInKernel = keepers.filterValues { reader == null || it.isEmpty() || reader in it }.keys,
             hasKernel = served,
-            keptByOthers = keepers.filterValues { it.any { keeper -> keeper != reader } }.keys,
+            keptByOthers = keptByOthers(keepers, reader),
         )
     }
 
@@ -112,7 +114,19 @@ class EncryptedConversationLockStore(
 
     private fun isKeptByAnotherAccount(conversationId: String): Boolean {
         val keepers = keptInKernel.value[conversationId].orEmpty() + keepersOf(conversationId)
-        return keepers.isNotEmpty() && account.id.let { mine -> keepers.any { it != mine } }
+        return keptByOthers(mapOf(conversationId to keepers), account.id).isNotEmpty()
+    }
+
+    /**
+     * Seul un compte que l'appareil rouvre sans mot de passe retient un code, comme à la sortie de session
+     * ([me.meeshy.sdk.model.lock.ConversationLockExitRule]) : retiré de l'appareil, il le bloquerait pour toujours. Des
+     * sessions illisibles ne disent pas « aucune ».
+     */
+    private fun keptByOthers(keepers: Map<String, Set<String>>, reader: String?): Set<String> {
+        val others = keepers.mapValues { (_, all) -> all - setOfNotNull(reader) }.filterValues(Set<String>::isNotEmpty)
+        if (others.isEmpty()) return emptySet()
+        val reopenable = keptSessions.ids() ?: return others.keys
+        return others.filterValues { it.any(reopenable::contains) }.keys
     }
 
     override fun shelterFor(conversationIds: Collection<String>): ConversationShelter {

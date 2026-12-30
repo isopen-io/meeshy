@@ -13,7 +13,7 @@
 - **Les propriétaires sont la valeur de l'entrée** (`kernel_<id>` porte les identifiants des comptes). Un chat de groupe que deux comptes rangent porte les deux : ranger ajoute le sien, sortir ne retire que le sien.
 - **Une entrée écrite avant cette version (`1`)** revient au premier compte ouvert qui la lit, et ne se partage pas. Une entrée abîmée ne se réécrit pas : elle nomme peut-être quelqu'un.
 - **« Pas de Kernel » ou « Kernel effacé »** ne libère que les rangements du compte ouvert. Un rangement qui ne se lit pas reste.
-- **Le code d'un chat qu'un autre compte range ne se retire pas** (`removeLock` rend `false`) : ce compte le retrouverait sans aucun code. La feuille le dit, une fois le bon code tapé.
+- **Le code d'un chat qu'un autre compte range ne se retire pas** (`removeLock` rend `false`) : ce compte le retrouverait sans aucun code. La feuille le dit, une fois le bon code tapé. Seul compte un compte que l'appareil rouvre sans mot de passe (`KeptAccountSessions`) : retiré de l'appareil, il ne bloque plus rien ; des sessions illisibles comptent comme gardées.
 - **« Déverrouiller tout »** n'enlève le code d'aucun chat rangé (`ConversationShelter.liftableIds`), et le nombre affiché à côté ne compte que ce qu'il lève. C'est vrai aussi quand le serveur du compte ouvert ne connaît pas le Kernel, et pour un chat que les deux comptes rangent.
 - **Le compte ouvert est un flux** (`OpenAccount`) : tout écran qui suit `shelterFlow` se relit quand il change. Il se lit dans le profil, sinon avec les jetons : hors ligne, le profil peut manquer.
 

@@ -101,8 +101,8 @@ nonisolated enum KernelShelfOwnership {
         owners.isEmpty || account.map(owners.contains) ?? false
     }
 
-    static func isKeptElsewhere(_ owners: Set<String>, account: String?) -> Bool {
-        owners.contains { $0 != account }
+    static func excluding(_ account: String?, from owners: Owners) -> Owners {
+        owners.mapValues { ids in ids.filter { $0 != account } }.filter { !$0.value.isEmpty }
     }
 
     /// Ce compte rend le chat ; il reste rangé pour les autres.
@@ -520,10 +520,10 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
         attemptLock(conversationId: conversationId, pin: pin) == .granted
     }
 
-    /// `false` : un autre compte range ce chat dans son Kernel, et l'aurait retrouvé sans aucun code. Rien n'a bougé.
+    /// `false` : un autre compte gardé range ce chat dans son Kernel, et l'aurait retrouvé sans aucun code. Rien n'a bougé.
     @discardableResult
     func removeLock(conversationId: String) -> Bool {
-        guard !isKeptByAnotherAccount(conversationId) else { return false }
+        guard !idsKeptByAnotherAccount.contains(conversationId) else { return false }
         if storedKernelOwners[conversationId] != nil { saveKernelOwners(rangedOwners.filter { $0.key != conversationId }) }
         erase(lockKey(conversationId))
         openingPasses[conversationId] = nil
@@ -625,11 +625,16 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
     /// Ce que « Déverrouiller tout » lève : ni les chats de ce Kernel, ni ceux qu'un autre compte range dans le sien, que
     /// le serveur du compte ouvert connaisse le Kernel ou non.
     var removableLockIds: Set<String> {
-        contentLockedConversationIds.subtracting(kernelConversationIds).filter { !isKeptByAnotherAccount($0) }
+        contentLockedConversationIds.subtracting(kernelConversationIds).subtracting(idsKeptByAnotherAccount)
     }
 
-    func isKeptByAnotherAccount(_ conversationId: String) -> Bool {
-        KernelShelfOwnership.isKeptElsewhere(storedKernelOwners[conversationId] ?? [], account: account())
+    /// Seul un compte que l'appareil rouvre sans mot de passe retient un code, comme à la sortie de session : retiré de
+    /// l'appareil, il le bloquerait pour toujours.
+    private var idsKeptByAnotherAccount: Set<String> {
+        let others = KernelShelfOwnership.excluding(account(), from: storedKernelOwners)
+        guard !others.isEmpty else { return [] }
+        let reopenable = keptAccountIds()
+        return Set(others.filter { !$0.value.isDisjoint(with: reopenable) }.keys)
     }
 
     /// Un chat rangé avant les propriétaires revient au premier compte ouvert depuis : l'ancienne version vidait la liste à

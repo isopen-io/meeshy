@@ -452,6 +452,24 @@ class EncryptedConversationLockStoreTest {
         assertThat(sut.isLocked("d'ada")).isFalse()
     }
 
+    /** Retiré de l'appareil, il n'y rouvre plus rien sans mot de passe : son rangement bloquerait le code pour toujours. */
+    @Test
+    fun `un compte retire de l'appareil ne retient plus aucun code`() {
+        val vault = InMemorySecureStore()
+        sharedStore(vault)
+        var kept: Set<String>? = null
+        val sut = EncryptedConversationLockStore(vault, served, account, keptSessions = { kept })
+        assertThat(sut.shelter.liftableIds).containsExactly("simple")
+
+        kept = setOf("ada", "bob")
+        assertThat(sut.removeLock("d'ada")).isFalse()
+
+        kept = setOf("bob")
+        assertThat(sut.shelter.liftableIds).containsExactly("d'ada", "simple")
+        assertThat(sut.removeLock("d'ada")).isTrue()
+        assertThat(sut.isLocked("d'ada")).isFalse()
+    }
+
     /** Production et staging mêlés : le serveur du compte ouvert ne connaît pas le Kernel, celui de l'autre si. */
     @Test
     fun `tout deverrouiller sans Kernel servi laisse le code d'un chat que les deux comptes rangent`() {
