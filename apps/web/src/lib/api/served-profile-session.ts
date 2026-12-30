@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query';
 
+import { overOwnVitrine } from '@/lib/profile/served-vitrine';
 import { ownProfileSnapshotIsStale, type OwnProfileSnapshot, type ProfileUpdatedEventData } from '@meeshy/shared/types/own-profile-sync-order';
 
 import type { AccountVault } from './accounts';
@@ -129,11 +130,18 @@ const sessionFieldsOfSnapshot = (snapshot: OwnProfileSnapshot): SessionProfileFi
   customDestinationLanguage: snapshot.customDestinationLanguage,
 });
 
+/** Ma ville et ma voix suivent leur propre règle (`null` efface, absent garde) ; tout le reste de l'instantané remplace. */
+const snapshotOver = (held: MyProfile, event: ProfileUpdatedEventData): MyProfile => {
+  const { city: _city, cityCircle: _circle, voicePublic: _voice, voiceSampleUrl: _url, voiceSampleDurationMs: _ms, ...rest } = held;
+  const { city: _nextCity, cityCircle: _nextCircle, voicePublic: _nextVoice, ...next } = event.profile;
+  return { ...rest, ...next, ...overOwnVitrine(held, event.profile), updatedAt: event.updatedAt };
+};
+
 const servedOfSnapshot = (event: ProfileUpdatedEventData): Served => ({
   userId: event.userId,
   updatedAt: event.updatedAt,
   fields: sessionFieldsOfSnapshot(event.profile),
-  profileOver: (held) => (held?.id === event.userId ? { ...held, ...event.profile, updatedAt: event.updatedAt } : undefined),
+  profileOver: (held) => (held?.id === event.userId ? snapshotOver(held, event) : undefined),
 });
 
 const editsInFlight = new WeakMap<QueryClient, number>();

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 
 import { decodePublicProfile } from '@/lib/api/public-profile';
 
-import { keepOwnVitrine } from './served-vitrine';
+import { keepOwnVitrine, overOwnVitrine } from './served-vitrine';
 
 const WIRE = { id: 'u-kwame', username: 'kwame', displayName: 'Kwame' } as const;
 
@@ -45,5 +45,18 @@ describe('ma vitrine après une modification du profil', () => {
 
   test('une réponse qui en sert une fait foi : une voix retirée ne revient pas du cache', () => {
     expect(keepOwnVitrine({ voicePublic: false }, { voicePublic: true, voiceSampleUrl: 'https://static.test/v.webm' })).toEqual({ voicePublic: false });
+  });
+});
+
+describe('un instantané posé sur mon cache (#19399)', () => {
+  const held = { city: 'Dakar', cityCircle: 'FRIEND', voicePublic: true, voiceSampleUrl: 'https://static.test/v.webm' } as const;
+
+  test('une clé absente garde la mienne', () => {
+    expect(overOwnVitrine(held, { username: 'aissa' })).toEqual(held);
+  });
+
+  test('`null` efface, une valeur remplace', () => {
+    expect(overOwnVitrine(held, { city: null, voicePublic: false })).toEqual({ cityCircle: 'FRIEND', voicePublic: false, voiceSampleUrl: 'https://static.test/v.webm' });
+    expect(overOwnVitrine(held, { city: 'Lisbonne' }).city).toBe('Lisbonne');
   });
 });

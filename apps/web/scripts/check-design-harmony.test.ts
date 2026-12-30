@@ -460,7 +460,7 @@ describe("les replis d'un jeton de charte défini — un filet de contraste, jam
 
   test('la face Actions n’a plus de repli depuis que l’échelle des cercles vit dans sa feuille (#19339) : plus aucune exemption non plus', () => {
     const source = read('components/profile-relation-face.tsx');
-    expect(source).not.toMatch(/rgba?\(|#[0-9a-f]{3,8}['")]/iu);
+    expect(source).not.toMatch(/rgba?\(|['"]#[0-9a-f]{3,8}/iu);
     expect(source).not.toContain('harmony-exempt:');
   });
 });

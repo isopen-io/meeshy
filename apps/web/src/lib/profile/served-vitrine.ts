@@ -72,3 +72,13 @@ export function keepOwnVitrine<T extends OwnVitrineFields>(served: T, held: OwnV
   if (held === undefined || OWN_KEYS.some((key) => served[key] !== undefined)) return served;
   return { ...served, ...present(Object.fromEntries(OWN_KEYS.map((key) => [key, held[key]]))) };
 }
+
+/**
+ * Un instantané `profile:updated` (#19399) posé sur ce que le cache tient : une clé PRÉSENTE remplace, `null` y veut
+ * dire effacé ; une clé absente (serveur d'avant, écriture qui n'y touche pas) ne dit rien et garde la sienne.
+ */
+export function overOwnVitrine(held: OwnVitrineFields, snapshot: Wire): OwnVitrineFields {
+  const said = OWN_KEYS.filter((key) => snapshot[key] !== undefined);
+  const kept = Object.fromEntries(OWN_KEYS.filter((key) => !said.includes(key)).map((key) => [key, held[key]]));
+  return { ...present<OwnVitrineFields>(kept), ...ownVitrineFieldsOf(snapshot) };
+}
