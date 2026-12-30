@@ -11,6 +11,7 @@ import { hashEmailCode } from '../../../../services/auth/email-code';
 import { verifyPhoneCode } from '../../../../services/auth/phone-verification';
 import { phoneNumberLockKey } from '../../../../services/auth/phone-number-lock';
 import { getCacheStore } from '../../../../services/CacheStore';
+import { rememberGeo } from '../../../../services/GeoIPService';
 import { describeWithMongod } from '../../../helpers/mongod-suite';
 import { phoneRegistrationWorld, type PhoneRegistrationWorld } from '../../../helpers/phone-registration-world';
 
@@ -287,6 +288,60 @@ describeWithMongod('un numéro vérifié n’a qu’un titulaire, sur un MongoDB
     expect(postponed.json()).toMatchObject({ success: false, code: 'PHONE_CHECK_UNAVAILABLE' });
     expect(retried.statusCode).toBe(200);
     expect(await world.holders(phoneNumber)).toEqual([`preuve-reprise-${rank}`]);
+  });
+
+  describe('un numéro saisi sans pays, depuis la Belgique', () => {
+    const FROM_BELGIUM = { remoteAddress: '203.0.113.32' };
+    const typed = '0470 12 34 5';
+    const DORMANT_SINCE = new Date('2020-01-01');
+    beforeAll(() => {
+      rememberGeo(FROM_BELGIUM.remoteAddress, {
+        ip: FROM_BELGIUM.remoteAddress, country: 'BE', countryName: 'Belgium', city: null, region: null, timezone: null, location: 'Belgium',
+      });
+    });
+
+    it('est le même pour sa reprise et pour l’inscription', async () => {
+      await world.account('pays-ancien', '+32470123451', { lastActiveAt: DORMANT_SINCE });
+      const phoneNumber = `${typed}1`;
+
+      const check = await world.post('/phone-transfer/check', { phoneNumber, firstName: 'pays-ancien', lastName: 'Titulaire' }, undefined, FROM_BELGIUM);
+      const opened = await world.post(
+        '/phone-transfer/initiate-registration', { phoneNumber, pendingUsername: 'pays-nouveau', pendingEmail: 'pays-nouveau@example.com' }, undefined, FROM_BELGIUM,
+      );
+      const verified = await world.post('/phone-transfer/verify-registration', { transferId: opened.json().data?.transferId ?? '', code: world.codes.at(-1)?.code ?? '' });
+      const response = await world.register(
+        'pays-nouveau', { phoneNumber, phoneCountryCode: undefined, phoneTransferToken: verified.json().data?.transferToken ?? 'aucun' }, FROM_BELGIUM,
+      );
+
+      expect(check.json().data.recoverySuggested).toBe(true);
+      expect(opened.statusCode).toBe(200);
+      expect(response.statusCode).toBe(200);
+      expect(await world.row('pays-nouveau')).toMatchObject({ phoneNumber: '+32470123451', phoneCountryCode: 'BE' });
+      expect(await world.holders('+32470123451')).toEqual(['pays-nouveau']);
+    });
+
+    it('est le même quand un compte existant le reprend', async () => {
+      await world.account('pays-compte-ancien', '+32470123452');
+      const receiver = await world.signedIn((await world.account('pays-compte', null)).id, 48);
+
+      const opened = await world.post('/phone-transfer/initiate', { phoneNumber: `${typed}2`, newUserId: receiver.userId }, receiver, FROM_BELGIUM);
+
+      expect(opened.statusCode).toBe(200);
+      expect(world.codes.at(-1)?.to).toBe('+32470123452');
+    });
+
+    it('garde le pays que la personne déclare', async () => {
+      await world.account('pays-declare', '+33470123453');
+
+      const conflict = await world.register('pays-declare-2', { phoneNumber: `${typed}3` }, FROM_BELGIUM);
+      const opened = await world.post(
+        '/phone-transfer/initiate-registration',
+        { phoneNumber: `${typed}3`, phoneCountryCode: 'FR', pendingUsername: 'attente', pendingEmail: 'attente@example.com' }, undefined, FROM_BELGIUM,
+      );
+
+      expect(conflict.json().data.phoneOwnerInfo).toMatchObject({ phoneNumber: '+33470123453', phoneCountryCode: 'FR' });
+      expect(opened.statusCode).toBe(200);
+    });
   });
 
   it('quand un autre compte tient le numéro trop longtemps, l’inscription dit aussi de réessayer', async () => {
