@@ -23,7 +23,10 @@ const SETTINGS_ONLY = ['emailVerified', 'phoneVerified', 'ageVerified', 'twoFact
 
 type Written = Readonly<Record<string, unknown>>;
 
-const textOrNull = (value: unknown): string | null | undefined => (typeof value === 'string' || value === null ? value : undefined);
+const textOrNull = (value: unknown): string | null | undefined => {
+  if (typeof value === 'string') return value;
+  return value === null ? null : undefined;
+};
 
 async function changesOwnCountry(store: Pick<PrismaClient, 'user'>, accountId: string, country: string | null | undefined): Promise<boolean> {
   if (country === undefined) return false;
