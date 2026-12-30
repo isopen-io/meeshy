@@ -125,6 +125,10 @@ type ReservationRow = {
   readonly createdAt?: Date | null;
 };
 
+type MutationKey = {
+  readonly userId_clientMutationId: { readonly userId: string; readonly clientMutationId: string };
+};
+
 /** Prisma signale une violation d'index unique par le code `P2002`. */
 function isUniqueViolation(err: unknown): boolean {
   return typeof err === 'object' && err !== null && (err as { code?: string }).code === 'P2002';
@@ -139,6 +143,9 @@ export class MutationLogService {
    * durable — dont le reclaim est à 30 min.
    */
   public static readonly reservationTtlMs = 2 * 60 * 1000;
+
+  /** Combien de fois une réservation LIBÉRÉE par sa jumelle se retente avant de rendre 409. */
+  private static readonly reservationAttempts = 3;
 
   constructor(private readonly prisma: PrismaClient) {}
 
@@ -185,24 +192,13 @@ export class MutationLogService {
     const select = { resultId: true, kind: true, createdAt: true } as const;
 
     const existing = await this.prisma.mutationLog.findUnique({ where, select });
-    if (existing) {
-      const verdict = MutationLogService.verdict(existing);
-      if (verdict === 'inFlight') throw new MutationInFlight(existing.kind);
-      if (verdict === 'concluded') throw new MutationLogDuplicate(existing.resultId, existing.kind);
-      await this.reclaim(where, kind);
-      onReclaimed?.();
-    } else {
-      // RÉSERVATION. L'index unique `(userId, clientMutationId)` est l'arbitre :
-      // de deux requêtes concurrentes, une seule sort d'ici, l'autre part sur le
-      // chemin doublon. C'est ce que la lecture seule ne pouvait pas garantir.
-      const reserved = await this.reserve({ userId, clientMutationId, kind, where, select });
-      if (reserved === 'reclaimed') onReclaimed?.();
-      if (reserved === 'lost') {
-        const winner = await this.prisma.mutationLog.findUnique({ where, select });
-        if (winner && MutationLogService.verdict(winner) === 'inFlight') throw new MutationInFlight(winner.kind);
-        throw new MutationLogDuplicate(winner?.resultId ?? null, winner?.kind ?? kind);
-      }
-    }
+    // RÉSERVATION. L'index unique `(userId, clientMutationId)` est l'arbitre :
+    // de deux requêtes concurrentes, une seule sort d'ici, l'autre part sur le
+    // chemin doublon. C'est ce que la lecture seule ne pouvait pas garantir.
+    const reservation = existing
+      ? await this.settle(existing, where, kind)
+      : await this.reserve({ userId, clientMutationId, kind, where, select });
+    if (reservation === 'reclaimed') onReclaimed?.();
 
     let result: T & { id: string };
     try {
@@ -221,37 +217,50 @@ export class MutationLogService {
 
   /**
    * Rend `'created'` si CETTE requête a posé la réservation, `'reclaimed'` si
-   * elle a repris une réservation abandonnée, `'lost'` si une jumelle l'avait
-   * déjà posée. Toute autre erreur remonte.
+   * elle a repris une réservation abandonnée. Une jumelle qui la tient encore,
+   * ou qui a conclu, sort par l'exception de {@link settle}.
+   *
+   * La ligne peut avoir DISPARU entre la violation d'unicité et la relecture :
+   * la jumelle a échoué et libéré le cmid (#8682). Rien n'a alors été appliqué —
+   * dire « déjà appliqué » ferait rendre 410 à une route `diverges`, et le
+   * client rayerait un envoi qui n'est jamais parti. On réserve de nouveau ;
+   * une clé qu'on ne cesse de perdre est tenue par quelqu'un : 409.
    */
   private async reserve(args: {
     userId: string;
     clientMutationId: string;
     kind: string;
-    where: { userId_clientMutationId: { userId: string; clientMutationId: string } };
+    where: MutationKey;
     select: { resultId: true; kind: true; createdAt: true };
-  }): Promise<'created' | 'reclaimed' | 'lost'> {
-    try {
-      await this.prisma.mutationLog.create({
-        data: {
-          userId: args.userId,
-          clientMutationId: args.clientMutationId,
-          kind: args.kind,
-        },
-      });
-      return 'created';
-    } catch (err) {
-      if (!isUniqueViolation(err)) throw err;
-      // Une réservation ABANDONNÉE se reprend : sans cela, un processus mort
-      // entre la réservation et sa conclusion empoisonnerait le cmid à vie et
-      // la ligne d'outbox correspondante ne pourrait plus jamais aboutir.
-      const row = await this.prisma.mutationLog.findUnique({ where: args.where, select: args.select });
-      if (row && MutationLogService.verdict(row) === 'abandoned') {
-        await this.reclaim(args.where, args.kind);
-        return 'reclaimed';
+  }): Promise<'created' | 'reclaimed'> {
+    const { userId, clientMutationId, kind, where, select } = args;
+    for (let attempt = 0; attempt < MutationLogService.reservationAttempts; attempt += 1) {
+      try {
+        await this.prisma.mutationLog.create({ data: { userId, clientMutationId, kind } });
+        return 'created';
+      } catch (err) {
+        if (!isUniqueViolation(err)) throw err;
       }
-      return 'lost';
+      const row = await this.prisma.mutationLog.findUnique({ where, select });
+      if (row) return this.settle(row, where, kind);
     }
+    throw new MutationInFlight(kind);
+  }
+
+  /**
+   * Ce qu'une ligne DÉJÀ LÀ autorise : reprendre une réservation abandonnée,
+   * ou rien. Sans la reprise, un processus mort entre la réservation et sa
+   * conclusion empoisonnerait le cmid à vie.
+   *
+   * @throws MutationInFlight     une jumelle l'applique en ce moment.
+   * @throws MutationLogDuplicate la mutation a déjà abouti.
+   */
+  private async settle(row: ReservationRow, where: MutationKey, kind: string): Promise<'reclaimed'> {
+    const verdict = MutationLogService.verdict(row);
+    if (verdict === 'inFlight') throw new MutationInFlight(row.kind);
+    if (verdict === 'concluded') throw new MutationLogDuplicate(row.resultId, row.kind);
+    await this.reclaim(where, kind);
+    return 'reclaimed';
   }
 
   /**
@@ -265,10 +274,7 @@ export class MutationLogService {
    * pendant que la première requête tourne », qui, elle, est fermée par
    * l'index unique.
    */
-  private async reclaim(
-    where: { userId_clientMutationId: { userId: string; clientMutationId: string } },
-    kind: string,
-  ): Promise<void> {
+  private async reclaim(where: MutationKey, kind: string): Promise<void> {
     await this.prisma.mutationLog.update({ where, data: { kind, createdAt: new Date() } });
   }
 }

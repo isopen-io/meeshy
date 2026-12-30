@@ -359,6 +359,57 @@ describe('MutationLogService', () => {
     });
   });
 
+  // ── La réservation perdue contre une jumelle qui ÉCHOUE (#8682) ───────────
+  //
+  // Entre le P2002 et la relecture, la jumelle rejette et LIBÈRE la ligne. Le
+  // cmid n'a alors rien produit : le tenir pour « déjà appliqué » fait rendre
+  // 410 à une route `diverges`, et le client raye un envoi qui n'est jamais parti.
+
+  describe('the winner releases its reservation before the loser reads it back', () => {
+    const uniqueViolation = () => Object.assign(new Error('unique'), { code: 'P2002' });
+
+    function makeReleasedPrisma(lostReservations: number) {
+      const prisma = makePrisma(null) as unknown as { mutationLog: { create: jest.Mock<any> } };
+      Array.from({ length: lostReservations }).forEach(() => prisma.mutationLog.create.mockRejectedValueOnce(uniqueViolation()));
+      return prisma as unknown as PrismaClient;
+    }
+
+    it('reprend la réservation libérée et exécute op() une fois', async () => {
+      const op = jest.fn<any>().mockResolvedValue({ id: 'res-second' });
+
+      const result = await makeSut(makeReleasedPrisma(1)).recordOrReturn({ ...BASE_ARGS, op });
+
+      expect(result).toEqual({ id: 'res-second' });
+      expect(op).toHaveBeenCalledTimes(1);
+    });
+
+    it('la ligne disparue ne rend jamais « déjà appliqué » : à force de la perdre, 409 retentable et rien d’écrit', async () => {
+      const prisma = makePrisma(null) as unknown as { mutationLog: { create: jest.Mock<any> } };
+      prisma.mutationLog.create.mockRejectedValue(uniqueViolation());
+      const op = jest.fn<any>();
+
+      await expect(
+        makeSut(prisma as unknown as PrismaClient).recordOrReturn({ ...BASE_ARGS, op })
+      ).rejects.toBeInstanceOf(MutationInFlight);
+
+      expect(op).not.toHaveBeenCalled();
+    });
+
+    it('un gagnant qui a CONCLU entre-temps reste un doublon, avec son résultat', async () => {
+      const prisma = makeReleasedPrisma(1) as unknown as { mutationLog: { findUnique: jest.Mock<any> } };
+      prisma.mutationLog.findUnique
+        .mockResolvedValueOnce(null)
+        .mockResolvedValue({ kind: BASE_ARGS.kind, resultId: 'res-first', createdAt: new Date() });
+      const op = jest.fn<any>();
+
+      await expect(
+        makeSut(prisma as unknown as PrismaClient).recordOrReturn({ ...BASE_ARGS, op })
+      ).rejects.toMatchObject({ name: 'MutationLogDuplicate', resultId: 'res-first' });
+
+      expect(op).not.toHaveBeenCalled();
+    });
+  });
+
   // ── MutationLogDuplicate class ───────────────────────────────────────────
 
   describe('MutationLogDuplicate', () => {
