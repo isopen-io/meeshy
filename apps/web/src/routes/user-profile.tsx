@@ -390,7 +390,7 @@ export function UserProfileView({ username }: { readonly username: string }) {
                       </Suspense>
                       <ProfileStatsSection language={language} stats={stats} loading={statsLoading} />
                       {isSelf || !signedIn ? null : (
-                        <ProfileInCommonSection language={language} digest={inCommonDigest}>
+                        <ProfileInCommonSection language={language} userId={person.id} digest={inCommonDigest}>
                           {shared.isPending || shared.isError || (shared.data?.length ?? 0) > 0 ? (
                             <ProfileConversationsSection
                               language={language}

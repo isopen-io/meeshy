@@ -299,6 +299,15 @@ try {
     ]) {
       const label = `${scheme === 'light' ? 'clair' : 'sombre'} ${width}×${height}`;
       const context = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, locale: 'fr-FR' });
+      /* LA SUITE SE CHARGE AUSSI AU DÉFILEMENT (#20539), et chaque `page.click` fait défiler : la sentinelle des
+         publications se tait ici pour que ces mesures portent sur le GESTE « Charger plus ». Le défilement, lui, a son
+         témoin dans `routes/user-profile-posts.test.tsx`. */
+      await context.addInitScript(() => {
+        const observe = IntersectionObserver.prototype.observe;
+        IntersectionObserver.prototype.observe = function observeUnlessPosts(node) {
+          if (!node.hasAttribute('data-profile-posts-reach')) observe.call(this, node);
+        };
+      });
       const page = await context.newPage();
       page.setDefaultTimeout(10_000);
       const errors = [];

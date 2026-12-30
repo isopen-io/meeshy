@@ -88,6 +88,13 @@ describe('decodeInCommon', () => {
     ]);
   });
 
+  test('la suite des médias se reprend au curseur servi, jamais quand il n’y a plus rien (#20539)', () => {
+    const media = (pagination: unknown) => decodeInCommon({ parts: { media: { state: 'open', circle: 'ACQUAINTANCE', counts: { image: 20 }, items: [], pagination } } }).mediaCursor;
+    expect(media({ limit: 12, hasMore: true, nextCursor: 'm12' })).toBe('m12');
+    expect(media({ limit: 12, hasMore: false, nextCursor: 'm12' })).toBeUndefined();
+    expect(media(undefined)).toBeUndefined();
+  });
+
   test('« Notre histoire » fermée ne laisse aucune trace', () => {
     expect('history' in decodeInCommon({ parts: { history: { state: 'locked', circle: 'ACQUAINTANCE', items: [{ kind: 'first-message', at: '2026-03-06T10:00:00.000Z' }] } } })).toBe(false);
   });

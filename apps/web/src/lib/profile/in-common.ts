@@ -18,6 +18,8 @@ export type InCommonDigest = {
   readonly friendsTotal: number;
   readonly media: readonly InCommonMedia[];
   readonly mediaTotal: number;
+  /** Où reprendre la lecture des médias, `null` quand tout est là. */
+  readonly mediaCursor: string | null;
   /** Les étapes à relier, ou rien : une seule étape ne fait pas une frise. */
   readonly history: readonly InCommonHistoryStep[];
   /** Ni conversation, ni partie ouverte qui contienne quelque chose. */
@@ -49,6 +51,7 @@ export function inCommonDigestOf({ conversations, served }: { readonly conversat
     friendsTotal: friends.total,
     media: media.items,
     mediaTotal: media.total,
+    mediaCursor: served.mediaCursor ?? null,
     history: historyTimelineOf(served.history ?? []),
     isNothingInCommon: conversations === 0 && communities.total === 0 && friends.total === 0 && media.total === 0,
   };

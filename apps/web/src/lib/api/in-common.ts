@@ -61,6 +61,8 @@ export type InCommon = {
   readonly communities: InCommonPart<InCommonCommunity>;
   readonly friends: InCommonPart<InCommonFriend>;
   readonly media: InCommonPart<InCommonMedia>;
+  /** La suite des médias partagés (#20539), quand le serveur en annonce une. */
+  readonly mediaCursor?: string;
   /** Absente d'un serveur ou d'un cache qui ne la connaît pas, comme d'une histoire fermée : on ne dit pas qu'elle existe. */
   readonly history?: readonly InCommonHistoryStep[];
 };
@@ -124,6 +126,8 @@ const decodePart = <T>(raw: unknown, decode: (row: Raw) => T | null, totalOf: (p
   return { state: 'open', total: totalOf(raw), items: rowsOf(raw.items, decode) };
 };
 
+const nextCursorOf = (raw: unknown): string | null => (isRecord(raw) && raw.state === 'open' && isRecord(raw.pagination) && raw.pagination.hasMore === true ? text(raw.pagination.nextCursor) : null);
+
 const listTotal = (part: Raw): number => count(part.total);
 const mediaTotal = (part: Raw): number => (isRecord(part.counts) ? Object.values(part.counts).reduce<number>((sum, value) => sum + count(value), 0) : 0);
 
@@ -131,10 +135,12 @@ export function decodeInCommon(raw: unknown): InCommon {
   if (!isRecord(raw) || !isRecord(raw.parts)) return NOTHING_SERVED;
   const { parts } = raw;
   const history = isRecord(parts.history) && parts.history.state === 'open' ? rowsOf(parts.history.items, decodeHistoryStep) : [];
+  const mediaCursor = nextCursorOf(parts.media);
   return {
     communities: decodePart(parts.communities, decodeCommunity, listTotal),
     friends: decodePart(parts.friends, decodeFriend, listTotal),
     media: decodePart(parts.media, decodeMedia, mediaTotal),
+    ...(mediaCursor === null ? {} : { mediaCursor }),
     ...(history.length === 0 ? {} : { history }),
   };
 }

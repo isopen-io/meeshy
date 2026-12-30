@@ -5,11 +5,10 @@ import { colorForName } from '@meeshy/shared/utils/conversation-colors';
 import { Avatar } from '@/components/avatar';
 import { MeeshyAvatarGroup } from '@/components/kit/meeshy-avatar-group';
 import { MeeshyGroupCard } from '@/components/kit/meeshy-group-card';
-import { MeeshyMediaGrid, type MeeshyMediaGridItem } from '@/components/kit/meeshy-media-grid';
 import { MeeshySkeleton } from '@/components/kit/meeshy-skeleton';
 import { MeeshySectionHeader } from '@/components/kit/meeshy-section-header';
 import { attachmentSrc } from '@/lib/api/media-url';
-import type { InCommonCommunity, InCommonFriend, InCommonMedia } from '@/lib/api/in-common';
+import type { InCommonCommunity, InCommonFriend } from '@/lib/api/in-common';
 import { communityAccent } from '@/lib/communities/view';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
@@ -25,6 +24,9 @@ import { href, Link, navigate } from '@/routes/route-table';
  *
  * Aucune présence : ce n'est pas la fiche d'un autre qui dit qui, parmi nos amis, est en ligne.
  */
+
+/* Les médias partagés (#20539) : leur grille, leur cadre qui défile et la suite, à la demande. */
+const ProfileSharedMedia = lazy(() => import('@/routes/user-profile-shared-media').then((m) => ({ default: m.ProfileSharedMedia })));
 
 /* La frise et le pas-à-pas du kit ne se chargent que si une histoire est servie. */
 const ProfileHistorySection = lazy(() => import('@/routes/user-profile-history').then((m) => ({ default: m.ProfileHistorySection })));
@@ -140,40 +142,6 @@ function Friends({ language, friends, total }: { readonly language: InterfaceLan
   );
 }
 
-function Media({ language, media, total }: { readonly language: InterfaceLanguage; readonly media: readonly InCommonMedia[]; readonly total: number }) {
-  const title = translate(language, 'userProfile.inCommon.media');
-  const byId = new Map(media.map((item) => [item.id, item] as const));
-  const items: readonly MeeshyMediaGridItem[] = media.map((item) => ({
-    id: item.id,
-    kind: 'media',
-    label: item.name === '' ? translate(language, item.kind === 'image' ? 'userProfile.inCommon.photo' : 'userProfile.inCommon.video') : item.name,
-  }));
-  const onOpen = useCallback(
-    (id: string) => {
-      const item = byId.get(id);
-      if (item !== undefined) navigate(href('thread', { conversation: item.conversationId }));
-    },
-    [byId],
-  );
-  return (
-    <section data-in-common-media="" className="grid gap-3">
-      <MeeshySectionHeader title={title} count={total} level={3} />
-      {items.length === 0 ? null : (
-        <MeeshyMediaGrid
-          label={title}
-          items={items}
-          columns={3}
-          onOpen={onOpen}
-          content={(tile) => {
-            const src = byId.get(tile.id)?.src ?? null;
-            return src === null ? null : <img src={attachmentSrc(src)} alt="" loading="lazy" decoding="async" className="size-full object-cover" />;
-          }}
-        />
-      )}
-    </section>
-  );
-}
-
 function Loading({ language }: { readonly language: InterfaceLanguage }) {
   return (
     <div aria-busy="true" role="status" className="grid gap-3">
@@ -198,12 +166,13 @@ function NothingInCommon({ language }: { readonly language: InterfaceLanguage })
 
 export type ProfileInCommonSectionProps = {
   readonly language: InterfaceLanguage;
+  readonly userId: string;
   /** `null` tant que les conversations partagées ou la réponse ne sont pas connues. */
   readonly digest: InCommonDigest | null;
   readonly children?: ReactNode;
 };
 
-export const ProfileInCommonSection = memo(function ProfileInCommonSection({ language, digest, children = null }: ProfileInCommonSectionProps) {
+export const ProfileInCommonSection = memo(function ProfileInCommonSection({ language, userId, digest, children = null }: ProfileInCommonSectionProps) {
   const summary = digest === null || digest.figures.length === 0 ? null : digest.figures.map((figure) => summaryOf(language, figure)).join(' · ');
   return (
     <section data-in-common="" className="grid gap-4">
@@ -229,7 +198,11 @@ export const ProfileInCommonSection = memo(function ProfileInCommonSection({ lan
               <ProfileHistorySection language={language} steps={digest.history} />
             </Suspense>
           )}
-          {digest.mediaTotal === 0 ? null : <Media language={language} media={digest.media} total={digest.mediaTotal} />}
+          {digest.mediaTotal === 0 ? null : (
+            <Suspense fallback={<MeeshySkeleton shape={{ kind: 'card', aspect: 1.25, radius: 16 }} />}>
+              <ProfileSharedMedia language={language} userId={userId} media={digest.media} total={digest.mediaTotal} cursor={digest.mediaCursor} />
+            </Suspense>
+          )}
         </>
       )}
     </section>

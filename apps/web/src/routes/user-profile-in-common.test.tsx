@@ -28,10 +28,16 @@ const friend = (id: string, displayName: string) => ({ id, username: id, display
 
 const view = (served: InCommon | null, conversations: number | null = 0, children: ReactNode = null) =>
   mount(
-    <ProfileInCommonSection language="fr" digest={inCommonDigestOf({ conversations, served })}>
+    <ProfileInCommonSection language="fr" userId="u1" digest={inCommonDigestOf({ conversations, served })}>
       {children}
     </ProfileInCommonSection>,
   );
+
+/** Les sections à la demande se posent au tour suivant. */
+const settle = () =>
+  act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
 
 const conversations = ({ loading, failed }: { readonly loading: boolean; readonly failed: boolean }) => (
   <ProfileConversationsSection language="fr" conversations={[]} viewerId="me" loading={loading} failed={failed} onRetry={() => undefined} />
@@ -103,18 +109,20 @@ describe('ProfileInCommonSection', () => {
     expect(container.querySelector('[data-in-common-summary]')?.textContent).toBe('1 conversation · 1 communauté · 1 ami');
   });
 
-  test('les photos partagées s’ouvrent sur leur conversation', () => {
+  test('les photos partagées s’ouvrent sur leur conversation', async () => {
+    await import('./user-profile-shared-media');
     const container = view(
       { ...none, media: { state: 'open', total: 5, items: [{ id: 'm1', kind: 'image', conversationId: 'c1', src: '/t/1.jpg', name: 'plage.jpg' }] } },
       1,
     );
+    await settle();
     const media = container.querySelector('[data-in-common-media]');
     expect(media).not.toBeNull();
     expect(media?.querySelector('img')?.getAttribute('alt')).toBe('');
   });
 
   test('« Notre histoire » relie ses étapes et vient avant les médias partagés (#20538)', async () => {
-    await import('./user-profile-history');
+    await Promise.all([import('./user-profile-history'), import('./user-profile-shared-media')]);
     const at = (month: number, day: number) => new Date(new Date().getFullYear(), month, day, 12).getTime();
     const container = view(
       {
@@ -124,9 +132,7 @@ describe('ProfileInCommonSection', () => {
       },
       1,
     );
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
+    await settle();
     const history = container.querySelector('[data-in-common-history]');
     const steps = [...(history?.querySelectorAll('[role="listitem"]') ?? [])].map((step) => step.textContent?.replace(/\s/gu, ' ') ?? '');
     expect(steps).toHaveLength(3);
