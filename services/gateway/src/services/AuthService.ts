@@ -154,6 +154,16 @@ export class AuthService {
   }
 
   /**
+   * Le compte qu'une saisie faite de chiffres désigne (#26845) : celui dont c'est exactement le pseudo, sinon celui
+   * qui a VÉRIFIÉ ce numéro. `null` quand aucun des deux n'existe : le numéro n'est alors que saisi sur un compte.
+   */
+  private async accountNamedByNumber(typed: string, phoneNumber: string) {
+    const select = { ...AUTH_USER_SELECT, password: true } as const;
+    return (await this.prisma.user.findFirst({ where: { username: typed, isActive: true }, select }))
+      ?? (await this.prisma.user.findFirst({ where: { phoneNumber, phoneVerifiedAt: { not: null }, isActive: true }, select }));
+  }
+
+  /**
    * Authentifier un utilisateur avec username/password
    * @param credentials - Username/email/phone et password
    * @param requestContext - Contexte de la requête (IP, user agent, géolocalisation)
@@ -187,15 +197,9 @@ export class AuthService {
         }
       });
 
-      // Un numéro que plusieurs comptes portent désigne celui qui l'a vérifié (#26845).
-      const holdsNumber = found?.phoneNumber === phoneNumber && Boolean(found?.phoneVerifiedAt);
-      const holder = found && phoneNumber && !holdsNumber
-        ? await this.prisma.user.findFirst({
-            where: { phoneNumber, phoneVerifiedAt: { not: null }, isActive: true },
-            select: { ...AUTH_USER_SELECT, password: true }
-          })
-        : null;
-      const user = holder ?? found;
+      const isUsername = found?.username.toLowerCase() === normalizedIdentifier;
+      const named = found && phoneNumber && !isUsername ? await this.accountNamedByNumber(normalizedIdentifier, phoneNumber) : null;
+      const user = named ?? found;
 
       if (!user) {
         logger.warn(`[AUTH_SERVICE] ❌ Aucun utilisateur trouvé pour identifiant=${redactIdentifierForLog(normalizedIdentifier)}`);

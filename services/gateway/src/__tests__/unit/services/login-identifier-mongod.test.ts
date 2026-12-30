@@ -16,6 +16,7 @@ import { hashPassword } from '../../../utils/password-hash';
 jest.setTimeout(120_000);
 
 const PASSWORD = 'Kx7#pQ2!vL9@zR4$wN6%';
+const OTHER_PASSWORD = 'Ty4&hB8?cM3*sD5=fG1+';
 
 describeWithMongod('se connecter avec son identifiant, sur un MongoDB réel', () => {
   const configuredUrl = process.env.DATABASE_URL;
@@ -43,8 +44,11 @@ describeWithMongod('se connecter avec son identifiant, sur un MongoDB réel', ()
         account('e'.repeat(24), { username: 'numero-saisi', email: 'numero-saisi@example.com', phoneNumber: '+33612345679', password }),
         account('f'.repeat(24), { username: 'numero-verifie', email: 'numero-verifie@example.com', phoneNumber: '+33612345679', phoneVerifiedAt: at, password }),
         // Un pseudo fait des chiffres d'un numéro, et le compte qui a vérifié ce numéro.
-        account('3'.repeat(24), { username: '0612345681', email: 'pseudo-chiffres@example.com', password }),
+        account('3'.repeat(24), { username: '0612345681', email: 'pseudo-chiffres@example.com', password: await hashPassword(OTHER_PASSWORD) }),
         account('4'.repeat(24), { username: 'titulaire-81', email: 'titulaire-81@example.com', phoneNumber: '+33612345681', phoneVerifiedAt: at, password }),
+        // La même chose, le titulaire du numéro étant le premier en base.
+        account('5'.repeat(24), { username: 'titulaire-82', email: 'titulaire-82@example.com', phoneNumber: '+33612345682', phoneVerifiedAt: at, password }),
+        account('6'.repeat(24), { username: '0612345682', email: 'pseudo-chiffres-2@example.com', password: await hashPassword(OTHER_PASSWORD) }),
         // Le titulaire vérifié n'est plus actif : le compte qui a saisi le numéro reste joignable.
         account('1'.repeat(24), { username: 'titulaire-parti', email: 'titulaire-parti@example.com', phoneNumber: '+33612345680', phoneVerifiedAt: at, isActive: false, password }),
         account('2'.repeat(24), { username: 'numero-restant', email: 'numero-restant@example.com', phoneNumber: '+33612345680', password }),
@@ -73,12 +77,20 @@ describeWithMongod('se connecter avec son identifiant, sur un MongoDB réel', ()
     ['numero-saisi', 'numero-saisi'],
     ['numero-saisi@example.com', 'numero-saisi'],
     ['+33612345680', 'numero-restant'],
-    ['0612345681', 'titulaire-81'],
-    ['pseudo-chiffres@example.com', '0612345681'],
+    ['+33612345681', 'titulaire-81'],
+    ['06 12 34 56 81', 'titulaire-81'],
+    ['+33612345682', 'titulaire-82'],
   ])('« %s » ouvre « %s » : un numéro désigne d’abord le compte qui l’a vérifié', async (username, expected) => {
     const result = await new AuthService(prisma, 'secret-de-test').authenticate({ username, password: PASSWORD });
 
     expect(result?.user.username).toBe(expected);
+  });
+
+  it.each(['0612345681', '0612345682'])('« %s » est un pseudo : il ouvre son compte, avec son mot de passe', async (username) => {
+    const service = new AuthService(prisma, 'secret-de-test');
+
+    expect((await service.authenticate({ username, password: OTHER_PASSWORD }))?.user.username).toBe(username);
+    expect(await service.authenticate({ username, password: PASSWORD })).toBeNull();
   });
 
   it.each(['test.kilo', 'awa.meeshy@example.com', 't+', '.*'])('« %s » ne désigne personne', async (username) => {
