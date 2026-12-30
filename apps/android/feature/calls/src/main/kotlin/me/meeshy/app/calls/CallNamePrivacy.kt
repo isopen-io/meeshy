@@ -58,9 +58,10 @@ class CallNamePrivacy internal constructor(
     /** Le nom d'un groupe, tel que l'en-tête, la pilule et les photos le montrent ; `null` : il garde le sien. */
     fun neutralGroupName(conversationId: String): String? = neutralName().takeIf { isInKernel(conversationId) }
 
-    /** La notification de l'appel et le système se lisent sans code : le chat s'y tait, tête-à-tête compris. */
-    fun outsideApp(name: String, conversationId: String): String =
-        if (locks.mayBeInKernel(conversationId)) neutralName() else name
+    /** Les notifications de l'appel et le système se lisent sans code : le chat s'y tait, tête-à-tête compris. */
+    fun isSilentOutside(conversationId: String): Boolean = locks.mayBeInKernel(conversationId)
+
+    fun outsideApp(name: String, conversationId: String): String = if (isSilentOutside(conversationId)) neutralName() else name
 
     companion object {
         /** Aucun chat rangé, aucun code. */

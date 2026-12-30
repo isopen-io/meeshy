@@ -33,7 +33,8 @@ class CallRecordingConsentNotifierTest {
     private class Rig(scope: TestScope) {
         val poster = FakePoster()
         val recording = MutableStateFlow(CallRecordingState())
-        val notifier = CallRecordingConsentNotifier(poster, recording, scope.backgroundScope)
+        var conversationId: String? = "open"
+        val notifier = CallRecordingConsentNotifier(poster, recording, callNames(kernelLocks()), { conversationId }, scope.backgroundScope)
             .also { it.onParticipantNames(mapOf("u-awa" to "Awa")) }
     }
 
@@ -50,6 +51,21 @@ class CallRecordingConsentNotifierTest {
         runCurrent()
 
         assertThat(rig.poster.posted).containsExactly(Triple("r1", "Awa", CallRecordingKind.AUDIO))
+    }
+
+    /** Comme la notification de l'appel (#26800) : l'écran verrouillé ne dit pas avec qui se passe l'appel d'un chat rangé. */
+    @Test
+    fun `l'appel d'un chat range demande l'accord sans nommer qui demande, un chat a code seulement le nomme`() = runTest {
+        val rig = Rig(this)
+        rig.notifier.onAppActive(false)
+        rig.conversationId = "ranged"
+        rig.recording.value = asking("r1")
+        runCurrent()
+        rig.conversationId = "coded"
+        rig.recording.value = asking("r2")
+        runCurrent()
+
+        assertThat(rig.poster.posted.map { it.second }).containsExactly("", "Awa").inOrder()
     }
 
     @Test
@@ -159,7 +175,7 @@ class CallRecordingConsentNotifierTest {
             override fun remove(recordingId: String) = Unit
         }
         val recording = MutableStateFlow(CallRecordingState())
-        val notifier = CallRecordingConsentNotifier(failing, recording, backgroundScope)
+        val notifier = CallRecordingConsentNotifier(failing, recording, callNames(kernelLocks()), { "open" }, backgroundScope)
         notifier.onAppActive(false)
         recording.value = asking("r1")
         runCurrent()

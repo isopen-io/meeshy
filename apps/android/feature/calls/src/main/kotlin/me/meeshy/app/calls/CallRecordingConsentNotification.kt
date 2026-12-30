@@ -69,17 +69,20 @@ interface CallRecordingConsentPoster {
  * Suit la demande d'accord : app hors du premier plan, elle part UNE fois en notification ; la question close, elle se
  * retire. Il suit LUI-MÊME l'enregistrement (iOS l'attache au contrôleur) : une interface arrêtée ne recompose plus, et une
  * demande arrivée app déjà en arrière-plan serait sinon perdue. L'hôte racine ne lui remet que ce que seule l'interface
- * connaît : l'app est-elle au premier plan, et l'annuaire de l'appel.
+ * connaît : l'app est-elle au premier plan, et l'annuaire de l'appel. Un chat que la notification de l'appel tait n'y
+ * nomme personne non plus ([CallNamePrivacy.isSilentOutside]).
  */
 @Singleton
 class CallRecordingConsentNotifier internal constructor(
     private val poster: CallRecordingConsentPoster,
     recording: Flow<CallRecordingState>,
+    private val privacy: CallNamePrivacy,
+    private val conversationId: () -> String?,
     scope: CoroutineScope,
 ) {
     @Inject
-    constructor(poster: CallRecordingConsentPoster, recording: CallRecordingController) :
-        this(poster, recording.state, CoroutineScope(SupervisorJob() + Dispatchers.Default))
+    constructor(poster: CallRecordingConsentPoster, recording: CallRecordingController, privacy: CallNamePrivacy) :
+        this(poster, recording.state, privacy, { recording.host?.conversationId }, CoroutineScope(SupervisorJob() + Dispatchers.Default))
 
     private val appActive = MutableStateFlow(true)
     private val participantNames = MutableStateFlow<Map<String, String>>(emptyMap())
@@ -115,8 +118,12 @@ class CallRecordingConsentNotifier internal constructor(
         if (postedRecordingId == recordingId || appActive) return
         withdraw()
         postedRecordingId = recordingId
-        poster.post(recordingId, requesterName, kind)
+        poster.post(recordingId, shownOutside(requesterName), kind)
     }
+
+    /** Un demandeur sans nom se lit « un participant » ([callRecordingWords]). */
+    private fun shownOutside(requesterName: String): String =
+        requesterName.takeUnless { privacy.isSilentOutside(conversationId().orEmpty()) }.orEmpty()
 
     private fun withdraw() {
         val recordingId = postedRecordingId ?: return
