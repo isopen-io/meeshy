@@ -489,7 +489,7 @@ const REFERENCE_LITERAL_COLOR_COUNT = 164;
 // 358 -> 359 (2026-12-29, #26805, les variantes de la mention) : `SceneMentionVariantFace` peint une vignette avec
 // l'encre, le fond et le liseré que la variante POSERA sur l'objet texte (`paint(_:)`, un seul appel). Ce sont des
 // couleurs de DONNÉE, celles que chaque lecteur verra : `accentColor` les trahirait.
-const REFERENCE_UNKNOWN_VARIABLE_COLOR_COUNT = 359;
+const REFERENCE_UNKNOWN_VARIABLE_COLOR_COUNT = 354;
 
 import { readFileSync, readdirSync, statSync, realpathSync } from 'node:fs';
 import { join, dirname } from 'node:path';
