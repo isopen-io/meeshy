@@ -21,7 +21,8 @@
         { "catalog": "app", "iosKey": "kernel.title", "androidName": "conversations_kernel_action", "status": "adopted" },
         { "catalog": "app", "iosKey": "settings.security.protection.title", "androidName": "conversations_lock_title_protections", "status": "adopted" },
         { "catalog": "app", "iosKey": "conversation.lock.subtitle.enterMasterPin", "androidName": "conversations_lock_subtitle_protections", "status": "adopted" },
-        { "catalog": "app", "iosKey": "search.messages.further", "androidName": "conversations_search_messages_further", "status": "adopted" }
+        { "catalog": "app", "iosKey": "search.messages.further", "androidName": "conversations_search_messages_further", "status": "adopted" },
+        { "androidName": "conversations_protected_codes_lost", "status": "android-only" }
       ]
     }
   }
