@@ -21,6 +21,9 @@ export function communityAccent(name: string): string {
   return colorForName(name);
 }
 
+export const bannerBackground = (accent: string): string =>
+  `linear-gradient(135deg, color-mix(in srgb, ${accent} 80%, var(--color-media-backdrop)), color-mix(in srgb, ${accent} 40%, var(--color-media-backdrop)))`;
+
 export function conversationTitleOf(conversation: Pick<CommunityConversation, 'title' | 'identifier'>, untitled: string): string {
   return conversation.title ?? conversation.identifier ?? untitled;
 }

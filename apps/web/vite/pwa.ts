@@ -122,6 +122,10 @@ export function meeshyPwa(outcome: BuildOutcome): PluginOption {
      */
     injectRegister: false,
     includeAssets: ['favicon-48.png'],
+    /* LES ICÔNES DU MANIFESTE (#25664) — le système les demande au réseau quand
+       il installe l'application, aucun écran ne les affiche : 26 Ko gzip que
+       tout visiteur téléchargeait à l'installation du worker. */
+    includeManifestIcons: false,
     manifest: {
       name: 'Meeshy',
       short_name: 'Meeshy',

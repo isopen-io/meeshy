@@ -21,7 +21,7 @@ import { openTranslationSheet } from '@/lib/translation/sheet-opener';
 import { reactionStore } from '@/lib/api/reaction-store';
 import type { Message } from '@/lib/api/types';
 import { discussionCardSubjectOf } from '@/lib/export/discussion-card-subject';
-import { readDefaultMessageCardFormat } from '@/lib/export/message-card-format';
+import { hasDefaultMessageCardFormat, prepareDefaultFormat } from '@/lib/export/default-format-probe';
 import { translate } from '@/lib/i18n-catalog';
 import { isMessagePiecesCatalogLoaded, loadMessagePiecesCatalog, translateMessagePieces } from '@/lib/i18n-message-pieces-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
@@ -300,10 +300,12 @@ export function useMessageMenu(params: {
     transport,
   });
   const { onPieceReact, onPieceAction, pieceDataOf } = piece;
+  const [, setFormatRead] = useState(false);
   /* LES LIBELLÉS D'UNE PIÈCE (#9907) arrivent avec le fil, hors du catalogue d'interface. */
   useEffect(() => {
     void loadMessagePiecesCatalog(currentInterfaceLanguage()).catch(() => undefined);
     void kernelOffer.prepareMessages();
+    void prepareDefaultFormat(safeLocalStorage()).then((arrived) => arrived && setFormatRead(true), () => undefined);
   }, []);
 
   /** LE FAVORI (#7378) — l'état CONNU dès l'ouverture du fil, offert par « Plus… » (`use-message-star.ts`). */
@@ -907,7 +909,7 @@ export function useMessageMenu(params: {
       canDiscard: discardableOf(menuTarget.messageId),
       canTranslate: params.canTranslate?.(message) === true || mayHaveOtherLanguages(conversationId, message),
       piecesLabels: isMessagePiecesCatalogLoaded(lang),
-      hasDefaultExportFormat: readDefaultMessageCardFormat(safeLocalStorage()) !== null,
+      hasDefaultExportFormat: hasDefaultMessageCardFormat(safeLocalStorage()),
       discussionImageable: discussionImageableOf(menuTarget.messageId),
       canEdit: editOf(menuTarget.messageId) !== null,
       canSave: soleSaveablePieceOf(message, Date.now()) !== null,

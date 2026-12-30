@@ -17,7 +17,7 @@ import { IosSwitch } from '@/components/ios-switch';
 import type { CommunityConversation, CommunityDraft, CommunitySummary } from '@/lib/api/communities';
 import { attachmentSrc } from '@/lib/api/media-url';
 import { communityCardBlurb } from '@/lib/communities/card-blurb';
-import { communityAccent, compactCount, conversationTitleOf } from '@/lib/communities/view';
+import { bannerBackground, communityAccent, compactCount, conversationTitleOf } from '@/lib/communities/view';
 import { initialsOf } from '@/lib/view/conversation';
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
@@ -63,9 +63,6 @@ const BRAND_BUTTON_STYLE = {
   outlineColor: BRAND,
 } as const;
 const CARD_SCRIM = 'linear-gradient(to bottom, transparent 30%, var(--color-scrim-strong))';
-
-export const bannerBackground = (accent: string): string =>
-  `linear-gradient(135deg, color-mix(in srgb, ${accent} 80%, var(--color-media-backdrop)), color-mix(in srgb, ${accent} 40%, var(--color-media-backdrop)))`;
 
 export function ScreenGlyph({ name, size }: { readonly name: CommunitiesGlyphName; readonly size: number }) {
   return <GlyphSvg glyph={COMMUNITIES_GLYPHS[name]} size={size} {...(name === 'caretRight' ? { className: 'rtl:-scale-x-100' } : {})} />;

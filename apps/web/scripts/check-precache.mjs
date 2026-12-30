@@ -66,11 +66,14 @@ const adminScreens = relay.flatMap((file) =>
 );
 const adminPrecached = adminScreens.filter((file) => precached.includes(file));
 
+const manifestIcons = JSON.parse(readFileSync(join(DIST, 'manifest.webmanifest'), 'utf8')).icons.map(({ src }) => src.replace(/^\//, ''));
+
 const failures = [
   ...(precached.length === 0 ? ["le manifeste de précache est illisible : aucune entrée lue dans dist/sw.js"] : []),
   ...(precached.length > budgets.entries.value ? [`${precached.length} entrées précachées > plafond ${budgets.entries.value}`] : []),
   ...(gzipKb > budgets.gzip_kb.value ? [`${gzipKb} Ko gzip -9 précachés > plafond ${budgets.gzip_kb.value} Ko`] : []),
   ...(adminScreens.length === 0 ? ["le relais admin-screens n'importe aucun écran : le témoin d'administration est aveugle"] : []),
+  ...manifestIcons.filter((icon) => precached.includes(icon)).map((icon) => `icône d'installation précachée, qu'aucun écran n'affiche : ${icon}`),
   ...adminPrecached.map((file) => `écran d'administration précaché : ${manifest.designationOf(file)}`),
 ];
 
