@@ -11,6 +11,7 @@ import {
 import type { AuthenticatedRequest, UserIdParams } from './types';
 import { validatePagination } from '../../utils/pagination';
 import { INCLUDE_PARTIES, servirParties, clauseHorsBlocage, filtreStatut } from '../directory/friend-requests-core';
+import { CAMPAIGN_TOKENS_ONLY } from '../../services/ReferralCodeService';
 
 /**
  * Bloc `pagination` de la réponse de `GET /users/friend-requests`.
@@ -209,6 +210,7 @@ export async function getAffiliateToken(fastify: FastifyInstance) {
       const affiliateToken = await fastify.prisma.affiliateToken.findFirst({
         where: {
           createdBy: userId,
+          ...CAMPAIGN_TOKENS_ONLY,
           isActive: true,
           OR: [
             { expiresAt: { isSet: false } },
