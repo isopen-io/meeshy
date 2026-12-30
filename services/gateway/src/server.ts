@@ -1201,7 +1201,7 @@ All endpoints are prefixed with \`/api/v1\`. Breaking changes will be introduced
       this.sondeDeTypage = demarrerSondeDeTypage(this.prisma, { cache: getCacheStore() });
       logger.info('✓ Schema drift probe started');
 
-      void warnWithoutMutationLogIndex(this.prisma);
+      warnWithoutMutationLogIndex(this.prisma).catch(() => undefined);
 
       // Start expired-messages sweep (per-minute): erase content + ciphertext
       // of self-destructing messages whose expiresAt has lapsed.
