@@ -38,6 +38,7 @@ export const ProfileCallButtons = memo(function ProfileCallButtons({
       <MeeshyActionGrid columns={{ fixed: 2 }}>
         {(['audio', 'video'] as const).map((media) => (
           <MeeshyLabeledAction
+            tone="theme"
             key={media}
             title={translate(language, media === 'video' ? 'call.action.video' : 'call.action.audio')}
             label={translate(language, media === 'video' ? 'keypad.call.video.named' : 'keypad.call.audio.named', { name })}

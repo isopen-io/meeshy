@@ -43,8 +43,13 @@ const LEVEL_TINT: Readonly<Record<RelationLevel, string>> = {
   PUBLIC: 'var(--color-ink-muted)',
 };
 
-/** La même couleur, assez foncée ou claire pour tenir 4,5:1 dans les deux schémas. */
-const LEVEL_INK: Readonly<Partial<Record<RelationLevel, string>>> = { BLOOD: 'var(--color-error)', CLOSE: 'var(--color-warning)' };
+/** La même couleur, assez foncée ou claire pour tenir 4,5:1 dans les deux schémas. Le bleu de Connaissance n'a pas de
+ * variante claire : l'encre du thème le fonce en clair et l'éclaircit en sombre. */
+const LEVEL_INK: Readonly<Partial<Record<RelationLevel, string>>> = {
+  BLOOD: 'var(--color-error)',
+  CLOSE: 'var(--color-warning)',
+  ACQUAINTANCE: 'color-mix(in srgb, var(--ios-info) 55%, var(--color-ios-ink))',
+};
 
 /** Ce qui se PEINT : un point, un trait, une épingle, un lavis. */
 export const relationLevelTint = (level: RelationLevel): string => LEVEL_TINT[level];

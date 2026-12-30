@@ -221,6 +221,7 @@ export const MapSelfCard = memo(function MapSelfCard({
         <MeeshyActionGrid columns="row" size={MAP_DENSITY.actionDisc}>
           {located ? null : (
             <MeeshyLabeledAction
+              tone="theme"
               title={translateCircles(language, 'map.self.enable')}
               tint="var(--color-brand)"
               glyph={<GlyphSvg glyph={UNIFIED_MAP_GLYPHS.mapPin} size={MAP_DENSITY.chromeGlyph} />}
@@ -229,6 +230,7 @@ export const MapSelfCard = memo(function MapSelfCard({
             />
           )}
           <MeeshyLabeledAction
+            tone="theme"
             title={translateCircles(language, summary.shared ? 'map.self.manage' : 'shareLocation.action')}
             tint="var(--color-brand)"
             glyph={<GlyphSvg glyph={UNIFIED_MAP_GLYPHS.broadcast} size={MAP_DENSITY.chromeGlyph} />}
@@ -237,6 +239,7 @@ export const MapSelfCard = memo(function MapSelfCard({
           />
           {summary.shared ? (
             <MeeshyLabeledAction
+              tone="theme"
               title={translateCircles(language, 'map.self.stopAll')}
               tint="var(--color-error)"
               glyph={<GlyphSvg glyph={UNIFIED_MAP_GLYPHS.stopCircle} size={MAP_DENSITY.chromeGlyph} />}

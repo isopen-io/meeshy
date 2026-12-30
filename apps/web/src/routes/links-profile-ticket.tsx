@@ -64,9 +64,9 @@ export function LinksProfileTicket({
         trailing={<MeeshyCodePlate payload={url} label={t('links.face.profile.codeLabel')} side={72} />}
         stub={
           <div style={{ display: 'flex', gap: 4, justifyContent: 'space-around' }}>
-            {action('copy', <MeeshyLabeledAction title={translate(language, 'links.detail.copy')} glyph={<GlyphSvg glyph={LINKS_GLYPHS.copy} size={20} />} onPress={onCopy} />)}
-            {action('code', <MeeshyLabeledAction title={t('links.face.profile.code')} label={t('links.face.profile.codeOpen')} glyph={QR_GLYPH} onPress={onOpenCode} />)}
-            {onSend === undefined ? null : action('send', <MeeshyLabeledAction title={t('links.face.profile.send')} glyph={<GlyphSvg glyph={LINKS_GLYPHS.shareNetwork} size={20} />} onPress={onSend} />)}
+            {action('copy', <MeeshyLabeledAction tone="theme" title={translate(language, 'links.detail.copy')} glyph={<GlyphSvg glyph={LINKS_GLYPHS.copy} size={20} />} onPress={onCopy} />)}
+            {action('code', <MeeshyLabeledAction tone="theme" title={t('links.face.profile.code')} label={t('links.face.profile.codeOpen')} glyph={QR_GLYPH} onPress={onOpenCode} />)}
+            {onSend === undefined ? null : action('send', <MeeshyLabeledAction tone="theme" title={t('links.face.profile.send')} glyph={<GlyphSvg glyph={LINKS_GLYPHS.shareNetwork} size={20} />} onPress={onSend} />)}
           </div>
         }
       />
