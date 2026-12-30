@@ -35,7 +35,7 @@ import type { CacheStore } from '../CacheStore';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { unsetOrNull } from '../../utils/prisma-unset';
 import { creditContactProof, type ContactProofRecorder } from './contact-proof-engagement';
-import { NUMBER_LOCK_SECONDS, numberHeldElsewhere, phoneNumberLockKey } from './phone-number-lock';
+import { numberHeldElsewhere, takePhoneNumberLock } from './phone-number-lock';
 
 const logger = enhancedLogger.child({ module: 'WhatsAppVerification' });
 
@@ -61,7 +61,7 @@ export type WhatsAppVerificationConfig = {
   readonly verifyToken: string;
 };
 
-export type ChallengeStore = Pick<CacheStore, 'getStrict' | 'setStrict' | 'setnxStrict' | 'advanceStrict' | 'del'>;
+export type ChallengeStore = Pick<CacheStore, 'getStrict' | 'setStrict' | 'setnxStrict' | 'advanceStrict' | 'delIfStrict'>;
 export type WhatsAppVerificationStore = Pick<PrismaClient, 'user'>;
 
 export type ChallengeCreation =
@@ -298,10 +298,7 @@ export async function confirmWhatsAppChallenge(
   // Deux comptes peuvent porter le même numéro non vérifié : « vérifié ailleurs ? »
   // puis l'écriture ne sont pas atomiques. Le verrou du NUMÉRO les sérialise ; une
   // confirmation qui ne l'obtient pas lève, et Meta la relivre.
-  const locked = await unavailable(() =>
-    deps.store.setnxStrict(phoneNumberLockKey(pending.phoneNumber), '1', NUMBER_LOCK_SECONDS),
-  );
-  if (!locked) throw new WhatsAppChallengeStoreUnavailable();
+  const lock = await unavailable(() => takePhoneNumberLock(pending.phoneNumber, { store: deps.store, attempts: 1 }));
 
   try {
     // Meta relivre un webhook resté sans 200 : deux livraisons du même message
@@ -325,9 +322,7 @@ export async function confirmWhatsAppChallenge(
       throw error;
     }
   } finally {
-    await deps.store
-      .del(phoneNumberLockKey(pending.phoneNumber))
-      .catch((error: unknown) => logger.warn('verrou de numéro non levé', { error: errorSummary(error) }));
+    await lock.release();
   }
 }
 

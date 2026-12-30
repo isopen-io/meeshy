@@ -76,6 +76,15 @@ function makePhoneTransferService(overrides: any = {}) {
   };
 }
 
+/** Le compte de la session, sans numéro vérifié à remplacer : la loi des contacts l'admet (#26844). */
+const receivers = {
+  user: {
+    findUnique: async ({ where }: { where: { id: string } }) => ({
+      id: where.id, displayName: null, email: null, emailVerifiedAt: null, phoneNumber: null, phoneVerifiedAt: null, password: null,
+    }),
+  },
+};
+
 async function buildApp(phoneTransferService: any = makePhoneTransferService()): Promise<FastifyInstance> {
   const app = Fastify({
     logger: false,
@@ -88,6 +97,8 @@ async function buildApp(phoneTransferService: any = makePhoneTransferService()):
     if (!token) return reply.status(401).send({ success: false, error: 'Authentication required' });
     request.authContext = { type: 'registered', userId: token, registeredUser: { id: token } };
   });
+
+  app.decorate('prisma', receivers as never);
 
   const context: any = {
     fastify: app,
@@ -343,7 +354,7 @@ describe('le numéro ne se rattache qu’au compte de la session', () => {
   it('la confirmation porte le compte de la session', async () => {
     await post('verify', { transferId: 'transfer-abc', code: '123456' }, SESSION);
 
-    expect(service.verifyAndTransfer).toHaveBeenCalledWith(expect.objectContaining({ callerUserId: 'user-123' }));
+    expect(service.verifyAndTransfer).toHaveBeenCalledWith(expect.objectContaining({ callerUserId: 'user-123', proof: 'none' }));
   });
 });
 

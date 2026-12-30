@@ -26,7 +26,7 @@ async function verifier(ligne: Record<string, unknown> | null) {
     user: {
       // « Un AUTRE compte porte-t-il ce numéro ? » écarte le compte lui-même (#26845) : personne.
       findFirst: jest.fn<any>(async (args: { where: Record<string, unknown> }) => ('id' in args.where ? null : ligne)),
-      update: jest.fn<any>(async () => ligne),
+      updateMany: jest.fn<any>(async () => ({ count: ligne ? 1 : 0 })),
     },
   };
   const resultat = await verifyPhoneCode(prisma as never, '+33611223344', '123456', { engagement });

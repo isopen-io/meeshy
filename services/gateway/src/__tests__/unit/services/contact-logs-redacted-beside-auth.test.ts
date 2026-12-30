@@ -69,6 +69,7 @@ const prismaReturning = (user: Record<string, unknown> | null) => ({
   user: {
     findFirst: jest.fn(async (args: unknown) => (excludesItself(args) ? null : user)),
     update: jest.fn(async () => user),
+    updateMany: jest.fn(async () => ({ count: user ? 1 : 0 })),
   },
 });
 

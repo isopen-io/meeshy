@@ -132,20 +132,24 @@ export async function verifyPhoneCode(
       return { success: true }; // Already verified
     }
 
-    // Update user as phone verified — un numéro vérifié n'a qu'un titulaire (#26845)
-    const held = await withPhoneNumberLock(user.phoneNumber ?? phoneNumber, async () => {
-      if (user.phoneNumber && (await numberHeldElsewhere(prisma, user.phoneNumber, user.id))) return true;
-      await prisma.user.update({
-        where: { id: user.id },
+    // Un numéro vérifié n'a qu'un titulaire, et le code ne vérifie que le compte
+    // tel qu'il l'a reçu : même numéro, même code, actif (#26845).
+    const provenNumber = user.phoneNumber;
+    if (!provenNumber) return { success: false, error: 'Code invalide.' };
+    const outcome = await withPhoneNumberLock(provenNumber, async () => {
+      if (await numberHeldElsewhere(prisma, provenNumber, user.id)) return 'held-elsewhere';
+      const written = await prisma.user.updateMany({
+        where: { id: user.id, phoneNumber: provenNumber, phoneVerificationCode: hashedCode, isActive: true },
         data: {
           phoneVerifiedAt: new Date(),
           phoneVerificationCode: null,
           phoneVerificationExpiry: null
         }
       });
-      return false;
+      return written.count === 1 ? 'verified' : 'account-changed';
     });
-    if (held) return { success: false, error: 'Ce numéro est déjà vérifié sur un autre compte.' };
+    if (outcome === 'held-elsewhere') return { success: false, error: 'Ce numéro est déjà vérifié sur un autre compte.' };
+    if (outcome === 'account-changed') return { success: false, error: 'Code invalide.' };
 
     logger.info(`[AUTH_SERVICE] ✅ Téléphone vérifié userId=${user.id}`);
     creditContactProof({ prisma, engagement: options.engagement }, user.id, 'profile.phone_verified');

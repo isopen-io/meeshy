@@ -26,7 +26,12 @@ import { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { CacheStore } from './CacheStore';
 import { SmsService } from './SmsService';
 import { maskEmail, maskUsername, maskDisplayName } from './PhonePasswordResetService';
+import { settleContactChange } from './auth/contact-change-activation';
+import { CONTACT_HOLDER_SELECT, recordContactReplacement, type ContactProof } from './auth/contact-replacement';
 import { numberHeldElsewhere, withPhoneNumberLock } from './auth/phone-number-lock';
+import type { NotificationService } from './notifications/NotificationService';
+import { getSharedNotificationService } from './notifications/notification-service-registry';
+import { recipientLanguage } from '../utils/recipient-language';
 import { compareFullNames, type NameSimilarity } from '../utils/name-similarity';
 import { enhancedLogger } from '../utils/logger-enhanced';
 
@@ -71,6 +76,8 @@ export interface PhoneTransferVerifyRequest {
   ipAddress: string;
   /** Le compte de la SESSION qui confirme : le seul à pouvoir recevoir le numéro. */
   callerUserId: string;
+  /** Ce qui a admis le changement de contact de ce compte (`admitContactReplacement`). */
+  proof: ContactProof;
 }
 
 export interface PhoneTransferVerifyResult {
@@ -125,7 +132,11 @@ type NumberMove = {
   readonly phoneCountryCode: string;
   readonly method: 'registration_transfer' | 'registration_verified_transfer';
   readonly ipAddress: string;
+  /** La preuve d'un compte EXISTANT ; `null` pour un compte qui naît avec ce numéro. */
+  readonly proof: ContactProof | null;
 };
+
+type PhoneTransferNotices = { readonly notifications?: Pick<NotificationService, 'createNotification'> };
 
 const hashToken = (token: string): string => crypto.createHash('sha256').update(token).digest('hex');
 const usedProofKey = (transferId: string): string => `phone-transfer-used:${transferId}`;
@@ -138,7 +149,8 @@ export class PhoneTransferService {
   constructor(
     private prisma: PrismaClient,
     private cache: CacheStore,
-    private smsService: SmsService
+    private smsService: SmsService,
+    private notices: PhoneTransferNotices = {}
   ) {}
 
   /**
@@ -307,7 +319,7 @@ export class PhoneTransferService {
    * Verify SMS code and complete the transfer
    */
   async verifyAndTransfer(request: PhoneTransferVerifyRequest): Promise<PhoneTransferVerifyResult> {
-    const { transferId, code, ipAddress, callerUserId } = request;
+    const { transferId, code, ipAddress, callerUserId, proof } = request;
 
     logger.info('[PhoneTransfer] ✉️ vérification du transfert', { transferId, ipAddress });
 
@@ -356,6 +368,7 @@ export class PhoneTransferService {
         phoneCountryCode: transferData.phoneCountryCode,
         method: 'registration_transfer',
         ipAddress,
+        proof,
       }).catch(async (error: unknown) => {
         await this.giveProofBack(transferId);
         throw error;
@@ -642,6 +655,7 @@ export class PhoneTransferService {
         phoneCountryCode: proof.phoneCountryCode,
         method: 'registration_verified_transfer',
         ipAddress,
+        proof: null,
       });
 
       await this.cache.del(`phone-transfer:${proof.transferId}`);
@@ -717,15 +731,32 @@ export class PhoneTransferService {
   }
 
   /**
-   * LE SEUL endroit où un numéro change de compte. Sous le verrou du numéro, en
-   * une transaction : l'ancien titulaire perd CE numéro — pas un autre qu'il
-   * aurait posé depuis —, le nouveau le reçoit vérifié. Rend `false` sans rien
-   * écrire quand un troisième compte le porte désormais.
+   * LE SEUL endroit où un numéro change de compte. Rend `false` sans rien écrire
+   * quand un troisième compte le porte désormais. Un compte existant qui le reçoit
+   * suit la loi des contacts (`auth/contact-replacement`, #26844) ; un compte qui
+   * naît avec lui n'est pas concerné.
    */
-  private moveNumber(move: NumberMove): Promise<boolean> {
-    const { fromUserId, toUserId, phoneNumber, phoneCountryCode, method, ipAddress } = move;
-    return withPhoneNumberLock(phoneNumber, () => withRetry(() => this.prisma.$transaction(async (tx) => {
-      if (await numberHeldElsewhere(tx, phoneNumber, fromUserId, toUserId)) return false;
+  private async moveNumber(move: NumberMove): Promise<boolean> {
+    const { phoneNumber, proof } = move;
+    const receiver = await withPhoneNumberLock(phoneNumber, () => withRetry(() => this.writeNumberMove(move)));
+    if (!receiver) return false;
+    if (proof) {
+      const notifications = this.notices.notifications ?? getSharedNotificationService();
+      const language = recipientLanguage(receiver, 'fr');
+      await settleContactChange({ prisma: this.prisma, notifications }, { channel: 'phone', holder: receiver, value: phoneNumber, proof, language });
+    }
+    return true;
+  }
+
+  /**
+   * En une transaction, sous le verrou du numéro : l'ancien titulaire perd CE
+   * numéro — pas un autre qu'il aurait posé depuis —, le nouveau le reçoit vérifié.
+   * Rend le compte qui le reçoit tel qu'il était AVANT, ou `null` sans rien écrire.
+   */
+  private writeNumberMove(move: NumberMove) {
+    const { fromUserId, toUserId, phoneNumber, phoneCountryCode, method, ipAddress, proof } = move;
+    return this.prisma.$transaction(async (tx) => {
+      if (await numberHeldElsewhere(tx, phoneNumber, fromUserId, toUserId)) return null;
 
       const released = await tx.user.updateMany({
         where: { id: fromUserId, phoneNumber },
@@ -739,7 +770,7 @@ export class PhoneTransferService {
       });
       const receiver = await tx.user.findUniqueOrThrow({
         where: { id: toUserId },
-        select: { displayName: true, avatar: true, bio: true, email: true },
+        select: { ...CONTACT_HOLDER_SELECT, avatar: true, bio: true },
       });
       const now = new Date();
       await tx.user.update({
@@ -753,6 +784,7 @@ export class PhoneTransferService {
           profileCompletionRate: calculateProfileCompletionRate({ ...receiver, phoneNumber }),
         },
       });
+      if (proof) await recordContactReplacement(tx, { channel: 'phone', holder: receiver, proof, now });
 
       const phoneHash = this.hashForLog(phoneNumber);
       if (released.count > 0) {
@@ -779,8 +811,8 @@ export class PhoneTransferService {
           ipAddress,
         },
       });
-      return true;
-    })));
+      return receiver;
+    });
   }
 
   private claimCodeAttempt(transferId: string, codeHash: string): Promise<number | null> {

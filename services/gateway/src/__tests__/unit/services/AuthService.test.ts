@@ -2067,13 +2067,13 @@ describe('AuthService - verifyPhone', () => {
     mockPrisma.user.findFirst
       .mockResolvedValueOnce(unverifiedUser)
       .mockResolvedValueOnce(null); // no other account holds this number verified
-    mockPrisma.user.update.mockResolvedValue(unverifiedUser);
+    mockPrisma.user.updateMany.mockResolvedValue({ count: 1 });
 
     const result = await authService.verifyPhone('+33612345678', '123456');
 
     expect(result.success).toBe(true);
-    expect(mockPrisma.user.update).toHaveBeenCalledWith({
-      where: { id: unverifiedUser.id },
+    expect(mockPrisma.user.updateMany).toHaveBeenCalledWith({
+      where: { id: unverifiedUser.id, phoneNumber: unverifiedUser.phoneNumber, phoneVerificationCode: expect.any(String), isActive: true },
       data: {
         phoneVerifiedAt: expect.any(Date),
         phoneVerificationCode: null,
@@ -2089,7 +2089,7 @@ describe('AuthService - verifyPhone', () => {
     const result = await authService.verifyPhone('+33612345678', '123456');
 
     expect(result.success).toBe(true);
-    expect(mockPrisma.user.update).not.toHaveBeenCalled();
+    expect(mockPrisma.user.updateMany).not.toHaveBeenCalled();
   });
 
   it('should return expired error when code is expired', async () => {

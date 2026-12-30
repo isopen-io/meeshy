@@ -7,6 +7,15 @@ import {
   createPhoneTransferResendRateLimiter
 } from '../../utils/rate-limiter.js';
 import type { UnifiedAuthRequest } from '../../middleware/auth';
+import { currentSessionOf } from '../../services/auth/current-session';
+import {
+  CONTACT_HOLDER_SELECT,
+  admitContactReplacement,
+  contactReplacementRefusedSchema,
+  sendContactReplacementRefusal,
+  type ContactProof
+} from '../../services/auth/contact-replacement';
+import { recipientLanguage } from '../../utils/recipient-language';
 import { AuthRouteContext } from './types';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import {
@@ -31,6 +40,24 @@ export function registerPhoneTransferRoutes(context: AuthRouteContext) {
   const phoneTransferRateLimiter = createPhoneTransferRateLimiter(redis);
   const phoneTransferCodeRateLimiter = createPhoneTransferCodeRateLimiter(redis);
   const phoneTransferResendRateLimiter = createPhoneTransferResendRateLimiter(redis);
+
+  /**
+   * Le compte qui reçoit le numéro change de contact : il suit la loi des contacts
+   * (#26844), à la demande comme à la validation. Un refus est déjà répondu.
+   */
+  const admitReceiver = async (request: FastifyRequest, reply: FastifyReply, userId: string): Promise<ContactProof | null> => {
+    const holder = await fastify.prisma.user.findUnique({ where: { id: userId }, select: CONTACT_HOLDER_SELECT });
+    if (!holder) {
+      sendForbidden(reply, 'Un compte est nécessaire pour recevoir un numéro');
+      return null;
+    }
+    const verdict = await admitContactReplacement(fastify.prisma, {
+      channel: 'phone', holder, sessionId: currentSessionOf(request).sessionId
+    });
+    if (verdict.kind === 'admitted') return verdict.proof;
+    sendContactReplacementRefusal(reply, verdict, { channel: 'phone', language: recipientLanguage(holder, 'fr') });
+    return null;
+  };
 
   // POST /phone-transfer/check - Check if phone number belongs to another account
   fastify.post('/phone-transfer/check', {
@@ -172,7 +199,7 @@ export function registerPhoneTransferRoutes(context: AuthRouteContext) {
         },
         429: errorResponseSchema,
         401: errorResponseSchema,
-        403: errorResponseSchema,
+        403: contactReplacementRefusedSchema,
         500: errorResponseSchema
       },
       security: [{ bearerAuth: [] }]
@@ -198,6 +225,8 @@ export function registerPhoneTransferRoutes(context: AuthRouteContext) {
       if (!normalized || !normalized.isValid) {
         return sendBadRequest(reply, 'Numéro de téléphone invalide');
       }
+
+      if (!(await admitReceiver(request, reply, callerUserId))) return reply;
 
       const requestContext = await getRequestContext(request);
 
@@ -252,7 +281,7 @@ export function registerPhoneTransferRoutes(context: AuthRouteContext) {
           }
         },
         401: errorResponseSchema,
-        403: errorResponseSchema,
+        403: contactReplacementRefusedSchema,
         500: errorResponseSchema
       },
       security: [{ bearerAuth: [] }]
@@ -264,13 +293,16 @@ export function registerPhoneTransferRoutes(context: AuthRouteContext) {
       const { transferId, code } = request.body as { transferId: string; code: string };
       const callerUserId = sessionUserId(request);
       if (!callerUserId) return sendForbidden(reply, 'Un compte est nécessaire pour recevoir un numéro');
+      const proof = await admitReceiver(request, reply, callerUserId);
+      if (!proof) return reply;
       const requestContext = await getRequestContext(request);
 
       const result = await phoneTransferService.verifyAndTransfer({
         transferId,
         code,
         ipAddress: requestContext.ip,
-        callerUserId
+        callerUserId,
+        proof
       });
 
       if (!result.success) {

@@ -21,11 +21,11 @@ import { getCacheStore, type CacheStore } from '../CacheStore';
 const logger = enhancedLogger.child({ module: 'PhoneNumberLock' });
 
 /** Bien plus que la relecture et l'écriture qu'il couvre, bien moins qu'une attente visible après un arrêt. */
-export const NUMBER_LOCK_SECONDS = 30;
+const NUMBER_LOCK_SECONDS = 30;
 const WAIT_STEP_MS = 50;
-const WAIT_STEPS = 100;
+const WAIT_ATTEMPTS = 100;
 
-export type PhoneNumberLockStore = Pick<CacheStore, 'getStrict' | 'setnxStrict' | 'del'>;
+export type PhoneNumberLockStore = Pick<CacheStore, 'setnxStrict' | 'delIfStrict'>;
 
 /** Le préfixe date de la vérification par WhatsApp (#24088), première à le prendre : deux versions servies ensemble s'excluent. */
 export const phoneNumberLockKey = (phoneNumber: string): string => `whatsapp-verification:lock:${phoneNumber}`;
@@ -37,35 +37,35 @@ export class PhoneNumberBusy extends Error {
   }
 }
 
-async function take(store: PhoneNumberLockStore, key: string, owner: string): Promise<void> {
-  for (let step = 0; step < WAIT_STEPS; step += 1) {
-    if (await store.setnxStrict(key, owner, NUMBER_LOCK_SECONDS)) return;
-    await new Promise((resolve) => setTimeout(resolve, WAIT_STEP_MS));
+/** Pris par un jeton que lui seul connaît, le verrou n'est rendu que par lui : expiré, il a pu passer à un autre. */
+export async function takePhoneNumberLock(
+  phoneNumber: string,
+  options: { readonly store?: PhoneNumberLockStore; readonly attempts?: number } = {},
+): Promise<{ readonly release: () => Promise<void> }> {
+  const { store = getCacheStore(), attempts = WAIT_ATTEMPTS } = options;
+  const key = phoneNumberLockKey(phoneNumber);
+  const owner = crypto.randomUUID();
+  const release = async () => {
+    try {
+      await store.delIfStrict(key, owner);
+    } catch (error) {
+      logger.warn('verrou de numéro non levé, il expirera seul', { error: error instanceof Error ? error.name : typeof error });
+    }
+  };
+
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    if (await store.setnxStrict(key, owner, NUMBER_LOCK_SECONDS)) return { release };
+    if (attempt < attempts) await new Promise((resolve) => setTimeout(resolve, WAIT_STEP_MS));
   }
   throw new PhoneNumberBusy();
 }
 
-/** Un verrou expiré a pu passer à un autre : on ne rend que le sien. */
-async function release(store: PhoneNumberLockStore, key: string, owner: string): Promise<void> {
-  try {
-    if ((await store.getStrict(key)) === owner) await store.del(key);
-  } catch (error) {
-    logger.warn('verrou de numéro non levé, il expirera seul', { error: error instanceof Error ? error.name : typeof error });
-  }
-}
-
-export async function withPhoneNumberLock<T>(
-  phoneNumber: string,
-  task: () => Promise<T>,
-  store: PhoneNumberLockStore = getCacheStore(),
-): Promise<T> {
-  const key = phoneNumberLockKey(phoneNumber);
-  const owner = crypto.randomUUID();
-  await take(store, key, owner);
+export async function withPhoneNumberLock<T>(phoneNumber: string, task: () => Promise<T>, store?: PhoneNumberLockStore): Promise<T> {
+  const lock = await takePhoneNumberLock(phoneNumber, { store });
   try {
     return await task();
   } finally {
-    await release(store, key, owner);
+    await lock.release();
   }
 }
 

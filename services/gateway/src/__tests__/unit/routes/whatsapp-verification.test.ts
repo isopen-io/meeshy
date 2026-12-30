@@ -41,9 +41,7 @@ const memoryStore = (): ChallengeStore => {
       entries.set(key, to);
       return true;
     },
-    del: async (key) => {
-      entries.delete(key);
-    },
+    delIfStrict: async (key, value) => entries.get(key) === value && entries.delete(key),
   };
 };
 
@@ -312,7 +310,7 @@ describe('POST /webhooks/whatsapp — magasin partagé muet', () => {
       throw new Error('redis down');
     };
     const { app, state } = await buildApp({
-      store: { getStrict: down, setStrict: down, setnxStrict: down, advanceStrict: down, del: down },
+      store: { getStrict: down, setStrict: down, setnxStrict: down, advanceStrict: down, delIfStrict: down },
     });
     const body = inbound('33612345678', 'MEESHY-ABCD2345');
 
