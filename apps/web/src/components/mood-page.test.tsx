@@ -2,6 +2,8 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
+import { parseBannerFrameDesign } from '@meeshy/shared/types/banner-frame-design';
+
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadMoodComposeCatalog } from '@/lib/i18n-mood-compose-catalog';
 import { BUILTIN_BANNER_PACKS } from '@/lib/profile-decor/catalog';
@@ -269,5 +271,28 @@ describe('le disque d’envoi se manie comme celui des commentaires', () => {
     type(host.querySelector<HTMLInputElement>('[data-mood-reply-input]')!, 'Salut');
     await submit(host);
     expect(host.querySelector('[data-mood-reply-send] .kit-toggle-pop')).not.toBeNull();
+  });
+});
+
+describe('le cadre de bannière équipé se pose sur le fond de la page (#22224)', () => {
+  const frame = parseBannerFrameDesign({
+    key: 'haussmannien',
+    viewBox: [0, 0, 300, 100],
+    palette: ['#DCD2C0', '#B8954F'],
+    border: { width: 9.6, color: 0, opacity: 1 },
+    reach: { corner: 14 },
+  })!;
+  const bannerWithFrame = { ...noBanner, image: '/a/nour-banner.jpg', bannerFrame: frame } as unknown as Parameters<typeof MoodPageBody>[0]['banner'];
+
+  test('au-dessus de la photo de bannière, qui reste peinte', () => {
+    const { host } = render({ banner: bannerWithFrame });
+    const backdrop = host.querySelector('[data-mood-backdrop]');
+    expect(backdrop?.querySelector('img')).not.toBeNull();
+    expect(backdrop?.querySelector('[data-banner-frame="haussmannien"]')).not.toBeNull();
+  });
+
+  test('sans cadre équipé, le fond d’avant', () => {
+    const { host } = render();
+    expect(host.querySelector('[data-banner-frame]')).toBeNull();
   });
 });

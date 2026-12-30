@@ -335,4 +335,18 @@ describe('un seul visage par personne (#12571)', () => {
     expect(sheet?.querySelector('header img')).not.toBeNull();
     expect(sheet?.querySelector('[data-contact-account]')?.textContent).toContain('@awa');
   });
+
+  test('le contour servi du compte se peint sur son avatar (#22224)', async () => {
+    const withRing = {
+      ...account(),
+      profileDecor: { avatarRing: { pack: 'contours-essentiels', item: 'filet', origin: 'builtin', contract: null } },
+    } as unknown as PublicContactAccount;
+    const { host } = await mountCard({ accounts: [withRing] });
+    expect(host.querySelector('[data-contact-account] [data-avatar-ring="filet"]')).not.toBeNull();
+  });
+
+  test('un compte sans décor garde l’avatar nu (#22224)', async () => {
+    const { host } = await mountCard({ accounts: [account()] });
+    expect(host.querySelector('[data-contact-account] [data-avatar-ring]')).toBeNull();
+  });
 });

@@ -201,4 +201,22 @@ describe('MessageReactorsSheet — la feuille ouverte depuis une pilule', () => 
     expect(host.ownerDocument.querySelector('[data-message-reactors-empty]')?.textContent).toBe('Aucune réaction');
     expect(pending.calls()).toBe(0);
   });
+
+  test('le contour servi d’un réacteur se peint sur son avatar (#22224)', async () => {
+    const pending = deferredFetcher();
+    const host = await monteFeuille(pending.fetcher, COUNTS);
+    const withRing = {
+      emoji: '❤️',
+      reactors: [{ name: 'Awa', avatar: null, profileDecor: { avatarRing: { pack: 'contours-essentiels', item: 'filet', origin: 'builtin', contract: null } } }],
+    } as unknown as ReactorGroup;
+    await pending.settle({ ok: true, data: [withRing], status: 200 });
+    expect(host.ownerDocument.querySelector('[data-avatar-ring="filet"]')).not.toBeNull();
+  });
+
+  test('un réacteur sans décor garde l’avatar nu (#22224)', async () => {
+    const pending = deferredFetcher();
+    const host = await monteFeuille(pending.fetcher, COUNTS);
+    await pending.settle({ ok: true, data: GROUPS, status: 200 });
+    expect(host.ownerDocument.querySelector('[data-avatar-ring]')).toBeNull();
+  });
 });
