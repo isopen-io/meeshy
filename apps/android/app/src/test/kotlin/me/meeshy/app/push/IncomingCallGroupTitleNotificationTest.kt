@@ -77,7 +77,9 @@ class IncomingCallGroupTitleNotificationTest {
 
     @Test
     fun `#26800 the ring of a group with a code names the caller, never the group, and takes no written answer`() {
-        val open = posted(groupRing).actions.orEmpty().size
+        // Un autre appel : sur un même `callId`, Robolectric fusionne les extras du PendingIntent, qu'Android remplace.
+        val openRing = push("conversationType" to "group", "conversationTitle" to "Design Team", "callId" to "call-open")
+        val open = posted(openRing).actions.orEmpty().size
         val locks = InMemoryConversationLockStore().apply { setMasterPin("123456"); setLock("g-1", "1234") }
 
         val notification = posted(groupRing, locks)
