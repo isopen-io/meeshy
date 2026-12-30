@@ -617,12 +617,12 @@ async function runScheme({ browser, base, scheme, check }) {
   await page.click(`[data-comment-row="${THIRD}"] [data-comment-gesture="like"]`);
   await page.waitForTimeout(250);
   const pendant = await compteDe(THIRD);
-  const presséPendant = await presseDe(THIRD);
+  const pressedDuring = await presseDe(THIRD);
   check(
     avant === '4' && pendant === '5',
     say(`le compte bouge À L'ÉCRAN avant la réponse réseau — « ${avant} » → « ${pendant} » pendant que la requête est en vol`),
   );
-  check(presséPendant === 'true', say(`et le cœur est annoncé PRESSÉ dans le même temps — aria-pressed=${presséPendant}`));
+  check(pressedDuring === 'true', say(`et le cœur est annoncé PRESSÉ dans le même temps — aria-pressed=${pressedDuring}`));
   await page.waitForTimeout(1300);
   const apresServi = await compteDe(THIRD);
   check(
@@ -637,7 +637,7 @@ async function runScheme({ browser, base, scheme, check }) {
   await page.click(`[data-comment-row="${OTHER}"] [data-comment-gesture="like"]`);
   await page.waitForSelector(`[data-comment-row="${OTHER}"] [data-comment-gesture-error]`);
   const apresRefus = await compteDe(OTHER);
-  const presséApres = await presseDe(OTHER);
+  const pressedAfter = await presseDe(OTHER);
   /* LE GESTE A BIEN EU LIEU — sans ce constat, « le compte est revenu à sa
      valeur » serait vert sur un bouton qui n'a RIEN fait : les deux lectures
      sont alors égales pour la pire des raisons. La moitié qui mord est
@@ -650,7 +650,7 @@ async function runScheme({ browser, base, scheme, check }) {
     apresRefus === avantRefus && avantRefus !== '',
     say(`le refus REMET le compte à sa valeur EXACTE — « ${avantRefus} » puis « ${apresRefus} »`),
   );
-  check(presséApres === 'false', say(`et le cœur redevient vide — aria-pressed=${presséApres}`));
+  check(pressedAfter === 'false', say(`et le cœur redevient vide — aria-pressed=${pressedAfter}`));
 
   await auRepos(page);
   const alerte = await page.$eval(`[data-comment-row="${OTHER}"] [data-comment-gesture-error]`, (el) => ({

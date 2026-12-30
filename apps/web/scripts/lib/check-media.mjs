@@ -904,16 +904,16 @@ export async function checkThreadMedia({ browser, BASE, expect, setScheme, AA_TH
   const pieceMasquee = await rowOf('media-10').evaluate((el) => ({
     img: [...el.querySelectorAll('img')].filter((n) => n.closest('.avatar-root') === null).length,
     audio: [...el.querySelectorAll('audio')].filter((n) => n.closest('.avatar-root') === null).length,
-    substitut: el.querySelector('[data-protected-attachment="hidden"]') !== null,
+    surrogate: el.querySelector('[data-protected-attachment="hidden"]') !== null,
     // La rangée n'est PAS voilée au niveau message : la marque de #6184 doit
     // être absente, sinon le témoin mesurerait la mauvaise loi.
     voileDuMessage: el.querySelector('[data-protected]') !== null,
   }));
   expect(
-    pieceMasquee.img === 0 && pieceMasquee.audio === 0 && pieceMasquee.substitut && !pieceMasquee.voileDuMessage,
+    pieceMasquee.img === 0 && pieceMasquee.audio === 0 && pieceMasquee.surrogate && !pieceMasquee.voileDuMessage,
     `[${skin}/${scheme}] media-10 : la PIÈCE déclarée protégée ne rend aucun média et porte son substitut, ` +
       `sur un message qui n'est PAS voilé (img=${pieceMasquee.img} audio=${pieceMasquee.audio} ` +
-      `substitut=${pieceMasquee.substitut} voileDuMessage=${pieceMasquee.voileDuMessage})`,
+      `surrogate=${pieceMasquee.surrogate} voileDuMessage=${pieceMasquee.voileDuMessage})`,
   );
 
   //     ET LE SECOND CONTRÔLE, celui qui distingue « RETENU » de « PAS ENCORE

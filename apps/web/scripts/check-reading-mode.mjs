@@ -86,7 +86,7 @@ import { checkOwnRowRail } from './lib/check-own-row-rail.mjs';
    dix heures. La raison du choix de `setFixedTime` — et pas de `clock.install`,
    qui figerait la scène et rendrait l'élection inatteignable — est écrite au
    site unique. */
-import { pageÀInstantFigé } from './lib/instant.mjs';
+import { pageAtFrozenInstant } from './lib/instant.mjs';
 import { checkLivingSummary } from './lib/check-summary.mjs';
 import { checkEligibleRiverRow } from './lib/check-river-menu.mjs';
 import { checkModeChoice } from './lib/check-mode-choice.mjs';
@@ -299,7 +299,7 @@ const noRowCarriesContinuousPerspective = (page) =>
 {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'fr-FR' });
   await setScheme(context, 'dark');
-  const page = await pageÀInstantFigé(context);
+  const page = await pageAtFrozenInstant(context);
   await page.goto(`${BASE}/c/c-deploiement`, { waitUntil: 'load' });
   await page.waitForSelector('main li');
   await page.waitForTimeout(400);
@@ -436,7 +436,7 @@ const noRowCarriesContinuousPerspective = (page) =>
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'fr-FR' });
   await setScheme(context, 'dark');
   await preferFocal(context);
-  const page = await pageÀInstantFigé(context);
+  const page = await pageAtFrozenInstant(context);
   await page.goto(`${BASE}/c/c-salon-riviere`, { waitUntil: 'load' });
   await page.waitForSelector('main li');
   await page.waitForTimeout(400);
@@ -882,7 +882,7 @@ const noRowCarriesContinuousPerspective = (page) =>
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'fr-FR' });
   await setScheme(context, 'dark');
   await preferFocal(context);
-  const page = await pageÀInstantFigé(context);
+  const page = await pageAtFrozenInstant(context);
   await page.goto(`${BASE}/c/c-salon-riviere`, { waitUntil: 'load' });
   await page.waitForSelector('main li');
   await page.waitForTimeout(400);
@@ -952,7 +952,7 @@ const noRowCarriesContinuousPerspective = (page) =>
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'fr-FR' });
   await setScheme(context, 'light');
   await preferFocal(context);
-  const page = await pageÀInstantFigé(context);
+  const page = await pageAtFrozenInstant(context);
   await page.goto(`${BASE}/c/c-deploiement`, { waitUntil: 'load' });
   await page.waitForSelector('main li');
   await page.waitForTimeout(400);
@@ -985,7 +985,7 @@ const noRowCarriesContinuousPerspective = (page) =>
   const context = await browser.newContext({ viewport: { width: 320, height: 780 }, locale: 'fr-FR' });
   await setScheme(context, 'dark');
   await preferFocal(context);
-  const page = await pageÀInstantFigé(context);
+  const page = await pageAtFrozenInstant(context);
   await page.goto(`${BASE}/c/c-deploiement`, { waitUntil: 'load' });
   await page.waitForSelector('main li');
   await page.waitForTimeout(400);
@@ -1017,7 +1017,7 @@ const noRowCarriesContinuousPerspective = (page) =>
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', locale: 'fr-FR' });
   await setScheme(context, 'dark');
   await preferFocal(context);
-  const page = await pageÀInstantFigé(context);
+  const page = await pageAtFrozenInstant(context);
   await page.goto(`${BASE}/c/c-deploiement`, { waitUntil: 'load' });
   await page.waitForSelector('main li');
   await page.waitForTimeout(400);
