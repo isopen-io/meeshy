@@ -1,5 +1,6 @@
 import XCTest
 import CryptoKit
+import UIKit
 @testable import Meeshy
 
 /// **Le PIN d'une conversation résiste à la force brute** (#11388, audit
@@ -22,7 +23,8 @@ final class ConversationPinHardeningTests: XCTestCase {
     private func makeSUT(
         vault: InMemoryConversationLockVault = InMemoryConversationLockVault(),
         biometrics: StubBiometricUnlocker = StubBiometricUnlocker(),
-        clock: PinLockClock? = nil
+        clock: PinLockClock? = nil,
+        keptAccounts: Set<String> = []
     ) -> (sut: ConversationLockManager, vault: InMemoryConversationLockVault, clock: PinLockClock) {
         let clock = clock ?? PinLockClock(now: start)
         let sut = ConversationLockManager(
@@ -30,7 +32,9 @@ final class ConversationPinHardeningTests: XCTestCase {
             defaults: UserDefaults(suiteName: "pin-hardening-\(UUID().uuidString)")!,
             biometrics: biometrics,
             iterations: 1_000,
-            now: { clock.now }
+            now: { clock.now },
+            hasKernel: { true },
+            keptAccountIds: { keptAccounts }
         )
         return (sut, vault, clock)
     }
@@ -322,6 +326,83 @@ final class ConversationPinHardeningTests: XCTestCase {
         XCTAssertFalse(sut.biometricUnlockEnabled)
         XCTAssertFalse(sut.masterPinConfigured)
     }
+
+    // MARK: - #20761 : quitter un compte gardé ne lève rien
+
+    /// « Changer de compte », puis toucher le compte resté connecté : il se rouvre sans mot de passe. Ses verrous, son PIN
+    /// maître, ses chats rangés dans le Kernel et son code de recherche l'attendent.
+    func test_sessionDidExit_whileAnAccountIsKept_keepsEveryProtection() {
+        let (sut, _, _) = makeSUT(keptAccounts: ["alice"])
+        sut.setMasterPin("123456")
+        sut.setLock(conversationId: conversationId, pin: "4321")
+        sut.moveToKernel(conversationId)
+        XCTAssertTrue(sut.setProtectedCode("les framboises"))
+
+        sut.sessionDidExit()
+
+        XCTAssertTrue(sut.isLocked(conversationId))
+        XCTAssertTrue(sut.isInKernel(conversationId))
+        XCTAssertTrue(sut.masterPinConfigured)
+        XCTAssertTrue(sut.isProtectedCode("les framboises"))
+    }
+
+    /// Une ouverture accordée avant la sortie ne sert pas à la session suivante.
+    func test_sessionDidExit_whileAnAccountIsKept_dropsAGrantedOpening() {
+        let (sut, _, _) = makeSUT(keptAccounts: ["alice"])
+        sut.setLock(conversationId: conversationId, pin: "4321")
+        XCTAssertEqual(sut.attemptLock(conversationId: conversationId, pin: "4321"), .granted)
+
+        sut.sessionDidExit()
+
+        XCTAssertFalse(sut.admitsOpening(conversationId))
+    }
+
+    /// Plus aucune session gardée sur l'appareil : rien ne reste au coffre.
+    func test_sessionDidExit_onceNoAccountIsKept_wipesTheVault() {
+        let (sut, vault, _) = makeSUT()
+        sut.setMasterPin("123456")
+        sut.setLock(conversationId: conversationId, pin: "4321")
+
+        sut.sessionDidExit()
+
+        XCTAssertFalse(sut.isLocked(conversationId))
+        XCTAssertFalse(sut.masterPinConfigured)
+        XCTAssertTrue(vault.items.isEmpty, "restes : \(vault.items.keys.sorted())")
+    }
+
+    /// Un trousseau muet, ou qui répond « rien » scellé, ne dit pas « aucun compte gardé » : rien ne s'efface, et la
+    /// question se repose quand il répond.
+    func test_sessionDidExit_whileTheVaultIsMute_decidesOnceItAnswers() async throws {
+        let cases = [(Set(["alice"]), true, false), (Set<String>(), false, false), (Set(["alice"]), true, true)]
+        for (kept, staysLocked, answersNothing) in cases {
+            let vault = InMemoryConversationLockVault(), center = NotificationCenter()
+            vault.answersNotFoundWhileSealed = answersNothing
+            let sut = ConversationLockManager(
+                vault: vault, defaults: UserDefaults(suiteName: "pin-hardening-\(UUID().uuidString)")!,
+                biometrics: StubBiometricUnlocker(), iterations: 1_000,
+                isProtectedDataAvailable: { !(vault.sealed && answersNothing) }, hasKernel: { true },
+                notificationCenter: center, keptAccountIds: { vault.sealed ? [] : kept }
+            )
+            sut.setLock(conversationId: conversationId, pin: "4321")
+
+            vault.sealed = true
+            sut.sessionDidExit()
+            XCTAssertTrue(sut.isLocked(conversationId))
+
+            vault.sealed = false
+            center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+            for _ in 0..<20 where sut.isLocked(conversationId) != staysLocked { try await Task.sleep(for: .milliseconds(20)) }
+            try await Task.sleep(for: .milliseconds(50))
+            XCTAssertEqual(sut.isLocked(conversationId), staysLocked)
+        }
+    }
+
+    /// Un second compte ajouté puis déconnecté n'emporte rien : le premier se rouvre toujours sans mot de passe.
+    func test_exitRule_wipesOnlyOnceNoAccountIsKept() {
+        XCTAssertTrue(ConversationLockExitRule.wipesLocks(keptAccountIds: []))
+        XCTAssertFalse(ConversationLockExitRule.wipesLocks(keptAccountIds: ["alice"]))
+        XCTAssertFalse(ConversationLockExitRule.wipesLocks(keptAccountIds: ["alice", "carol"]))
+    }
 }
 
 // MARK: - Doublures
@@ -343,8 +424,8 @@ final class InMemoryConversationLockVault: ConversationLockVault {
     /// `true` : l'effacement en bloc échoue (erreur du système) alors que
     /// les écritures passent.
     var refusesDeleteAll = false
-    /// `true` : scellé, le trousseau répond « aucun élément » à l'effacement
-    /// en bloc au lieu de le refuser — sans rien effacer.
+    /// `true` : scellé, le trousseau répond « aucun élément » au lieu de se
+    /// taire ou de refuser l'effacement en bloc — sans rien effacer.
     var answersNotFoundWhileSealed = false
 
     init(items: [String: String] = [:]) {
@@ -352,7 +433,8 @@ final class InMemoryConversationLockVault: ConversationLockVault {
     }
 
     func accounts() -> [String]? {
-        enumerable && !sealed ? Array(items.keys) : nil
+        guard !sealed else { return answersNotFoundWhileSealed ? [] : nil }
+        return enumerable ? Array(items.keys) : nil
     }
 
     func read(_ key: String) -> String? {

@@ -238,7 +238,7 @@ final class WidgetDataManager: NotificationWidgetSink {
         contentLocks: @escaping @MainActor () -> Set<String>? = {
             ConversationLockManager.shared.readContentLockedIds
         },
-        kernelChats: @escaping @MainActor () -> Set<String> = { ConversationLockManager.shared.kernelConversationIds },
+        kernelChats: @escaping @MainActor () -> Set<String> = { ConversationLockManager.shared.possibleKernelConversationIds },
         contentLockChanges: NotificationCenter = .default
     ) {
         self.contentLocksProvider = contentLocks

@@ -477,8 +477,7 @@ struct DetachedWindowView: View {
         .meeshySocialChrome(status: statusViewModel, story: storyViewModel, storyViewer: storyViewerCoordinator)
         .modifier(DetachedWindowSheets(router: router, storyViewModel: storyViewModel, statusViewModel: statusViewModel,
                                        conversationViewModel: conversationVMOwner.viewModel,
-                                       storyViewerCoordinator: storyViewerCoordinator,
-                                       windowConversationId: windowConversationId))
+                                       storyViewerCoordinator: storyViewerCoordinator))
         .modifier(StoryReaderCover(
             request: $storyViewerCoordinator.pendingRequest,
             storyViewModel: storyViewModel,
@@ -585,7 +584,7 @@ struct DetachedWindowView: View {
                 landsOnMessage: router.landsOnMessage(in: conversation.id)
             )
             .reportsConversationViewing(BloodConversationDirectory.shared.noting(conversation))
-            .id(conversation.id).avatarPersonIn(conversation: conversation)
+            .id(conversation.id).avatarPersonIn(conversation: conversation).modifier(ProtectedThreadCover(conversationId: conversation.id))
         } else if let conversation, door.access == .code {
             DetachedConversationLockedView { askCode(for: conversation) }
         } else if conversationUnavailable {
@@ -593,11 +592,6 @@ struct DetachedWindowView: View {
         } else {
             ProgressView()
         }
-    }
-
-    private var windowConversationId: String? {
-        guard case .conversation(let id)? = content ?? draggedContent else { return nil }
-        return id
     }
 
     /// Le titre que montrent le sélecteur d'apps et la barre du Mac : le nom suit le fil, il ne le précède pas.
@@ -692,11 +686,10 @@ struct DetachedWindowSheets: ViewModifier {
     let statusViewModel: StatusViewModel
     let conversationViewModel: ConversationListViewModel
     let storyViewerCoordinator: StoryViewerCoordinator
-    let windowConversationId: String?
 
     func body(content: Content) -> some View {
         content
-            .modifier(ConversationLockGateLayer(router: router, unnamedConversationId: windowConversationId))
+            .modifier(ConversationLockGateLayer(router: router))
             .profileCover(item: $router.deepLinkProfileUser) { user in
                 UserProfileSheet(
                     user: user,
