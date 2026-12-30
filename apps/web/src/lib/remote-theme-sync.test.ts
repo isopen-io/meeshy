@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 
+import { stubGlobal } from '@/test-support/global-patch';
+
 import type { ThemeMode } from './api/app-preferences';
 import { createSessionStore, type SessionStorage } from './api/session';
 import { SCHEME_KEY } from './inline-scheme-bootstrap.js';
@@ -37,10 +39,8 @@ const environmentOf = (systemLight: boolean): ThemeEnvironment => {
   const classes = new Set<string>();
   const stored = new Map<string, string>();
   const writes: string[] = [];
-  const scope = globalThis as { window?: unknown; document?: unknown; localStorage?: unknown };
-  const saved = { window: scope.window, document: scope.document, localStorage: scope.localStorage };
-  scope.window = { matchMedia: () => ({ matches: systemLight }) };
-  scope.document = {
+  const restoreWindow = stubGlobal(globalThis, 'window', { matchMedia: () => ({ matches: systemLight }) });
+  const restoreDocument = stubGlobal(globalThis, 'document', {
     documentElement: {
       classList: {
         contains: (name: string) => classes.has(name),
@@ -53,8 +53,8 @@ const environmentOf = (systemLight: boolean): ThemeEnvironment => {
       },
     },
     querySelectorAll: () => [],
-  };
-  scope.localStorage = {
+  });
+  const restoreStorage = stubGlobal(globalThis, 'localStorage', {
     getItem: (key: string) => stored.get(key) ?? null,
     setItem: (key: string, value: string) => {
       writes.push(`set:${key}`);
@@ -64,15 +64,15 @@ const environmentOf = (systemLight: boolean): ThemeEnvironment => {
       writes.push(`remove:${key}`);
       stored.delete(key);
     },
-  };
+  });
   return {
     classes,
     stored,
     writes,
     restore: () => {
-      scope.window = saved.window;
-      scope.document = saved.document;
-      scope.localStorage = saved.localStorage;
+      restoreStorage();
+      restoreDocument();
+      restoreWindow();
     },
   };
 };

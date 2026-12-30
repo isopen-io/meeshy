@@ -1,13 +1,16 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 
+import { stubGlobal } from '@/test-support/global-patch';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { leaveToOriginOnceClosed } from './header-back';
 import { layerEntryState } from './layer-entry';
 
+let restoreNavigation: () => void = () => undefined;
 const canGoBack = (value: boolean): void => {
-  Object.defineProperty(window, 'navigation', { configurable: true, value: { canGoBack: value } });
+  restoreNavigation = stubGlobal(window, 'navigation', { canGoBack: value });
 };
+afterEach(() => restoreNavigation());
 
 beforeAll(() => ensureHappyDomRegistered({ url: 'http://localhost/links/share/a' }));
 afterAll(releaseHappyDomIfRegistered);

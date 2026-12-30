@@ -11,10 +11,13 @@ import { appQueryClient } from '@/lib/api/query-client';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { appProfileEditQueue } from '@/lib/api/app-profile-edit-queue';
 import { sessionStore } from '@/lib/api/session';
+import { isolateSessionStore } from '@/test-support/session-isolation';
 import { gamePrefs } from '@/lib/game/preferences';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import ProfileScreen from './profile';
+
+isolateSessionStore();
 
 /**
  * **SA PROPRE FICHE, MÊMES RÈGLES** (#10092) — `/me` : les statistiques en
