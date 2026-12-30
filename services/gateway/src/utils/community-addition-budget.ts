@@ -232,6 +232,7 @@ export async function spendCommunityAdditionByActorUndoable(
 }
 
 const canonique = (id: string) => id.trim().toLowerCase();
+export const isAmong = (ids: readonly string[], id: string): boolean => ids.some((other) => canonique(other) === canonique(id));
 
 type DebitCible = { readonly verdict: CommunityAdditionVerdict; rendre(): Promise<void> };
 
@@ -294,8 +295,8 @@ export async function spendCommunityAdditionOfTargets(
   return (await spendCommunityAdditionOfTargetsUndoable(fastify, targetIds, actorId)).verdict;
 }
 
-/** Un débit accepté que le geste peut encore RENDRE s'il n'écrit rien (#20740). */
-export type UndoableCommunityAddition = { readonly verdict: CommunityAdditionVerdict; rendre(): Promise<void> };
+/** Un débit accepté que le geste peut encore RENDRE s'il n'écrit rien (#20740) ; `entered` nomme ceux qui sont entrés, et restent payés (#20705). */
+export type UndoableCommunityAddition = { readonly verdict: CommunityAdditionVerdict; rendre(entered?: readonly string[]): Promise<void> };
 
 /**
  * `spendCommunityAdditionOfTargets`, dont le débit accepté se REND quand
@@ -319,8 +320,8 @@ export async function spendCommunityAdditionOfTargetsUndoable(
   }
   return {
     verdict: { allowed: true, retryAfter: 0 },
-    rendre: async () => {
-      await Promise.all(pris.map((p) => p.rendre()));
+    rendre: async (entered = []) => {
+      await Promise.all(pris.flatMap((p, index) => (isAmong(entered, targetIds[index]) ? [] : [p.rendre()])));
     },
   };
 }

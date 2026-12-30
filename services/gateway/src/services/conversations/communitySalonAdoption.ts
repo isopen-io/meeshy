@@ -6,7 +6,8 @@ import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import { scheduleCommunityAddedAnnouncement } from '../notifications/community-added';
 import type { CommunityMemberAnnounce } from '../community-member-broadcast';
 import { ADDABLE_ACCOUNT_WHERE } from '../relations/usableAccount';
-import type { CommunityAdditionVerdict } from '../../utils/community-addition-budget';
+import { entriesWrittenBefore } from '../community-member-entry';
+import type { CommunityAdditionVerdict, UndoableCommunityAddition } from '../../utils/community-addition-budget';
 
 const logger = enhancedLogger.child({ module: 'CommunitySalonAdoption' });
 
@@ -103,7 +104,7 @@ export type SalonOccupantAdmission =
  */
 export type SalonOccupantBudget = (
   entrants: readonly string[],
-) => Promise<CommunityAdditionVerdict & { readonly saturated?: readonly string[]; rendre?(): Promise<void> }>;
+) => Promise<CommunityAdditionVerdict & { readonly saturated?: readonly string[]; readonly rendre?: UndoableCommunityAddition['rendre'] }>;
 
 const ALLOWED: CommunityAdditionVerdict = { allowed: true, retryAfter: 0 };
 const SILENT: CommunityMemberAnnounce = () => undefined;
@@ -149,6 +150,11 @@ export async function admitSalonOccupantsUnderBudget(
   const saturated = new Set(verdict.saturated ?? []);
   const admitted = candidates.filter((userId) => !saturated.has(userId));
   if (admitted.length === 0) return { kind: 'admitted', outsiders: [...former, ...strangers] };
+  // #18052 — qui entre l'apprend, au nom du créateur dont l'autorité l'a fait entrer.
+  const tellEntered = (recipientIds: readonly string[]): void => {
+    if (request.quiet || recipientIds.length === 0) return;
+    scheduleCommunityAddedAnnouncement(prisma, { communityId: request.communityId, actorId: request.createdBy, recipientIds });
+  };
   try {
     await applyCommunityAdmission(prisma, request.communityId, {
       kind: 'admitted',
@@ -156,14 +162,13 @@ export async function admitSalonOccupantsUnderBudget(
       creations: admitted.map((userId) => ({ userId, role: 'member' as const, via: 'invited' as const })),
     }, request.quiet ? SILENT : announce);
   } catch (error) {
-    // #20705 — rien n'est entré : le débit se rend, sinon l'essai suivant trouverait ces personnes saturées.
-    await verdict.rendre?.().catch(() => undefined);
+    // #20705 — le débit de qui n'est pas entré se rend, sinon l'essai suivant trouverait ces personnes saturées.
+    const entered = entriesWrittenBefore(error);
+    await verdict.rendre?.(entered).catch(() => undefined);
+    tellEntered(entered);
     throw error;
   }
-  // #18052 — qui entre l'apprend, au nom du créateur dont l'autorité l'a fait entrer.
-  if (!request.quiet) {
-    scheduleCommunityAddedAnnouncement(prisma, { communityId: request.communityId, actorId: request.createdBy, recipientIds: admitted });
-  }
+  tellEntered(admitted);
   return { kind: 'admitted', admitted, outsiders: [...former, ...strangers.filter((userId) => !admitted.includes(userId))] };
 }
 
@@ -246,14 +251,14 @@ export async function closeSalonsAfterSwitch(
     readonly spend?: SalonOccupantBudget;
   },
 ): Promise<void> {
-  const late = await admitSalonOccupantsUnderBudget(deps.prisma, request, deps.announce, request.spend ?? (async () => ALLOWED))
+  const late: SalonOccupantAdmission = await admitSalonOccupantsUnderBudget(deps.prisma, request, deps.announce, request.spend ?? (async () => ALLOWED))
     .catch((error: unknown) => {
       logger.error('Late salon admission failed', { communityId: request.communityId, error });
-      return null;
+      return { kind: 'admitted', admitted: entriesWrittenBefore(error), outsiders: [] };
     });
   // #20705 — un occupant saturé à la première passe, admis à la seconde (son seau s'est rouvert), reste.
-  const admittedLate = new Set(late?.kind === 'admitted' ? late.admitted ?? [] : []);
-  const userIds = [...new Set([...request.outsiders, ...(late?.outsiders ?? [])])].filter((userId) => !admittedLate.has(userId));
+  const admittedLate = new Set(late.kind === 'admitted' ? late.admitted ?? [] : []);
+  const userIds = [...new Set([...request.outsiders, ...late.outsiders])].filter((userId) => !admittedLate.has(userId));
   if (userIds.length === 0) return;
   await exitSalonOutsiders(deps, { communityId: request.communityId, userIds, now: request.now });
 }

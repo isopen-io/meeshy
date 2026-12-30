@@ -32,6 +32,7 @@ import { sendSuccess, sendError, sendForbidden, sendNotFound, sendInternalError 
 import { refuserCommeIntrouvable } from './utils/access-control';
 import { applyCommunityAdmission, planCommunityAdmission } from '../../services/conversations/communityMembershipSync';
 import { givenBackOnFailure, spendCommunitySalonAdmissionUndoable } from '../../services/conversations/communitySalonAdmissionBudget';
+import { entriesWrittenBefore } from '../../services/community-member-entry';
 import { communityAdditionTooManySchema, refuseCommunityAddition } from '../../utils/community-addition-budget';
 import { communityMemberAnnouncerFrom } from '../../services/community-member-broadcast';
 import { viewerFromRequest } from '../users/presence-gate';
@@ -240,7 +241,7 @@ export function registerCreateConversationRoute(
         const spend = communityAdmission ? await spendCommunitySalonAdmissionUndoable(fastify, userId, communityAdmission) : null;
         if (spend && !spend.verdict.allowed) return answered(refuseCommunityAddition(reply, spend.verdict));
         if (communityAdmission?.kind === 'refused') return answered(sendNotFound(reply, 'User to invite not found'));
-        const giveBack = async () => { await spend?.rendre().catch(() => undefined); };
+        const giveBack = async (entered: readonly string[] = []) => { await spend?.rendre(entered).catch(() => undefined); };
         let written = false;
         try {
           // Block enforcement applies to DIRECT conversations only (group / community /
@@ -365,6 +366,7 @@ export function registerCreateConversationRoute(
 
           async function finish() {
             let admissionWritten = false;
+            let entered: readonly string[] = [];
             const failures: unknown[] = [];
             try {
               if (type === 'direct' && uniqueParticipantIds.length === 1) await nommerDepuisLeCarnet(fastify, { conversationId: conversation.id, userA: userId, userB: uniqueParticipantIds[0], notYetVisibleTo: [uniqueParticipantIds[0]] });
@@ -394,7 +396,7 @@ export function registerCreateConversationRoute(
               if (communityId && communityAdmission?.kind === 'admitted') {
                 // Un échec se dit À LA FIN : la conversation existe, son annonce part, et le rejeu refait l'entrée.
                 await applyCommunityAdmission(prisma, communityId, communityAdmission, communityMemberAnnouncerFrom(fastify))
-                  .then(() => { admissionWritten = true; }, (error: unknown) => { failures.push(error); });
+                  .then(() => { admissionWritten = true; }, (error: unknown) => { entered = entriesWrittenBefore(error); failures.push(error); });
               }
 
               const displayTitle = createdConversationTitle({ ...conversation, type }, userId);
@@ -496,7 +498,7 @@ export function registerCreateConversationRoute(
                 participants: withoutRequestColumns(conversation.participants),
                 title: displayTitle
               };
-            } finally { if (!admissionWritten) await giveBack(); }
+            } finally { if (!admissionWritten) await giveBack(entered); }
           }
         } finally { if (!written) await giveBack(); }
       };

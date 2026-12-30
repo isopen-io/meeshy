@@ -380,6 +380,31 @@ describe('closeSalonsAfterSwitch — la bascule écrite, rattraper puis faire so
     expect([...exitCommunitySalonsOf.mock.calls[0][1].userIds].sort()).toEqual([ANCIEN, OCCUPANT].sort());
   });
 
+  // #20705 — l'écriture s'arrête au milieu : qui est entré est membre, prévenu, payé, et ne sort pas.
+  it('la seconde passe interrompue à MOITIÉ : qui est entré reste, est prévenu, et seul le débit des autres se rend', async () => {
+    const prisma = prismaDouble({
+      occupations: [
+        { conversationId: SALON_A, userId: OCCUPANT },
+        { conversationId: SALON_B, userId: ANCIEN },
+      ],
+    });
+    prisma.communityMember.createMany.mockRejectedValue(Object.assign(new Error('doublon'), { code: 'P2002' }));
+    (prisma.communityMember as any).create = jest.fn<any>(async (args: any) => {
+      if (args.data.userId === ANCIEN) throw new Error('panne');
+      return args.data;
+    });
+    const rendre = jest.fn<any>(async () => undefined);
+
+    await closeSalonsAfterSwitch({ prisma: prisma as never, socketIOHandler: null, announce: NO_ANNOUNCE }, {
+      communityId: COMMUNITY, createdBy: CREATEUR, outsiders: [OCCUPANT, ANCIEN], now: NOW,
+      spend: async () => ({ allowed: true, retryAfter: 0, saturated: [], rendre }),
+    });
+
+    expect(rendre).toHaveBeenCalledWith([OCCUPANT]);
+    expect((scheduleCommunityAddedAnnouncement as jest.Mock).mock.calls.flatMap((c: any) => c[1].recipientIds)).toEqual([OCCUPANT]);
+    expect(exitCommunitySalonsOf.mock.calls[0][1].userIds).toEqual([ANCIEN]);
+  });
+
   // #20705 — une cible au quota plein n'arrête pas la seconde passe : elle n'entre pas et sort.
   it("la seconde passe : une cible saturée n'entre pas, n'est pas prévenue, et sort ; les autres entrent", async () => {
     const prisma = prismaDouble({

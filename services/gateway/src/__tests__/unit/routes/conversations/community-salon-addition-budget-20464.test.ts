@@ -339,6 +339,23 @@ describe('#20464 — POST /conversations dans une communauté débite le budget 
     expect(b.prisma.communityMember.createMany).toHaveBeenCalledTimes(COMMUNITY_ADDITION_BUDGET.targetPerDay + 1);
   });
 
+  it('#20705 — une admission interrompue à MOITIÉ ne rend que ceux qui ne sont pas entrés', async () => {
+    const b = banc();
+    const moi = acteur(5000);
+    const [entre, reste] = [personne(5001), personne(5002)];
+    b.prisma.communityMember.createMany.mockRejectedValue(Object.assign(new Error('doublon'), { code: 'P2002' }));
+    b.prisma.communityMember.create.mockImplementation(async (args: any) => {
+      if (args.data.userId === reste) throw new Error('panne');
+      return args.data;
+    });
+    for (let i = 0; i < COMMUNITY_ADDITION_BUDGET.pairPerDay; i += 1) {
+      expect((await b.creer(moi, [entre, reste])).status).toBe(500);
+    }
+    b.prisma.communityMember.createMany.mockResolvedValue({ count: 1 });
+    expect((await b.creer(moi, [entre])).status).toBe(429);
+    expect((await b.creer(moi, [reste])).status).not.toBe(429);
+  });
+
   it('#20740 — un tête-à-tête vers un compte bloqué est une tentative non ajoutable : elle coûte à l’acteur, jamais à la paire', async () => {
     const b = banc();
     const moi = acteur(9);

@@ -43,6 +43,20 @@ type MemberPrisma = Pick<PrismaClient, 'communityMember'>;
 export const communityMemberId = ({ communityId, userId }: MemberPair): string =>
   createHash('sha256').update(`community-member:${communityId}:${userId}`).digest('hex').slice(0, 24);
 
+/**
+ * Les personnes déjà ENTRÉES quand une admission groupée a levé (#20705). Notées
+ * à côté de l'erreur, qui remonte elle-même : son code et son message servent
+ * aux portes. Sans ce reste, une panne au milieu du lot rendait le débit de tous.
+ */
+const enteredBeforeFailure = new WeakMap<object, readonly string[]>();
+
+export const entriesWrittenBefore = (error: unknown): readonly string[] =>
+  (typeof error === 'object' && error !== null ? enteredBeforeFailure.get(error) : undefined) ?? [];
+
+export function noteEntriesBefore(error: unknown, userIds: readonly string[]): void {
+  if (typeof error === 'object' && error !== null && userIds.length > 0) enteredBeforeFailure.set(error, userIds);
+}
+
 type MemberWrite = { readonly member: MemberRow; readonly entered: boolean };
 
 const errorCode = (error: unknown): unknown => (error as { readonly code?: unknown } | null)?.code;
@@ -125,8 +139,9 @@ export async function createMemberRows<Entrant extends { readonly userId: string
     const entered: Entrant[] = [];
     for (const entrant of entrants) {
       const written = await prisma.communityMember.create({ data: rowOf(entrant) }).then(() => true, (refusal: unknown) => {
-        if (!isMemberAlreadyWritten(refusal)) throw refusal;
-        return false;
+        if (isMemberAlreadyWritten(refusal)) return false;
+        noteEntriesBefore(refusal, entered.map(({ userId }) => userId));
+        throw refusal;
       });
       if (written) entered.push(entrant);
     }

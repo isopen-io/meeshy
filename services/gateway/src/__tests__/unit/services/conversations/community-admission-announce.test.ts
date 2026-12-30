@@ -15,6 +15,7 @@ import {
   planCommunityAdmission,
   type CommunityAdmission,
 } from '../../../../services/conversations/communityMembershipSync';
+import { entriesWrittenBefore } from '../../../../services/community-member-entry';
 import {
   broadcastCommunityMemberChanges,
   communityMemberAnnouncer,
@@ -78,6 +79,29 @@ describe('applyCommunityAdmission — annonce ce qui a été ÉCRIT', () => {
       { kind: 'joined', communityId: COMMUNITY, userId: 'u-bob', role: 'member', via: 'invited' },
       { kind: 'joined', communityId: COMMUNITY, userId: 'u-carla', role: 'member', via: 'invited' },
     ]);
+  });
+
+  it('une écriture interrompue annonce qui est déjà entré, le dit à l’appelant, et laisse remonter SON erreur (#20705)', async () => {
+    const store = membershipStore([{ id: 'cm-old', userId: 'u-old', isActive: false, role: 'member' }]);
+    const failure = new Error('panne');
+    const prisma = {
+      ...store.prisma,
+      communityMember: {
+        ...store.prisma.communityMember,
+        createMany: async () => { throw Object.assign(new Error('doublon'), { code: 'P2002' }); },
+        create: async (args: { data: { userId: string } }) => { if (args.data.userId === 'u-carla') throw failure; return args.data; },
+      },
+    };
+    const invited = (userId: string) => ({ userId, role: 'member', via: 'invited' }) as const;
+    const { announced, announce } = announcements();
+
+    const error = await applyCommunityAdmission(prisma as never, COMMUNITY, {
+      kind: 'admitted', reactivations: [{ id: 'cm-old', ...invited('u-old') }], creations: [invited('u-bob'), invited('u-carla'), invited('u-dan')],
+    }, announce).catch((e: unknown) => e);
+
+    expect(error).toBe(failure);
+    expect(entriesWrittenBefore(error)).toEqual(['u-old', 'u-bob']);
+    expect(announced.map((change) => change.userId)).toEqual(['u-old', 'u-bob']);
   });
 
   it("un ancien membre réactivé s'annonce avec le rang ÉCRIT (member), jamais celui de sa ligne périmée", async () => {
