@@ -215,7 +215,33 @@ describe('#13933 — ce qui reste de l’ancienne loi', () => {
     expect(status).toBe(409);
     expect(store.friendRequests()).toHaveLength(0);
   });
+});
 
+describe('#14044 — le cran demandé part avec la notification et l’événement', () => {
+  it('POST CLOSE : les deux annonces reçoivent targetLevel CLOSE', async () => {
+    const { status, notifier } = await envoyer({ targetLevel: 'CLOSE' }, { liens: [lien('FRIEND', 'FRIEND')], jours: semaines(4) });
+
+    expect(status).toBe(201);
+    expect(notifier.createFriendRequestNotification).toHaveBeenCalledTimes(1);
+    expect(notifier.createFriendRequestNotification.mock.calls[0][0]).toMatchObject({
+      recipientUserId: AUTRE, requesterId: MOI, targetLevel: 'CLOSE',
+    });
+    expect(notifier.emitFriendRequestNew).toHaveBeenCalledTimes(1);
+    expect(notifier.emitFriendRequestNew.mock.calls[0][0]).toMatchObject({
+      receiverId: AUTRE, senderId: MOI, targetLevel: 'CLOSE',
+    });
+  });
+
+  it('POST sans niveau : les deux annonces reçoivent le défaut FRIEND', async () => {
+    const { status, notifier } = await envoyer({});
+
+    expect(status).toBe(201);
+    expect(notifier.createFriendRequestNotification.mock.calls[0][0]).toMatchObject({ targetLevel: 'FRIEND' });
+    expect(notifier.emitFriendRequestNew.mock.calls[0][0]).toMatchObject({ targetLevel: 'FRIEND' });
+  });
+});
+
+describe('#13933 — ce qui reste de l’ancienne loi (suite)', () => {
   it('un client sous le plancher de version reçoit 426 UPGRADE_REQUIRED, la demande n’est pas créée', async () => {
     process.env.MIN_APP_VERSION = '9.0.0';
     try {

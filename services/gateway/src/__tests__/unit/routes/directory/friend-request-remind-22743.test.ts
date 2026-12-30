@@ -99,6 +99,21 @@ describe('#22743 — relancer une demande en attente', () => {
     expect(ordre[0]).toBeLessThan(ordre[1]!);
   });
 
+  it('relance d’une ligne CLOSE : les deux annonces portent CLOSE (#14044)', async () => {
+    const app = await ouvrir({ demandes: [envoyee('pending', 30, { targetLevel: 'CLOSE' })] });
+
+    const { status } = await relancer(app);
+    await app.close();
+
+    expect(status).toBe(200);
+    expect(app.notifier.createFriendRequestNotification).toHaveBeenCalledWith(
+      expect.objectContaining({ recipientUserId: AUTRE, requesterId: MOI, friendRequestId: FR, targetLevel: 'CLOSE' }),
+    );
+    expect(app.notifier.emitFriendRequestNew).toHaveBeenCalledWith(
+      expect.objectContaining({ receiverId: AUTRE, senderId: MOI, friendRequestId: FR, targetLevel: 'CLOSE' }),
+    );
+  });
+
   it('relance 24 h pile après l’envoi, pas une minute avant', async () => {
     const tot = await ouvrir({ demandes: [envoyee('pending', FRIEND_REQUEST_REMIND_INTERVAL_HOURS - 1 / 60)] });
     const pile = await ouvrir({ demandes: [envoyee('pending', FRIEND_REQUEST_REMIND_INTERVAL_HOURS)] });

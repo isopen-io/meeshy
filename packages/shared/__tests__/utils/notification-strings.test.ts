@@ -40,6 +40,44 @@ describe('catalogue — complétude', () => {
   });
 });
 
+describe('contact.request par cran — #14044', () => {
+  const CRANS = ['acquaintance', 'friend', 'close', 'blood'] as const;
+  const levelKey = (prefix: 'contact.request' | 'contact.requestAction', cran: (typeof CRANS)[number]) =>
+    `${prefix}.${cran}` as typeof NOTIFICATION_STRING_KEYS[number];
+
+  it('les 8 clés de niveau sont dans le catalogue et non vides dans les 8 langues', () => {
+    for (const cran of CRANS) {
+      for (const prefix of ['contact.request', 'contact.requestAction'] as const) {
+        const key = levelKey(prefix, cran);
+        expect(NOTIFICATION_STRING_KEYS, key).toContain(key);
+        for (const lang of NOTIFICATION_LANGUAGES) {
+          expect(notificationString(lang, key).length, `${lang}/${key}`).toBeGreaterThan(0);
+        }
+      }
+    }
+  });
+
+  it('en fr et en en, chaque cran se dit différemment', () => {
+    for (const lang of ['fr', 'en'] as const) {
+      expect(new Set(CRANS.map((cran) => notificationString(lang, levelKey('contact.requestAction', cran))))).toHaveLength(4);
+      expect(new Set(CRANS.map((cran) => notificationString(lang, levelKey('contact.request', cran))))).toHaveLength(4);
+    }
+  });
+
+  it('buildNotificationDisplay nomme le cran : BLOOD dit Sang/Blood, CLOSE dit Proche', () => {
+    expect(buildNotificationDisplay('fr', { type: 'friend_request', actorName: 'Alice', targetLevel: 'BLOOD' }).title).toContain('Sang');
+    expect(buildNotificationDisplay('en', { type: 'friend_request', actorName: 'Alice', targetLevel: 'BLOOD' }).title).toContain('Blood');
+    expect(buildNotificationDisplay('fr', { type: 'friend_request', actorName: 'Alice', targetLevel: 'CLOSE' }).title).toContain('Proche');
+  });
+
+  it('sans niveau, le rendu reste générique ; un niveau illisible aussi', () => {
+    expect(buildNotificationDisplay('fr', { type: 'friend_request', actorName: 'Alice' }).title).toBe('Alice veut se connecter');
+    expect(buildNotificationDisplay('en', { type: 'friend_request', actorName: 'Alice' }).title).toBe('Alice wants to connect');
+    expect(buildNotificationDisplay('fr', { type: 'friend_request', actorName: 'Alice', targetLevel: 'ATOM' }).title).toBe('Alice veut se connecter');
+    expect(buildNotificationDisplay('en', { type: 'friend_request', actorName: 'Alice', targetLevel: 'ATOM' }).title).toBe('Alice wants to connect');
+  });
+});
+
 describe('notificationString — interpolation', () => {
   it('localise selon la langue', () => {
     expect(notificationString('en', 'mention')).toBe('mentioned you');
