@@ -18,12 +18,32 @@ class CircleProgressSummaryTest {
     ) = RelationLink(id, level, level, null, RelationProgress(activeWeeks, needed, missing), eligibleFor)
 
     @Test
-    fun `ce qui manque se dit d'abord, sans doublon, une nature inconnue se lit autre`() {
-        val summary = CircleProgressSummary.of(link(level = RelationLevel.ACQUAINTANCE, missing = listOf("audio", "audio", "call")))
+    fun `ce qui manque se dit d'abord, sans doublon, une nature inconnue se lit autre — seulement sous Connaissance`() {
+        val summary = CircleProgressSummary.of(link(level = RelationLevel.COMMUNITY, missing = listOf("audio", "audio", "call")))
 
         assertThat(summary).isEqualTo(
             CircleProgressSummary.Missing(listOf(CircleProgressSummary.MissingPiece.AUDIO, CircleProgressSummary.MissingPiece.OTHER)),
         )
+    }
+
+    @Test
+    fun `#14230 — dès Connaissance, missing ne se dit plus : la ligne passe à l'éligibilité, aux semaines, ou au silence`() {
+        assertThat(CircleProgressSummary.of(link(level = RelationLevel.ACQUAINTANCE, missing = listOf("audio"))))
+            .isEqualTo(CircleProgressSummary.Eligible(RelationLevel.FRIEND))
+        assertThat(CircleProgressSummary.of(link(level = RelationLevel.FRIEND, activeWeeks = 3, needed = 4, missing = listOf("audio"))))
+            .isEqualTo(CircleProgressSummary.Weeks(done = 3, needed = 4))
+        assertThat(
+            CircleProgressSummary.of(
+                link(level = RelationLevel.FRIEND, eligibleFor = RelationLevel.CLOSE, activeWeeks = 4, needed = 4, missing = listOf("audio")),
+            ),
+        ).isEqualTo(CircleProgressSummary.Eligible(RelationLevel.CLOSE))
+        assertThat(
+            CircleProgressSummary.of(
+                link(level = RelationLevel.CLOSE, eligibleFor = RelationLevel.BLOOD, activeWeeks = 12, needed = 12, missing = listOf("audio")),
+            ),
+        ).isEqualTo(CircleProgressSummary.Eligible(RelationLevel.BLOOD))
+        assertThat(CircleProgressSummary.of(link(level = RelationLevel.BLOOD, missing = listOf("audio"))))
+            .isEqualTo(CircleProgressSummary.Silent)
     }
 
     @Test

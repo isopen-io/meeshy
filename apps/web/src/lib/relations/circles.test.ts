@@ -91,15 +91,48 @@ describe('le cran proposé — la loi de demande, consommée', () => {
 });
 
 describe('ce que la ligne DIT de sa progression', () => {
-  test('ce qui MANQUE d’abord, sans doublon et dans l’ordre servi', () => {
-    expect(progressSummary(link({ effectiveLevel: 'ACQUAINTANCE', progress: { activeWeeks: 0, needed: null, missing: ['audio', 'message', 'audio'] } }), NOW)).toEqual({
+  test('ce qui MANQUE d’abord, sans doublon et dans l’ordre servi — seulement sous Connaissance', () => {
+    expect(progressSummary(link({ effectiveLevel: 'COMMUNITY', progress: { activeWeeks: 0, needed: null, missing: ['audio', 'message', 'audio'] } }), NOW)).toEqual({
       kind: 'missing',
       pieces: ['audio', 'message'],
     });
   });
 
-  test('une nature inconnue se dit « une interaction », jamais sa clé', () => {
-    expect(progressSummary(link({ progress: { activeWeeks: 0, needed: null, missing: ['hologram'] } }), NOW)).toEqual({ kind: 'missing', pieces: ['other'] });
+  test('une nature inconnue se dit « une interaction », jamais sa clé — seulement sous Connaissance', () => {
+    expect(progressSummary(link({ effectiveLevel: 'PUBLIC', progress: { activeWeeks: 0, needed: null, missing: ['hologram'] } }), NOW)).toEqual({ kind: 'missing', pieces: ['other'] });
+  });
+
+  test('#14230 — dès Connaissance, `missing` ne se dit plus : la ligne passe à ce qu’on peut demander', () => {
+    expect(progressSummary(link({ effectiveLevel: 'ACQUAINTANCE', progress: { activeWeeks: 0, needed: null, missing: ['audio'] } }), NOW)).toEqual({
+      kind: 'eligible',
+      target: 'FRIEND',
+    });
+  });
+
+  test('#14230 — un Ami listé ne promet pas « il manque un message audio » : la série se dit en semaines', () => {
+    expect(progressSummary(link({ effectiveLevel: 'FRIEND', progress: { activeWeeks: 3, needed: 4, missing: ['audio'] } }), NOW)).toEqual({
+      kind: 'weeks',
+      done: 3,
+      needed: 4,
+    });
+  });
+
+  test('#14230 — un Ami éligible au Proche ne promet pas un manque : l’éligibilité prime sur `missing`', () => {
+    expect(progressSummary(link({ effectiveLevel: 'FRIEND', eligibleFor: 'CLOSE', progress: { activeWeeks: 4, needed: 4, missing: ['audio'] } }), NOW)).toEqual({
+      kind: 'eligible',
+      target: 'CLOSE',
+    });
+  });
+
+  test('#14230 — un Proche éligible au Sang ne promet pas un manque : l’éligibilité prime sur `missing`', () => {
+    expect(progressSummary(link({ effectiveLevel: 'CLOSE', eligibleFor: 'BLOOD', progress: { activeWeeks: 12, needed: 12, missing: ['audio'] } }), NOW)).toEqual({
+      kind: 'eligible',
+      target: 'BLOOD',
+    });
+  });
+
+  test('#14230 — au sommet, `missing` ne dit rien', () => {
+    expect(progressSummary(link({ effectiveLevel: 'BLOOD', progress: { activeWeeks: 30, needed: null, missing: ['audio'] } }), NOW)).toEqual({ kind: 'none' });
   });
 
   test('puis ce qu’on PEUT demander', () => {

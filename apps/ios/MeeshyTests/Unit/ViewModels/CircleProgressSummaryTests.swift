@@ -22,13 +22,27 @@ final class CircleProgressSummaryTests: XCTestCase {
 
     func test_whatIsMissing_isSaidFirst() {
         XCTAssertEqual(
-            CircleProgressSummary.make(link(.acquaintance, missing: ["audio", "postView"])),
+            CircleProgressSummary.make(link(.community, missing: ["audio", "postView"])),
             .missing([.audio, .postView])
         )
     }
 
     func test_anUnknownMissingKey_isNotInvented() {
-        XCTAssertEqual(CircleProgressSummary.make(link(.friend, missing: ["teleport"])), .missing([.other]))
+        XCTAssertEqual(CircleProgressSummary.make(link(.community, missing: ["teleport"])), .missing([.other]))
+    }
+
+    func test_fromAcquaintanceOnwards_missingIsNotSaid() {
+        XCTAssertEqual(CircleProgressSummary.make(link(.acquaintance, missing: ["audio"])), .eligible(.friend))
+        XCTAssertEqual(CircleProgressSummary.make(link(.friend, weeks: 3, needed: 4, missing: ["audio"])), .weeks(done: 3, needed: 4))
+        XCTAssertEqual(
+            CircleProgressSummary.make(link(.friend, weeks: 4, needed: 4, missing: ["audio"], eligibleFor: .close)),
+            .eligible(.close)
+        )
+        XCTAssertEqual(
+            CircleProgressSummary.make(link(.close, weeks: 12, needed: 12, missing: ["audio"], eligibleFor: .blood)),
+            .eligible(.blood)
+        )
+        XCTAssertEqual(CircleProgressSummary.make(link(.blood, missing: ["audio"])), .none)
     }
 
     func test_anAvailableRung_saysTheTarget() {
