@@ -21,14 +21,16 @@ import me.meeshy.sdk.model.security.VaultCondition
  * that actually gate a conversation. Keys are the historical bare ones
  * (`master_pin`, `lock_<id>`), so an update keeps every PIN valid.
  *
- * Les chats rangés dans le Kernel suivent la même règle (`kernel_<id>`) : la clé dit le rangement, sa valeur ne se lit pas.
- * Un coffre qui cesse de s'énumérer garde la dernière liste connue au lieu de rendre tous les chats.
+ * Les chats rangés dans le Kernel suivent la même règle (`kernel_<id>`) : la clé dit le rangement, sa valeur quel compte
+ * l'a fait. Une valeur sans compte (rangée avant que le compte ne se retienne, ou abîmée) est à qui la lit. Un coffre qui
+ * cesse de s'énumérer garde la dernière liste connue au lieu de rendre tous les chats.
  *
  * The flows are seeded lazily: nothing opens the Keystore at construction.
  */
 class EncryptedConversationLockStore(
     private val store: SecureStore,
     private val kernelServed: StateFlow<Boolean> = MutableStateFlow(false),
+    private val account: OpenAccount = InMemoryOpenAccount(),
 ) : ConversationLockStore {
 
     private val writes = Any()
@@ -46,9 +48,8 @@ class EncryptedConversationLockStore(
     override val lockedConversationIdsFlow: StateFlow<Set<String>>
         get() = _lockedConversationIdsFlow.asStateFlow()
 
-    private val keptInKernel: MutableStateFlow<Set<String>> by lazy {
-        MutableStateFlow(listed(KERNEL_KEY_PREFIX).orEmpty())
-    }
+    /** Chat rangé, et les comptes de l'appareil qui le rangent ; vide : il est à qui le lit. */
+    private val keptInKernel: MutableStateFlow<Map<String, Set<String>>> by lazy { MutableStateFlow(keptNow().orEmpty()) }
 
     private val _masterPinConfigured: MutableStateFlow<Boolean> by lazy { MutableStateFlow(hasMasterPin()) }
     override val masterPinConfigured: StateFlow<Boolean>
@@ -63,10 +64,22 @@ class EncryptedConversationLockStore(
         get() = _asksProtectedCode.asStateFlow()
 
     override val shelter: ConversationShelter
-        get() = ConversationShelter.of(_lockedConversationIdsFlow.value, keptInKernel.value, kernelServed.value)
+        get() {
+            val kept = keptInKernel.value
+            return shelterOf(_lockedConversationIdsFlow.value, kept, kernelServed.value, if (kept.isEmpty()) null else account.id)
+        }
 
     override val shelterFlow: Flow<ConversationShelter>
-        get() = combine(_lockedConversationIdsFlow, keptInKernel, kernelServed, ConversationShelter::of).distinctUntilChanged()
+        get() = combine(_lockedConversationIdsFlow, keptInKernel, kernelServed, account.ids, ::shelterOf).distinctUntilChanged()
+
+    /** Personne de connecté ([reader] `null`) : tout chat rangé le reste, donc ne se nomme pas. */
+    private fun shelterOf(locked: Set<String>, kept: Map<String, Set<String>>, served: Boolean, reader: String?): ConversationShelter =
+        ConversationShelter.of(
+            locked = locked,
+            keptInKernel = kept.keys,
+            hasKernel = served,
+            keptByOthers = if (reader == null) emptySet() else kept.filterValues { it.isNotEmpty() && reader !in it }.keys,
+        )
 
     override fun shelterFor(conversationIds: Collection<String>): ConversationShelter {
         val listed = shelter
@@ -78,7 +91,7 @@ class EncryptedConversationLockStore(
     /** Un coffre qui ne s'ouvrait pas s'ouvre pendant le même lancement : sa liste refait foi, et tout ce qui la suit l'apprend. */
     private fun relist(): Boolean = synchronized(writes) {
         val locked = listed(LOCK_KEY_PREFIX) ?: return false
-        keptInKernel.value = listed(KERNEL_KEY_PREFIX).orEmpty()
+        keptInKernel.value = keptNow().orEmpty()
         _lockedConversationIdsFlow.value = locked
         _lockCount.value = locked.size
         _masterPinConfigured.value = hasMasterPin()
@@ -92,8 +105,14 @@ class EncryptedConversationLockStore(
         fun posed(prefix: String) = conversationIds.filterTo(mutableSetOf()) { store.read(prefix + it) != SecureRead.Absent }
         _lockedConversationIdsFlow.value += posed(LOCK_KEY_PREFIX)
         _lockCount.value = _lockedConversationIdsFlow.value.size
-        keptInKernel.value += posed(KERNEL_KEY_PREFIX)
+        keptInKernel.value += posed(KERNEL_KEY_PREFIX).associateWith(::keepersOf)
     }
+
+    private fun keptNow(): Map<String, Set<String>>? = listed(KERNEL_KEY_PREFIX)?.associateWith(::keepersOf)
+
+    private fun keepersOf(conversationId: String): Set<String> =
+        store.get(kernelKey(conversationId)).orEmpty().split(KEEPER_SEPARATOR)
+            .filterTo(mutableSetOf()) { it.isNotBlank() && it != KEPT_BY_NO_ONE }
 
     /** Un coffre perdu en entier ne ferme aucun chat (#19088) ; une entrée abîmée ne rend pas les autres. */
     private fun isOpen(): Boolean = store.read(LOCK_KEY_PREFIX) != SecureRead.Unreadable
@@ -105,7 +124,7 @@ class EncryptedConversationLockStore(
     /** [locked] et [kept] : ce que [change] fait à la dernière liste connue, quand le coffre ne s'énumère plus. */
     private fun writing(
         locked: (Set<String>) -> Set<String> = { it },
-        kept: (Set<String>) -> Set<String> = { it },
+        kept: (Map<String, Set<String>>) -> Map<String, Set<String>> = { it },
         change: () -> Unit,
     ) = synchronized(writes) {
         val before = _lockedConversationIdsFlow.value
@@ -113,7 +132,7 @@ class EncryptedConversationLockStore(
         change()
         _lockedConversationIdsFlow.value = listed(LOCK_KEY_PREFIX)?.also { isKnown = true } ?: locked(before)
         _lockCount.value = _lockedConversationIdsFlow.value.size
-        keptInKernel.value = listed(KERNEL_KEY_PREFIX) ?: kept(keptBefore)
+        keptInKernel.value = keptNow() ?: kept(keptBefore)
     }
 
     override fun hasMasterPin(): Boolean = store.get(MASTER_PIN_KEY) != null
@@ -173,13 +192,13 @@ class EncryptedConversationLockStore(
         store.remove(lockKey(conversationId))
     }
 
-    override fun removeAllLocks() = writing({ emptySet() }, { emptySet() }) {
-        (keptInKernel.value + listed(KERNEL_KEY_PREFIX).orEmpty()).forEach { store.remove(kernelKey(it)) }
+    override fun removeAllLocks() = writing({ emptySet() }, { emptyMap() }) {
+        everyKept().forEach { store.remove(kernelKey(it)) }
         lockedConversationIds.forEach { store.remove(lockKey(it)) }
     }
 
     override fun removeLocksOutsideKernel() {
-        val outside = shelter.protectedIds
+        val outside = shelter.liftableIds
         writing({ it - outside }, { it - outside }) {
             outside.forEach {
                 store.remove(kernelKey(it))
@@ -190,17 +209,31 @@ class EncryptedConversationLockStore(
 
     override fun moveToKernel(conversationId: String): Boolean {
         if (!kernelServed.value || !isLocked(conversationId)) return false
+        val keepers = keepersOf(conversationId) + setOfNotNull(account.id)
         var kept = false
-        writing(kept = { if (kept) it + conversationId else it }) { kept = store.put(kernelKey(conversationId), KEPT) }
+        writing(kept = { if (kept) it + (conversationId to keepers) else it }) { kept = keep(conversationId, keepers) }
         return kept
     }
 
-    override fun removeFromKernel(conversationId: String) =
-        writing(kept = { it - conversationId }) { store.remove(kernelKey(conversationId)) }
+    override fun removeFromKernel(conversationId: String) = leaveKernel(setOf(conversationId))
 
-    override fun releaseKernelConversations() = writing(kept = { emptySet() }) {
-        (keptInKernel.value + listed(KERNEL_KEY_PREFIX).orEmpty()).forEach { store.remove(kernelKey(it)) }
+    override fun releaseKernelConversations() = leaveKernel(everyKept())
+
+    /** Un compte ne sort du Kernel que ses propres chats, et ceux qui ne sont à personne. */
+    private fun leaveKernel(conversationIds: Set<String>) {
+        val reader = account.id
+        val remaining = conversationIds.associateWith(::keepersOf)
+            .filterValues { it.isEmpty() || it.contains(reader) }
+            .mapValues { (_, keepers) -> keepers - setOfNotNull(reader) }
+        writing(kept = { it - remaining.keys + remaining.filterValues(Set<String>::isNotEmpty) }) {
+            remaining.forEach { (id, keepers) -> if (keepers.isEmpty()) store.remove(kernelKey(id)) else keep(id, keepers) }
+        }
     }
+
+    private fun keep(conversationId: String, keepers: Set<String>): Boolean =
+        store.put(kernelKey(conversationId), keepers.joinToString(KEEPER_SEPARATOR).ifEmpty { KEPT_BY_NO_ONE })
+
+    private fun everyKept(): Set<String> = keptInKernel.value.keys + listed(KERNEL_KEY_PREFIX).orEmpty()
 
     private fun readsProtectedCode(): Boolean = store.read(PROTECTED_CODE_KEY) != SecureRead.Absent
 
@@ -234,6 +267,7 @@ class EncryptedConversationLockStore(
         private const val LOCK_KEY_PREFIX = "lock_"
         private const val KERNEL_KEY_PREFIX = "kernel_"
         private const val PROTECTED_CODE_KEY = "protected_code"
-        private const val KEPT = "1"
+        private const val KEPT_BY_NO_ONE = "1"
+        private const val KEEPER_SEPARATOR = ","
     }
 }

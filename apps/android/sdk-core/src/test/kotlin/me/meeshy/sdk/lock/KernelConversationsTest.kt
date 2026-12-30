@@ -2,6 +2,7 @@ package me.meeshy.sdk.lock
 
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
 /** Un chat rangé dans le Kernel s'ouvre derrière son code, pour une ouverture (#26785). */
@@ -73,6 +74,36 @@ class KernelConversationsTest {
         assertThat(locks.shelter.kernelIds).isEmpty()
         assertThat(locks.shelter.protectedIds).containsExactly("c1", "c2")
         assertThat(opens("c1")).isFalse()
+    }
+
+    @Test
+    fun `le Kernel d'un compte n'ouvre pas le chat qu'un autre compte a range`() {
+        val account = InMemoryOpenAccount("ada")
+        val shared = InMemoryConversationLockStore(served, account = account).apply { setLock("c1", "1111") }
+        val sut = KernelConversations(shared, session)
+        assertThat(sut.moveIn("c1")).isTrue()
+
+        account.id = "bob"
+        assertThat(sut.admit("c1")).isFalse()
+        sut.release()
+
+        assertThat(session.admits("c1", isLocked = true)).isFalse()
+        account.id = "ada"
+        assertThat(shared.shelter.kernelIds).containsExactly("c1")
+    }
+
+    @Test
+    fun `la session finie, un laissez-passer du Kernel ne vaut plus`() = runTest {
+        kernel.moveIn("c1")
+        kernel.admit("c1")
+
+        kernel.clear()
+        assertThat(opens("c1")).isFalse()
+
+        kernel.takeOut("c1")
+        session.unlock("c1")
+        kernel.closed("c1")
+        assertThat(opens("c1")).isTrue()
     }
 
     @Test

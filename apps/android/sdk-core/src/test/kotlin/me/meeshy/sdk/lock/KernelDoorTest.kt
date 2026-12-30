@@ -1,6 +1,7 @@
 package me.meeshy.sdk.lock
 
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
 class KernelDoorTest {
@@ -44,5 +45,16 @@ class KernelDoorTest {
     @Test
     fun `what is asked never says which chat`() {
         assertThat(KernelOpening.Chat("c1").toString()).doesNotContain("c1")
+    }
+
+    @Test
+    fun `la session finie, la demande du compte parti ne s'ouvre pas sous le suivant`() = runTest {
+        val door = KernelDoor()
+        door.open(KernelOpening.Chat("c1"))
+
+        door.clear()
+
+        assertThat(door.requested.value).isNull()
+        assertThat(door.awaited.value).isNull()
     }
 }

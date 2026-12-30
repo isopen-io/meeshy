@@ -10,6 +10,7 @@ import me.meeshy.core.kernel.screen.KernelHomeChip
 import me.meeshy.core.kernel.vault.KernelPhase
 import me.meeshy.sdk.lock.ConversationUnlockSessionStore
 import me.meeshy.sdk.lock.InMemoryConversationLockStore
+import me.meeshy.sdk.lock.InMemoryOpenAccount
 import me.meeshy.sdk.lock.KernelConversations
 import me.meeshy.sdk.lock.KernelDoor
 import me.meeshy.sdk.lock.KernelOpening
@@ -90,6 +91,31 @@ class KernelChatShelfTest {
         assertThat(locks.shelter.kernelIds).isEmpty()
         assertThat(locks.shelter.protectedIds).containsExactly("c1", "c2", "c3")
         assertThat(locks.verifyLock("c1", "1111")).isTrue()
+    }
+
+    @Test
+    fun `a chat another account keeps is neither listed, nor opened, nor given back by this one's Kernel`() = runTest(UnconfinedTestDispatcher()) {
+        val account = InMemoryOpenAccount("ada")
+        val shared = InMemoryConversationLockStore(served, account = account).apply {
+            setLock("c1", "1111")
+            moveToKernel("c1")
+        }
+        account.id = "bob"
+        val bobs = KernelChatShelf(shared, KernelConversations(shared, session), door, finder)
+        val seen = mutableListOf<List<KernelChatRow>>()
+        val reading = backgroundScope.launch { bobs.rows.toList(seen) }
+        assertThat(seen.last()).isEmpty()
+
+        door.open(KernelOpening.Chat("c1"))
+        bobs.presented()
+        assertThat(bobs.handOver(KernelPhase.Open)).isEqualTo("c1")
+        assertThat(opens("c1")).isFalse()
+        bobs.phaseRead(KernelPhase.Intro)
+
+        account.id = "ada"
+        assertThat(seen.last().map { it.id }).containsExactly("c1")
+        assertThat(shared.shelter.kernelIds).containsExactly("c1")
+        reading.cancel()
     }
 
     @Test

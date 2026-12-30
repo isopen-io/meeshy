@@ -320,7 +320,8 @@ object SdkModule {
     fun providesConversationLockStore(
         @ConversationLockVault store: SecureStore,
         kernel: me.meeshy.sdk.net.ServedKernelMemory,
-    ): ConversationLockStore = EncryptedConversationLockStore(store, kernel.served)
+        account: me.meeshy.sdk.lock.SessionOpenAccount,
+    ): ConversationLockStore = EncryptedConversationLockStore(store, kernel.served, account)
 
     @Provides
     @Singleton

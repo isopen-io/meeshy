@@ -276,6 +276,8 @@ class ConversationListViewModel @Inject constructor(
 
         viewModelScope.launch {
             sessionRepository.currentUser.followingTranslationDisplay().collect { user ->
+                val left = _state.value.currentUserId
+                if (left != null && left != user?.id) closeWhatACodeOpened()
                 val remembered = if (user != null && rawConversations.isEmpty()) openingMemory.list() else emptyList()
                 if (remembered.isNotEmpty()) rawConversations = remembered
                 val shelter = lockStore.shelterOf(rawConversations)
@@ -299,6 +301,12 @@ class ConversationListViewModel @Inject constructor(
         realtime.start()
         observers.startLive()
         messagePrefetch.start(viewModelScope, sessionRepository, socketManager) { rawConversations }
+    }
+
+    /** La session finie, plus rien de ce qu'un code avait ouvert ne l'est : « Chats protégés », une feuille de code. */
+    private fun closeWhatACodeOpened() {
+        lock.dismissLockPrompt()
+        shelves.putAway()
     }
 
     /** La conversation brute de [id], même hors du filtre courant : la ligne d'un message trouvé la nomme. */

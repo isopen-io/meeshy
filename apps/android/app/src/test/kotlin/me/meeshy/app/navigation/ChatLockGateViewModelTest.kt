@@ -8,6 +8,7 @@ import me.meeshy.sdk.chat.ChatRouterBus
 import me.meeshy.sdk.lock.ConversationLockStore
 import me.meeshy.sdk.lock.ConversationUnlockSessionStore
 import me.meeshy.sdk.lock.InMemoryConversationLockStore
+import me.meeshy.sdk.lock.InMemoryOpenAccount
 import me.meeshy.sdk.lock.KernelConversations
 import me.meeshy.sdk.lock.KernelDoor
 import me.meeshy.sdk.model.security.InMemorySecureStore
@@ -62,6 +63,24 @@ class ChatLockGateViewModelTest {
 
         assertThat(sut.isKeptInKernel("a")).isTrue()
         assertThat(sut.staysInKernel("a")).isTrue()
+    }
+
+    @Test
+    fun `a chat another account keeps in its Kernel asks for its own code here, never for this account's Kernel`() = runTest {
+        val account = InMemoryOpenAccount("ada")
+        val locks = InMemoryConversationLockStore(served, account = account).apply {
+            setLock("a", "1234")
+            moveToKernel("a")
+        }
+        account.id = "bob"
+        val sut = gate(locks)
+
+        assertThat(sut.isAdmitted("a")).isFalse()
+        assertThat(sut.isKeptInKernel("a")).isFalse()
+        assertThat(sut.keptInKernel("a").first()).isFalse()
+        "1234".forEach { sut.onDigit("a", it.digitToInt()) }
+
+        assertThat(sut.isAdmitted("a")).isTrue()
     }
 
     @Test

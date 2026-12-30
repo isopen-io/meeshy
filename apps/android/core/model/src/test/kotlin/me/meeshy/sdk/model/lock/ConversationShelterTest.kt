@@ -14,6 +14,29 @@ class ConversationShelterTest {
     }
 
     @Test
+    fun `ce qu'un autre compte a range est ici un simple chat protege, que tout deverrouiller laisse a son code`() {
+        val shelter = ConversationShelter.of(
+            locked = setOf("mien", "sien", "simple"),
+            keptInKernel = setOf("mien", "sien"),
+            hasKernel = true,
+            keptByOthers = setOf("sien", "sans-verrou"),
+        )
+
+        assertThat(shelter.kernelIds).containsExactly("mien")
+        assertThat(shelter.protectedIds).containsExactly("sien", "simple")
+        assertThat(shelter.liftableIds).containsExactly("simple")
+        assertThat(shelter.isPutAway("sien")).isTrue()
+    }
+
+    @Test
+    fun `sans Kernel, le rangement d'un autre compte garde encore son code`() {
+        val shelter = ConversationShelter.of(setOf("a", "sien"), setOf("a", "sien"), hasKernel = false, keptByOthers = setOf("sien"))
+
+        assertThat(shelter.protectedIds).containsExactly("a", "sien")
+        assertThat(shelter.liftableIds).containsExactly("a")
+    }
+
+    @Test
     fun `sans Kernel ses chats redeviennent proteges`() {
         val shelter = ConversationShelter.of(locked = setOf("a"), keptInKernel = setOf("a"), hasKernel = false)
 

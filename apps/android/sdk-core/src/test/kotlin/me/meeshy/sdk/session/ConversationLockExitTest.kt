@@ -5,7 +5,9 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.mockk
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import me.meeshy.core.database.MeeshyDatabase
 import me.meeshy.sdk.auth.AccountResume
@@ -18,13 +20,18 @@ import me.meeshy.sdk.friend.BlockCache
 import me.meeshy.sdk.friend.FriendshipCache
 import me.meeshy.sdk.lock.ConversationUnlockSessionStore
 import me.meeshy.sdk.lock.InMemoryConversationLockStore
+import me.meeshy.sdk.lock.KernelConversations
+import me.meeshy.sdk.lock.OpenAccount
 import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.auth.SavedAccount
 import me.meeshy.sdk.model.auth.ServerEnvironment
 import me.meeshy.sdk.model.lock.ConversationShelter
+import me.meeshy.sdk.model.security.InMemorySecureStore
+import me.meeshy.sdk.net.EncryptedTokenStore
 import me.meeshy.sdk.net.InMemoryServerEnvironmentStore
 import me.meeshy.sdk.net.InMemoryTokenStore
 import me.meeshy.sdk.net.MeeshyConfig
+import me.meeshy.sdk.net.TokenStore
 import me.meeshy.sdk.net.api.AuthApi
 import me.meeshy.sdk.notification.NotificationRepository
 import me.meeshy.sdk.story.InMemoryStoryComposerDraftStore
@@ -48,7 +55,11 @@ class ConversationLockExitTest {
     private val tokens = InMemoryTokenStore()
     private val accounts = InMemorySavedAccountsStore()
     private val passes = ConversationUnlockSessionStore()
-    private val locks = InMemoryConversationLockStore(kernelServed = MutableStateFlow(true))
+    private val openAccount = object : OpenAccount {
+        override val id: String? get() = tokens.userId
+        override val ids: Flow<String?> = flowOf(null)
+    }
+    private val locks = InMemoryConversationLockStore(kernelServed = MutableStateFlow(true), account = openAccount)
     private val api = mockk<AuthApi>().also { coEvery { it.logout(any(), any()) } returns ApiResponse(success = true) }
 
     private lateinit var teardown: DefaultSessionTeardown
@@ -60,7 +71,13 @@ class ConversationLockExitTest {
         db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), MeeshyDatabase::class.java)
             .allowMainThreadQueries()
             .build()
-        teardown = DefaultSessionTeardown(
+        teardown = teardownOver(tokens)
+        auth = AuthRepository(api, tokens, SessionRepository(api, tokens), teardown, SyncSeqTracker())
+        sessions = AccountSessions(auth, accounts, InMemoryServerEnvironmentStore(), MeeshyConfig()) { 1_000L }
+    }
+
+    private fun teardownOver(tokenStore: TokenStore) =
+        DefaultSessionTeardown(
             database = db,
             categorySnapshotStore = InMemoryCategorySnapshotStore(),
             conversationDraftStore = InMemoryConversationDraftStore(),
@@ -70,11 +87,8 @@ class ConversationLockExitTest {
             notificationRepository = NotificationRepository(mockk(relaxed = true)),
             blockCache = BlockCache(),
             perAccountCaches = setOf(passes),
-            keptSessions = DeviceKeptAccountSessions(tokens, accounts),
+            keptSessions = DeviceKeptAccountSessions(tokenStore, accounts),
         )
-        auth = AuthRepository(api, tokens, SessionRepository(api, tokens), teardown, SyncSeqTracker())
-        sessions = AccountSessions(auth, accounts, InMemoryServerEnvironmentStore(), MeeshyConfig()) { 1_000L }
-    }
 
     @After
     fun tearDown() {
@@ -154,6 +168,35 @@ class ConversationLockExitTest {
         signIn("bob")
         auth.logout()
         reopen("ada")
+
+        assertEveryCodeIsStillAsked()
+    }
+
+    @Test
+    fun `a second account without a Kernel gives back none of the first one's chats`() = runTest {
+        signIn("ada")
+        protectChats()
+
+        sessions.leaveActive()
+        signIn("bob")
+        assertThat(locks.shelter.isInKernel(KERNEL_CHAT)).isFalse()
+        assertThat(locks.verifyLock(KERNEL_CHAT, CODE)).isTrue()
+        KernelConversations(locks, passes).release()
+        sessions.leaveActive()
+        reopen("ada")
+
+        assertEveryCodeIsStillAsked()
+    }
+
+    @Test
+    fun `a session vault that cannot be read erases no code`() = runTest {
+        signIn("ada")
+        protectChats()
+        tokens.detach()
+
+        val unreadable = EncryptedTokenStore(InMemorySecureStore(allUnreadable = true))
+        LaunchPurgeHook(unreadable, teardownOver(unreadable)).onAppCreate()
+        tokens.userId = "ada"
 
         assertEveryCodeIsStillAsked()
     }

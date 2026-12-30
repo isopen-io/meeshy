@@ -94,7 +94,7 @@ interface ConversationLockStore {
     fun removeLock(conversationId: String)
     fun removeAllLocks()
 
-    /** « Déverrouiller tout » ne sort rien du Kernel : ce qu'il range ne se voit que derrière son code. */
+    /** « Déverrouiller tout » ne déverrouille aucun chat rangé dans un Kernel, quel que soit le compte qui l'a rangé. */
     fun removeLocksOutsideKernel()
 
     /**
@@ -106,10 +106,10 @@ interface ConversationLockStore {
     /** Seul un chat protégé s'y range, et seulement si ce serveur sert le Kernel. `false` : rien n'a changé. */
     fun moveToKernel(conversationId: String): Boolean
 
-    /** Il redevient protégé, avec son code. */
+    /** Il redevient protégé, avec son code. Sans effet sur un chat qu'un autre compte de l'appareil a rangé. */
     fun removeFromKernel(conversationId: String)
 
-    /** Le Kernel de cet appareil n'existe plus : tout ce qu'il rangeait redevient protégé. */
+    /** Le Kernel du compte ouvert n'existe plus : ce que CE compte y rangeait redevient protégé. */
     fun releaseKernelConversations()
 
     /** Changer ou retirer le code demande alors d'abord le code PIN principal. */
@@ -137,4 +137,5 @@ interface ConversationLockStore {
 class InMemoryConversationLockStore(
     kernelServed: StateFlow<Boolean> = MutableStateFlow(false),
     vault: SecureStore = InMemorySecureStore(),
-) : ConversationLockStore by EncryptedConversationLockStore(vault, kernelServed)
+    account: OpenAccount = InMemoryOpenAccount(),
+) : ConversationLockStore by EncryptedConversationLockStore(vault, kernelServed, account)

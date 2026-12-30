@@ -71,7 +71,7 @@ class SecurityLockViewModel @Inject constructor(
         lockStore.shelterFlow,
         lockStore.lockCount,
         lockStore.asksProtectedCode,
-    ) { shelter, locks, asksCode -> ConversationProtections(shelter.protectedIds.size, locks, asksCode) }
+    ) { shelter, locks, asksCode -> ConversationProtections(shelter.liftableIds.size, locks, asksCode) }
 
     val state: StateFlow<SecurityLockUiState> = combine(lockStore.masterPinConfigured, protections, door) { hasPin, behind, current ->
         SecurityLockUiState(hasPin, current.prompt, behind.takeIf { current.isOpen }, current.removalRefused)

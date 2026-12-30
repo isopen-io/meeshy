@@ -296,6 +296,114 @@ class EncryptedConversationLockStoreTest {
         assertThat(sut.asksProtectedCode.value).isFalse()
     }
 
+    // Chaque compte de l'appareil a son Kernel (#20761)
+
+    private val account = InMemoryOpenAccount("ada")
+
+    private fun sharedStore(vault: InMemorySecureStore = InMemorySecureStore()) =
+        EncryptedConversationLockStore(vault, served, account).apply {
+            setMasterPin("123456")
+            setLock("d'ada", "1111")
+            setLock("de-bob", "2222")
+            setLock("simple", "3333")
+            moveToKernel("d'ada")
+            account.id = "bob"
+            moveToKernel("de-bob")
+        }
+
+    @Test
+    fun `un chat range par un autre compte est ici un simple chat protege, derriere son code a lui`() {
+        val sut = sharedStore()
+
+        assertThat(sut.shelter).isEqualTo(
+            ConversationShelter(protectedIds = setOf("d'ada", "simple"), kernelIds = setOf("de-bob"), keptByOthersIds = setOf("d'ada")),
+        )
+        assertThat(sut.isInKernel("d'ada")).isFalse()
+        assertThat(sut.verifyLock("d'ada", "1111")).isTrue()
+    }
+
+    @Test
+    fun `sans Kernel sous un compte, celui de l'autre garde ses chats`() {
+        val vault = InMemorySecureStore()
+        val sut = sharedStore(vault)
+
+        sut.releaseKernelConversations()
+        assertThat(sut.shelter.kernelIds).isEmpty()
+
+        account.id = "ada"
+        assertThat(sut.shelter.kernelIds).containsExactly("d'ada")
+        assertThat(sut.shelter.keptByOthersIds).isEmpty()
+        assertThat(EncryptedConversationLockStore(vault, served, account).shelter).isEqualTo(sut.shelter)
+    }
+
+    @Test
+    fun `un compte ne sort pas du Kernel le chat d'un autre`() {
+        val sut = sharedStore()
+
+        sut.removeFromKernel("d'ada")
+        account.id = "ada"
+
+        assertThat(sut.shelter.kernelIds).containsExactly("d'ada")
+    }
+
+    @Test
+    fun `personne de connecte, tout chat range le reste`() {
+        val sut = sharedStore()
+
+        account.id = null
+
+        assertThat(sut.shelter.kernelIds).containsExactly("d'ada", "de-bob")
+    }
+
+    @Test
+    fun `tout deverrouiller n'enleve le code d'aucun chat range, quel que soit le compte`() {
+        val sut = sharedStore()
+
+        sut.removeLocksOutsideKernel()
+
+        assertThat(sut.lockedConversationIds).containsExactly("d'ada", "de-bob")
+        assertThat(sut.verifyLock("d'ada", "1111")).isTrue()
+    }
+
+    @Test
+    fun `un chat range avant que le compte ne se retienne est a qui le lit`() {
+        val vault = InMemorySecureStore()
+        kernelStore(vault).moveToKernel("c1")
+        assertThat(vault.get("kernel_c1")).isEqualTo("1")
+        val sut = EncryptedConversationLockStore(vault, served, account)
+
+        assertThat(sut.shelter.kernelIds).containsExactly("c1")
+        account.id = "bob"
+        assertThat(sut.shelter.kernelIds).containsExactly("c1")
+        sut.releaseKernelConversations()
+
+        assertThat(sut.shelter).isEqualTo(ConversationShelter(protectedIds = setOf("c1", "c2")))
+    }
+
+    @Test
+    fun `un chat range par les deux comptes ne quitte que le Kernel de celui qui l'en sort`() {
+        val sut = sharedStore()
+        assertThat(sut.moveToKernel("d'ada")).isTrue()
+        assertThat(sut.shelter.kernelIds).containsExactly("d'ada", "de-bob")
+
+        sut.removeFromKernel("d'ada")
+
+        assertThat(sut.shelter.kernelIds).containsExactly("de-bob")
+        account.id = "ada"
+        assertThat(sut.shelter.kernelIds).containsExactly("d'ada")
+    }
+
+    @Test
+    fun `ce qu'un ecran lit du Kernel se relit quand le compte ouvert change`() = runTest {
+        val sut = sharedStore()
+
+        sut.shelterFlow.test {
+            assertThat(awaitItem().kernelIds).containsExactly("de-bob")
+            account.id = "ada"
+            assertThat(awaitItem().kernelIds).containsExactly("d'ada")
+        }
+    }
+
     // Un coffre qui ne s'énumère plus
 
     @Test

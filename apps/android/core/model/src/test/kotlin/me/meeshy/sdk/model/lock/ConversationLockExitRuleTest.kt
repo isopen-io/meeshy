@@ -16,4 +16,9 @@ class ConversationLockExitRuleTest {
     fun `the last kept session gone, every code goes`() {
         assertThat(ConversationLockExitRule.wipesLocks(emptySet())).isTrue()
     }
+
+    @Test
+    fun `sessions that cannot be counted are not sessions that are gone`() {
+        assertThat(ConversationLockExitRule.wipesLocks(null)).isFalse()
+    }
 }

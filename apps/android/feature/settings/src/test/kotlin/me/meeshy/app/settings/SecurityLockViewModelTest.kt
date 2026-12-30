@@ -12,6 +12,7 @@ import kotlinx.coroutines.test.setMain
 import me.meeshy.sdk.conversation.AppForegroundSignal
 import me.meeshy.sdk.lock.ConversationLockStore
 import me.meeshy.sdk.lock.InMemoryConversationLockStore
+import me.meeshy.sdk.lock.InMemoryOpenAccount
 import me.meeshy.sdk.model.lock.LockPinMode
 import me.meeshy.sdk.model.lock.MasterPinRemoval
 import org.junit.After
@@ -158,6 +159,30 @@ class SecurityLockViewModelTest {
         }
         assertThat(s.isLocked("c1")).isFalse()
         assertThat(s.isLocked("c2")).isTrue()
+    }
+
+    @Test
+    fun `tout deverrouiller laisse son code au chat qu un autre compte a range`() = runTest {
+        val account = InMemoryOpenAccount("ada")
+        val s = InMemoryConversationLockStore(MutableStateFlow(true), account = account).apply {
+            setMasterPin("123456")
+            setLock("c1", "1234")
+            setLock("c2", "1234")
+            moveToKernel("c2")
+        }
+        account.id = "bob"
+        val sut = SecurityLockViewModel(s)
+        sut.state.test {
+            awaitItem()
+            sut.openWith("123456")
+            assertThat(expectMostRecentItem().protections?.protectedCount).isEqualTo(1)
+
+            sut.onEvent(SecurityLockUiEvent.UnlockAll)
+
+            assertThat(expectMostRecentItem().protections?.protectedCount).isEqualTo(0)
+        }
+        assertThat(s.isLocked("c1")).isFalse()
+        assertThat(s.verifyLock("c2", "1234")).isTrue()
     }
 
     @Test

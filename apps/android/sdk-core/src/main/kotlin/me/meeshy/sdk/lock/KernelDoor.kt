@@ -5,6 +5,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import me.meeshy.sdk.session.PerAccountCache
 
 /** Ce que le Kernel doit montrer, une fois son code accepté. */
 sealed interface KernelOpening {
@@ -19,10 +20,11 @@ sealed interface KernelOpening {
 
 /**
  * Demander le Kernel depuis la liste ou depuis un chat qu'il range (#26785, miroir de `KernelOpenPresenter` d'iOS). La
- * demande est un état : une activité recréée la retrouve. Elle ne sert qu'une fois, et ne vit qu'en mémoire.
+ * demande est un état : une activité recréée la retrouve. Elle ne sert qu'une fois, ne vit qu'en mémoire, et part avec la
+ * session : le compte suivant n'ouvre pas le chat demandé par le précédent.
  */
 @Singleton
-class KernelDoor @Inject constructor() {
+class KernelDoor @Inject constructor() : PerAccountCache {
     private val mutableRequested = MutableStateFlow<KernelOpening?>(null)
 
     /** Ce que l'application doit présenter. */
@@ -46,5 +48,10 @@ class KernelDoor @Inject constructor() {
     fun forget(opening: KernelOpening) {
         mutableAwaited.compareAndSet(opening, null)
         mutableRequested.compareAndSet(opening, null)
+    }
+
+    override suspend fun clear() {
+        mutableAwaited.value = null
+        mutableRequested.value = null
     }
 }

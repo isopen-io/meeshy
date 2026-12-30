@@ -4,9 +4,12 @@ import javax.inject.Inject
 import me.meeshy.sdk.auth.SavedAccountsStore
 import me.meeshy.sdk.net.TokenStore
 
-/** Les comptes dont CET appareil garde la session, actif ou endormis, relus au moment où on le demande. */
+/**
+ * Les comptes dont CET appareil garde la session, actif ou endormis, relus au moment où on le demande ; `null` quand le coffre
+ * à jetons ne se lit pas, ce qui n'est pas « aucun ».
+ */
 public fun interface KeptAccountSessions {
-    public fun ids(): Set<String>
+    public fun ids(): Set<String>?
 }
 
 /**
@@ -17,6 +20,6 @@ public class DeviceKeptAccountSessions @Inject constructor(
     private val tokenStore: TokenStore,
     private val savedAccounts: SavedAccountsStore,
 ) : KeptAccountSessions {
-    override fun ids(): Set<String> =
-        tokenStore.accountsWithTokens(savedAccounts.accounts.value.map { it.id } + listOfNotNull(tokenStore.userId))
+    override fun ids(): Set<String>? =
+        tokenStore.knownAccountsWithTokens(savedAccounts.accounts.value.map { it.id } + listOfNotNull(tokenStore.userId))
 }
