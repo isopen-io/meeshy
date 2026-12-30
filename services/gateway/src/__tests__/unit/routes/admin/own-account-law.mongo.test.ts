@@ -18,6 +18,7 @@ jest.mock('../../../../services/CacheStore', () => ({
 jest.mock('../../../../services/EmailService', () => ({ EmailService: function EmailService() { return { sendSecurityAlertEmail: async () => ({ success: true }) }; } }));
 
 import { userAdminRoutes } from '../../../../routes/admin/users';
+import { UserManagementService } from '../../../../services/admin/user-management.service';
 
 jest.setTimeout(120_000);
 
@@ -31,6 +32,7 @@ describeWithMongod('sur son propre compte, un membre de l’équipe', () => {
   let prisma: PrismaClient;
   let app: FastifyInstance;
   let caller = { id: '' };
+  let role = 'ADMIN';
 
   beforeAll(async () => {
     mongo = await startReplicaSet();
@@ -40,7 +42,7 @@ describeWithMongod('sur son propre compte, un membre de l’équipe', () => {
     app.decorate('notificationService', { createNotification: async () => null, emitUserUpdated: async () => undefined } as never);
     app.decorate('authenticate', async (request: FastifyRequest) => {
       (request as unknown as { authContext: unknown }).authContext = {
-        isAuthenticated: true, isAnonymous: false, userId: caller.id, registeredUser: { id: caller.id, role: 'ADMIN' },
+        isAuthenticated: true, isAnonymous: false, userId: caller.id, registeredUser: { id: caller.id, role },
       };
     });
     await app.register(userAdminRoutes);
@@ -51,8 +53,12 @@ describeWithMongod('sur son propre compte, un membre de l’équipe', () => {
     await prisma?.$disconnect();
     await mongo?.stop();
   });
-  beforeEach(async () => { caller = await member('membre', { role: 'ADMIN', email: EMAIL, phoneNumber: PHONE }); });
+  beforeEach(async () => {
+    role = 'ADMIN';
+    caller = await member('membre', { role: 'ADMIN', email: EMAIL, phoneNumber: PHONE });
+  });
   afterEach(async () => {
+    jest.restoreAllMocks();
     await prisma.adminAuditLog.deleteMany({});
     await prisma.securityEvent.deleteMany({});
     await prisma.user.deleteMany({});
@@ -75,6 +81,8 @@ describeWithMongod('sur son propre compte, un membre de l’équipe', () => {
     ['une autre adresse', { email: NEW_EMAIL }],
     ['un autre numéro', { phoneNumber: NEW_PHONE }],
     ['un numéro retiré', { phoneNumber: null }],
+    ['un autre pays pour le même numéro', { phoneCountryCode: 'ES' }],
+    ['un compte à fermer', { isActive: false }],
     ['une autre adresse parmi une fiche entière', { displayName: 'Autre Nom', email: NEW_EMAIL, phoneNumber: PHONE }],
   ])('%s se change dans ses réglages, et rien ne s’écrit', async (_what, payload) => {
     const before = await stored(caller.id);
@@ -93,7 +101,8 @@ describeWithMongod('sur son propre compte, un membre de l’équipe', () => {
     ['l’adresse', 'verifications', { emailVerified: true }],
     ['le numéro', 'verifications', { phoneVerified: true }],
     ['l’âge', 'verifications', { ageVerified: true }],
-    ['le second facteur', 'security', { twoFactorEnabled: false }],
+    ['le second facteur à retirer', 'security', { twoFactorEnabled: false }],
+    ['le second facteur à armer', 'security', { twoFactorEnabled: true }],
   ])('%s : la preuve se donne dans ses réglages', async (_what, family, payload) => {
     await prisma.user.update({ where: { id: caller.id }, data: { emailVerifiedAt: null, phoneVerifiedAt: null, twoFactorEnabledAt: new Date(1), twoFactorSecret: 'secret' } });
     const before = await stored(caller.id);
@@ -111,10 +120,30 @@ describeWithMongod('sur son propre compte, un membre de l’équipe', () => {
     expect([answer.statusCode, answer.json().code]).toEqual([403, 'OWN_ACCOUNT_USE_SETTINGS']);
   });
 
-  it('l’identifiant écrit en majuscules désigne le même compte', async () => {
+  it('le rang le plus haut suit la même règle', async () => {
+    role = 'BIGBOSS';
+    await prisma.user.update({ where: { id: caller.id }, data: { role: 'BIGBOSS' } });
+    const answer = await write(caller.id, { email: NEW_EMAIL });
+    expect([answer.statusCode, answer.json().code]).toEqual([403, 'OWN_ACCOUNT_USE_SETTINGS']);
+  });
+
+  it('l’identifiant écrit en majuscules n’ouvre pas d’autre chemin', async () => {
     const answer = await write(caller.id.toUpperCase(), { email: NEW_EMAIL });
     expect(answer.statusCode).toBe(403);
     expect((await stored(caller.id)).email).toBe(EMAIL);
+  });
+
+  it.each([
+    ['son adresse', { email: EMAIL }, { email: NEW_EMAIL }],
+    ['son pays', { phoneNumber: '611111111' }, { phoneCountryCode: 'ES' }],
+  ])('une fiche inchangée ne revient pas sur %s, changé dans les réglages entre-temps', async (_what, unchanged, meanwhile) => {
+    const update = UserManagementService.prototype.updateUser;
+    jest.spyOn(UserManagementService.prototype, 'updateUser').mockImplementation(async function (this: UserManagementService, ...given) {
+      await prisma.user.update({ where: { id: caller.id }, data: meanwhile });
+      return update.apply(this, given);
+    });
+    expect((await write(caller.id, { displayName: 'Autre Nom', ...unchanged })).statusCode).toBe(200);
+    expect(await stored(caller.id)).toMatchObject({ displayName: 'Autre Nom', email: EMAIL, phoneNumber: PHONE, phoneCountryCode: 'FR', ...meanwhile });
   });
 
   it('le compte d’un autre membre se change toujours depuis la console', async () => {
