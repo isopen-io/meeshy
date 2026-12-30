@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useStore } from 'zustand/react';
 
@@ -35,6 +35,7 @@ import { useParams } from '@/lib/router';
 import { openSendSheet } from '@/lib/send/send-sheet-store';
 import { profileSendRequest } from '@/lib/view/profile-share';
 import { returnToOrigin } from '@/lib/view/header-back';
+import { isWide, subscribeWide } from '@/lib/view/split-query';
 import { usePostGesture } from '@/lib/view/use-post-gesture';
 import { browserIdle } from '@/lib/view/screen-preload';
 import { Link, navigate } from '@/routes/route-table';
@@ -72,6 +73,11 @@ const ProfileReachSection = lazy(() => import('@/routes/user-profile-reach').the
 const ProfileFacts = lazy(() => import('@/routes/profile-vitrine-parts').then((m) => ({ default: m.ProfileFacts })));
 const ProfileVoiceSection = lazy(() => import('@/routes/profile-vitrine-parts').then((m) => ({ default: m.ProfileVoiceSection })));
 const ProfileLiveSection = lazy(() => import('@/routes/profile-live-section').then((m) => ({ default: m.ProfileLiveSection })));
+
+/* LA PAGE PUBLIQUE SUR GRAND ÉCRAN (#19169) : publications à gauche, le reste en rail — en CSS, rien ne se remonte au redimensionnement. */
+const PublicProfileRail = lazy(() => import('@/routes/user-profile-public-rail').then((m) => ({ default: m.PublicProfileRail })));
+const PUBLIC_COLUMNS = 'grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]';
+const PUBLIC_RAIL = 'grid min-w-0 content-start gap-6 lg:order-2';
 
 /* « NOTRE CERCLE » (#19339) : la feuille se charge au toucher de la pilule ou de sa rangée. */
 const UserProfileCircleSheet = lazy(() => import('@/routes/user-profile-circle-sheet').then((m) => ({ default: m.UserProfileCircleSheet })));
@@ -115,10 +121,12 @@ const UserProfileCircleSheet = lazy(() => import('@/routes/user-profile-circle-s
 export { visitorSignInHref } from '@/lib/view/visitor-sign-in';
 
 export function ProfileTopBar({ title }: { readonly title: string }) {
+  /* SANS COMPTE, LA LISTE MÈNE À LA CONNEXION (#19169) : ouverte directement, la page publique rend l'accueil. */
+  const anonymous = useStore(sessionStore, (state) => state.session.status === 'anonymous');
   return (
     <header className="flex shrink-0 items-center gap-1 px-2 pt-3 pb-2">
       <Link
-        to="list"
+        to={anonymous ? 'home' : 'list'}
         replace
         onClick={returnToOrigin}
         aria-label={translate(currentInterfaceLanguage(), 'common.back')}
@@ -205,6 +213,9 @@ export function UserProfileView({ username }: { readonly username: string }) {
   /* L'anneau de story du héros (#24836) — lu dans le cache du plateau,
      jamais demandé par avatar. */
   const storyRingOf = useAuthorStoryRings({ id: rowViewerId === '' ? null : rowViewerId, isAnonymous: !signedIn });
+
+  const isPublicPage = !signedIn && !isSelf;
+  const wide = useSyncExternalStore(subscribeWide, isWide, () => false);
 
   const [chosenFace, selectFace, faceBase] = useProfileFace('vitrine');
   const face = isSelf ? 'vitrine' : chosenFace;
@@ -319,7 +330,7 @@ export function UserProfileView({ username }: { readonly username: string }) {
       <ProfileTopBar title={person === undefined && seed === null ? translate(language, 'userProfile.title') : name} />
       <main id="contenu" className="scrollbar-none flex flex-1 flex-col overflow-y-auto px-4 pb-safe">
         {person !== undefined ? (
-          <div className={`mx-auto grid w-full max-w-xl gap-6 pt-2 ${showsFaces ? 'pb-28' : 'pb-12'}`}>
+          <div className={`mx-auto grid w-full max-w-xl gap-6 pt-2 ${isPublicPage ? 'lg:max-w-5xl' : ''} ${showsFaces ? 'pb-28' : 'pb-12'}`}>
             {online ? null : <ProfileOfflineBanner language={language} updatedAt={view.dataUpdatedAt} />}
             <ProfileHero
               profile={person}
@@ -357,6 +368,8 @@ export function UserProfileView({ username }: { readonly username: string }) {
                   {(shown) =>
                     shown === 'vitrine' ? (
                     <ProfileFacePanel language={language} face="vitrine" idBase={faceBase}>
+                      <div data-profile-columns={isPublicPage ? 'public' : 'one'} className={isPublicPage ? PUBLIC_COLUMNS : 'contents'}>
+                      <div className={isPublicPage ? PUBLIC_RAIL : 'contents'}>
                       {/* LA VITRINE D'UN VISITEUR SANS COMPTE (#18878) : la page publique EST la Vitrine au cercle Public (loi 2), là où il arrive. */}
                       {isSelf || signedIn ? null : <VisitorVitrine language={language} targetId={person.id} />}
                       {/* SA PROPRE FICHE MÈNE À SON ÉDITION dès la face où l'on arrive (revue #18879). */}
@@ -402,10 +415,17 @@ export function UserProfileView({ username }: { readonly username: string }) {
                           />
                         </Suspense>
                       )}
+                      {isPublicPage && wide ? (
+                        <Suspense fallback={null}>
+                          <PublicProfileRail language={language} username={person.username} name={name} onCopied={announce} onSignIn={onSignIn} />
+                        </Suspense>
+                      ) : null}
+                      </div>
                       <section data-profile-posts-section="" className="grid min-w-0 gap-3">
                         <MeeshySectionHeader title={translate(language, 'userProfile.tab.posts')} level={2} />
                         <ProfilePostsPanel language={language} authorId={person.id} stats={stats} online={online} gestures={gestures} announce={onPostsAnnounce} />
                       </section>
+                      </div>
                     </ProfileFacePanel>
                   ) : (
                     <ProfileFacePanel language={language} face="actions" idBase={faceBase}>
