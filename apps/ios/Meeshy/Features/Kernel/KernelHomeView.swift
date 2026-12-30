@@ -122,8 +122,8 @@ struct KernelHomeView: View {
 
     /// Des pages ou des liens restent à lire : on ne conclut pas encore.
     private func keepsReading(_ kept: [KernelKeptEntry]) -> Bool {
-        guard model.servesMessages, !model.keptShelf.hasFailed else { return false }
-        return model.keptShelf.entries == nil || model.keptShelf.cursor != nil || says(nil, in: kept)
+        guard model.servesMessages, !model.keptShelf.hasFailed, !model.apart.hasFailed else { return false }
+        return model.apart.isUnread || model.keptShelf.entries == nil || model.keptShelf.cursor != nil || says(nil, in: kept)
     }
 
     private func failure(of kept: [KernelKeptEntry]) -> KernelSearch.Failure? {
@@ -132,6 +132,9 @@ struct KernelHomeView: View {
             return KernelSearch.Failure(title: KernelKeptCopy.listFailed, isShelf: true) {
                 Task { await model.readShelf(fromStart: model.keptShelf.entries == nil) }
             }
+        }
+        if model.apart.hasFailed {
+            return KernelSearch.Failure(title: KernelKeptCopy.listFailed, isShelf: true) { Task { await model.apart.readAgain() } }
         }
         guard !keepsReading(kept), says(.unreachable, in: kept) else { return nil }
         return KernelSearch.Failure(title: KernelBookmarkCopy.unreachable, isShelf: false) { bookmarks.retryTexts(of: kept) }

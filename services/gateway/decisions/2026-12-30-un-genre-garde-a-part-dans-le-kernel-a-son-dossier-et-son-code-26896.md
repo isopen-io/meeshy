@@ -30,3 +30,5 @@ Une ouverture réussie, celle du Kernel comprise, remet le compteur d'échecs à
 
 - Un code sur `KEPT` entier : il ne sépare pas les genres.
 - Rechiffrer les éléments déplacés : la clé d'un élément n'est pas liée au nom de son dossier, une réenveloppe suffit.
+
+**Limite connue, côté apps.** La recherche d'un doublon ne regarde que `KEPT`. Garder de nouveau un message déjà rangé à part en fait une seconde copie, qui rejoint son dossier à la prochaine ouverture. Rien ne se perd ; la copie de trop s'enlève à la main.

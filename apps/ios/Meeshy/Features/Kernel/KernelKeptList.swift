@@ -97,7 +97,8 @@ struct KernelKeptShelfView<Rows: View>: View {
     @ViewBuilder let rows: ([KernelKeptEntry]) -> Rows
 
     var body: some View {
-        Group {
+        // Un vrai conteneur, jamais `Group` : passer du code à la liste y compterait comme un départ.
+        ZStack {
             if let shelf = model.shelf(of: folder) {
                 content(of: shelf)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)

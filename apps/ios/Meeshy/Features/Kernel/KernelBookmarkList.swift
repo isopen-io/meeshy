@@ -11,16 +11,23 @@ struct KernelBookmarkList: View {
     var isBrowsing = true
     var search: KernelSearch?
     var onBack: () -> Void = {}
+    @State private var reading: KernelKeptEntry?
     @State private var pendingDelete: KernelKeptEntry?
 
     var body: some View {
         KernelKeptShelfView(model: model, folder: folder, emptySymbol: "link",
                             empty: folder == .communities ? KernelBookmarkCopy.communitiesEmpty : KernelBookmarkCopy.empty, search: search, onBack: onBack) { entries in
             ForEach(entries) { entry in
-                KernelBookmarkRow(entry: entry, bookmarks: bookmarks, isBrowsing: isBrowsing) { pendingDelete = entry }
+                if entry.linkedId != nil {
+                    KernelBookmarkRow(entry: entry, bookmarks: bookmarks, isBrowsing: isBrowsing) { pendingDelete = entry }
+                } else {
+                    // Gardé à part et illisible, ou d'une version plus récente : la ligne le dit.
+                    KernelKeptRowView(entry: entry, onOpen: { reading = entry })
+                        .modifier(KernelKeptRowActions(onDelete: isBrowsing && model.canDeleteKept(entry) ? { pendingDelete = entry } : nil))
+                }
             }
         }
-        .modifier(KernelKeptRowHost(model: model, reading: .constant(nil), pendingDelete: $pendingDelete))
+        .modifier(KernelKeptRowHost(model: model, deletes: isBrowsing, reading: $reading, pendingDelete: $pendingDelete))
     }
 
     /// Là où elle vit. Une communauté passe par la porte des liens touchés, qui referme le Kernel d'abord, sur iPhone et iPad.

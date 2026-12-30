@@ -27,11 +27,11 @@ final class KernelApartFoldersTests: XCTestCase {
         XCTAssertEqual(phone.gateway.places, ["KEPT", "KEPT"])
     }
 
-    private func separated() async throws -> KernelPhone {
+    private func separated(_ kind: KernelSeparateFolder = .messages) async throws -> KernelPhone {
         let phone = phone()
         try await keepBoth(on: phone)
         let model = try await phone.openKernel()
-        let isSet = await model.apart.setCode(KernelGatewayDouble.ownCode, for: .messages)
+        let isSet = await model.apart.setCode(KernelGatewayDouble.ownCode, for: kind)
         XCTAssertTrue(isSet, model.lastError ?? "")
         await model.leave().value
         return phone
@@ -138,6 +138,59 @@ final class KernelApartFoldersTests: XCTestCase {
 
         XCTAssertEqual(phone.gateway.places, ["KEPT", "KEPT"])
         XCTAssertEqual(model.shelf(of: .conversations)?.entries?.count, 2)
+    }
+
+    /// Une publication illisible se montre dans SA puce : c'est elle qui retient le code.
+    func test_anUnreadablePublication_isShownInItsOwnFolder() async throws {
+        let phone = try await separated(.publications)
+        phone.gateway.spoilKeys(in: KernelSeparateFolder.publications.rawValue)
+        let model = try await phone.openKernel(kept: .publications)
+        await model.arrive(at: .publications)
+        XCTAssertEqual(model.shelf(of: .publications)?.entries(of: .publications)?.map(\.summary), [.unreadable])
+        XCTAssertEqual(model.shelf(of: .publications)?.isKnownEmpty(.publications), false)
+    }
+
+    func test_whatIsAddedWhileTheFolderIsOpen_showsWhenComingBackToIt() async throws {
+        let phone = try await separated()
+        let model = try await phone.openKernel(kept: .messages)
+        await model.arrive(at: .conversations)
+        XCTAssertEqual(model.shelf(of: .conversations)?.entries?.count, 1)
+
+        _ = try await model.openKeptFolder().keep(KernelKeptVaultTests.parcel().draft) { nil }
+        await model.refresh()
+        await model.arrive(at: .conversations)
+
+        XCTAssertEqual(model.shelf(of: .conversations)?.entries?.count, 2)
+    }
+
+    /// Le dossier refermé pendant sa lecture ne ferme que lui.
+    func test_aFolderClosedWhileItIsRead_leavesTheKernelOpen() async throws {
+        let phone = try await separated()
+        let model = try await phone.openKernel(kept: .messages)
+        async let reading: Void = model.arrive(at: .conversations)
+        await Task.yield()
+        model.apart.close(.messages)
+        await reading
+        XCTAssertTrue(model.isOpen)
+        XCTAssertNotNil(model.masterKeyIfOpen)
+        XCTAssertNil(model.shelf(of: .conversations))
+    }
+
+    /// Coupé pendant qu'il se vide, le dossier garde son code et les deux listes se relisent.
+    func test_removingTheCode_cutHalfway_losesNothing() async throws {
+        let phone = try await separated()
+        let model = try await phone.openKernel(kept: .messages)
+        await model.arrive(at: .conversations)
+        phone.gateway.cut("POST /me/kernel/items/move", afterActing: true)
+
+        guard case .refused = await model.apart.removeCode(of: .messages) else { return XCTFail("le code devait rester") }
+
+        XCTAssertTrue(model.isOpen)
+        XCTAssertTrue(model.isApart(.conversations))
+        XCTAssertEqual(phone.gateway.places, ["KEPT", "KEPT"])
+        await model.read(.conversations, fromStart: false)
+        XCTAssertEqual(model.shelf(of: .conversations)?.entries?.count, 1)
+        XCTAssertEqual(phone.gateway.places, [Self.messages, "KEPT"])
     }
 
     func test_aGatewayWithoutSeparateFolders_offersNone() async throws {

@@ -13,6 +13,8 @@ struct KernelKeptShelf: Equatable {
     var servedAtRead: Int?
     /// La clé d'ajout sous laquelle la première page a été lue.
     var depositKeyId: String?
+    /// Un genre à part : tout ce qu'il tient va dans sa puce, même ce qui ne se lit pas.
+    var holdsOneKind = false
     /// Supprimés d'ici : une page servie avant leur suppression ne les ramène pas.
     private(set) var removed: Set<String> = []
 
@@ -26,7 +28,7 @@ struct KernelKeptShelf: Equatable {
     enum Folder: CaseIterable { case conversations, publications, communities }
 
     func entries(of folder: Folder) -> [KernelKeptEntry]? {
-        entries?.filter { $0.folder == folder }
+        entries?.filter { holdsOneKind || $0.folder == folder }
     }
 
     func isKnownEmpty(_ folder: Folder) -> Bool { entries(of: folder)?.isEmpty == true && cursor == nil && !hasFailed }
@@ -227,7 +229,12 @@ extension KernelVaultModel {
     func isApart(_ folder: KernelKeptShelf.Folder) -> Bool { status?.hasOwnCode(folder.separate) ?? false }
 
     /// `nil` : son code n'a pas été donné.
-    func shelf(of folder: KernelKeptShelf.Folder) -> KernelKeptShelf? { isApart(folder) ? apart.shelf(of: folder.separate) : keptShelf }
+    func shelf(of folder: KernelKeptShelf.Folder) -> KernelKeptShelf? {
+        guard !isApart(folder) else { return apart.shelf(of: folder.separate) }
+        var shelf = keptShelf
+        shelf.entries = shelf.entries.map { $0 + apart.stuck }
+        return shelf
+    }
 
     func arrive(at folder: KernelKeptShelf.Folder) async {
         if isApart(folder) { await apart.arrive(at: folder.separate) } else { await openShelf() }
@@ -260,7 +267,7 @@ extension KernelVaultModel {
     var shelfMissesItsKey: Bool { keptShelf.missesKey(deposits.keys[KernelKept.folder]?.keyId) }
 
     func readShelf(fromStart: Bool) async {
-        let startsOver = fromStart || shelfMissesItsKey
+        let startsOver = fromStart || keptShelf.entries == nil || shelfMissesItsKey
         guard !keptShelf.isReading, startsOver || keptShelf.cursor != nil else { return }
         let startedAt = epoch
         keptShelf.isReading = true
@@ -280,7 +287,7 @@ extension KernelVaultModel {
         let startedAt = epoch
         do {
             // Vide ne se dit qu'une fois établi : sans clé en mémoire, la passerelle est relue d'abord.
-            if fromStart { await apart.bringBack() }
+            if fromStart { try await apart.bringBack() }
             guard try await findKeptFolder() else {
                 if epoch == startedAt { keptShelf = KernelKeptShelf(entries: []) }
                 return true

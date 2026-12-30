@@ -1,7 +1,6 @@
 import CryptoKit
 import Foundation
 import MeeshySDK
-import os
 
 /// Ce qu'un code ouvre par-dessus le Kernel : un dossier de médias à code propre, ou un genre gardé à part (#26896).
 nonisolated enum KernelFolderDoor: Hashable, Sendable, Identifiable {
@@ -68,6 +67,10 @@ final class KernelApartFolders {
         var shelf = KernelKeptShelf()
         /// Restés au dossier commun : illisibles, plus récents que cette version, ou pas encore prêts. Ils se montrent ici.
         var strays: [KernelKeptEntry] = []
+        /// Ce que comptait le dossier commun au dernier rangement : un ajout le change.
+        var commonAtTidy: Int?
+        /// Sans code propre, et pourtant pas vidé : ces lignes ne se déplacent pas d'ici. Elles se montrent avec le dossier commun.
+        var isStuck = false
     }
 
     /// Des éléments de ce dossier n'ont pas pu en sortir : son code reste.
@@ -75,6 +78,8 @@ final class KernelApartFolders {
 
     private var rooms: [KernelSeparateFolder: Room] = [:] { willSet { willChange() } }
     private var closing: [KernelSeparateFolder: Task<Void, Never>] = [:]
+    /// Les puces à l'écran : leur dossier ne se referme pas sous les yeux.
+    private var shown: Set<KernelSeparateFolder> = []
     private var willChange: @MainActor () -> Void = {}
     private weak var model: KernelVaultModel?
 
@@ -85,10 +90,10 @@ final class KernelApartFolders {
 
     // MARK: - Ouvrir, fermer
 
-    func isOpen(_ folder: KernelSeparateFolder) -> Bool { rooms[folder] != nil }
+    func isOpen(_ folder: KernelSeparateFolder) -> Bool { rooms[folder]?.isStuck == false }
 
     func open(_ folder: KernelSeparateFolder, key: SymmetricKey) {
-        guard rooms[folder]?.key != key else { return }
+        guard rooms[folder]?.key != key || rooms[folder]?.isStuck == true else { return }
         rooms[folder] = Room(key: key)
     }
 
@@ -104,11 +109,19 @@ final class KernelApartFolders {
         if !rooms.isEmpty { rooms = [:] }
     }
 
-    func entered(_ folder: KernelSeparateFolder) { closing.removeValue(forKey: folder)?.cancel() }
+    func entered(_ folder: KernelSeparateFolder) {
+        shown.insert(folder)
+        closing.removeValue(forKey: folder)?.cancel()
+    }
 
     /// La même minute que les dossiers de médias à code propre (K3).
     func left(_ folder: KernelSeparateFolder, for duration: Duration = KernelCategoryGrace.duration) {
-        guard isOpen(folder) else { return }
+        shown.remove(folder)
+        closeSoon(folder, after: duration)
+    }
+
+    private func closeSoon(_ folder: KernelSeparateFolder, after duration: Duration = KernelCategoryGrace.duration) {
+        guard isOpen(folder), !shown.contains(folder) else { return }
         closing.removeValue(forKey: folder)?.cancel()
         closing[folder] = Task { [weak self] in
             guard await cancellableSleep(for: duration) else { return }
@@ -123,20 +136,31 @@ final class KernelApartFolders {
         guard let room = rooms[folder] else { return nil }
         var shelf = room.shelf
         shelf.entries = shelf.entries.map { $0 + room.strays }
+        shelf.holdsOneKind = true
         return shelf
     }
 
     /// Tout ce qui est lu à cet instant, tous genres ouverts confondus.
     var entries: [KernelKeptEntry] { KernelSeparateFolder.allCases.flatMap { shelf(of: $0)?.entries ?? [] } }
 
-    /// À l'arrivée sur la puce : rien ne se relit tant que le compte servi n'a pas bougé.
+    /// Sans code propre, mais pas revenus au dossier commun.
+    var stuck: [KernelKeptEntry] { KernelSeparateFolder.allCases.flatMap { rooms[$0]?.isStuck == true ? rooms[$0]?.shelf.entries ?? [] : [] } }
+
+    /// Un genre ouvert dont tout n'est pas lu : une recherche ne conclut pas encore.
+    var isUnread: Bool { rooms.values.contains { !$0.shelf.hasFailed && ($0.shelf.entries == nil || $0.shelf.cursor != nil) } }
+    var hasFailed: Bool { rooms.values.contains(where: \.shelf.hasFailed) }
+
+    /// À l'arrivée sur la puce : rien ne se relit tant qu'aucun des deux comptes servis n'a bougé.
     func arrive(at folder: KernelSeparateFolder) async {
-        guard let room = rooms[folder], room.shelf.entries == nil || room.shelf.servedAtRead != served(folder) else { return }
+        guard let room = rooms[folder], room.shelf.entries == nil || room.shelf.servedAtRead != served(folder)
+            || room.commonAtTidy != model?.status?.keptFolder?.itemCount else { return }
         await read(folder, fromStart: true)
     }
 
     func read(_ folder: KernelSeparateFolder, fromStart: Bool) async {
-        guard let model, let room = rooms[folder], !room.shelf.isReading, fromStart || room.shelf.cursor != nil else { return }
+        guard let model, let room = rooms[folder], !room.shelf.isReading else { return }
+        let startsOver = fromStart || room.shelf.entries == nil
+        guard startsOver || room.shelf.cursor != nil else { return }
         let startedAt = model.epoch
         rooms[folder]?.shelf.isReading = true
         rooms[folder]?.shelf.hasFailed = false
@@ -144,10 +168,10 @@ final class KernelApartFolders {
         await Task {
             do {
                 // Ce qui s'est ajouté depuis se range d'abord ; un échec se dit, sinon ces éléments ne se verraient nulle part.
-                if room.shelf.entries == nil { try await tidy(into: folder) }
-                let page = try await opened(folder).page(after: fromStart ? nil : room.shelf.cursor, preferredLanguages: KernelVaultModel.readerLanguages)
+                if startsOver { try await tidy(into: folder) }
+                let page = try await opened(folder).page(after: startsOver ? nil : room.shelf.cursor, preferredLanguages: KernelVaultModel.readerLanguages)
                 guard model.epoch == startedAt, rooms[folder]?.key == room.key else { return }
-                if fromStart {
+                if startsOver {
                     rooms[folder]?.shelf.entries = nil
                     rooms[folder]?.shelf.servedAtRead = served(folder)
                 }
@@ -155,7 +179,7 @@ final class KernelApartFolders {
             } catch {
                 guard model.epoch == startedAt else { return }
                 rooms[folder]?.shelf.hasFailed = true
-                if case KernelServiceError.sessionRequired = error { model.handle(error) }
+                if case KernelServiceError.sessionRequired = error { model.handle(error, sentAt: startedAt) }
             }
             rooms[folder]?.shelf.isReading = false
         }.value
@@ -164,7 +188,24 @@ final class KernelApartFolders {
     /// Avant de conclure une recherche, les genres ouverts se lisent jusqu'au bout.
     func readToEnd() async {
         for folder in KernelSeparateFolder.allCases {
-            while let shelf = rooms[folder]?.shelf, shelf.cursor != nil, !shelf.hasFailed, !shelf.isReading { await read(folder, fromStart: false) }
+            while let shelf = rooms[folder]?.shelf, shelf.entries == nil || shelf.cursor != nil, !shelf.hasFailed {
+                guard !Task.isCancelled else { return }
+                await quiet(folder)
+                await read(folder, fromStart: false)
+            }
+        }
+    }
+
+    /// « Réessayer » après une lecture coupée.
+    func readAgain() async {
+        for folder in KernelSeparateFolder.allCases where rooms[folder]?.shelf.hasFailed == true { await read(folder, fromStart: false) }
+        await readToEnd()
+    }
+
+    /// Attend qu'aucune page ne soit en chemin.
+    private func quiet(_ folder: KernelSeparateFolder) async {
+        while rooms[folder]?.shelf.isReading == true || model?.keptShelf.isReading == true {
+            guard await cancellableSleep(for: .milliseconds(50)) else { return }
         }
     }
 
@@ -178,7 +219,8 @@ final class KernelApartFolders {
     }
 
     func opened(_ folder: KernelSeparateFolder) throws -> KernelKeptFolder {
-        guard let model, let room = rooms[folder] else { throw KernelServiceError.sessionRequired }
+        // Refermé pendant la lecture : lui seul, pas le Kernel.
+        guard let model, let room = rooms[folder] else { throw KernelLeftDuringOperation() }
         return try model.keptFolder(named: folder.rawValue, key: room.key)
     }
 
@@ -217,15 +259,16 @@ final class KernelApartFolders {
 
     /// Ce que le dossier commun tient de ce genre vient ici.
     private func tidy(into folder: KernelSeparateFolder) async throws {
-        guard let model, (model.status?.keptFolder?.itemCount ?? 0) > 0 else { return }
+        guard let model else { return }
         let startedAt = model.epoch
-        guard try await model.findKeptFolder() else { return }
+        // Un message supprimé dont le retrait est dû ne se range pas : il s'efface, où qu'il soit.
+        try await model.deposits.withdraw(from: opened(folder), account: model.sessionAccount)
+        defer { if model.epoch == startedAt { rooms[folder]?.commonAtTidy = model.status?.keptFolder?.itemCount } }
+        guard (model.status?.keptFolder?.itemCount ?? 0) > 0, try await model.findKeptFolder() else { return }
         // Un ajout sans code ne change de dossier qu'une fois remis sous la clé du dossier commun.
         await model.deposits.convert()?.value
         guard model.epoch == startedAt else { throw KernelLeftDuringOperation() }
         let common = try model.heldKeptFolder()
-        // Un message supprimé dont le retrait est dû ne se range pas : il s'efface, d'ici seulement.
-        await model.deposits.withdraw(from: common, account: model.sessionAccount)
         let owed = model.deposits.owedWithdrawals(account: model.sessionAccount)
         let moved = try await common.move(to: opened(folder)) { folder.holds($0.summary) && !owed.contains($0.id) }
         guard model.epoch == startedAt else { throw KernelLeftDuringOperation() }
@@ -235,32 +278,48 @@ final class KernelApartFolders {
         await model.refresh()
     }
 
-    /// Tout revient au dossier commun, avant que le code se retire.
-    func empty(_ folder: KernelSeparateFolder) async throws {
-        guard let model, (served(folder) ?? 0) > 0 else { return }
+    /// Tout revient au dossier commun, avant que le code se retire. Le compte servi peut dater : le dossier se relit toujours.
+    private func empty(_ folder: KernelSeparateFolder) async throws {
+        guard let model else { return }
         let startedAt = model.epoch
-        let moved = try await opened(folder).move(to: model.openKeptFolder()) { _ in true }
-        guard model.epoch == startedAt else { throw KernelLeftDuringOperation() }
-        if let key = rooms[folder]?.key { rooms[folder] = Room(key: key) }
-        model.keptShelf = KernelKeptShelf()
-        guard moved.left.isEmpty else { throw NotEmptied() }
+        do {
+            let moved = try await opened(folder).move(to: model.openKeptFolder()) { _ in true }
+            await startOver(folder, since: startedAt)
+            guard model.epoch == startedAt else { throw KernelLeftDuringOperation() }
+            guard moved.left.isEmpty else { throw NotEmptied() }
+        } catch let refusal as NotEmptied {
+            throw refusal
+        } catch {
+            // Coupé à mi-chemin : une partie est déjà au dossier commun, sous sa clé. Les deux listes se relisent.
+            await startOver(folder, since: startedAt)
+            throw error
+        }
     }
 
-    /// Un genre sans code propre n'a rien à garder à part : ce qu'un autre appareil y a laissé revient au dossier commun.
-    func bringBack() async {
+    private func startOver(_ folder: KernelSeparateFolder, since startedAt: Int) async {
+        await quiet(folder)
+        guard let model, model.epoch == startedAt else { return }
+        if let key = rooms[folder]?.key { rooms[folder] = Room(key: key) }
+        model.keptShelf = KernelKeptShelf()
+        await model.refresh()
+    }
+
+    /// Un genre sans code propre n'a rien à garder à part : ce qu'un autre appareil y a laissé revient au dossier commun. Ce qui ne se
+    /// déplace pas se montre avec lui ; une coupure se dit, comme celle de la liste.
+    func bringBack() async throws {
         guard let model, let status = model.status else { return }
         for folder in KernelSeparateFolder.allCases where !status.hasOwnCode(folder) && (served(folder) ?? 0) > 0 {
-            do {
-                guard let key = try await key(toSeparate: folder) else { continue }
-                let common = try await model.openKeptFolder()
-                let moved = try await model.keptFolder(named: folder.rawValue, key: key).move(to: common) { _ in true }
-                guard !moved.ids.isEmpty else { continue }
-                // Partis d'ici plus tôt, ils y sont de retour : la liste se relit sans rien écarter.
-                model.keptShelf = KernelKeptShelf(isReading: model.keptShelf.isReading)
-                await model.refresh()
-            } catch {
-                Logger.e2ee.error("kernel: \(folder.rawValue, privacy: .public) not brought back: \(String(describing: type(of: error)), privacy: .public)")
-            }
+            if let room = rooms[folder], room.isStuck, room.shelf.entries?.count == served(folder) { continue }
+            guard let key = try await key(toSeparate: folder) else { continue }
+            let common = try await model.openKeptFolder()
+            let startedAt = model.epoch
+            let moved = try await model.keptFolder(named: folder.rawValue, key: key).move(to: common) { _ in true }
+            guard model.epoch == startedAt else { throw KernelLeftDuringOperation() }
+            rooms[folder] = moved.left.isEmpty ? nil : Room(key: key, shelf: KernelKeptShelf(entries: moved.left), isStuck: true)
+            guard !moved.ids.isEmpty else { continue }
+            // Partis d'ici plus tôt, ils y sont de retour : la liste se relit sans rien écarter.
+            model.keptShelf = KernelKeptShelf(isReading: model.keptShelf.isReading)
+            await model.refresh()
         }
     }
 
@@ -269,6 +328,7 @@ final class KernelApartFolders {
     /// Met ce genre à part, ou change son code. Le code se pose sur un dossier encore vide ; ce qui est déjà gardé s'y range ensuite.
     func setCode(_ code: String, for folder: KernelSeparateFolder) async -> Bool {
         guard let model else { return false }
+        let startedAt = model.epoch
         let held: SymmetricKey
         do {
             guard let key = try await key(toSeparate: folder) else {
@@ -277,20 +337,23 @@ final class KernelApartFolders {
             }
             held = key
         } catch {
-            model.handle(error)
+            model.handle(error, sentAt: startedAt)
             return false
         }
         guard await model.setCode(code, reason: "category-code-changed", door: { .separate(folder, key: held, masterKey: $0) }) else { return false }
+        // Quitté ou réduit pendant l'envoi : le code est posé, mais sa clé ne revient pas en mémoire.
+        guard model.epoch == startedAt, model.masterKeyIfOpen != nil else { return true }
         open(folder, key: held)
         await arrive(at: folder)
-        left(folder)
+        closeSoon(folder)
         return true
     }
 
     /// Ce genre revient au code du Kernel. Ce qu'il tient rejoint le dossier commun d'abord : rien ne reste derrière.
     func removeCode(of folder: KernelSeparateFolder) async -> KernelOwnCodeRemoval {
-        guard let model, let held = rooms[folder]?.key else { return .needsItsCode }
-        entered(folder)
+        guard let model, isOpen(folder), let held = rooms[folder]?.key else { return .needsItsCode }
+        let startedAt = model.epoch
+        closing.removeValue(forKey: folder)?.cancel()
         do {
             try await empty(folder)
             if await model.removeOwnCode(of: .kept(folder), key: { held }) {
@@ -300,9 +363,9 @@ final class KernelApartFolders {
         } catch is NotEmptied {
             model.lastError = KernelKeptCopy.apartNotEmptied
         } catch {
-            model.handle(error)
+            model.handle(error, sentAt: startedAt)
         }
-        left(folder)
+        closeSoon(folder)
         return .refused(model.lastError ?? KernelVaultModel.message(for: KernelServiceError.unavailable))
     }
 }
