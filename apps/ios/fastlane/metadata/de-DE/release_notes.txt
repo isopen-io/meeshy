@@ -1,9 +1,10 @@
-Meeshy 1.3.1 – Avatare führen zu Storys und Profilen, und Kommentare lesen sich besser.
+Meeshy 1.3.2 – My Kernel reagiert besser, und auch mit großer Schrift bleibt alles lesbar.
 
-• Avatare: Tippe auf einen Avatar, um die Story zu sehen, die du noch nicht gesehen hast, sonst sein Profil. Langes Drücken öffnet überall in der App das Foto, die Storys (auch bereits gesehene), das Profil oder „Schreiben“ – ohne anzubieten, was schon auf dem Bildschirm ist. Der Avatar behält seine Dekoration, seine Präsenz, seine Stimmung und deinen Kreis.
-• Profile: Ein Profil öffnet sich sofort aus dem, was die App gespeichert hat, und aktualisiert sich live, wenn die Person ihre Bio, ihr Foto oder ihre Stadt ändert. Ein Link meeshy.me/@benutzername öffnet das Profil direkt in der App.
-• Kommentare: Der Text steht direkt unter dem Autor, Reaktionen und „Antworten“ passen in eine Zeile, und das Übersetzen-Symbol öffnet die Wahl der Sprache des Kommentars.
-• Storys: Die Story-Leiste reiht bereits gesehene Storys ans Ende und zeigt jeden Rahmen vollständig.
-• Unterhaltungen: ein kompakterer Verlauf; beim Scrollen bietet ein Zauberstab neben dem Namen des Autors „Als Bild“, „Antworten“ und „Weiterleiten“.
-• Hinzufügen-Bereich: Kontakte, Sticker, Emojis, Standort und Umfragen wählst du an einem Ort. Vergrößere ihn, um zu suchen; ein Kreuz schließt ihn.
-• Fehlerbehebungen: Das Anzeigen von Beiträgen im Feed lässt die App nicht mehr abstürzen, und weitere Fehler sind behoben.
+• Medien: Ein gewähltes Foto, Video oder eine Datei erscheint sofort, mit einem Kreis für den Sendefortschritt.
+• Storys: Setze einen Link, eine Erwähnung oder einen Beitrag in eine Szene. Doppeltippen ändert die Form des Links oder der Erwähnung.
+• My Kernel: Langes Drücken startet die Auswahl mehrerer Elemente, und das nächste Tippen reagiert sofort. Was du aus dem Kernel sendest, kommt in der Reihenfolge an, in der du es ausgewählt hast, und ist sofort in der Eingabeleiste zu sehen.
+• Aufbewahrte Dateien: Eine ZIP-Datei zeigt die Liste ihres Inhalts, und Sprachnachrichten im Ogg-Format lassen sich öffnen.
+• Kernel-Code: Vor dem letzten Versuch warnt dich die App immer.
+• Große Schrift: Namen, Schaltflächen und Kopfzeilen bleiben auch in der größten Größe lesbar und an ihrem Platz.
+• Unterhaltungen: Eine ganz neue Unterhaltung öffnet sich direkt im Verlauf, und eine im Kernel aufbewahrte Nachricht bringt dich an ihre Stelle in der Unterhaltung zurück.
+• Fehlerbehebungen: Weitere Fehler sind behoben.
