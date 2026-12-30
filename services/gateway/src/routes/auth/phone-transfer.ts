@@ -45,17 +45,18 @@ export function registerPhoneTransferRoutes(context: AuthRouteContext) {
    * Le compte qui reçoit le numéro change de contact : il suit la loi des contacts
    * (#26844), à la demande comme à la validation. Un refus est déjà répondu.
    */
-  const admitReceiver = async (request: FastifyRequest, reply: FastifyReply, userId: string): Promise<ContactProof | null> => {
+  const admitReceiver = async (request: FastifyRequest, reply: FastifyReply, userId: string): Promise<{ readonly proof: ContactProof; readonly language: string } | null> => {
     const holder = await fastify.prisma.user.findUnique({ where: { id: userId }, select: CONTACT_HOLDER_SELECT });
     if (!holder) {
       sendForbidden(reply, 'Un compte est nécessaire pour recevoir un numéro');
       return null;
     }
+    const language = recipientLanguage(holder, 'fr');
     const verdict = await admitContactReplacement(fastify.prisma, {
       channel: 'phone', holder, sessionId: currentSessionOf(request).sessionId
     });
-    if (verdict.kind === 'admitted') return verdict.proof;
-    sendContactReplacementRefusal(reply, verdict, { channel: 'phone', language: recipientLanguage(holder, 'fr') });
+    if (verdict.kind === 'admitted') return { proof: verdict.proof, language };
+    sendContactReplacementRefusal(reply, verdict, { channel: 'phone', language });
     return null;
   };
 
@@ -293,8 +294,8 @@ export function registerPhoneTransferRoutes(context: AuthRouteContext) {
       const { transferId, code } = request.body as { transferId: string; code: string };
       const callerUserId = sessionUserId(request);
       if (!callerUserId) return sendForbidden(reply, 'Un compte est nécessaire pour recevoir un numéro');
-      const proof = await admitReceiver(request, reply, callerUserId);
-      if (!proof) return reply;
+      const admitted = await admitReceiver(request, reply, callerUserId);
+      if (!admitted) return reply;
       const requestContext = await getRequestContext(request);
 
       const result = await phoneTransferService.verifyAndTransfer({
@@ -302,7 +303,7 @@ export function registerPhoneTransferRoutes(context: AuthRouteContext) {
         code,
         ipAddress: requestContext.ip,
         callerUserId,
-        proof
+        ...admitted
       });
 
       if (!result.success) {

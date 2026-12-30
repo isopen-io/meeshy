@@ -354,7 +354,7 @@ describe('le numéro ne se rattache qu’au compte de la session', () => {
   it('la confirmation porte le compte de la session', async () => {
     await post('verify', { transferId: 'transfer-abc', code: '123456' }, SESSION);
 
-    expect(service.verifyAndTransfer).toHaveBeenCalledWith(expect.objectContaining({ callerUserId: 'user-123', proof: 'none' }));
+    expect(service.verifyAndTransfer).toHaveBeenCalledWith(expect.objectContaining({ callerUserId: 'user-123', proof: 'none', language: 'fr' }));
   });
 });
 

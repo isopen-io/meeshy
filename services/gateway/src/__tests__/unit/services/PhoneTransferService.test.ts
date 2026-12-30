@@ -53,6 +53,7 @@ function makePrisma(overrides: {
   return {
     user: {
       findFirst: jest.fn<any>().mockResolvedValue(owner),
+      findUnique: jest.fn<any>().mockResolvedValue(owner),
     },
     securityEvent: {
       create: jest.fn<any>().mockResolvedValue({}),
@@ -226,7 +227,7 @@ describe('verifyAndTransfer', () => {
     const { _code, ...data } = makeTransferData(overrides);
     const { sut, prisma } = makeSut({ cacheData: { 'phone-transfer:xfer-0': JSON.stringify(data) } });
 
-    const result = await sut.verifyAndTransfer({ transferId: 'xfer-0', code: _code, ipAddress: '1.2.3.4', callerUserId: CALLER });
+    const result = await sut.verifyAndTransfer({ transferId: 'xfer-0', code: _code, ipAddress: '1.2.3.4', callerUserId: CALLER, proof: 'none', language: 'fr' });
 
     expect(result).toEqual({ success: false, error: 'transfer_expired' });
     expect(prisma.$transaction).not.toHaveBeenCalled();
@@ -235,7 +236,7 @@ describe('verifyAndTransfer', () => {
   it('returns transfer_expired when cache has no matching entry', async () => {
     const { sut } = makeSut({ cacheData: {} });
 
-    const result = await sut.verifyAndTransfer({ transferId: 'bad-id', code: '123456', ipAddress: '1.2.3.4', callerUserId: CALLER });
+    const result = await sut.verifyAndTransfer({ transferId: 'bad-id', code: '123456', ipAddress: '1.2.3.4', callerUserId: CALLER, proof: 'none', language: 'fr' });
 
     expect(result.success).toBe(false);
     expect(result.error).toBe('transfer_expired');
@@ -245,9 +246,9 @@ describe('verifyAndTransfer', () => {
     const td = makeTransferData();
     const { _code, ...data } = td;
     const { sut, cache } = makeSut({ cacheData: { 'phone-transfer:xfer-1': JSON.stringify(data) } });
-    for (let i = 0; i < 5; i += 1) await sut.verifyAndTransfer({ transferId: 'xfer-1', code: `00000${i}`, ipAddress: '1.2.3.4', callerUserId: CALLER });
+    for (let i = 0; i < 5; i += 1) await sut.verifyAndTransfer({ transferId: 'xfer-1', code: `00000${i}`, ipAddress: '1.2.3.4', callerUserId: CALLER, proof: 'none', language: 'fr' });
 
-    const result = await sut.verifyAndTransfer({ transferId: 'xfer-1', code: '123456', ipAddress: '1.2.3.4', callerUserId: CALLER });
+    const result = await sut.verifyAndTransfer({ transferId: 'xfer-1', code: '123456', ipAddress: '1.2.3.4', callerUserId: CALLER, proof: 'none', language: 'fr' });
 
     expect(result.success).toBe(false);
     expect(result.error).toBe('max_attempts_exceeded');
@@ -259,7 +260,7 @@ describe('verifyAndTransfer', () => {
     const { _code, ...data } = td;
     const { sut, cache } = makeSut({ cacheData: { 'phone-transfer:xfer-2': JSON.stringify(data) } });
 
-    const result = await sut.verifyAndTransfer({ transferId: 'xfer-2', code: 'WRONG_CODE', ipAddress: '1.2.3.4', callerUserId: CALLER });
+    const result = await sut.verifyAndTransfer({ transferId: 'xfer-2', code: 'WRONG_CODE', ipAddress: '1.2.3.4', callerUserId: CALLER, proof: 'none', language: 'fr' });
 
     expect(result.success).toBe(false);
     expect(result.error).toBe('invalid_code');
@@ -274,7 +275,7 @@ describe('verifyAndTransfer', () => {
     const { sut } = makeSut({ cacheData: { 'phone-transfer:burst': JSON.stringify(data) } });
 
     const issues = await Promise.all(
-      Array.from({ length: 20 }, (_, i) => sut[method]({ transferId: 'burst', code: String(200000 + i), ipAddress: '1.2.3.4', callerUserId: CALLER })),
+      Array.from({ length: 20 }, (_, i) => sut[method]({ transferId: 'burst', code: String(200000 + i), ipAddress: '1.2.3.4', callerUserId: CALLER, proof: 'none', language: 'fr' })),
     );
 
     expect(issues.filter((issue) => issue.error === 'invalid_code')).toHaveLength(5);
@@ -285,7 +286,7 @@ describe('verifyAndTransfer', () => {
     const { _code, ...data } = td;
     const { sut, prisma, cache } = makeSut({ cacheData: { 'phone-transfer:xfer-3': JSON.stringify(data) } });
 
-    const result = await sut.verifyAndTransfer({ transferId: 'xfer-3', code: td._code, ipAddress: '1.2.3.4', callerUserId: CALLER });
+    const result = await sut.verifyAndTransfer({ transferId: 'xfer-3', code: td._code, ipAddress: '1.2.3.4', callerUserId: CALLER, proof: 'none', language: 'fr' });
 
     expect(result.success).toBe(true);
     expect(result.transferred).toBe(true);
@@ -299,7 +300,7 @@ describe('verifyAndTransfer', () => {
     const { sut, prisma, cache: _cache } = makeSut({ cacheData: { 'phone-transfer:xfer-4': JSON.stringify(data) } });
     (prisma.$transaction as jest.Mock<any>).mockRejectedValue(new Error('DB crash'));
 
-    const result = await sut.verifyAndTransfer({ transferId: 'xfer-4', code: td._code, ipAddress: '1.2.3.4', callerUserId: CALLER });
+    const result = await sut.verifyAndTransfer({ transferId: 'xfer-4', code: td._code, ipAddress: '1.2.3.4', callerUserId: CALLER, proof: 'none', language: 'fr' });
 
     expect(result.success).toBe(false);
     expect(result.error).toBe('internal_error');

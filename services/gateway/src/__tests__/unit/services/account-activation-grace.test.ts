@@ -113,6 +113,26 @@ describe("un compte qui a CÉDÉ son adresse (#8214) n'a plus rien à prouver", 
   });
 });
 
+describe('un compte dont le numéro est parti retrouve un délai entier (#26845)', () => {
+  const parti = emailOnly({ phoneTransferredAt: at(300) });
+
+  it('le délai repart du transfert, avec son échéance', () => {
+    expect(resolveAccountActivation(parti, at(300)).phase).toBe('quiet');
+    expect(resolveAccountActivation(parti, at(327))).toMatchObject({ phase: 'invite', deadline: at(328).toISOString() });
+    expect(isActivationBlocked(parti, at(328))).toBe(true);
+  });
+
+  it('un compte plus jeune que son transfert garde son propre délai', () => {
+    const plusJeune = emailOnly({ phoneTransferredAt: at(-10) });
+    expect(activationStartedAt(plusJeune)).toEqual(CREATED);
+  });
+
+  it('un compte qui a REÇU son numéro par transfert garde l’horloge de sa création', () => {
+    const receveur = emailOnly({ phoneNumber: '+33612345678', phoneTransferredAt: at(300) });
+    expect(resolveAccountActivation(receveur, at(301)).phase).toBe('invite');
+  });
+});
+
 describe('une colonne absente se lit comme `null`', () => {
   it('une ligne ancienne sans `emailReleasedAt` suit la loi ordinaire', () => {
     const { emailReleasedAt: _omis, ...sansColonne } = emailOnly();

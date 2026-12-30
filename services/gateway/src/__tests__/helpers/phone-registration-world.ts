@@ -30,6 +30,7 @@ const HOLDER_FIELDS = {
 } as const;
 
 type SentCode = { readonly to: string; readonly code: string };
+export type SentMail = { readonly to: string; readonly alertType: string; readonly label?: string; readonly details: string; readonly language?: string };
 export type SentAlert = { readonly userId: string; readonly type: string; readonly priority?: string; readonly title?: string; readonly content: string; readonly lang?: string };
 /** Qui appelle : le compte, et la session ouverte sur son appareil. */
 export type Caller = { readonly userId: string; readonly sessionId?: string };
@@ -56,9 +57,12 @@ export async function phoneRegistrationWorld() {
   };
   const authService = new AuthService(prisma as never, 'secret-de-test-assez-long-pour-hs256');
   Object.assign(authService, { emailService: { sendEmailVerification: async () => ({ success: true }) } });
+  const mails: SentMail[] = [];
   const alerts: SentAlert[] = [];
+  const mailer = { sendSecurityAlertEmail: async (mail: SentMail) => { mails.push(mail); return { success: true }; } };
   const notifications = { createNotification: async (alert: SentAlert) => { alerts.push(alert); return null; } };
   const phoneTransferService = new PhoneTransferService(prisma as never, getCacheStore(), smsService as never, {
+    mailer: mailer as never,
     notifications: notifications as never,
   });
 
@@ -88,8 +92,9 @@ export async function phoneRegistrationWorld() {
   return {
     prisma,
     codes,
+    mails,
     alerts,
-    notifications,
+    mailer,
     authService,
     phoneTransferService,
     post,

@@ -113,6 +113,8 @@ export interface SecurityAlertEmailData {
   to: string;
   name: string;
   alertType: string;
+  /** L'intitulé, quand l'appelant l'a déjà dans la langue du lecteur ; sinon celui d'`alertType`. */
+  label?: string;
   details: string;
   language?: string;
 }
@@ -492,7 +494,10 @@ export class EmailService {
   }
 
   async sendSecurityAlertEmail(data: SecurityAlertEmailData): Promise<EmailResult> {
-    return this.composeLabeledEmail(data, getAlertTypeLabel(data.alertType, data.language), 'security_alert');
+    const alert = data.label
+      ? { label: data.label, description: data.label, icon: '⚠️', isInfo: false }
+      : getAlertTypeLabel(data.alertType, data.language);
+    return this.composeLabeledEmail(data, alert, 'security_alert');
   }
 
   /**

@@ -99,6 +99,22 @@ describeWithMongod('recevoir un numéro sur un compte existant, sur un MongoDB r
     expect(await held(receiver.id)).toBe(true);
   });
 
+  it('sans preuve, l’écriture ne remplace pas un numéro vérifié depuis la demande', async () => {
+    await world.account('relecture-ancien', '+33611200011');
+    const receiver = await world.account('relecture-receveur', null);
+    const { transferId } = (await initiate('0611200011', await world.signedIn(receiver.id, 1))).json().data;
+    await world.prisma.user.update({ where: { id: receiver.id }, data: { phoneNumber: '+33611200012', phoneVerifiedAt: new Date() } });
+
+    const result = await world.phoneTransferService.verifyAndTransfer({
+      transferId, code: world.codes.at(-1)?.code ?? '', ipAddress: '127.0.0.1', callerUserId: receiver.id, proof: 'none', language: 'fr',
+    });
+
+    expect(result).toEqual({ success: false, error: 'transfer_expired' });
+    expect(await world.holders('+33611200011')).toEqual(['relecture-ancien']);
+    expect(await world.holders('+33611200012')).toEqual(['relecture-receveur']);
+    expect(await contactEvents(receiver.id)).toEqual([]);
+  });
+
   it('un compte qui naît avec un numéro prouvé n’attend rien', async () => {
     await world.account('naiss-ancien', '+33611200010');
     const proof = await world.prove('0611200010');
