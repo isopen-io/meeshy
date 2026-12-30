@@ -161,6 +161,22 @@ describe('supprimer une conversation depuis la liste', () => {
     expect(document.querySelector('[data-departure-failure]')).toBeNull();
   });
 
+  test('l’avis d’échec descend en entrant, et s’efface en fondu quand on le ferme (#18324)', async () => {
+    mount({ queryClient: clientWith(['a', 'b']), reply: { ok: false, status: 500, error: 'Erreur 500' } });
+    act(() => requestDeparture({ conversationId: 'b', kind: 'delete', returnToList: false }));
+    click('[data-confirm="confirm"]');
+    await settle();
+    const alert = document.querySelector<HTMLElement>('[data-departure-failure]');
+    expect(alert?.hasAttribute('data-layer-motion')).toBe(true);
+    expect(alert?.style.getPropertyValue('--layer-shift')).toBe('0 -8px');
+
+    click('[data-departure-failure] button');
+    const copy = document.querySelector('.layer-leaving-copy');
+    expect(copy?.textContent).toContain('Impossible de supprimer la conversation.');
+    expect(copy?.hasAttribute('inert')).toBe(true);
+    copy?.remove();
+  });
+
   test('annuler ne touche à rien', async () => {
     const queryClient = clientWith(['a', 'b']);
     const { calls } = mount({ queryClient, reply: { ok: true, data: {} } });

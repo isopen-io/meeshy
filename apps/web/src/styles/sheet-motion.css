@@ -28,6 +28,23 @@
   pointer-events: none;
 }
 
+/* LA COPIE D'UNE COUCHE DÉJÀ FERMÉE (#18324), posée par `leaveAsCopy` (`lib/view/layer-copy.ts`) : inerte, elle fond
+   sans rejouer l'entrée de ce qu'elle porte. Jamais posée sous « Réduire les animations ». */
+.layer-leaving-copy.layer-leaving-copy {
+  pointer-events: none;
+  animation: layer-copy-out var(--layer-exit-ms) ease-out forwards;
+}
+
+.layer-leaving-copy.layer-leaving-copy * {
+  animation: none;
+}
+
+@keyframes layer-copy-out {
+  to {
+    opacity: 0;
+  }
+}
+
 /* LE REBOND : une couche ou une fenêtre centrée GRANDIT en dépassant sa taille puis se pose,
    et SORT en prenant un léger élan avant de se rétracter. L'entrée lit le ressort `morph` du kit
    (`--motion-morph`, `kit-motion.css`), avec sa forme cubique en repli quand la table n'est pas chargée ;

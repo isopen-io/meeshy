@@ -38,6 +38,18 @@
   }
 }
 
+/* LA SORTIE (#18324) : l'annonce remonte d'où elle est descendue, le temps que `useLayerPresence` la tient. */
+.thread-notice-drop[data-leaving] {
+  animation: thread-notice-lift var(--layer-exit-ms) ease-out forwards;
+}
+
+@keyframes thread-notice-lift {
+  to {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .thread-notice-pill,
   .thread-older-pill,

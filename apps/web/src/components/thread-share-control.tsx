@@ -9,6 +9,7 @@ import { publicWebOrigin } from '@/lib/links/public-origin';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { LINK_ANNOUNCE_MS } from '@/lib/links/link-copy';
+import { useLayerPresence } from '@/lib/view/layer-presence';
 import { partagerLien, type PortailPartage } from '@/lib/view/invitation';
 import { conversationShareUrl } from '@/lib/view/public-conversation-link';
 
@@ -46,6 +47,9 @@ export function ThreadShareControl({
     return () => clearTimeout(timer);
   }, [notice]);
 
+  /* Tenue le temps de sa sortie : la bulle remonte avant que la zone d'annonce se vide (#18324). */
+  const shown = useLayerPresence(notice);
+
   const language = currentInterfaceLanguage();
   const url = conversationShareUrl(link, publicWebOrigin(typeof window === 'undefined' ? '' : window.location.origin));
 
@@ -77,9 +81,9 @@ export function ThreadShareControl({
         role="status"
         aria-live="polite"
         data-thread-share-notice
-        className={notice === null ? 'sr-only' : 'pointer-events-none absolute end-0 top-full z-10 mt-1 w-max max-w-64'}
+        className={shown.value === null ? 'sr-only' : 'pointer-events-none absolute end-0 top-full z-10 mt-1 w-max max-w-64'}
       >
-        {notice === null ? '' : <HeaderNoticeGlass text={notice} />}
+        {shown.value === null ? '' : <HeaderNoticeGlass text={shown.value} leaving={shown.leaving} />}
       </p>
     </div>
   );

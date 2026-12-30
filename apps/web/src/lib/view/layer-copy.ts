@@ -10,7 +10,7 @@ const stripMarkers = (node: Element): void =>
 /**
  * LA COUCHE SE FERME TOUT DE SUITE, SA COPIE S'EFFACE (#18324) — ce qui l'a refermée peut ouvrir la suivante, l'entrée
  * d'historique est rendue, et le geste d'après atteint l'écran. Une COPIE muette et inerte joue le fondu de sortie
- * (`.layer-leaving-copy`, `thread-menu.css`), sans `drop`, puis s'en va. Sous « Réduire les animations », aucune copie.
+ * (`.layer-leaving-copy`, `sheet-motion.css`), sans `drop`, puis s'en va. Sous « Réduire les animations », aucune copie.
  */
 export function leaveAsCopy(layer: HTMLElement | null | undefined, options: { readonly drop?: string; readonly className?: string } = {}): void {
   if (layer === null || layer === undefined || !layer.isConnected || prefersReducedMotion()) return;

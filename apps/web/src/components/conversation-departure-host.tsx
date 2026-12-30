@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect, useRef, type CSSProperties } from 'react';
 import { useStore } from 'zustand/react';
 
 import { performDeparture, type DepartureDeps } from '@/lib/api/conversation-departure';
@@ -23,6 +23,8 @@ import { translateConversationManage } from '@/lib/i18n-conversation-manage-cata
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { navigate } from '@/lib/router';
 import { titleOf } from '@/lib/view/conversation';
+import { leaveAsCopy } from '@/lib/view/layer-copy';
+import { layerMotion } from '@/lib/view/layer-presence';
 import { useConversationManageCatalog } from '@/lib/view/use-conversation-manage-catalog';
 import { href } from '@/routes/route-table';
 
@@ -44,6 +46,8 @@ import { Glyph } from './glyph';
  * se dit en haut de l'écran, quelle que soit la route.
  */
 const FAILURE_VISIBLE_MS = 6000;
+
+const FROM_ABOVE = { '--layer-shift': '0 -8px' } as CSSProperties;
 
 const defaultDeps = (): DepartureDeps => ({ ...apiDeps, queryClient: appQueryClient });
 
@@ -159,6 +163,9 @@ const failureTextOf = (failure: DepartureFailure, language: InterfaceLanguage): 
 };
 
 function DepartureFailureNotice({ failure, language }: { readonly failure: DepartureFailure; readonly language: InterfaceLanguage }) {
+  const notice = useRef<HTMLDivElement | null>(null);
+  /* L'hôte part avec l'avis : c'est une copie qui s'efface (#18324). */
+  useLayoutEffect(() => () => leaveAsCopy(notice.current), []);
   useEffect(() => {
     const timer = setTimeout(dismissDepartureFailure, FAILURE_VISIBLE_MS);
     return () => clearTimeout(timer);
@@ -169,12 +176,12 @@ function DepartureFailureNotice({ failure, language }: { readonly failure: Depar
     : failureTextOf(failure, language);
 
   return (
-    <div className="fixed inset-x-0 z-50 flex justify-center px-4" style={{ top: 'calc(env(safe-area-inset-top, 0px) + 8px)' }}>
+    <div ref={notice} className="fixed inset-x-0 z-50 flex justify-center px-4" style={{ top: 'calc(env(safe-area-inset-top, 0px) + 8px)' }}>
       <div
         role="alert"
         data-departure-failure=""
         className="flex w-full max-w-[520px] items-center gap-3 rounded-card py-1 ps-3 pe-1 shadow-lg"
-        style={{ backgroundColor: 'var(--color-ios-card)', color: 'var(--color-ios-ink)', border: '1px solid var(--color-edge)' }}
+        {...layerMotion(false, { ...FROM_ABOVE, backgroundColor: 'var(--color-ios-card)', color: 'var(--color-ios-ink)', border: '1px solid var(--color-edge)' })}
       >
         <span className="shrink-0" style={{ color: 'var(--color-error)' }}>
           <Glyph name="warningCircle" size={20} />
