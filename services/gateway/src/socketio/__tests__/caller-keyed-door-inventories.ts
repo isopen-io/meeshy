@@ -121,6 +121,11 @@ export const PORTES_DELIBEREMENT_LARGES: ReadonlyMap<string, string> = new Map([
     'routes/conversation-encryption.ts#prédicat:(participant) => participant.userId === userId',
     "DÉJÀ INSTRUIT par l'inventaire FRÈRE, qui nomme `memberOf`. `audience-law-inventories.ts` porte `routes/conversation-encryption.ts#0` en `DELIBERATELY_WIDE` : « la lecture UNIQUE des trois routes de régime porte TROIS questions : une PORTE (`memberOf`), un REFUS par égalité exacte (`pairOfMembers` — un tête-à-tête chiffré reste à DEUX, #16188) et une AUDIENCE (`participantUserRooms`). Resserrer servirait la troisième et casserait la deuxième — sur le chemin que rien ne ramène en clair (#12949). C'est la famille de convergence #20093, et elle se tranche là, pas ici. » La CLAUSE doit donc rester large ; le correctif de la PORTE est la loi EN CODE dans `memberOf` (`participationEstVivante(p)`, le patron de `communities/core.ts:780`), jamais un resserrement de `REGIME_SELECT`. Suivi : #20254 pour le prédicat, #20093 pour la convergence de la clause. Reclasser cette ligne en « pas encore instruit » — ce que la première version de cet inventaire faisait — est exactement la confusion que ce fichier existe pour empêcher, prise par l'autre bout.",
   ],
+  [
+    'services/posts/postVisibility.ts#clause:userId: authorId, isActive: true, ...NOT_YET_ACCEPTED, conversation: ...',
+    'INSTRUIT (#26885) : une ligne trouvée REFUSE. La clause cherche la demande de message que l’auteur n’a pas acceptée, ' +
+      'et sa présence ferme la réaction à une story ; la restreindre à la participation vivante rouvrirait ce qu’elle ferme.',
+  ],
 ]);
 
 /**
