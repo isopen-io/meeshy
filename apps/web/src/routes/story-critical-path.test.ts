@@ -20,6 +20,7 @@ const GUARDED = [
   ['../../../packages/shared/utils/message-action-policy.ts', 'la loi d’actions des messages'],
   ['components/peer-avatar.tsx', 'les signaux de l’avatar d’auteur, arrivés après le média (#25659)'],
   ['lib/view/use-person-avatar-signals.ts', 'le cercle, la batterie et l’humeur de l’auteur (#25659)'],
+  ['lib/admin/sections.ts', 'les sections et les adresses de l’administration, pour un rôle'],
   ['components/avatar-ring.tsx', 'le contour de l’avatar et ses films Lottie (#25659)'],
 ] as const;
 
