@@ -1,6 +1,12 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { verifyPassword } from '../../utils/password-hash';
-import { recordFailedLoginAttempt, releaseLoginAttempt, reserveLoginAttempt, type LoginLockState } from '../LoginAttemptService';
+import {
+  MAX_FAILED_LOGIN_ATTEMPTS,
+  recordFailedLoginAttempt,
+  releaseLoginAttempt,
+  reserveLoginAttempt,
+  type LoginLockState,
+} from '../LoginAttemptService';
 import { AUTH_USER_SELECT } from './auth-user-projection';
 
 /**
@@ -50,6 +56,9 @@ const NO_LOCK: LoginLockState = { attempts: 0, lockedUntil: null };
  * comparaisons partent ensemble, pour qu'un refus dure autant avec deux comptes
  * qu'avec un seul. Un essai juste se rend, ceux qui le suivaient aussi : ils
  * n'ont pas eu lieu.
+ *
+ * Une connexion réussie ne ferme jamais un autre compte : ceux qu'elle essaie
+ * d'abord gardent leur essai compté, sous le seuil du verrou seulement.
  */
 export async function openWithPassword<Account extends { readonly id: string; readonly password: string | null }>(
   prisma: PrismaClient,
@@ -64,7 +73,9 @@ export async function openWithPassword<Account extends { readonly id: string; re
 
   const settled = await Promise.all(trials.map(async ({ account, attempt }, rank) => {
     if (!attempt) return null;
-    if (first !== -1 && rank >= first) return releaseLoginAttempt(prisma, account.id);
+    const opens = first !== -1;
+    if (opens && (rank >= first || attempt.attempts >= MAX_FAILED_LOGIN_ATTEMPTS)) return releaseLoginAttempt(prisma, account.id);
+    if (opens) return attempt;
     return { ...attempt, lockedUntil: await recordFailedLoginAttempt(prisma, account.id, attempt) };
   }));
 
