@@ -48,6 +48,24 @@ internal data class DynamicShortcutsPresentation(
                 }
             return DynamicShortcutsPresentation(rows)
         }
+
+        /**
+         * Les raccourcis que la personne a épinglés sur son écran d'accueil : l'application ne peut pas les retirer, alors un
+         * chat protégé y perd son nom, et le retrouve quand sa protection s'en va (#26785).
+         */
+        fun pinned(
+            ids: List<String>,
+            conversations: List<ApiConversation>,
+            hidden: Set<String>,
+            currentUserId: String?,
+            unnamed: String,
+        ): List<DynamicShortcutRow> {
+            val known = conversations.associateBy { it.id }
+            return ids.mapNotNull { id ->
+                val label = if (id in hidden) unnamed else known[id]?.displayTitle(currentUserId)
+                label?.let { DynamicShortcutRow(id, it) }
+            }
+        }
     }
 }
 

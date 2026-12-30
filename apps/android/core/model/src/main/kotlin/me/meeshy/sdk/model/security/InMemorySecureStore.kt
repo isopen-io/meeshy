@@ -3,7 +3,8 @@ package me.meeshy.sdk.model.security
 /** Volatile [SecureStore] — the test double and preview vault. Thread-safe. */
 class InMemorySecureStore(
     private val failWrites: Boolean = false,
-    private val unreadableKeys: Set<String> = emptySet(),
+    /** Entrées abîmées : illisibles tant qu'on ne les retire pas. */
+    unreadableKeys: Set<String> = emptySet(),
     allUnreadable: Boolean = false,
     /** Une entrée abîmée suffit : le coffre se lit clé par clé, mais ne s'énumère plus. */
     private val unlistable: Boolean = false,
@@ -11,6 +12,7 @@ class InMemorySecureStore(
 
     private val unreadableAccounts = if (allUnreadable) mutableSetOf<String?>(ALL) else mutableSetOf()
 
+    private val damaged = unreadableKeys.toMutableSet()
     private val raw = LinkedHashMap<String, String>()
     private val lock = Any()
 
@@ -20,7 +22,7 @@ class InMemorySecureStore(
     override fun read(key: String, account: String?): SecureRead = synchronized(lock) {
         val composed = SecureKeyNamespace.compose(account, key)
         when {
-            composed in unreadableKeys -> SecureRead.Unreadable
+            composed in damaged -> SecureRead.Unreadable
             ALL in unreadableAccounts && account !in unreadableAccounts -> SecureRead.Unreadable
             else -> raw[composed]?.let(SecureRead::Present) ?: SecureRead.Absent
         }
@@ -37,7 +39,11 @@ class InMemorySecureStore(
     }
 
     override fun remove(key: String, account: String?) {
-        synchronized(lock) { raw.remove(SecureKeyNamespace.compose(account, key)) }
+        val composed = SecureKeyNamespace.compose(account, key)
+        synchronized(lock) {
+            damaged.remove(composed)
+            raw.remove(composed)
+        }
     }
 
     override fun keys(account: String?): Set<String> = synchronized(lock) {

@@ -19,7 +19,10 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import me.meeshy.sdk.cache.CacheClock
+import me.meeshy.sdk.lock.ConversationLockStore
+import me.meeshy.sdk.lock.InMemoryConversationLockStore
 import me.meeshy.sdk.model.ApiAuthor
+import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.ConversationClosedSocketEvent
 import me.meeshy.sdk.model.ConversationDeletedSocketEvent
@@ -35,6 +38,7 @@ import me.meeshy.sdk.search.GlobalSearchRepository
 import me.meeshy.sdk.search.GlobalSearchResults
 import me.meeshy.sdk.search.GlobalSearchSnapshot
 import me.meeshy.sdk.search.InMemoryRecentSearchesStore
+import me.meeshy.sdk.search.MessageSearchHit
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.MessageSocketManager
 import me.meeshy.sdk.translation.AutomaticTranslationRule
@@ -93,7 +97,8 @@ class GlobalSearchViewModelTest {
         every { repository.search(any(), any(), any(), any()) } returns flow { snapshots.forEach { emit(it) } }
     }
 
-    private fun viewModel() = GlobalSearchViewModel(repository, recentSearches, socket, clock, session)
+    private fun viewModel(locks: ConversationLockStore = InMemoryConversationLockStore()) =
+        GlobalSearchViewModel(repository, recentSearches, socket, clock, session, locks)
 
     // Une frappe sous le seuil ne part JAMAIS en reseau : la recherche a 1
     // caractere renverrait la moitie de la base et l'UI clignoterait a chaque
@@ -639,4 +644,82 @@ class GlobalSearchViewModelTest {
         assertThat(hits.single().text).isEqualTo("Bonjour")
         assertThat(vm.state.value.countFor(GlobalSearchTab.POSTS)).isEqualTo(1)
     }
+
+    // Chats proteges (#26785, #26798)
+
+    private fun codedLocks(code: String) = InMemoryConversationLockStore().apply {
+        setMasterPin("123456")
+        setLock("coded", "1111")
+        check(setProtectedCode(code))
+    }
+
+    @Test
+    fun `the code of the protected chats, typed here by mistake, searches nothing and is not retained`() = runTest(dispatcher) {
+        stubSearch(GlobalSearchResults())
+        val vm = viewModel(codedLocks("sésame"))
+
+        vm.setQuery("Sésame ")
+        advanceUntilIdle()
+
+        verify(exactly = 0) { repository.search(any(), any(), any(), any()) }
+        assertThat(recentSearches.searches.value).isEmpty()
+        assertThat(vm.state.value.hasSearched).isFalse()
+        vm.retryLastSearch()
+        advanceUntilIdle()
+        verify(exactly = 0) { repository.search(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `the beginning of the code, retained while it was being typed, does not stay either`() = runTest(dispatcher) {
+        stubSearch(GlobalSearchResults(messages = listOf(messageHit("m1", "free"))))
+        val vm = viewModel(codedLocks("sésame"))
+        vm.setQuery("belva")
+        advanceUntilIdle()
+        vm.setQuery("")
+        vm.setQuery("sésa")
+        advanceUntilIdle()
+        assertThat(recentSearches.searches.value).containsExactly("sésa", "belva")
+
+        vm.setQuery("sésame")
+        advanceUntilIdle()
+
+        assertThat(recentSearches.searches.value).containsExactly("belva")
+        assertThat(vm.state.value.results.messages).isEmpty()
+        assertThat(vm.state.value.recentSearches).containsExactly("belva")
+    }
+
+    @Test
+    fun `a code already among the recent searches leaves them when the screen opens`() = runTest(dispatcher) {
+        recentSearches.record("sésame")
+        recentSearches.record("belva")
+
+        val vm = viewModel(codedLocks("sésame"))
+        advanceUntilIdle()
+
+        assertThat(recentSearches.searches.value).containsExactly("belva")
+        assertThat(vm.state.value.recentSearches).containsExactly("belva")
+    }
+
+    @Test
+    fun `a chat locked while its messages are on screen takes them away, and the cache does not bring them back`() = runTest(dispatcher) {
+        stubSearch(GlobalSearchResults(messages = listOf(messageHit("m1", "c1"), messageHit("m2", "free"))))
+        val locks = InMemoryConversationLockStore().apply { setMasterPin("123456") }
+        val vm = viewModel(locks)
+        vm.setQuery("belva")
+        advanceUntilIdle()
+        assertThat(vm.state.value.results.messages.map { it.message.id }).containsExactly("m1", "m2").inOrder()
+
+        locks.setLock("c1", "1111")
+        advanceUntilIdle()
+        assertThat(vm.state.value.results.messages.map { it.message.id }).containsExactly("m2")
+
+        vm.setQuery("belva ")
+        advanceUntilIdle()
+        assertThat(vm.state.value.results.messages.map { it.message.id }).containsExactly("m2")
+    }
+
+    private fun messageHit(id: String, conversationId: String) = MessageSearchHit(
+        message = ApiMessage(id = id, conversationId = conversationId, content = "belva"),
+        conversationTitle = "Famille",
+    )
 }

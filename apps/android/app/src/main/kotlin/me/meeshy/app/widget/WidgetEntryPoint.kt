@@ -6,6 +6,9 @@ import dagger.hilt.components.SingletonComponent
 import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.engagement.EngagementProgressRepository
 import me.meeshy.sdk.game.GameDevicePrefsStore
+import me.meeshy.sdk.lock.ConversationLockStore
+import me.meeshy.sdk.lock.unprotected
+import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.net.TokenStore
 import me.meeshy.sdk.socket.PresenceStore
 
@@ -21,6 +24,9 @@ import me.meeshy.sdk.socket.PresenceStore
 @InstallIn(SingletonComponent::class)
 internal interface WidgetEntryPoint {
     fun conversationRepository(): ConversationRepository
+
+    /** Les verrous : un chat protégé ne paraît sur aucun widget (#26785). */
+    fun conversationLocks(): ConversationLockStore
 
     /**
      * Persisted current-user id — see [TokenStore.userId]'s doc for why a widget
@@ -41,3 +47,7 @@ internal interface WidgetEntryPoint {
     /** « Jeu masqué », lu pour le compte NOMMÉ par [tokenStore] : il ne se perd pas dans un processus à froid. */
     fun gameDevicePrefs(): GameDevicePrefsStore
 }
+
+/** Les conversations qu'un widget peut montrer : celles du cache, sans les chats protégés. */
+internal suspend fun WidgetEntryPoint.visibleConversations(): List<ApiConversation> =
+    conversationLocks().unprotected(conversationRepository().recentCachedConversations())

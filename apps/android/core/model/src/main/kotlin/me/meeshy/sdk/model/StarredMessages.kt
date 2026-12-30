@@ -1,6 +1,7 @@
 package me.meeshy.sdk.model
 
 import kotlinx.serialization.Serializable
+import me.meeshy.sdk.model.lock.ConversationShelter
 
 /**
  * The kind of attachment a starred message carries, kept beside the text preview
@@ -98,6 +99,20 @@ data class StarredMessages(val items: List<StarredMessage> = emptyList()) {
         return StarredMessages(items.map { if (it.messageId == messageId) it.copy(contentPreview = contentPreview) else it })
     }
 
-    /** Drop every star (menu « Tout retirer »). Inert when already empty. */
+    /**
+     * Ce qui se montre (#26785) : le texte d'un chat à code ne se lit pas d'ici. Ces étoiles restent gardées, et reparaissent
+     * quand la protection s'en va.
+     */
+    fun shown(shelter: ConversationShelter): StarredMessages =
+        if (items.none { shelter.isPutAway(it.conversationId) }) this
+        else StarredMessages(items.filterNot { shelter.isPutAway(it.conversationId) })
+
+    /** Drop every star. Inert when already empty. */
     fun clear(): StarredMessages = if (items.isEmpty()) this else StarredMessages()
+
+    /** « Tout retirer » ne touche que ce qui se voit : ce que [shown] tait reste. */
+    fun clearShown(shelter: ConversationShelter): StarredMessages {
+        val kept = items.filter { shelter.isPutAway(it.conversationId) }
+        return if (kept.size == items.size) this else StarredMessages(kept)
+    }
 }

@@ -62,7 +62,7 @@ internal class QuickReplyWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val entryPoint = EntryPointAccessors.fromApplication(context, WidgetEntryPoint::class.java)
-        val conversations = entryPoint.conversationRepository().recentCachedConversations()
+        val conversations = entryPoint.visibleConversations()
         val currentUserId = entryPoint.tokenStore().userId
         val labels = widgetPreviewLabels(context)
         val prism = WidgetReaderPrismStore(context).load()

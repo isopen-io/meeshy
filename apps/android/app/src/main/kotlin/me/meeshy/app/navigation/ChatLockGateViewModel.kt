@@ -65,8 +65,8 @@ class ChatLockGateViewModel @Inject constructor(
         unlockSession.admits(conversationId, lockStore.isLocked(conversationId))
 
     fun admitted(conversationId: String): Flow<Boolean> =
-        combine(lockStore.lockedConversationIdsFlow, unlockSession.session) { locked, session ->
-            session.admits(conversationId, conversationId in locked)
+        combine(lockStore.lockedConversationIdsFlow, unlockSession.session) { _, session ->
+            session.admits(conversationId, lockStore.isLocked(conversationId))
         }.onStart { shownId = conversationId }
 
     /** Le Kernel vaut pour UNE ouverture : le chat refermé, il se redemande. */
@@ -78,7 +78,8 @@ class ChatLockGateViewModel @Inject constructor(
         super.onCleared()
     }
 
-    fun isKeptInKernel(conversationId: String): Boolean = lockStore.shelter.isInKernel(conversationId)
+    fun isKeptInKernel(conversationId: String): Boolean =
+        lockStore.shelterFor(listOf(conversationId)).isInKernel(conversationId)
 
     /** Rendu par le Kernel (sorti, effacé, plus servi), le chat redemande son propre code. */
     fun keptInKernel(conversationId: String): Flow<Boolean> =

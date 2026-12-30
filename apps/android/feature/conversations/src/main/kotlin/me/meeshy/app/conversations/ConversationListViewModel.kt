@@ -232,7 +232,7 @@ class ConversationListViewModel @Inject constructor(
         source = messageSearchSource,
         readerPrism = { ReaderPrism.displayed(_state.value.currentUser, ContentKind.MESSAGE, it) },
         conversations = { rawConversations },
-        isConcealed = { _state.value.isLocked(it) || _state.value.scope.shelter.isPutAway(it) },
+        isConcealed = { lockStore.shelterFor(listOf(it)).isPutAway(it) },
         holdsServer = { lockStore.asksProtectedCode.value },
         isCode = { shelves.isCode(it) },
     )

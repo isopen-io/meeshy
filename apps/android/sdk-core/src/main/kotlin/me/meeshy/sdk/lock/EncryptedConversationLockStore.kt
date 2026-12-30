@@ -70,12 +70,16 @@ class EncryptedConversationLockStore(
     override fun shelterFor(conversationIds: Collection<String>): ConversationShelter {
         val listed = shelter
         if (isKnown || !isOpen()) return listed
+        learn(conversationIds)
+        return shelter
+    }
+
+    /** Ce qui se lit entrée par entrée rejoint la liste connue : « Déverrouiller tout » doit pouvoir le retirer. */
+    private fun learn(conversationIds: Collection<String>) = synchronized(writes) {
         fun posed(prefix: String) = conversationIds.filterTo(mutableSetOf()) { store.read(prefix + it) != SecureRead.Absent }
-        return ConversationShelter.of(
-            locked = _lockedConversationIdsFlow.value + posed(LOCK_KEY_PREFIX),
-            keptInKernel = keptInKernel.value + posed(KERNEL_KEY_PREFIX),
-            hasKernel = kernelServed.value,
-        )
+        _lockedConversationIdsFlow.value += posed(LOCK_KEY_PREFIX)
+        _lockCount.value = _lockedConversationIdsFlow.value.size
+        keptInKernel.value += posed(KERNEL_KEY_PREFIX)
     }
 
     /** Un coffre perdu en entier ne ferme aucun chat (#19088) ; une entrée abîmée ne rend pas les autres. */
@@ -119,7 +123,8 @@ class EncryptedConversationLockStore(
         removeProtectedCode()
     }
 
-    override fun isLocked(conversationId: String): Boolean = store.get(lockKey(conversationId)) != null
+    override fun isLocked(conversationId: String): Boolean =
+        store.get(lockKey(conversationId)) != null || (isLockedOrUnknown(conversationId) && isOpen())
 
     override fun isLockedOrUnknown(conversationId: String): Boolean = store.read(lockKey(conversationId)) != SecureRead.Absent
 

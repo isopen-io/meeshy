@@ -158,9 +158,10 @@ internal fun ConversationSearchBar(
                                 .graphicsLayer { scaleX = iconScale; scaleY = iconScale },
                         )
                     }
-                    SearchField(
+                    DiscreetSearchField(
                         query = query,
                         onQueryChange = onQueryChange,
+                        hint = stringResource(R.string.conversations_search_hint),
                         modifier = Modifier
                             .weight(1f)
                             .padding(start = MeeshySpacing.sm)
@@ -219,7 +220,7 @@ internal fun ConversationSearchBar(
 
 /** Un code peut se taper ici (#26785) : pour personne le clavier n'apprend ce qui s'y tape, sinon le réglage dirait qu'il existe. */
 @Composable
-private fun SearchField(query: String, onQueryChange: (String) -> Unit, modifier: Modifier = Modifier) {
+internal fun DiscreetSearchField(query: String, onQueryChange: (String) -> Unit, hint: String, modifier: Modifier = Modifier) {
     DiscreetKeyboard {
         BasicTextField(
             value = query,
@@ -233,7 +234,7 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit, modifier
                 Box(contentAlignment = Alignment.CenterStart) {
                     if (query.isEmpty()) {
                         Text(
-                            text = stringResource(R.string.conversations_search_hint),
+                            text = hint,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MeeshyTheme.tokens.textMuted,
                             maxLines = 1,

@@ -5,6 +5,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import me.meeshy.sdk.lock.ConversationLockStore
+import me.meeshy.sdk.lock.InMemoryConversationLockStore
+import me.meeshy.sdk.lock.nameable
 import me.meeshy.sdk.model.share.ShareCommunity
 import me.meeshy.sdk.model.share.ShareRecipient
 import me.meeshy.sdk.model.share.ShareSearchResults
@@ -40,6 +43,7 @@ data class ShareDirectorySnapshot(
 class ShareRecipientRepository @Inject constructor(
     private val sources: ShareRecipientSources,
     private val network: NetworkMonitor,
+    private val locks: ConversationLockStore = InMemoryConversationLockStore(),
 ) {
 
     fun open(currentUserId: String?, sourceConversationId: String? = null): Flow<ShareDirectorySnapshot> = flow {
@@ -108,7 +112,7 @@ class ShareRecipientRepository @Inject constructor(
         sourceConversationId: String?,
         blocked: Set<String>,
     ): List<ShareRecipient> = ShareRecipientDirectory.fromConversations(
-        conversations = conversations,
+        conversations = locks.nameable(conversations),
         sourceConversationId = sourceConversationId,
         currentUserId = currentUserId,
         blockedUserIds = blocked,

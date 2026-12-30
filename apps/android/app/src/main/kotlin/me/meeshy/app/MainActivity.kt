@@ -57,7 +57,7 @@ import me.meeshy.app.push.OtherAccountPushTap
 import me.meeshy.app.push.PendingTapAdoption
 import me.meeshy.app.push.PushTapConsumer
 import me.meeshy.app.push.PushTapExtras
-import me.meeshy.app.shortcuts.DynamicShortcutsPublisher
+import me.meeshy.app.shortcuts.LauncherShortcuts
 import me.meeshy.app.theme.LanguageViewModel
 import me.meeshy.app.theme.MeeshyRootTheme
 import me.meeshy.app.theme.ThemeViewModel
@@ -98,7 +98,6 @@ import me.meeshy.sdk.phonecall.PhoneCallStore
 import me.meeshy.sdk.phonereachability.PhoneReachabilityConsentLedger
 import me.meeshy.sdk.phonereachability.PhoneReachabilitySettingsGateway
 import me.meeshy.sdk.phonereachability.PhoneReachabilityStore
-import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.model.SystemBarsAppearance
 import me.meeshy.sdk.model.call.CallLinkRequest
 import me.meeshy.sdk.model.call.CallPictureInPicturePolicy
@@ -187,7 +186,7 @@ class MainActivity : ComponentActivity() {
 
     /** Source des raccourcis dynamiques du lanceur (voir [onResume]). */
     @Inject
-    lateinit var conversationRepository: ConversationRepository
+    lateinit var launcherShortcuts: LauncherShortcuts
 
     @Inject
     lateinit var sessionRepository: SessionRepository
@@ -731,13 +730,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         callPictureInPicture.releaseInAppLaunch()
         videoPictureInPicture.onActivityResumed()
-        lifecycleScope.launch {
-            DynamicShortcutsPublisher.publish(
-                context = this@MainActivity,
-                conversations = conversationRepository.recentCachedConversations(),
-                currentUserId = sessionRepository.currentUserId,
-            )
-        }
+        lifecycleScope.launch { launcherShortcuts.publish() }
     }
 }
 

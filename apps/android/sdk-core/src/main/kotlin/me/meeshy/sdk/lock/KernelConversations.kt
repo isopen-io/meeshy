@@ -36,7 +36,7 @@ class KernelConversations @Inject constructor(
 
     /** `false` : ce chat n'est pas rangé dans le Kernel, rien ne s'ouvre sans son code. */
     fun admit(conversationId: String): Boolean {
-        if (!locks.shelter.isInKernel(conversationId)) return false
+        if (!locks.shelterFor(listOf(conversationId)).isInKernel(conversationId)) return false
         passes += conversationId
         session.unlock(conversationId)
         return true
