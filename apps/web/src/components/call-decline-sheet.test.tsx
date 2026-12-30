@@ -229,7 +229,7 @@ describe('la feuille de refus partage la coque CallSheet (#17572)', () => {
     const { events, closed } = mount();
     const deps: DeclineReplyDeps = { decline: () => events.push('decline'), send: () => events.push('send') };
     let gone = 0;
-    act(() => root.render(<CallDeclineSheet call={{ conversationId: 'c-1', phase: { kind: 'ended', reason: 'remote', detail: null } }} language="fr" deps={deps} onClose={() => (gone += 1)} />));
+    act(() => root.render(<CallDeclineSheet call={{ conversationId: 'c-1', phase: { kind: 'ended' } }} language="fr" deps={deps} onClose={() => (gone += 1)} />));
     expect(container.querySelector('[data-call-sheet]')?.hasAttribute('data-leaving')).toBe(true);
     await afterExit();
     expect(gone).toBe(1);

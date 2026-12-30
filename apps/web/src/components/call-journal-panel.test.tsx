@@ -375,9 +375,9 @@ describe('CallJournalPanel', () => {
     const savedMedia = Object.getOwnPropertyDescriptor(window, 'matchMedia');
     const scrolls: ScrollBehavior[] = [];
     const realScrollTo = HTMLElement.prototype.scrollTo;
-    HTMLElement.prototype.scrollTo = function (this: HTMLElement, options?: ScrollToOptions) {
+    HTMLElement.prototype.scrollTo = function (this: HTMLElement, options?: ScrollToOptions | number) {
       if (options !== undefined && typeof options === 'object') scrolls.push(options.behavior ?? 'auto');
-    };
+    } as typeof HTMLElement.prototype.scrollTo;
     const withReduced = (reduced: boolean) => {
       Object.defineProperty(window, 'matchMedia', { configurable: true, value: () => ({ matches: reduced }) });
       const view = mount(lines(3));

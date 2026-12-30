@@ -22,6 +22,7 @@ const BASE: FocalRowProps = {
   languages: ['fr'],
   viewerId: 'u-viewer',
   ephemeralDeadline: { state: 'none' },
+  onJumpToMessage: () => undefined,
 };
 
 describe('sameFocalRowProps', () => {

@@ -109,7 +109,7 @@ describe('la Vitrine d’un autre porte ses adresses servies', () => {
     const el = await mount('kwame-mensah');
     await serveAddresses('kwame-mensah');
     const vitrine = el.querySelector('[data-profile-face="vitrine"]');
-    const section = vitrine?.querySelector('[data-profile-addresses]');
+    const section = vitrine?.querySelector('[data-profile-addresses]') ?? null;
     expect(section).not.toBeNull();
     expect(text(section)).toContain('Ses adresses');
     expect(text(section)).toContain('Portfolio');

@@ -8,7 +8,9 @@ import { sessionStore } from './session';
 
 const before = sessionStore.getState();
 
-beforeAll(() => loadInterfaceCatalog('fr'));
+beforeAll(async () => {
+  await loadInterfaceCatalog('fr');
+});
 
 afterEach(() => {
   sessionStore.setState(before, true);

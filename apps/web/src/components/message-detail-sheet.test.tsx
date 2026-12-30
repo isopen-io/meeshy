@@ -201,7 +201,7 @@ describe('« Plus… » déplie Composer ET Imager (#8693)', () => {
   test('les deux entrées, dans cet ordre, agissent puis referment la feuille', async () => {
     const journal: string[] = [];
     const host = await mountSheet(null, SERVER_MESSAGE_ID, {
-      create: { onCompose: () => journal.push('compose'), onImage: () => journal.push('image') },
+      create: { onCompose: () => void journal.push('compose'), onImage: () => void journal.push('image') },
       onClose: () => journal.push('close'),
     });
     const entries = [...host.querySelectorAll<HTMLElement>('[data-message-create]')];

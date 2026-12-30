@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useStore } from 'zustand/react';
 
 import { chooseCallDevice } from '@/lib/calls/call-device-choice';
