@@ -59,13 +59,14 @@ const browser = await launchChromium();
 const context = await browser.newContext({ locale: 'fr-FR', viewport: { width: 390, height: 844 } });
 const page = await context.newPage();
 
-/** L'état de la scène, lu au DOM — jamais une capture d'écran : ce qui est
+/** Le média se cherche dans SA boîte : l'en-tête porte aussi une image, la photo de l'auteur.
+ * L'état de la scène, lu au DOM — jamais une capture d'écran : ce qui est
  * interrogé est ce qui EXISTE, pas ce qui est peint à un pixel près. */
 const lireScene = () =>
   page.evaluate(() => {
     const drawn = document.querySelector('[data-media-unavailable]');
     return {
-      images: document.querySelectorAll('img[src]:not([src=""])').length,
+      images: document.querySelectorAll('[data-story-media-box] img[src]:not([src=""])').length,
       drawn: drawn === null ? null : drawn.getAttribute('data-media-unavailable'),
       annonce: drawn === null ? null : drawn.getAttribute('aria-label'),
       rôle: drawn === null ? null : drawn.getAttribute('role'),
@@ -80,14 +81,14 @@ const lireScene = () =>
 /** Fait échouer le média monté, comme le ferait un fichier absent. */
 const casserLeMedia = () =>
   page.evaluate(() => {
-    const el = document.querySelector('img[src]:not([src=""])') ?? document.querySelector('video[src]');
+    const el = document.querySelector('[data-story-media-box] :is(img[src]:not([src=""]), video[src])');
     if (el === null) return false;
     el.dispatchEvent(new Event('error'));
     return true;
   });
 
 await page.goto(`${BASE}/story/${STORY}`, { waitUntil: 'load' });
-await page.waitForSelector('img[src]', { timeout: 15_000 });
+await page.waitForSelector('[data-story-media-box] img[src]', { timeout: 15_000 });
 
 /* ── 1. AVANT L'ÉCHEC — rien n'est masqué par précaution ─────────────────── */
 const avant = await lireScene();
@@ -196,7 +197,7 @@ await page.evaluate(() => {
 });
 await page.waitForTimeout(600);
 const voisine = await page.evaluate(() => ({
-  medias: document.querySelectorAll('video[src], img[src]:not([src=""])').length,
+  medias: document.querySelectorAll('[data-story-media-box] :is(video[src], img[src]:not([src=""]))').length,
   drawn: document.querySelector('[data-media-unavailable]') !== null,
 }));
 
