@@ -47,6 +47,7 @@ import {
 } from './auth/pending-two-factor';
 import { SessionLookupUnavailableError } from './auth/session-admission';
 import { AUTH_USER_SELECT } from './auth/auth-user-projection';
+import { LOGIN_ACCOUNT_SELECT, accountsNamedByNumber, openWithPassword } from './auth/login-accounts';
 import { readLoginIdentifier } from '../utils/login-identifier';
 import {
   registerAccount,
@@ -54,7 +55,6 @@ import {
   type RegisterResult,
 } from './auth/registration.service';
 import type { AfterResponse } from '../utils/after-response';
-import { verifyPassword } from '../utils/password-hash';
 import { getCacheStore, type CacheStore } from './CacheStore';
 import {
   startAccountFromEmail,
@@ -154,16 +154,6 @@ export class AuthService {
   }
 
   /**
-   * Le compte qu'une saisie faite de chiffres désigne (#26845) : celui dont c'est exactement le pseudo, sinon celui
-   * qui a VÉRIFIÉ ce numéro. `null` quand aucun des deux n'existe : le numéro n'est alors que saisi sur un compte.
-   */
-  private async accountNamedByNumber(typed: string, phoneNumber: string) {
-    const select = { ...AUTH_USER_SELECT, password: true } as const;
-    return (await this.prisma.user.findFirst({ where: { username: typed, isActive: true }, select }))
-      ?? (await this.prisma.user.findFirst({ where: { phoneNumber, phoneVerifiedAt: { not: null }, isActive: true }, select }));
-  }
-
-  /**
    * Authentifier un utilisateur avec username/password
    * @param credentials - Username/email/phone et password
    * @param requestContext - Contexte de la requête (IP, user agent, géolocalisation)
@@ -188,24 +178,15 @@ export class AuthService {
           ],
           isActive: true
         },
-        // La ligne d'une réponse d'authentification a UN site — `AUTH_USER_SELECT`,
-        // qui porte aussi l'état du verrou (#4138). Le mot de passe est le seul
-        // ajout de ce chemin : c'est le seul à le confronter (#4554).
-        select: {
-          ...AUTH_USER_SELECT,
-          password: true
-        }
+        select: LOGIN_ACCOUNT_SELECT
       });
 
-      const isUsername = found?.username.toLowerCase() === normalizedIdentifier;
-      const named = found && phoneNumber && !isUsername ? await this.accountNamedByNumber(normalizedIdentifier, phoneNumber) : null;
-      const user = named ?? found;
-
-      if (!user) {
+      if (!found) {
         logger.warn(`[AUTH_SERVICE] ❌ Aucun utilisateur trouvé pour identifiant=${redactIdentifierForLog(normalizedIdentifier)}`);
         return null;
       }
 
+      const accounts = phoneNumber ? await accountsNamedByNumber(this.prisma, normalizedIdentifier, phoneNumber, found) : [found];
 
       /**
        * UN COMPTE SANS MOT DE PASSE N'EST PAS UN COMPTE AU MOT DE PASSE FAUX
@@ -221,40 +202,28 @@ export class AuthService {
        *
        * Rien n'est compté ici, et le refus DIT la porte à prendre.
        */
-      if (!user.password) {
-        logger.info(`[AUTH_SERVICE] compte sans mot de passe — lien magique requis`, { username: user.username });
-        throw new PasswordNotSetError();
-      }
-
-      // L'essai se réserve AVANT la comparaison : le plafond vaut aussi pour des
-      // essais simultanés. Au plafond, plus rien n'est comparé, et la
-      // réponse reste celle d'un mauvais mot de passe.
-      const attempt = await reserveLoginAttempt(this.prisma, user.id);
-      if (!attempt) {
-        logger.warn(`[AUTH_SERVICE] 🔒 Essai refusé, plafond du verrou atteint`, { username: user.username });
-        return null;
-      }
-
-      const passwordValid = await verifyPassword(credentials.password, user.password);
-      if (!passwordValid) {
-        const lockedUntil = await recordFailedLoginAttempt(this.prisma, user.id, attempt);
+      const openable = accounts.filter((account) => account.password);
+      const trial = await openWithPassword(this.prisma, openable, credentials.password);
+      if (!trial.opened) {
+        if (openable.length < accounts.length) {
+          logger.info(`[AUTH_SERVICE] compte sans mot de passe — lien magique requis`, { username: found.username });
+          throw new PasswordNotSetError();
+        }
         logger.warn(
-          `[AUTH_SERVICE] ❌ Mot de passe invalide` +
-          (lockedUntil ? ` — compte verrouillé jusqu'à ${lockedUntil.toISOString()}` : ''),
-          { username: user.username }
+          `[AUTH_SERVICE] ❌ Mot de passe invalide, ou plafond du verrou atteint` +
+          (trial.lock ? ` — compte verrouillé jusqu'à ${trial.lock.lockedUntil.toISOString()}` : ''),
+          { username: found.username }
         );
         return null;
       }
-
-      // Un mot de passe juste rend son essai : ce qui reste, ce sont des échecs.
-      const remaining = await releaseLoginAttempt(this.prisma, user.id);
+      const { opened: user, lock: remaining } = trial;
 
       // Le verrou se lit APRÈS la vérification du mot de passe, et il ne se DIT
       // qu'à qui vient de prouver qu'il connaît ce mot de passe. Le refuser plus
       // tôt fabriquerait un oracle : cinq essais sur un compte inexistant
       // rendent cinq « identifiants invalides », cinq essais sur un compte réel
       // en rendraient un sixième DIFFÉRENT — de quoi énumérer les comptes.
-      if (remaining.lockedUntil && lockIsVisibleTo(passwordValid)) {
+      if (remaining.lockedUntil && lockIsVisibleTo(true)) {
         logger.warn(`[AUTH_SERVICE] 🔒 Connexion refusée, compte verrouillé`, { username: user.username });
         throw new UserLockedError(remaining.lockedUntil);
       }

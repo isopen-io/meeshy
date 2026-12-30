@@ -61,6 +61,7 @@ jest.mock('../../../../utils/sanitize.js', () => ({
 }));
 
 jest.mock('../../../../utils/normalize', () => ({
+  validatePhoneNumber: jest.requireActual<typeof import('../../../../utils/normalize')>('../../../../utils/normalize').validatePhoneNumber,
   normalizeEmail: jest.fn((e: string) => e.toLowerCase().trim()),
   capitalizeName: jest.fn((n: string) => n),
   normalizeDisplayName: jest.fn((n: string) => n),

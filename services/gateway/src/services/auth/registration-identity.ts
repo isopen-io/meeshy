@@ -122,7 +122,7 @@ export async function generateUsername(
       where: { username: { equals: tire, mode: 'insensitive' } },
       select: { id: true },
     });
-    if (!collision) return tire;
+    if (!collision && !pseudoIndisponible(tire)) return tire;
   }
 
   // Les trois tirages ont collisionné. On rend quand même un candidat : c'est

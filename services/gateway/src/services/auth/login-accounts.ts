@@ -1,0 +1,71 @@
+import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { verifyPassword } from '../../utils/password-hash';
+import { recordFailedLoginAttempt, releaseLoginAttempt, reserveLoginAttempt, type LoginLockState } from '../LoginAttemptService';
+import { AUTH_USER_SELECT } from './auth-user-projection';
+
+/**
+ * À QUEL COMPTE MÈNE UNE SAISIE FAITE DE CHIFFRES (#26845).
+ *
+ * Elle peut être le pseudo d'un compte et le numéro vérifié d'un autre : c'est
+ * alors le mot de passe qui tranche, le pseudo d'abord. De tels pseudos ne se
+ * choisissent plus (`utils/username-candidates`), ceux qui existent restent.
+ */
+
+/** La ligne d'une réponse d'authentification, et le mot de passe à confronter (#4138, #4554). */
+export const LOGIN_ACCOUNT_SELECT = { ...AUTH_USER_SELECT, password: true } as const;
+
+const findLoginAccount = (prisma: PrismaClient, where: { username: string } | { phoneNumber: string; phoneVerifiedAt: { not: null } }) =>
+  prisma.user.findFirst({ where: { ...where, isActive: true }, select: LOGIN_ACCOUNT_SELECT });
+
+type LoginAccount = NonNullable<Awaited<ReturnType<typeof findLoginAccount>>>;
+
+/** Les comptes désignés, dans l'ordre où ils s'ouvrent. `found` seul quand le numéro n'y est que saisi. */
+export async function accountsNamedByNumber(
+  prisma: PrismaClient,
+  typed: string,
+  phoneNumber: string,
+  found: LoginAccount
+): Promise<readonly LoginAccount[]> {
+  const [named, holder] = await Promise.all([
+    found.username.toLowerCase() === typed ? found : findLoginAccount(prisma, { username: typed }),
+    findLoginAccount(prisma, { phoneNumber, phoneVerifiedAt: { not: null } }),
+  ]);
+  const accounts = [named, ...(holder?.id === named?.id ? [] : [holder])].filter((account): account is LoginAccount => Boolean(account));
+  return accounts.length > 0 ? accounts : [found];
+}
+
+type PasswordTrial<Account> = {
+  readonly opened: Account | null;
+  /** L'état du compte ouvert ; sur un refus, celui d'un compte que ses échecs ferment, s'il y en a un. */
+  readonly lock: LoginLockState | null;
+};
+
+/**
+ * Essaie le mot de passe sur chaque compte, et rend le premier qu'il ouvre.
+ *
+ * Chaque essai se réserve sur son compte AVANT la comparaison : le plafond vaut
+ * aussi pour des essais simultanés, et au plafond plus rien n'est comparé. Les
+ * comparaisons partent ensemble, pour qu'un refus dure autant avec deux comptes
+ * qu'avec un seul. Un essai juste se rend, ceux qui le suivaient aussi : ils
+ * n'ont pas eu lieu.
+ */
+export async function openWithPassword<Account extends { readonly id: string; readonly password: string | null }>(
+  prisma: PrismaClient,
+  accounts: readonly Account[],
+  password: string
+): Promise<PasswordTrial<Account>> {
+  const trials = await Promise.all(accounts.map(async (account) => {
+    const attempt = await reserveLoginAttempt(prisma, account.id);
+    return { account, attempt, right: attempt !== null && await verifyPassword(password, account.password) };
+  }));
+  const first = trials.findIndex(({ right }) => right);
+
+  const settled = await Promise.all(trials.map(async ({ account, attempt }, rank) => {
+    if (!attempt) return null;
+    if (first !== -1 && rank >= first) return releaseLoginAttempt(prisma, account.id);
+    return { ...attempt, lockedUntil: await recordFailedLoginAttempt(prisma, account.id, attempt) };
+  }));
+
+  if (first !== -1) return { opened: trials[first].account, lock: settled[first] };
+  return { opened: null, lock: settled.find((state) => state?.lockedUntil) ?? null };
+}

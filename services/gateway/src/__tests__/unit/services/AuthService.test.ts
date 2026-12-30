@@ -126,6 +126,7 @@ const UserRoleEnum = MockUserRoleEnum;
 
 // Mock normalize utilities
 jest.mock('../../../utils/normalize', () => ({
+  validatePhoneNumber: jest.requireActual<typeof import('../../../utils/normalize')>('../../../utils/normalize').validatePhoneNumber,
   normalizeEmail: jest.fn((email: string) => email.trim().toLowerCase()),
   normalizeUsername: jest.fn((username: string) => {
     const trimmed = username.trim();
@@ -2310,6 +2311,7 @@ describe('AuthService - renvoi de vérification pendant la CONNEXION', () => {
     const unverifiedUser = { ...mockUser, twoFactorEnabledAt: null, emailVerifiedAt: null };
 
     mockPrisma.user.findFirst
+      .mockResolvedValue(null) // no other account holds this identifier
       .mockResolvedValueOnce(unverifiedUser); // authenticate lookup
 
     mockBcryptCompare.mockResolvedValue(true);
