@@ -169,11 +169,47 @@ final class QuotedReferenceFactoryTests: XCTestCase {
         XCTAssertEqual(preview(of: document), MediaKindLabel.summary(.file))
     }
 
-    func test_ephemeralMessage_keepsItsPieceSilent() {
-        var quoted = makeQuoted(content: "", attachments: [makePiece(mimeType: "audio/mp4", name: "note.m4a", audioKind: .voice)])
-        quoted.expiresAt = Date(timeIntervalSinceNow: 60)
+    /// L'échéance d'un éphémère est absente tant que son décompte n'a pas démarré : la loi de sortie tranche, pas la date.
+    func test_ephemeralMessage_keepsItsPieceSilent_withOrWithoutADeadline() {
+        let voice = makePiece(mimeType: "audio/mp4", name: "note.m4a", audioKind: .voice)
+        let document = makePiece(mimeType: "application/pdf", name: "secret.pdf")
+        let card = makePiece(mimeType: "text/vcard", name: "Zoé.vcf")
+        XCTAssertEqual(preview(of: makeQuoted(content: "", attachments: [card])), "👤 Zoé", "un message ordinaire dit son contact")
+        let lifetimes: [(String, (inout Message) -> Void)] = [
+            ("échéance", { $0.expiresAt = Date(timeIntervalSinceNow: 60) }),
+            ("bit éphémère seul", { $0.effects = MessageEffects(flags: .ephemeral) }),
+            ("bit après lecture seul", { $0.effects = MessageEffects(flags: .ephemeralAfterRead) }),
+            ("durée sans date", { $0.effects.ephemeralDuration = 30 }),
+        ]
+        for (name, declare) in lifetimes {
+            var asked = false
+            var quotedVoice = makeQuoted(content: "", attachments: [voice])
+            var quotedDocument = makeQuoted(content: "", attachments: [document])
+            var quotedCard = makeQuoted(content: "", attachments: [card])
+            declare(&quotedVoice)
+            declare(&quotedDocument)
+            declare(&quotedCard)
 
-        XCTAssertEqual(preview(of: quoted, transcript: "secret"), MediaKindLabel.summary(.audio))
+            let reference = QuotedReferenceFactory.reference(
+                quoting: quotedVoice, citing: nil, servedTranscript: { _ in asked = true; return "secret" }, servedText: { nil })
+
+            XCTAssertFalse(asked, name)
+            XCTAssertEqual(reference.previewText, MediaKindLabel.summary(.audio), name)
+            XCTAssertEqual(preview(of: quotedDocument), MediaKindLabel.summary(.file), name)
+            XCTAssertEqual(preview(of: quotedCard), MediaKindLabel.summary(.file), name)
+        }
+    }
+
+    func test_ephemeralBitsOnThePieceAlone_keepItSilent() {
+        for flags in [MessageEffectFlags.ephemeral, .ephemeralAfterRead] {
+            var voice = makePiece(mimeType: "audio/mp4", name: "note.m4a", audioKind: .voice)
+            voice.effectFlags = flags.rawValue
+            var document = makePiece(mimeType: "application/pdf", name: "secret.pdf")
+            document.effectFlags = flags.rawValue
+
+            XCTAssertEqual(preview(of: makeQuoted(content: "", attachments: [voice]), transcript: "secret"), MediaKindLabel.summary(.audio))
+            XCTAssertEqual(preview(of: makeQuoted(content: "", attachments: [document])), MediaKindLabel.summary(.file))
+        }
     }
 
     func test_citedPiece_winsOverTheRepresentative_andDropsThePieceCount() {

@@ -395,6 +395,10 @@ struct APIMessageReplyToPrismTests {
         """
     }
 
+    private static let contactCard = """
+    [{"id":"a-card","mimeType":"text/vcard","originalName":"Zoé.vcf"}]
+    """
+
     private static func preview(
         _ attachments: String, languages: [String], content: String = "", original: String? = "en", protection: String = ""
     ) throws -> String {
@@ -455,10 +459,57 @@ struct APIMessageReplyToPrismTests {
         #expect(try Self.preview(Self.file("secret.pdf", protection: protection), languages: ["fr"]) == "")
     }
 
-    @Test("un message éphémère cité ne livre ni transcription ni nom")
-    func ephemeralMessageSaysNothingOfItsPiece() throws {
-        let expiring = "\"expiresAt\":\"2026-09-03T10:00:00Z\",\"effectFlags\":1,"
-        #expect(try Self.preview(Self.voice(), languages: ["fr"], protection: expiring) == "")
-        #expect(try Self.preview(Self.file("secret.pdf"), languages: ["fr"], protection: expiring) == "")
+    /// Un contenu qui disparaît le DIT de plusieurs façons, et son échéance est absente tant que le décompte du
+    /// lecteur n'a pas démarré : c'est la loi de sortie qui tranche, jamais la seule date.
+    @Test("un message éphémère cité ne livre ni transcription ni nom, avec ou sans échéance", arguments: [
+        "\"expiresAt\":\"2026-09-03T10:00:00Z\",\"effectFlags\":1,",
+        "\"effectFlags\":1,", "\"effectFlags\":8,", "\"effectFlags\":0,\"ephemeralDuration\":30,",
+        "\"ephemeralDuration\":30,", "\"effectFlags\":0,\"expiresAt\":\"bientôt\",", "\"expiresAt\":\"bientôt\",",
+        "\"effectFlags\":0,\"ephemeralDuration\":\"trente\",",
+    ])
+    func ephemeralMessageSaysNothingOfItsPiece(protection: String) throws {
+        #expect(try Self.preview(Self.voice(), languages: ["fr"], protection: protection) == "")
+        #expect(try Self.preview(Self.file("secret.pdf"), languages: ["fr"], protection: protection) == "")
+        #expect(try Self.preview(Self.contactCard, languages: ["fr"], protection: protection) == "", "ni le nom du contact")
+    }
+
+    @Test("les bits éphémères de la seule pièce suffisent à la faire taire", arguments: [1, 8, 9])
+    func ephemeralPieceSaysNothing(flags: Int) throws {
+        let own = "\"isViewOnce\":false,\"isBlurred\":false,\"effectFlags\":\(flags),"
+        let ordinary = "\"effectFlags\":0,"
+        #expect(try Self.preview(Self.voice(protection: own), languages: ["fr"], protection: ordinary) == "")
+        #expect(try Self.preview(Self.file("secret.pdf", protection: own), languages: ["fr"], protection: ordinary) == "")
+    }
+
+    @Test("un message ordinaire dit sa transcription et son nom, champs éphémères servis à vide compris", arguments: [
+        "\"effectFlags\":0,", "\"effectFlags\":0,\"ephemeralDuration\":null,\"expiresAt\":null,", "",
+    ])
+    func ordinaryMessageStillSaysItsPiece(protection: String) throws {
+        #expect(try Self.preview(Self.voice(), languages: ["fr"], protection: protection) == "Bonjour le monde")
+        #expect(try Self.preview(Self.file("contrat.pdf"), languages: ["fr"], protection: protection) == "contrat.pdf")
+        #expect(try Self.preview(Self.contactCard, languages: ["fr"], protection: protection) == "👤 Zoé")
+    }
+
+    @Test("la nature gravée lit la durée servie, et une échéance illisible n'est pas une absence")
+    func servedLifetimeDecidesTheRecordedNature() throws {
+        func nature(_ protection: String) throws -> ContentExitLaw.Nature? {
+            try Self.decodeReplyTo(Self.quoted(protection: protection))
+                .toReplyReference(currentUserId: "u-me", preferredLanguages: ["fr"]).quotedExitNature
+        }
+        #expect(try nature("\"effectFlags\":1,\"ephemeralDuration\":30,") == .timedFlame)
+        #expect(try nature("\"effectFlags\":0,\"expiresAt\":\"bientôt\",") == .afterReadFlame)
+    }
+
+    /// Le chemin LOCAL cite un message déjà lu : une échéance illisible n'y arrive jamais, le message n'étant pas lu du tout.
+    @Test("un message dont l'échéance est illisible ne se lit pas : il n'y a rien à citer")
+    func messageWithAnUnreadableDeadlineIsNeverRead() {
+        let json = """
+        {"id":"m1","conversationId":"c1","senderId":"p1","content":"","createdAt":"2026-09-03T10:00:00Z","expiresAt":"bientôt"}
+        """
+        #expect(throws: DecodingError.self) {
+            try MeeshyCoders.decoder(.api).decode(APIMessage.self, from: Data(json.utf8))
+        }
+        let readable = json.replacingOccurrences(of: "bientôt", with: "2026-09-03T11:00:00Z")
+        #expect((try? MeeshyCoders.decoder(.api).decode(APIMessage.self, from: Data(readable.utf8)))?.expiresAt != nil)
     }
 }

@@ -14,7 +14,7 @@ enum QuotedReferenceFactory {
     ///   bascule manuelle comprise, `nil` ⇒ l'original, jamais `translations.first`). Jamais appelé pour
     ///   un message protégé : une réponse ne republie pas le secret le temps que le serveur accuse.
     /// - `servedTranscript` : le texte de la piste que la bulle du vocal cité JOUE (#6122). Jamais demandé pour une
-    ///   pièce protégée ni pour un message éphémère.
+    ///   pièce protégée ni pour un contenu qui disparaît (`contentExitLaw`), avec ou sans échéance servie.
     /// - `viewerId` : le LECTEUR — l'avis d'un appel cité (#17441) se dit de son point de vue.
     static func reference(
         quoting quoted: Message,
@@ -77,9 +77,10 @@ enum QuotedReferenceFactory {
         }
         guard let first = representative else { return "" }
         let name = first.originalName.isEmpty ? first.fileName : first.originalName
-        guard quoted.expiresAt == nil, !first.declaresViewOnce, !first.declaresBlur else {
-            return ContactCardFile.mediaLabel(mimeType: first.mimeType, fileName: name)
-                ?? MediaKindLabel.summary(MediaKindLabel.kind(for: first.type))
+        let kind = MediaKindLabel.summary(MediaKindLabel.kind(for: first.type))
+        guard quoted.contentExitLaw.nature == .ordinary else { return kind }
+        guard !first.declaresViewOnce, !first.declaresBlur else {
+            return ContactCardFile.mediaLabel(mimeType: first.mimeType, fileName: name) ?? kind
         }
         return QuotedPieceText.of(
             mimeType: first.mimeType, fileName: name, audioKind: first.audioKind,

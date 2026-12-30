@@ -6,7 +6,7 @@ import Foundation
 /// avant l'écho lisent cette même règle, pour qu'un message se cite pareil avant et après l'envoi.
 ///
 /// `transcript` est le texte de la piste SERVIE au lecteur, élu par l'appelant. L'appelant retient aussi la pièce
-/// protégée ou éphémère : rien de ce qu'elle contient n'arrive ici.
+/// protégée, et tout contenu qui disparaît (`ContentExitLaw`) : rien de ce qu'elle contient n'arrive ici.
 public enum QuotedPieceText {
     public static func of(mimeType: String, fileName: String, audioKind: AudioKind?, transcript: String?) -> String? {
         if let contact = ContactCardFile.mediaLabel(mimeType: mimeType, fileName: fileName) { return contact }
