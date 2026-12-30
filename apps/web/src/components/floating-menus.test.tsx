@@ -164,6 +164,48 @@ describe('au repos', () => {
 });
 
 /**
+ * LE COULOIR SANS STORIES (#26862) — `/me` et `/links` n'ont ni plateau de
+ * stories ni chrome sous l'en-tête : les disques y se posent à 72 px, juste
+ * sous l'en-tête de 64 px (marge de 8 px), au lieu de 126 px. Le couloir
+ * stories, lui, ne bouge pas — et le haut reste lu sur `--safe-top`, pour que
+ * la bannière du haut fasse descendre en-tête, disques et contenu ensemble.
+ */
+describe('le couloir sans stories (#26862)', () => {
+  const floatTop = (host: HTMLDivElement): string =>
+    host.querySelector<HTMLElement>('.floating-menus')?.style.getPropertyValue('--float-top') ?? '';
+
+  test('sur le profil, les disques se posent à 72 px et non à 126 px', () => {
+    const host = monter('profile');
+    expect(floatTop(host)).toContain('+ 72px');
+    expect(floatTop(host)).not.toContain('+ 126px');
+  });
+
+  test('sur « Mes liens », les disques se posent à 72 px et non à 126 px', () => {
+    const host = monter('links');
+    expect(floatTop(host)).toContain('+ 72px');
+    expect(floatTop(host)).not.toContain('+ 126px');
+  });
+
+  test('sur la liste, le couloir stories reste à 126 px', () => {
+    const host = monter('list');
+    expect(floatTop(host)).toContain('+ 126px');
+    expect(floatTop(host)).not.toContain('+ 72px');
+  });
+
+  test('sur le profil, le couloir plain part toujours de `--safe-top` et descend de la bande épinglée', () => {
+    const host = monter('profile');
+    expect(floatTop(host)).toContain('var(--safe-top');
+    expect(floatTop(host)).toContain(PINNED_BAND_INSET);
+  });
+
+  test('sur « Mes liens », le couloir plain part toujours de `--safe-top` et descend de la bande épinglée', () => {
+    const host = monter('links');
+    expect(floatTop(host)).toContain('var(--safe-top');
+    expect(floatTop(host)).toContain(PINNED_BAND_INSET);
+  });
+});
+
+/**
  * **LE DISQUE DU FLUX : UNE BASCULE ET UN APPUI LONG** (#6456) — miroir de
  * `onLeftTap: showFeed.toggle()` et `onLeftLongPress: presentFresh()`
  * (`RootView.swift:1557-1600`).
