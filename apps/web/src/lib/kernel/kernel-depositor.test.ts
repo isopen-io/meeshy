@@ -157,9 +157,8 @@ describe('le parcours sans code, Kernel fermé', () => {
     const incoming = kernelIncoming({ source, name: 'passeport.pdf', mimeType: 'application/pdf' });
     const decision = await browser.depositor.decide(['DOCUMENT']);
     if (decision.kind !== 'deposit') throw new Error(decision.reason);
-    expect(await failureOf(browser.depositor.deposit(incoming, decision.pin, live()))).not.toBeNull();
-    expect(incoming.itemKey()).not.toBeNull();
-    expect([...bench.gateway.items.values()].filter(({ state }) => state === 'DEPOSITED')).toEqual([]);
+    expect(problemOf(await failureOf(browser.depositor.deposit(incoming, decision.pin, live())))).toBe('file-changed');
+    expect([incoming.itemKey() === null, bench.gateway.items.size]).toEqual([false, 0]);
   });
 
   /** `textAt` : ce que le fichier contient à chaque lecture, comptée depuis 1. */
@@ -186,9 +185,9 @@ describe('le parcours sans code, Kernel fermé', () => {
 
   test('un fichier qui change sans cesse, ou une ligne qui ne se retire pas : rien ne se valide, la clé reste (#26489)', async () => {
     const restless = await changing((reading) => `${String(reading)}ort`);
-    expect([restless.failed === null, restless.starts, restless.rows, isHeld(restless.incoming)]).toEqual([false, 2, [], true]);
+    expect([problemOf(restless.failed), restless.starts, restless.rows, isHeld(restless.incoming)]).toEqual(['file-changed', 2, [], true]);
     const stuck = await changing((reading) => (reading === 1 ? 'port' : 'dune'), () => { throw refused('unreachable'); });
-    expect([stuck.failed === null, stuck.starts, stuck.rows.some(({ state }) => state === 'DEPOSITED'), isHeld(stuck.incoming)]).toEqual([false, 1, false, true]);
+    expect([problemOf(stuck.failed), stuck.starts, stuck.rows.some(({ state }) => state === 'DEPOSITED'), isHeld(stuck.incoming)]).toEqual(['file-changed', 1, false, true]);
   });
 
   test('un essai sans réponse, puis un fichier changé : la reprise ne dit pas gardé ce qui ne l’est pas (#26489)', async () => {

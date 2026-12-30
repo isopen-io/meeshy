@@ -135,6 +135,20 @@ describe('garder sans code (#25160)', () => {
     expect([d.seen.code, d.leftover.store.getState(), d.bench.gateway.items.size]).toEqual([[], [], 1]);
   });
 
+  test('un fichier illisible avant toute validation : la fin le dit, sans « Réessayer » ni code, et le reste du lot se garde (#26489)', async () => {
+    const d = await door();
+    const source = Object.assign(new Blob(['sable']), {
+      slice: (): Blob => {
+        throw new Error('NotReadableError');
+      },
+    });
+    await d.keep([itemOf(async () => kernelIncoming({ source, name: 'plage.jpg', mimeType: 'image/jpeg' })), itemOf(async () => photo('soir.jpg'), 'm2')]);
+    await until('dit', () => d.seen.ends.length === 1);
+    expect(d.seen.ends).toEqual([{ reason: 'kept', kept: ['IMAGE'], rest: [], loss: 'file-changed' }]);
+    expect(keepEndPill(d.seen.ends[0]!, kernelTextOf('fr'), () => undefined).action).toBeUndefined();
+    expect([d.seen.code, d.leftover.store.getState(), d.bench.gateway.items.size]).toEqual([[], [], 1]);
+  });
+
   test('réseau coupé avant la validation, puis repris : le jumeau ne part toujours qu’une fois (#26489)', async () => {
     const d = await door();
     d.bench.gateway.answer('/api/v1/me/kernel/deposits', () => Promise.reject(new KernelRefused({ kind: 'unreachable' })));

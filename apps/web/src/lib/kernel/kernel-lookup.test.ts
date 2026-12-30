@@ -267,6 +267,7 @@ describe('« déjà » se prouve sur le contenu, juste avant de se dire', () => 
 });
 
 describe('un fichier qui change pendant qu’on le garde', () => {
+  const REFUSED = { kept: false, problem: 'file-changed' } as const;
   const holdsWhatItSays = async (vault: KernelVault): Promise<void> => {
     const [entry, ...others] = vault.store.getState().library.entries.IMAGE ?? [];
     if (entry === undefined) throw new Error('attendu');
@@ -310,11 +311,46 @@ describe('un fichier qui change pendant qu’on le garde', () => {
         return isMissed ? read : PHOTO;
       }),
     );
-    expect(await vault.library.add(incoming)).toEqual({ kept: false, problem: 'generic' });
-    expect([committed(gateway).length, isHeld(incoming)]).toEqual([0, true]);
+    expect(await vault.library.add(incoming)).toEqual(REFUSED);
+    expect([gateway.items.size, isHeld(incoming)]).toEqual([0, true]);
     isMissed = false;
     expect(await vault.library.add(incoming)).toEqual({ kept: true });
     await holdsWhatItSays(vault);
+  });
+
+  const unreadable = (): KernelIncoming =>
+    mediaIn(
+      file(() => {
+        throw new Error('NotReadableError');
+      }),
+    );
+
+  test('illisible avant toute validation : il se dit changé, et sa ligne s’en va (#26489)', async () => {
+    const { vault, gateway } = await opened();
+    expect(await vault.library.add(unreadable())).toEqual(REFUSED);
+    expect(gateway.items.size).toBe(0);
+  });
+
+  test('illisible, et sa ligne ne se retire pas : il se dit changé quand même (#26489)', async () => {
+    const { vault, gateway } = await opened();
+    onceCreated(gateway, (path) => gateway.answer(path, unreachable));
+    expect(await vault.library.add(unreadable())).toEqual(REFUSED);
+    expect(committed(gateway)).toHaveLength(0);
+  });
+
+  test('une panne du réseau, ou une sortie du Kernel, n’est pas un fichier changé (#26489)', async () => {
+    const { vault, gateway } = await opened();
+    onceCreated(gateway, (path) => gateway.answer(`${path}/parts/0`, unreachable));
+    expect(await vault.library.add(media(PHOTO))).toEqual({ kept: false, problem: 'offline' });
+    gateway.restore();
+    const left = mediaIn(
+      file((reading) => {
+        if (reading === 1) return PHOTO;
+        void vault.leave();
+        throw new Error('NotReadableError');
+      }),
+    );
+    expect(await vault.library.add(left)).toEqual({ kept: false, problem: 'locked' });
   });
 
   /** Gardé par la passerelle, sa réponse perdue. */
@@ -326,7 +362,6 @@ describe('un fichier qui change pendant qu’on le garde', () => {
     expect(committed(gateway)).toHaveLength(1);
     return { vault, gateway };
   };
-  const REFUSED = { kept: false, problem: 'file-changed' } as const;
 
   test('gardé sans que la réponse arrive, puis changé : la ligne de l’ancien contenu ne passe pas pour le nouveau', async () => {
     let text = PHOTO;
@@ -679,10 +714,10 @@ describe('la recherche ne perd jamais un ajout (C4)', () => {
     expect([gateway.items.size, endless.store.getState().phase.kind]).toEqual([1, 'open']);
   });
 
-  test('un fichier que l’appareil ne sait plus lire le dit comme avant', async () => {
+  test('un fichier que l’appareil ne sait plus lire le dit (#26489)', async () => {
     const { vault, gateway } = await opened();
     const gone = kernelIncoming({ source: { size: 4, slice: () => ({ arrayBuffer: () => Promise.reject(new Error('parti')) }) } as unknown as Blob, name: 'parti.jpg', mimeType: 'image/jpeg' });
-    expect(await vault.library.add(gone)).toEqual({ kept: false, problem: 'generic' });
+    expect(await vault.library.add(gone)).toEqual({ kept: false, problem: 'file-changed' });
     expect([...gateway.items.values()].filter(({ state }) => state === 'COMMITTED')).toEqual([]);
   });
 });

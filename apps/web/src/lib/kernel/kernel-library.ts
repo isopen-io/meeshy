@@ -370,7 +370,11 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
       // La passerelle vient de dire où en est l'élément : le doute d'un essai précédent est levé.
       provenance.settles();
       provenance.begins(created.id);
-      const digest = await sendParts({ source, dek, itemId: created.id, session, check, progress });
+      const digest = await sendParts({ source, dek, itemId: created.id, session, check, progress }).catch(async (error: unknown) => {
+        // Il ne se reprendra pas : sa ligne ne sert plus.
+        if (error instanceof KernelFileChanged) await leaveBegun(incoming);
+        throw error;
+      });
       check();
       if (promised !== null && digest !== promised) {
         // Le fichier a changé : validée, sa ligne porterait la marque d'un autre contenu. Elle s'en va, et l'essai suivant repart à neuf.

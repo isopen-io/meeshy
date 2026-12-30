@@ -134,7 +134,8 @@ export function createKernelDepositor(params: {
               return isKept;
             } catch (error) {
               // Validée, sa ligne aurait porté la marque d'un autre contenu : elle s'en est allée, et l'ajout repart à neuf, une fois.
-              if (!mayRestart || !isGone || !(error instanceof KernelDepositOutdated)) throw error;
+              if (!(error instanceof KernelDepositOutdated)) throw error;
+              if (!mayRestart || !isGone) throw new KernelFileChanged();
             }
           }
         });

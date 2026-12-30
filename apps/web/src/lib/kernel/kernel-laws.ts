@@ -95,7 +95,7 @@ export class KernelTooLarge extends Error {
   }
 }
 
-/** Validé par un essai dont la réponse s'est perdue, puis changé, ou illisible : sa ligne ne tient plus lieu de ce fichier. */
+/** Le fichier a changé, ou ne se lit plus : ce qu'on a choisi ne peut plus se garder, ni sa ligne en tenir lieu. */
 export class KernelFileChanged extends Error {
   constructor() {
     super('kernel: the file changed since it was kept');

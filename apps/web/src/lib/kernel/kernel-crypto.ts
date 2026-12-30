@@ -1,4 +1,5 @@
 import { bytesOf, concatBytes, decodeBase64Url, encodeBase64Url, utf8, wipe, type Bytes } from './bytes';
+import { KernelFileChanged } from './kernel-laws';
 import { decodeManifest, encodeManifest, type KernelManifest } from './kernel-manifest';
 
 /**
@@ -126,9 +127,14 @@ const segmentsOf = (part: number, plainSize: number) => {
   return { count, indexes: Array.from({ length }, (_, at) => first + at), plainLength };
 };
 
-/** Lit UNE part : la mémoire reste bornée à elle, quelle que soit la taille de la source. */
-export const readPart = async (source: Blob, part: number): Promise<Bytes> =>
-  new Uint8Array(await source.slice(part * SEGMENTS_PER_PART * SEGMENT_SIZE, (part + 1) * SEGMENTS_PER_PART * SEGMENT_SIZE).arrayBuffer());
+/** Lit UNE part : la mémoire reste bornée à elle, quelle que soit la taille de la source. Illisible, ou d'une autre longueur, le fichier n'est plus celui qu'on a choisi. */
+export async function readPart(source: Blob, part: number): Promise<Bytes> {
+  const { plainLength } = segmentsOf(part, source.size);
+  const plain = await (async () => new Uint8Array(await source.slice(part * SEGMENTS_PER_PART * SEGMENT_SIZE, (part + 1) * SEGMENTS_PER_PART * SEGMENT_SIZE).arrayBuffer()))().catch(() => null);
+  if (plain?.length === plainLength) return plain;
+  wipe(plain);
+  throw new KernelFileChanged();
+}
 
 /** Scelle une part déjà lue d'un contenu de `plainSize` octets. D'une autre longueur, elle ne se rouvrirait pas : elle échoue. */
 export async function sealPlainPart(plain: Bytes, part: number, plainSize: number, dek: Bytes): Promise<Bytes> {

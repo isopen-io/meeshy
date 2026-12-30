@@ -2,7 +2,7 @@ import type { KernelDepositCreateBody } from '@meeshy/shared/types/kernel-deposi
 
 import type { Bytes } from './bytes';
 import type { KernelDepositSending, KernelDepositTicket } from './kernel-deposit-service';
-import { KernelMessageRefused } from './kernel-laws';
+import { KernelFileChanged, KernelMessageRefused } from './kernel-laws';
 import { KernelRefused } from './kernel-refusal';
 
 /** L'ajout a été arrêté ici : rien n'a été refusé. */
@@ -77,7 +77,7 @@ export async function sendDeposit(service: KernelDepositSending, job: KernelDepo
       check();
       job.validates(id);
     } catch (error) {
-      const isRefused = error instanceof KernelMessageRefused || error instanceof KernelDepositOutdated;
+      const isRefused = error instanceof KernelMessageRefused || error instanceof KernelDepositOutdated || error instanceof KernelFileChanged;
       if (!signal.aborted && !isRefused) throw error;
       await service.abandon(id, token).then(job.abandoned, () => undefined);
       throw isRefused ? error : new KernelDepositStopped();
