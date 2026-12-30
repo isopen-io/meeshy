@@ -15,12 +15,17 @@ final class ConversationKernelLocksTests: XCTestCase {
         var keptAccounts: Set<String> = ["alice", "bob"]
     }
 
+    /// Un miroir ABSENT, comme à la première installation : la liste des codes est alors connue, vide. Sans fichier du tout,
+    /// elle serait illisible, et tout chat se tiendrait pour protégé.
     private func makeSUT(vault: InMemoryConversationLockVault = InMemoryConversationLockVault(), defaults: UserDefaults? = nil,
                          capability: Capability? = nil, purge: @escaping @MainActor (String) -> Void = { _ in },
                          isProtectedDataAvailable: Bool = true, mirror: UserDefaults? = nil) -> ConversationLockManager {
         let capability = capability ?? Capability()
+        let mirrorFile = FileManager.default.temporaryDirectory.appendingPathComponent("kernel-locks-\(UUID().uuidString).json")
+        addTeardownBlock { try? FileManager.default.removeItem(at: mirrorFile) }
         return ConversationLockManager(vault: vault, defaults: defaults ?? UserDefaults(suiteName: "kernel-locks-\(UUID().uuidString)")!,
-                                       biometrics: StubBiometricUnlocker(), iterations: 1_000, contentLockMirror: mirror, purgeDeliveredBanners: purge,
+                                       biometrics: StubBiometricUnlocker(), iterations: 1_000, contentLockMirror: mirror,
+                                       contentLockMirrorFile: mirrorFile, purgeDeliveredBanners: purge,
                                        isProtectedDataAvailable: { isProtectedDataAvailable }, hasKernel: { capability.hasKernel },
                                        notificationCenter: NotificationCenter(), keptAccountIds: { capability.keptAccounts },
                                        account: { capability.account })
