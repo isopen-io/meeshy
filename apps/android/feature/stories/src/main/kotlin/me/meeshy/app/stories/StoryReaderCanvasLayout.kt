@@ -72,8 +72,11 @@ internal fun StoryReaderSceneCard(
         val spec = if (reduceMotion) tween<Float>(0) else spring(dampingRatio = 0.84f, stiffness = 380f)
         val scale by animateFloatAsState(framing.scale, spec, label = "storyCardScale")
         val offsetY by animateFloatAsState(framing.offsetY, spec, label = "storyCardOffset")
-        val corner by animateFloatAsState(framing.cornerRadius, spec, label = "storyCardCorner")
-        val shadow by animateFloatAsState(StoryReaderCanvasLayout.shadowAlpha(expanded), spec, label = "storyCardShadow")
+        val cornerSpring by animateFloatAsState(framing.cornerRadius, spec, label = "storyCardCorner")
+        val shadowSpring by animateFloatAsState(StoryReaderCanvasLayout.shadowAlpha(expanded), spec, label = "storyCardShadow")
+        // Le ressort dépasse sa cible : vers zéro il rend un instant une valeur négative, que Compose refuse pour un rayon.
+        val corner = cornerSpring.coerceAtLeast(0f)
+        val shadow = shadowSpring.coerceAtLeast(0f)
         val blurRadius by animateDpAsState(
             StoryReaderSceneFocus.blurRadius(state.commentsOpen).dp,
             if (reduceMotion) tween(120) else tween(250),
