@@ -185,6 +185,7 @@ export class PhoneTransferService {
       where: {
         phoneNumber,
         isActive: true,
+        phoneVerifiedAt: { not: null },
       },
       select: {
         id: true,
@@ -198,12 +199,8 @@ export class PhoneTransferService {
       },
     });
 
-    if (!owner) {
-      return { exists: false };
-    }
-
     // Phone must be verified to transfer
-    if (!owner.phoneVerifiedAt) {
+    if (!owner?.phoneVerifiedAt) {
       return { exists: false };
     }
 
