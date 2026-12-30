@@ -11,7 +11,7 @@ import { describeWithMongod, realPrisma, startReplicaSet, type ReplicaSet } from
 jest.mock('../../../../utils/logger-enhanced', () => ({
   enhancedLogger: { child: () => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() }) },
 }));
-jest.mock('../../../../services/CacheStore', () => ({ getCacheStore: () => ({ del: async () => undefined }) }));
+jest.mock('../../../../services/CacheStore', () => ({ getCacheStore: () => ({ del: async () => undefined, delIfStrict: async () => true, setnxStrict: async () => true }) }));
 const mockInformed: string[] = [];
 jest.mock('../../../../services/EmailService', () => ({
   EmailService: function EmailService() { return { sendSecurityAlertEmail: async ({ to }: { to: string }) => { mockInformed.push(to); return { success: true }; } }; },
@@ -129,6 +129,41 @@ describeWithMongod('l’adresse d’avant une attente, sur un MongoDB réel', ()
     await eraseKeptAddresses(interleaved, id, new Date(Date.now() + 5_000));
 
     expect((await kept(id)).at(-1)).toBe(current);
+  });
+
+  const PHONE = '+33612345678';
+  it.each([
+    ['par la personne', async (id: string) => {
+      await prisma.user.update({ where: { id }, data: { pendingPhoneNumber: PHONE, pendingPhoneVerificationCode: 'secret' } });
+      const holder = await prisma.user.findUniqueOrThrow({ where: { id }, select: CONTACT_HOLDER_SELECT });
+      const { kind } = await activateContactChange({ prisma }, { channel: 'phone', holder, value: PHONE, storedSecret: 'secret', proof: 'password', language: 'fr' });
+      expect(kind).toBe('activated');
+    }],
+    ['par l’équipe', async (id: string) => { await new UserManagementService(prisma).updateUser(id, { phoneNumber: PHONE }); }],
+  ])('un numéro changé %s n’efface pas l’adresse que l’avis d’un changement d’adresse va lire', async (_label, changeNumber) => {
+    const id = await account();
+    await replace(id, SECOND, 'seniority');
+    mockInformed.length = 0;
+    await prisma.user.update({ where: { id }, data: { pendingEmail: THIRD, pendingEmailVerificationToken: 'secret' } });
+    const holder = await prisma.user.findUniqueOrThrow({ where: { id }, select: CONTACT_HOLDER_SELECT });
+    let numberSettled: () => void = () => undefined;
+    const afterNumber = new Promise<void>((resolve) => { numberSettled = resolve; });
+    const findFirst = async (args: Parameters<PrismaClient['securityEvent']['findFirst']>[0]) => {
+      await afterNumber;
+      return prisma.securityEvent.findFirst(args);
+    };
+    const waiting = {
+      $transaction: prisma.$transaction.bind(prisma), $runCommandRaw: prisma.$runCommandRaw.bind(prisma), securityEvent: { findFirst },
+    } as unknown as PrismaClient;
+
+    await activateContactChange({ prisma: waiting }, { channel: 'email', holder, value: THIRD, storedSecret: 'secret', proof: 'password', language: 'fr' });
+    await changeNumber(id);
+    await settled();
+    numberSettled();
+    await settled();
+
+    expect(mockInformed).toEqual(expect.arrayContaining([FIRST, SECOND]));
+    expect(await kept(id)).toEqual(expect.not.arrayContaining([FIRST]));
   });
 
   it('l’équipe termine l’attente : elle prévient une dernière fois, puis s’efface', async () => {

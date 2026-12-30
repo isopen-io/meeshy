@@ -157,7 +157,7 @@ export async function settleContactChange({ prisma, notifications }: ContactChan
     const addresses = kind ? await addressesToInform(prisma, change) : [];
     await Promise.all([
       kind ? informOfContactChange(notifications, change, kind, addresses) : undefined,
-      eraseKeptAddresses(prisma, holder.id),
+      channel === 'email' ? eraseKeptAddresses(prisma, holder.id) : undefined,
     ]);
   }, 'contact-change-notice');
   // « X a rejoint Meeshy » (#8105) : un identifiant NEUVEMENT vérifié.
@@ -178,9 +178,9 @@ export async function prepareTeamContactNotices(
 ): Promise<() => Promise<void>> {
   const notices = await Promise.all(changes.map(async (change) => ({ change, addresses: await addressesToInform(tx, change) })));
   return async () => {
-    const holders = [...new Set(changes.map(({ holder }) => holder.id))];
-    await Promise.all(holders.map(forgetServedIdentity));
-    holders.forEach((userId) => deferAfterResponse(() => eraseKeptAddresses(prisma, userId), 'kept-address-erasure'));
+    await Promise.all([...new Set(changes.map(({ holder }) => holder.id))].map(forgetServedIdentity));
+    changes.filter(({ channel }) => channel === 'email').forEach(({ holder }) =>
+      deferAfterResponse(() => eraseKeptAddresses(prisma, holder.id), 'kept-address-erasure'));
     notices.forEach(({ change, addresses }) =>
       deferAfterResponse(() => informOfContactChange(notifications, change, 'team', addresses), 'team-contact-change-notice'));
   };

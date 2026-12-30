@@ -278,7 +278,8 @@ const unsetKeptAddresses = (prisma: RawCommands, userId: string, until: Date) =>
 
 /**
  * L'adresse d'avant ne se garde que le temps de l'attente ; l'événement, lui,
- * reste. À appeler une fois les adresses à prévenir lues : l'attente levée, plus
+ * reste. À appeler à la fin d'un changement d'ADRESSE, jamais d'un numéro, une
+ * fois les adresses à prévenir lues : l'attente levée, plus
  * aucune ne sert ; en cours, seules celles d'une attente finie s'effacent. Rien ne
  * s'efface après le dernier changement LU : un autre peut être en train de s'écrire.
  */
