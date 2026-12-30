@@ -72,7 +72,7 @@ export function isSocketMessage(payload: unknown): payload is SocketIOMessage {
  * `rawMessageFromSocket` — projette `message:new` en la forme QUE LE CACHE
  * TIENT (D-26, « cache = forme du fil ») : les dates restent des CHAÎNES
  * (le fil encode `Date` en JSON par `JSON.stringify`, exactement comme le
- * port REST), jamais décodées ici — `decodeMessagesPage` (`api/messages.ts`,
+ * port REST), jamais décodées ici — `flattenMessagePages` (`messages-pages.ts`,
  * posé en `select`) est le SEUL site qui les revit en `Date`, que la donnée
  * vienne du réseau, du cache restauré OU d'ici. Un second décodage ferait
  * exactement la jumelle divergente que D-26 existe pour éviter.
@@ -325,7 +325,7 @@ export function isMessageTranslationEvent(payload: unknown): payload is Translat
  * (forme du cache, `MessageTranslation.createdAt: Date` REQUIS) divergent
  * sur un seul champ optionnel (`createdAt?`) — le cast `unknown` est le MÊME
  * motif documenté que `rawMessageFromSocket` ci-dessus (D-26 : le cache
- * tient des dates en CHAÎNES tant que `decodeMessagesPage` ne les a pas
+ * tient des dates en CHAÎNES tant que `flattenMessagePages` ne les a pas
  * revues).
  */
 function mergeMessageTranslations(message: Message, incoming: TranslationEvent['translations']): Message {
@@ -434,7 +434,7 @@ export function isAttachmentUpdated(payload: unknown): payload is AttachmentUpda
 function mergedAttachment(cached: Attachment, incoming: Record<string, unknown>): Attachment {
   /* Le cast est le motif documenté de `rawMessageFromSocket` ci-dessus : la
      charge socket est un `Record<string, unknown>` dont le type ne dit rien,
-     et le cache tient la FORME DU FIL (D-26) — c'est `decodeMessagesPage`,
+     et le cache tient la FORME DU FIL (D-26) — c'est `flattenMessagePages`,
      posé en `select`, qui dénullifie chaque pièce à la lecture
      (`decode.ts` § `decodeAttachment`), jamais ce puits. */
   /* Un `null` servi n'EFFACE pas ce que le cache tient déjà : la passerelle relit la pièce

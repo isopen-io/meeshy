@@ -44,7 +44,7 @@ export type ConversationsInfiniteData = InfiniteData<ConversationsPage, Conversa
  * qu'elle voie un tableau ou des pages.
  *
  * FONCTION DE MODULE — jamais une lambda écrite en ligne dans la fabrique
- * (motif `decodeMessagesPage`, `messages.ts:56-67`) : `select` doit rester la
+ * (motif `flattenMessagePages`, `messages-pages.ts`) : `select` doit rester la
  * MÊME référence entre deux fabriques pour que `QueryObserver` la mémorise.
  */
 export function flattenConversationPages(data: ConversationsInfiniteData): readonly Conversation[] {
