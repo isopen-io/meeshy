@@ -16,7 +16,9 @@ import {
   type ContactProof
 } from '../../services/auth/contact-replacement';
 import { readDeclaredPhone } from '../../services/auth/declared-phone';
+import { registrationLanguages } from '../../services/auth/registration-languages';
 import { recipientLanguage } from '../../utils/recipient-language';
+import { localeDeLaRequete } from './request-locale';
 import { AuthRouteContext } from './types';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import {
@@ -221,11 +223,13 @@ export function registerPhoneTransferRoutes(context: AuthRouteContext) {
       const declared = readDeclaredPhone({ phoneNumber, phoneCountryCode }, requestContext);
       if (!declared) return sendBadRequest(reply, 'Numéro de téléphone invalide');
 
-      if (!(await admitReceiver(request, reply, callerUserId))) return reply;
+      const receiver = await admitReceiver(request, reply, callerUserId);
+      if (!receiver) return reply;
 
       const result = await phoneTransferService.initiateTransfer({
         ...declared,
         newUserId: callerUserId,
+        language: receiver.language,
         ipAddress: requestContext.ip,
         userAgent: requestContext.userAgent || 'Unknown'
       });
@@ -441,6 +445,7 @@ export function registerPhoneTransferRoutes(context: AuthRouteContext) {
         ...declared,
         pendingUsername,
         pendingEmail,
+        language: registrationLanguages({ deviceLocale: localeDeLaRequete(request) }).systemLanguage,
         ipAddress: requestContext.ip,
         userAgent: requestContext.userAgent || 'Unknown'
       });
