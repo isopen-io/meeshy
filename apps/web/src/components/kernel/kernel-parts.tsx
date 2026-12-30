@@ -8,7 +8,8 @@ import { KERNEL_GLYPHS } from '@/components/glyphs-kernel';
 import type { KernelKey, KernelText } from '@/lib/i18n-kernel';
 import type { Bytes } from '@/lib/kernel/bytes';
 import type { KernelKeepLoss, KernelProblem } from '@/lib/kernel/kernel-laws';
-import { shelfOfSeparate, type KernelLinkTarget, type KernelShelf } from '@/lib/kernel/kernel-kept';
+import type { KernelLinkTarget, KernelShelf } from '@/lib/kernel/kernel-kept';
+import { shelfOfSeparate } from '@/lib/kernel/kernel-separate-shelves';
 import type { KernelTab } from '@/lib/kernel/kernel-screen-laws';
 import type { KernelCategory, KernelCodeFolder, KernelFolder } from '@/lib/kernel/kernel-wire';
 

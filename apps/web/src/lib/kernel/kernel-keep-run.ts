@@ -2,7 +2,7 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 
 import type { KernelAddingEnd } from './kernel-adding';
 import type { KernelIncoming } from './kernel-incoming';
-import type { KernelLinkTarget } from './kernel-kept';
+import type { KernelAddFolder, KernelLinkTarget } from './kernel-kept';
 import type { KernelKeptPreview } from './kernel-kept-preview';
 import { isFinalProblem, type KernelKeepLoss, type KernelProblem } from './kernel-laws';
 import { holding, isMessage, lossOf } from './kernel-leftover';
@@ -14,7 +14,7 @@ export type KernelKeepItem = {
   readonly id: string;
   readonly name: string;
   /** Le dossier que son type annonce ; le média lu a le dernier mot. */
-  readonly category: KernelFolder;
+  readonly category: KernelAddFolder;
   /** Une publication ou une communauté : c'est son lien qui se garde (#26059). */
   readonly link?: KernelLinkTarget;
   /** Un message entier (#26055) : ce que la feuille en dit avant d'avoir lu ses fichiers. */

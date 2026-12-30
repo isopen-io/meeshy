@@ -88,7 +88,7 @@ describe('un genre gardé peut avoir son propre code, à l’écran (#26896)', (
     await s.press('[data-kernel-action="settings"]');
     await s.shows('[data-kernel-own]');
     expect([...s.host.querySelectorAll<HTMLElement>('[role="switch"][data-kernel-own]')].map((line) => line.dataset.kernelOwn)).toEqual(['IMAGE', 'VIDEO', 'DOCUMENT', 'AUDIO', 'KEPT_MESSAGE', 'KEPT_POST', 'KEPT_COMMUNITY']);
-    expect(s.host.textContent).toContain('Ce que tu ajoutes ensuite rejoint son dossier');
+    expect(s.host.textContent).toContain('Ajouts rangés à l’ouverture');
     expect(s.host.textContent).toContain('Gardés dans un message');
 
     await s.press('[data-kernel-own="KEPT_MESSAGE"]');
@@ -118,7 +118,7 @@ describe('un genre gardé peut avoir son propre code, à l’écran (#26896)', (
     await s.press('[data-kernel-own="KEPT_MESSAGE"]');
     await s.shows('[data-kernel-settings="return"] .kernel-gate');
     await typeFolderCode(s);
-    await s.says('Des éléments de ce dossier ne s’ouvrent pas.');
+    await s.says('Certains éléments ne s’ouvrent pas.');
     expect(s.bench.gateway.places()).toEqual(['KEPT_MESSAGE', 'KEPT']);
   });
 });

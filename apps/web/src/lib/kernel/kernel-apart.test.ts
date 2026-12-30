@@ -243,6 +243,16 @@ describe('messages, publications et communautés peuvent avoir leur propre code 
     expect(vault.isReadable('KEPT_MESSAGE')).toBe(true);
   });
 
+  test('son code posé, l’état qui ne se relit pas ne laisse pas sa clé en mémoire', async () => {
+    const { gateway, vault, advance } = await keptBoth();
+    gateway.answer('/api/v1/me/kernel', () => gateway.refuse(503, ''));
+    await vault.setOwnCode(FOLDER_CODE, 'KEPT_MESSAGE');
+    expect(vault.isReadable('KEPT_MESSAGE')).toBe(true);
+    advance(60_000);
+    vault.tick();
+    expect(vault.isReadable('KEPT_MESSAGE')).toBe(false);
+  });
+
   test('quitté puis rouvert pendant qu’on pose le code : sa clé ne revient pas en mémoire', async () => {
     const { gateway, vault } = await keptBoth();
     gateway.answer('/api/v1/me/kernel/code/finish', async () => {

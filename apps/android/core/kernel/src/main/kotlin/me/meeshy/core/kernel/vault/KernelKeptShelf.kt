@@ -558,6 +558,7 @@ public class KernelKeptShelf internal constructor(
         synchronized(waiting) { waiting.toList().also { waiting.clear() } }.forEach { it.abandon() }
         cursor = null
         removed.clear()
+        away.clear()
         mutable.value = KernelKeptState()
     }
 

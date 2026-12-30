@@ -1,7 +1,8 @@
 import { isKernelCategory, isKernelSeparateFolder } from '@meeshy/shared/types/kernel-kept';
 
 import type { KernelLockInfo } from './kernel-laws';
-import { KERNEL_SHELVES, keptShelfOf, separateOf, shelfOfSeparate, type KernelShelf } from './kernel-kept';
+import { KERNEL_SHELVES, keptShelfOf, type KernelShelf } from './kernel-kept';
+import { separateOf, shelfOfSeparate } from './kernel-separate-shelves';
 import type { KernelEntry, KernelLibraryState } from './kernel-library';
 import type { KernelVault } from './kernel-vault';
 import { KERNEL_FOLDER_ORDER, type KernelCategory, type KernelCodeFolder, type KernelFolder } from './kernel-wire';

@@ -1,7 +1,7 @@
 import { KERNEL_KEPT_FOLDER } from '@meeshy/shared/types/kernel-kept';
 
 import type { KernelDepositRing } from './kernel-deposit-ring';
-import { isOfFolder } from './kernel-kept';
+import { isOfFolder } from './kernel-separate-shelves';
 import { moveKept, type KernelKeptMove, type KernelKeptMoved, type KernelMovingHost } from './kernel-kept-moving';
 import { KernelApartNotEmptied, KernelCategoryClosed, type KernelProblem } from './kernel-laws';
 import type { KernelService } from './kernel-service';

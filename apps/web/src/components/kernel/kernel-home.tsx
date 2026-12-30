@@ -14,7 +14,8 @@ import type { KernelChatsDoor, KernelChatsPlace } from '@/lib/kernel/kernel-chat
 import type { KernelProblem } from '@/lib/kernel/kernel-laws';
 import { listingProblem, recentsOf, type KernelEntry, type KernelLibraryState } from '@/lib/kernel/kernel-library';
 import { shownKernelName } from '@/lib/kernel/kernel-names';
-import { linkOf, separateOf, type KernelLinkTarget, type KernelShelf } from '@/lib/kernel/kernel-kept';
+import { linkOf, type KernelLinkTarget, type KernelShelf } from '@/lib/kernel/kernel-kept';
+import { separateOf } from '@/lib/kernel/kernel-separate-shelves';
 import { groupKept, messageOf } from '@/lib/kernel/kernel-kept-message';
 import type { KernelLinkReader } from '@/lib/kernel/kernel-link-reader';
 import { clockOf, doorOf, folderOf, isGrid, isShelf, keptOn, kernelTabs, placeOfEntry, readPart, type KernelTab } from '@/lib/kernel/kernel-screen-laws';

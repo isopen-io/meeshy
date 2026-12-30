@@ -613,7 +613,8 @@ export function createKernelVault(params: { readonly service: KernelService; rea
     // Quitté pendant l'envoi : le code est peut-être posé, sa clé ne revient pas en mémoire.
     if (ring.epoch() !== startedAt || !ring.isReadable(folder)) return problem;
     if (problem === null) await library.loadReadable();
-    if (ring.epoch() === startedAt && mode(folder) === 'OWN_CODE') grace.closeSoon(folder, now());
+    // L'état relu peut manquer ou dater : le dossier se referme sans l'attendre.
+    if (ring.epoch() === startedAt) grace.closeSoon(folder, now());
     return problem;
   };
 
