@@ -120,7 +120,7 @@ struct KernelGalleryView: View {
             case .togglePlayback: engine.isPlaying ? engine.pause() : engine.play()
             }
         }
-        ConversationMediaGalleryView.feel(door)
+        StageEntryFeedback.feel(door)
         meeshyWithMotion(.rise, reduceMotion: reduceMotion) { presentation = presentation.after(door) }
     }
 
