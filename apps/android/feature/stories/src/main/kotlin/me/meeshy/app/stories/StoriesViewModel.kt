@@ -118,7 +118,7 @@ class StoriesViewModel @Inject constructor(
                         cached = rawStories.withViewedLedger(viewed, currentUserId),
                         pending = StoryOptimisticTray.pendingStories(pending, self),
                     )
-                    val groups = merged.toStoryGroups(currentUserId = currentUserId).sizedForScreen(screenWidth.px())
+                    val groups = merged.toStoryGroups(currentUserId = currentUserId).withOwnContour(user).sizedForScreen(screenWidth.px())
                     preloadAndPin(groups)
                     val tray = StoryTrayBuilder.build(
                         groups = groups,

@@ -35,6 +35,7 @@ class PinnedBandSelfViewModel @Inject constructor(
                     displayName = it.effectiveDisplayName,
                     avatarUrl = it.avatar,
                     accentHex = DynamicColorGenerator.colorForName(it.username),
+                    decorRing = it.servedDecor.avatarRing,
                 )
             }
         }

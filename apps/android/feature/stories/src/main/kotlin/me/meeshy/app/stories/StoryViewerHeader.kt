@@ -2,6 +2,8 @@ package me.meeshy.app.stories
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -16,9 +18,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -27,8 +29,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.meeshy.feature.stories.R
+import me.meeshy.sdk.model.PresenceState
 import me.meeshy.sdk.model.UserPresence
 import me.meeshy.ui.component.MeeshyAvatar
+import me.meeshy.ui.component.avatar.PressRippleBehind
 import me.meeshy.ui.component.rememberPresence
 import me.meeshy.ui.format.RelativeTimeFormat
 import me.meeshy.ui.format.rememberRelativeTimeStrings
@@ -61,19 +65,39 @@ internal fun StoryAuthorIdentity(
     modifier: Modifier = Modifier,
 ) {
     val profileLabel = stringResource(R.string.stories_viewer_profile_of, name)
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier
-            .clip(RoundedCornerShape(MeeshySpacing.sm))
-            .then(if (onClick != null) Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick) else Modifier)
+    val press = remember { MutableInteractionSource() }
+    Box(
+        modifier
+            .then(
+                if (onClick != null) {
+                    Modifier.combinedClickable(interactionSource = press, indication = null, onClick = onClick, onLongClick = onLongClick)
+                } else {
+                    Modifier
+                },
+            )
             .semantics(mergeDescendants = true) { contentDescription = profileLabel },
     ) {
+        PressRippleBehind(press, RoundedCornerShape(MeeshySpacing.sm))
+        AuthorLine(name, avatarUrl, accentHex, rememberPresence(authorUserId, authorPresence), createdAtMillis, repostAttribution)
+    }
+}
+
+@Composable
+private fun AuthorLine(
+    name: String,
+    avatarUrl: String?,
+    accentHex: String,
+    presence: PresenceState?,
+    createdAtMillis: Long?,
+    repostAttribution: StoryRepostAttribution?,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
         MeeshyAvatar(
             name = name,
             size = HEADER_AVATAR_SIZE,
             containerColor = hexColor(accentHex),
             imageUrl = avatarUrl,
-            presence = rememberPresence(authorUserId, authorPresence),
+            presence = presence,
         )
         Column(modifier = Modifier.padding(start = MeeshySpacing.sm)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

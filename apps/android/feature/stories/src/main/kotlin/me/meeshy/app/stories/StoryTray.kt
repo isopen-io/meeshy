@@ -45,10 +45,12 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.feature.stories.R
+import me.meeshy.ui.appearance.LocalAvatarRingResolver
 import me.meeshy.ui.component.avatar.AvatarBadgeLayer
 import me.meeshy.ui.component.skeleton.SkeletonStoryTrayRow
 import me.meeshy.ui.theme.MeeshyPalette
@@ -150,13 +152,14 @@ internal fun StoryTrayRail(
     onMoodShown: ((String) -> Unit)? = null,
     hasStoryHistory: Boolean = false,
 ) {
+    val reserve = rememberRailReserve(tray)
     LazyRow(
-        modifier = Modifier.height(StoryEntryMetrics.height),
+        modifier = Modifier.height(StoryEntryMetrics.height + reserve.top + reserve.bottom),
         horizontalArrangement = Arrangement.spacedBy(StoryEntryMetrics.itemSpacing),
         contentPadding = PaddingValues(
             start = StoryEntryMetrics.paddingHorizontal,
             end = StoryEntryMetrics.paddingHorizontal,
-            top = StoryEntryMetrics.paddingVertical,
+            top = StoryEntryMetrics.paddingVertical + reserve.top,
         ),
     ) {
         val selfRing = tray.self
@@ -178,6 +181,7 @@ internal fun StoryTrayRail(
                     onAppeared = onAppeared,
                     onAddStatus = onAddStatus,
                     onMoodTap = onAddStatus,
+                    reserve = reserve,
                 )
             }
         } else {
@@ -188,6 +192,7 @@ internal fun StoryTrayRail(
                     onClick = onAddStory,
                     onManage = onManageStories,
                     onAddStatus = onAddStatus,
+                    labelGap = StoryEntryMetrics.labelSpacing + reserve.bottom,
                 )
             }
         }
@@ -207,8 +212,18 @@ internal fun StoryTrayRail(
                 onShowProfile = onShowProfile?.let { open -> { open(ring.userId) } },
                 onAppeared = onAppeared,
                 onMoodTap = onMoodTap?.let { tap -> { tap(ring.userId) } },
+                reserve = reserve,
             )
         }
+    }
+}
+
+/** La place que demandent les contours du rail tel qu'il est servi, au repos quand personne n'en porte. */
+@Composable
+private fun rememberRailReserve(tray: StoryTrayPresentation): StoryEntryMetrics.DecorReserve {
+    val resolver = LocalAvatarRingResolver.current
+    return remember(resolver, tray) {
+        StoryEntryMetrics.railReserve((listOfNotNull(tray.self) + tray.others).mapNotNull { resolver.resolve(it.style.decorRing) })
     }
 }
 
@@ -325,6 +340,7 @@ private fun AddStoryItem(
     onClick: () -> Unit,
     onManage: () -> Unit,
     onAddStatus: (() -> Unit)?,
+    labelGap: Dp,
 ) {
     val addLabel = stringResource(R.string.stories_my_story)
     val tapsToManage = StoryTrayActionResolver.avatarTap(hasMyStory = false, hasAnyStory = hasStoryHistory) ==
@@ -368,6 +384,6 @@ private fun AddStoryItem(
                 AvatarBadgeLayer(footprint = StoryEntryMetrics.avatar) { StatusBadge(moodEmoji = moodEmoji, onClick = onAddStatus) }
             }
         }
-        StoryLabel(addLabel, unread = false, modifier = Modifier.padding(top = StoryEntryMetrics.labelSpacing))
+        StoryLabel(addLabel, unread = false, modifier = Modifier.padding(top = labelGap))
     }
 }
