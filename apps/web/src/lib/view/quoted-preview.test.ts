@@ -669,6 +669,22 @@ describe('quotedPreviewOf — une citation sans texte dit ce que la pièce porte
     expect(preview(quoted({ attachments: [flamme(DOCUMENT)] })).text).toBe('Fichier');
   });
 
+  /* Le nom d'un contact est le contenu même de sa carte : retenu avec le reste, il ne se dit ni en texte ni à côté. */
+  const CARTE = attachment({ id: 'a-carte', mimeType: 'text/vcard', fileName: 'contact_0E9D_Awa Diop.vcf', originalName: 'contact_0E9D8F4C-1111-4222-8333-944455556666_Awa Diop.vcf' });
+  const retenues: ReadonlyArray<readonly [string, Partial<Message>]> = [...flames, ['une vue unique', { isViewOnce: true }], ['un flou', { isBlurred: true }]];
+  for (const [dit, retenue] of retenues) {
+    test(`une carte de visite citée, retenue par ${dit}, ne nomme pas le contact`, () => {
+      const result = preview(quoted({ attachments: [CARTE], ...retenue }));
+      expect(result.media?.label).toBe('Contact partagé');
+      expect(result.text).not.toContain('Awa');
+    });
+  }
+
+  test('une carte de visite ordinaire dit toujours son contact', () => {
+    const result = preview(quoted({ attachments: [CARTE] }));
+    expect([result.text, result.media?.label]).toEqual(['Awa Diop', 'Awa Diop']);
+  });
+
   test('le texte ÉCRIT d’un éphémère reste cité : il meurt avec le fil', () => {
     expect(preview(quoted({ content: 'à tout de suite', attachments: [vocalTraduit], effectFlags: EPHEMERAL })).text).toBe('à tout de suite');
   });

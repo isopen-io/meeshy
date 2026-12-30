@@ -255,11 +255,14 @@ const mediaOf = (params: {
   readonly single: boolean;
   readonly more: number;
   readonly messageIsProtected: boolean;
+  /** `staysInThread(quoted)` — un contact nommé survivrait à un message qui disparaît. */
+  readonly stays: boolean;
   readonly interfaceLanguage: InterfaceLanguage;
 }): QuotedMedia => {
-  const { attachment, single, more, messageIsProtected, interfaceLanguage } = params;
+  const { attachment, single, more, messageIsProtected, stays, interfaceLanguage } = params;
   /* UNE CARTE DE VISITE SE DIT PAR SON CONTACT (#8122), jamais « Fichier » ni
-     `contact_<UUID>_….vcf` — `contactCardLabelOf` est le site unique. */
+     `contact_<UUID>_….vcf` — `contactCardLabelOf` est le site unique. Retenue,
+     elle ne dit que son genre : le nom EST son contenu (#6122). */
   const contactLabel = contactCardLabelOf(attachment, interfaceLanguage);
   const kind: QuotedMediaKind = contactLabel !== null ? 'contact' : kindOf(attachment);
   const mayTravel = !messageIsProtected && !quotedIsProtected(attachment);
@@ -267,7 +270,7 @@ const mediaOf = (params: {
   const timebased = kind === 'video' || kind === 'audio';
   return {
     kind,
-    label: contactLabel ?? translate(interfaceLanguage, QUOTED_KIND_KEY[kind]),
+    label: (mayTravel && stays ? contactLabel : null) ?? translate(interfaceLanguage, QUOTED_KIND_KEY[kind]),
     thumbnailSrc: mayTravel ? thumbnailOf(attachment, kind) : null,
     placeholderSrc: (mayTravel ? thumbHashPlaceholder(attachment.thumbHash) : undefined) ?? null,
     durationLabel: mayTravel ? attachmentDurationLabel(attachment.duration) : null,
@@ -390,7 +393,7 @@ export function quotedPreviewOf(params: {
       ? null
       : 'vanished' in piece
         ? vanishedMediaOf(piece.vanished, interfaceLanguage)
-        : mediaOf({ ...piece, messageIsProtected, interfaceLanguage });
+        : mediaOf({ ...piece, messageIsProtected, stays: staysInThread(quoted), interfaceLanguage });
 
   /* UN PLACEHOLDER NE SE TRADUIT PAS. La passerelle retire déjà les
      traductions d'une citation protégée (`servedQuotedMessage`), mais ce
