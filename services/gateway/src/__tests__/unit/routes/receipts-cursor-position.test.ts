@@ -81,13 +81,13 @@ describe('captureCursorPosition', () => {
   it('rend la position lue, champs absents en null', async () => {
     const ctx = ctxFor(jest.fn().mockResolvedValue(row({ lastDeliveredMessageId: null, version: null })));
 
-    await expect(captureCursorPosition(ctx, receipt())).resolves.toEqual<CursorPosition>({
+    await expect(captureCursorPosition(ctx, receipt())).resolves.toEqual({
       lastDeliveredMessageId: null,
       lastDeliveredMessageCreatedAt: BEFORE_START,
       lastReadMessageId: null,
       lastReadMessageCreatedAt: null,
       version: null,
-    });
+    } satisfies CursorPosition);
   });
 
   it('rend null quand aucune ligne n’existe, undefined quand la lecture lève', async () => {
