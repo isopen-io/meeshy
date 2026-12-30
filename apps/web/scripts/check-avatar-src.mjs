@@ -42,7 +42,14 @@ const SRC = new URL('../src/', import.meta.url).pathname;
  * Une surface ne peut revenir ici que si la donnée n'existe PAS, jamais parce
  * qu'on ne l'a pas branchée, et avec l'endroit EXACT où la chaîne s'arrête.
  */
-const EXEMPTIONS = [];
+const EXEMPTIONS = [
+  {
+    fichier: 'components/phone-transfer-dialog.tsx',
+    combien: 1,
+    pourquoi:
+      "« Ce numéro a déjà un compte » : la recherche par numéro ne sert plus la photo du titulaire (`PhonePasswordResetService.lookup`, #26845). Le visage d'un compte ne se montre pas à qui n'a encore rien prouvé ; ses initiales masquées suffisent",
+  },
+];
 
 /**
  * LES RELAIS (#7828) — un composant qui ENVELOPPE `Avatar` et lui RÉPAND ses
