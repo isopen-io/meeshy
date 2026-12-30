@@ -84,7 +84,8 @@ const mockPrisma = {
     updateMany: jest.fn()
   },
   securityEvent: {
-    create: jest.fn()
+    create: jest.fn(),
+    findFirst: jest.fn(async () => null)
   },
   $transaction: jest.fn((callback: Function) => callback(mockPrisma))
 } as any;

@@ -71,6 +71,7 @@ describe('PasswordResetService', () => {
         store.set(key, { value, expiresAt: Date.now() + ttl * 1000 });
         return true;
       },
+      delIfStrict: async (key, value) => (store.get(key)?.value === value ? store.delete(key) : false),
       swapStrict: async (key, value, ttl) => {
         const entry = store.get(key);
         store.set(key, { value, expiresAt: Date.now() + ttl * 1000 });

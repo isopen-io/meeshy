@@ -25,6 +25,11 @@
  * `max(createdAt, ACTIVATION_GRACE_EPOCH)` dit exactement cela, sans colonne
  * ni migration.
  *
+ * Un compte SANS numéro dont le numéro est parti vers un autre compte retrouve
+ * un délai entier à partir de `phoneTransferredAt` (#26845) : son numéro
+ * l'activait, et il n'a rien eu à prouver jusque-là. Sur un compte qui PORTE un
+ * numéro, cette date dit quand il l'a reçu, et ne déplace rien.
+ *
  * Fonctions PURES : l'instant est toujours passé par l'appelant.
  *
  * @module services/auth/account-activation
@@ -46,6 +51,7 @@ export type ActivationSubject = {
   readonly emailVerifiedAt: Date | null;
   readonly phoneNumber: string | null;
   readonly emailReleasedAt?: Date | null;
+  readonly phoneTransferredAt: Date | null;
 };
 
 /** Les colonnes Prisma à sélectionner pour pouvoir appliquer la loi. */
@@ -54,10 +60,12 @@ export const ACTIVATION_SELECT = {
   emailVerifiedAt: true,
   phoneNumber: true,
   emailReleasedAt: true,
+  phoneTransferredAt: true,
 } as const;
 
-export function activationStartedAt(subject: Pick<ActivationSubject, 'createdAt'>): Date {
-  return subject.createdAt.getTime() > ACTIVATION_GRACE_EPOCH.getTime() ? subject.createdAt : ACTIVATION_GRACE_EPOCH;
+export function activationStartedAt(subject: Pick<ActivationSubject, 'createdAt' | 'phoneNumber' | 'phoneTransferredAt'>): Date {
+  const numberLeftAt = subject.phoneNumber ? null : subject.phoneTransferredAt;
+  return new Date(Math.max(subject.createdAt.getTime(), ACTIVATION_GRACE_EPOCH.getTime(), numberLeftAt?.getTime() ?? 0));
 }
 
 const missingOf = (subject: ActivationSubject): readonly AccountActivationMissing[] => [

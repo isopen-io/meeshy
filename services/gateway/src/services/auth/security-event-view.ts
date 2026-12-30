@@ -85,6 +85,13 @@ export const SECURITY_EVENT_ACTORS: Readonly<Record<string, SecurityEventActor>>
   PHONE_TRANSFER_INITIATED: 'third_party',
   PHONE_TRANSFER_REGISTRATION_INITIATED: 'third_party',
   PHONE_TRANSFERRED_OUT: 'third_party',
+  // Changement d'un contact du compte (services/auth/contact-replacement.ts, #26844)
+  EMAIL_REPLACED: 'unproven',
+  EMAIL_ADDED: 'unproven',
+  PHONE_REPLACED: 'unproven',
+  PHONE_ADDED: 'unproven',
+  EMAIL_CHANGED_BY_TEAM: 'system',
+  PHONE_CHANGED_BY_TEAM: 'system',
   // Revendication d'adresse e-mail (services/auth/email-claim.ts)
   EMAIL_RELEASED_BY_CLAIM: 'third_party',
   /**
@@ -162,10 +169,17 @@ export function forAccountHolder<T extends ActorTrace>(event: T): T {
   return SECURITY_EVENT_ACTORS[event.eventType] === 'holder' ? event : masked(event);
 }
 
+/** L'ancienne adresse retenue pendant une attente (#26844) sert à prévenir le titulaire ; elle ne se lit nulle part. */
+function withoutKeptAddress<T extends ActorTrace>(event: T): T {
+  const { metadata } = event;
+  if (typeof metadata !== 'object' || metadata === null || !('emailBeforeHold' in metadata)) return event;
+  return { ...event, metadata: Object.fromEntries(Object.entries(metadata).filter(([key]) => key !== 'emailBeforeHold')) };
+}
+
 /** L'administration voit aussi les tentatives non prouvées ; jamais un autre compte ni un type non classé. */
 export function forAdministration<T extends ActorTrace>(event: T): T {
   const actor = SECURITY_EVENT_ACTORS[event.eventType];
-  return actor === 'holder' || actor === 'unproven' || actor === 'system' ? event : masked(event);
+  return actor === 'holder' || actor === 'unproven' || actor === 'system' ? withoutKeptAddress(event) : masked(event);
 }
 
 /**

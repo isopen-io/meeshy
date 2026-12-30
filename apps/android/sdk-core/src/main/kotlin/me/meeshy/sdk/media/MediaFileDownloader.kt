@@ -1,9 +1,13 @@
 package me.meeshy.sdk.media
 
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import me.meeshy.sdk.model.mediacache.MediaCacheDirective
@@ -13,7 +17,9 @@ import okhttp3.Callback
 import okhttp3.Request
 import okhttp3.Response
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
+import java.io.RandomAccessFile
 import java.util.UUID
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -31,8 +37,11 @@ class MediaHttpException(val statusCode: Int) : IOException("Media request faile
  * **Télécharge une ressource vers un FICHIER, jamais vers un tableau d'octets** (miroir de `MediaFileDownloader`,
  * iOS). Le corps de la réponse est copié par tampons de 64 Ko dans un fichier de [stagingDir] : une vidéo de 200 Mo ne
  * transite jamais par la mémoire. L'appelant est propriétaire du fichier rendu (il le déplace dans le cache ou le
- * supprime) ; en échec ou en annulation, rien ne reste. La progression est cadencée ([TransferProgressCadence] :
- * premier et dernier rapport, intervalle minimal) pour ne pas recomposer toutes les surfaces.
+ * supprime) ; en échec ou en annulation, rien ne reste — sauf dans la [PartialDownload] que l'appelant a donnée : les
+ * octets reçus y attendent, et le téléchargement suivant ne demande que la suite (#26837).
+ *
+ * La progression est cadencée ([TransferProgressCadence] : premier et dernier rapport, intervalle minimal) pour ne pas
+ * recomposer toutes les surfaces.
  *
  * Brique opaque : ni cache, ni clé, ni profil. Le client OkHttp reçu est celui des médias, qui ne porte l'identité que
  * vers l'origine de l'API.
@@ -46,36 +55,104 @@ class MediaFileDownloader(
         url: String,
         stagingDir: File,
         expectedBytes: Long,
+        partial: PartialDownload? = null,
         onProgress: (written: Long, expected: Long) -> Unit,
     ): StagedDownload {
-        val request = Request.Builder().url(url).get().build()
-        val call = client.newCall(request)
-        val response = call.await()
-        try {
-            return withContext(io) { stream(response, stagingDir, expectedBytes, onProgress) }
-        } finally {
-            response.close()
+        val resume = partial?.resumePoint()
+        if (resume != null) onProgress(resume.offset, resume.totalBytes ?: expectedBytes)
+        val call = client.newCall(request(url, resume))
+        return stoppingWithCaller(call) {
+            call.await().use { response ->
+                withContext(io) { stream(response, destination(response, stagingDir, expectedBytes, partial, resume), onProgress) }
+            }
         }
     }
 
-    private suspend fun stream(
+    /** `identity` : un corps recodé en route n'a ni la taille ni les octets du fichier, sa suite ne se demande pas. */
+    private fun request(url: String, resume: ResumePoint?): Request {
+        val builder = Request.Builder().url(url).get().header("Accept-Encoding", "identity")
+        if (resume != null) builder.header("Range", "bytes=${resume.offset}-").header("If-Range", resume.validator)
+        return builder.build()
+    }
+
+    /** Annuler l'appelant ferme la connexion : une lecture bloquée ne garde ni le fichier ni son tour. */
+    private suspend fun <T> stoppingWithCaller(call: Call, block: suspend () -> T): T = coroutineScope {
+        val watcher = launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                awaitCancellation()
+            } finally {
+                call.cancel()
+            }
+        }
+        try {
+            block()
+        } catch (failure: IOException) {
+            ensureActive()
+            throw failure
+        } finally {
+            watcher.cancel()
+        }
+    }
+
+    /** Où s'écrivent les octets d'une réponse : à partir d'[offset] dans [file], qui survit à une coupure si [isKept]. */
+    private class Destination(val file: File, val offset: Long, val expected: Long, val isKept: Boolean)
+
+    private fun destination(
         response: Response,
         stagingDir: File,
         expectedBytes: Long,
-        onProgress: (Long, Long) -> Unit,
-    ): StagedDownload {
-        if (MediaCacheDirective.meansGone(response.code)) throw MediaGoneException(response.code)
-        if (!response.isSuccessful) throw MediaHttpException(response.code)
+        partial: PartialDownload?,
+        resume: ResumePoint?,
+    ): Destination {
+        if (MediaCacheDirective.meansGone(response.code)) {
+            partial?.forget()
+            throw MediaGoneException(response.code)
+        }
+        if (!response.isSuccessful) {
+            if (response.code == MediaResumeLaw.RANGE_NOT_SATISFIABLE) partial?.forget()
+            throw MediaHttpException(response.code)
+        }
+        val declared = response.body?.contentLength() ?: throw IOException("Empty media body")
+        val mayPersist = directive(response).mayPersist
+        if (partial != null && resume != null && response.code == MediaResumeLaw.PARTIAL_CONTENT) {
+            if (MediaResumeLaw.startOf(response) != resume.offset) {
+                partial.forget()
+                throw IOException("Range not honored")
+            }
+            val expected = if (declared > 0) resume.offset + declared else expectedBytes
+            if (mayPersist) return Destination(partial.file, resume.offset, expected, isKept = true)
+            val takenDown = transit(stagingDir)
+            if (!partial.file.renameTo(takenDown)) throw IOException("Partial download not movable")
+            partial.forget()
+            return Destination(takenDown, resume.offset, expected, isKept = false)
+        }
+        val expected = if (declared > 0) declared else expectedBytes
+        val validator = MediaResumeLaw.validator(response).takeIf { mayPersist }
+        if (partial == null || validator == null) {
+            partial?.forget()
+            return Destination(transit(stagingDir), 0L, expected, isKept = false)
+        }
+        partial.begin(validator, declared.takeIf { it > 0 })
+        return Destination(partial.file, 0L, expected, isKept = true)
+    }
+
+    private fun transit(stagingDir: File): File {
+        stagingDir.mkdirs()
+        return File(stagingDir, UUID.randomUUID().toString())
+    }
+
+    private fun directive(response: Response): MediaCacheDirective =
+        MediaCacheDirective.fromCacheControl(response.header("Cache-Control"))
+
+    private suspend fun stream(response: Response, target: Destination, onProgress: (Long, Long) -> Unit): StagedDownload {
         val body = response.body ?: throw IOException("Empty media body")
         val declared = body.contentLength()
-        val expected = if (declared > 0) declared else expectedBytes
-        stagingDir.mkdirs()
-        val staged = File(stagingDir, UUID.randomUUID().toString())
         val cadence = TransferProgressCadence()
-        var written = 0L
+        var received = 0L
         try {
             val context = currentCoroutineContext()
-            staged.outputStream().buffered(BUFFER_BYTES).use { out ->
+            RandomAccessFile(target.file, "rw").use { it.setLength(target.offset) }
+            FileOutputStream(target.file, true).buffered(BUFFER_BYTES).use { out ->
                 val source = body.source()
                 val buffer = ByteArray(BUFFER_BYTES)
                 while (true) {
@@ -83,17 +160,19 @@ class MediaFileDownloader(
                     val read = source.read(buffer)
                     if (read < 0) break
                     out.write(buffer, 0, read)
-                    written += read
-                    if (cadence.admits(written, expected, clock())) onProgress(written, expected)
+                    received += read
+                    val whole = target.offset + received
+                    if (cadence.admits(whole, target.expected, clock())) onProgress(whole, target.expected)
                 }
             }
-            if (written == 0L || (declared > 0 && written != declared)) throw IOException("Truncated media ($written/$declared)")
-            onProgress(written, if (expected > 0) expected else written)
+            if (received == 0L || (declared > 0 && received != declared)) throw IOException("Truncated media ($received/$declared)")
         } catch (failure: Throwable) {
-            staged.delete()
+            if (!target.isKept) target.file.delete()
             throw failure
         }
-        return StagedDownload(staged, MediaCacheDirective.fromCacheControl(response.header("Cache-Control")), written)
+        val whole = target.offset + received
+        onProgress(whole, if (target.expected > 0) target.expected else whole)
+        return StagedDownload(target.file, directive(response), whole)
     }
 
     private suspend fun Call.await(): Response = suspendCancellableCoroutine { continuation ->

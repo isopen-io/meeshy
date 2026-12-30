@@ -78,6 +78,20 @@ extension DiskCacheStore {
         return destination
     }
 
+    /// Pose à `destination` une copie de `urlString`, que l'appelant possède : celle du
+    /// cache, sinon le réseau, qui reprend un transfert coupé là où il s'était arrêté
+    /// (#26836). Un média que le serveur interdit de garder n'existe que dans cette copie.
+    public func copyFile(for urlString: String, to destination: URL) async throws {
+        if let cached = localFileURL(for: urlString) {
+            return try fileManager.copyItem(at: cached, to: destination)
+        }
+        let bytes = try await data(for: urlString)
+        guard let downloaded = localFileURL(for: urlString) else {
+            return try bytes.write(to: destination, options: .atomic)
+        }
+        try fileManager.copyItem(at: downloaded, to: destination)
+    }
+
     /// Une réponse a interdit le stockage (#9478) : la clé quitte tous les
     /// niveaux et ses octets ne seront gardés nulle part.
     func refuseStorage(for key: String) async {

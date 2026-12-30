@@ -138,16 +138,21 @@ const mockUser = {
 function makeAuthService(overrides: Record<string, any> = {}) {
   return {
     register: jest.fn<any>().mockResolvedValue({ user: mockUser }),
+    getUserById: jest.fn<any>().mockResolvedValue(mockUser),
     generateToken: jest.fn<any>().mockReturnValue('jwt-token'),
     getUserPermissions: jest.fn<any>().mockReturnValue([]),
     ...overrides,
   } as any;
 }
 
+/** La preuve prise par l'inscription : le seul numéro que le compte pourra recevoir (#26845). */
+const NUMBER_PROOF = { transferId: 'xfer-1', tokenHash: 'hash', fromUserId: 'ancien', phoneNumber: '+33612345678', phoneCountryCode: 'FR' };
+
 function makePhoneTransferService(overrides: Record<string, any> = {}) {
   return {
-    getTransferDataByToken: jest.fn<any>().mockResolvedValue({ valid: false }),
+    claimRegistrationProof: jest.fn<any>().mockResolvedValue(null),
     executeRegistrationTransfer: jest.fn<any>().mockResolvedValue({ success: true }),
+    releaseRegistrationProof: jest.fn<any>().mockResolvedValue(undefined),
     ...overrides,
   } as any;
 }
@@ -478,7 +483,7 @@ describe('POST /register — generic service error', () => {
 describe('POST /register — invalid phone transfer token', () => {
   it('returns 400 when phoneTransferToken is invalid', async () => {
     const phoneTransferService = makePhoneTransferService();
-    phoneTransferService.getTransferDataByToken = jest.fn<any>().mockResolvedValue({ valid: false });
+    phoneTransferService.claimRegistrationProof = jest.fn<any>().mockResolvedValue(null);
     const { app } = await buildApp({ phoneTransferService });
     const res = await app.inject({
       method: 'POST', url: '/register',
@@ -492,7 +497,7 @@ describe('POST /register — invalid phone transfer token', () => {
 describe('POST /register — valid phone transfer token', () => {
   it('returns 200 and executes transfer', async () => {
     const phoneTransferService = makePhoneTransferService();
-    phoneTransferService.getTransferDataByToken = jest.fn<any>().mockResolvedValue({ valid: true });
+    phoneTransferService.claimRegistrationProof = jest.fn<any>().mockResolvedValue(NUMBER_PROOF);
     phoneTransferService.executeRegistrationTransfer = jest.fn<any>().mockResolvedValue({ success: true });
     const { app } = await buildApp({ phoneTransferService });
     const res = await app.inject({
@@ -633,7 +638,7 @@ describe('POST /register — un 400 et un 409 USERNAME_TAKEN rendent la tentativ
   it('un jeton de transfert invalide rembourse — la saisie est à corriger', async () => {
     limiteursMontes.length = 0;
     const phoneTransferService = makePhoneTransferService();
-    phoneTransferService.getTransferDataByToken = jest.fn<any>().mockResolvedValue({ valid: false });
+    phoneTransferService.claimRegistrationProof = jest.fn<any>().mockResolvedValue(null);
     const { app } = await buildApp({ phoneTransferService });
 
     const res = await app.inject({

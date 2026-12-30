@@ -42,6 +42,13 @@ final class AttachmentDownloadCenter {
 
     static let shared = AttachmentDownloadCenter()
 
+    /// Ce qu'un téléchargement interrompu a déjà laissé sous une clé (#26836).
+    private nonisolated let interruptedBytes: @Sendable (DiskCacheStore, String) -> Int64
+
+    init(interruptedBytes: @escaping @Sendable (DiskCacheStore, String) -> Int64 = { $0.interruptedBytes(for: $1) }) {
+        self.interruptedBytes = interruptedBytes
+    }
+
     enum CacheStoreKind: Sendable {
         case audio, image, video, document
     }
@@ -299,6 +306,10 @@ final class AttachmentDownloadCenter {
                 await finish(key: resolvedKey, size: size)
                 return
             }
+
+            // Une reprise se montre où elle en est, sans attendre le réseau.
+            let received = interruptedBytes(store, resolvedKey)
+            if received > 0 { await report(key: resolvedKey, downloaded: received) }
 
             let data = try await download(from: store, resolvedKey: resolvedKey, profile: profile)
 

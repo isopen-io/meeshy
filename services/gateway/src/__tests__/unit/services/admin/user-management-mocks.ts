@@ -81,6 +81,8 @@ export function makePrisma(methods: Partial<{
     passwordResetToken: {
       updateMany: methods.passwordResetTokenUpdateMany ?? jest.fn().mockResolvedValue({ count: 0 }),
     },
+    phonePasswordResetToken: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+    securityEvent: { create: jest.fn().mockResolvedValue({ id: 'event-1' }) },
     $transaction: jest.fn((cb: (tx: unknown) => unknown) => cb(prisma)),
   };
   return prisma as unknown as PrismaClient;

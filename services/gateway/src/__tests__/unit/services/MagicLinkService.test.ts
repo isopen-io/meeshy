@@ -53,7 +53,8 @@ const mockPrisma = {
     updateMany: jest.fn() as jest.Mock<any>
   },
   securityEvent: {
-    create: jest.fn() as jest.Mock<any>
+    create: jest.fn() as jest.Mock<any>,
+    findFirst: jest.fn(async () => null)
   }
 } as any;
 

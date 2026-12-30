@@ -101,6 +101,23 @@ describe('AuthMiddleware — une session existante sous le délai de grâce', ()
     await expect(plusTard.createAuthContext(bearer())).rejects.toBeInstanceOf(ActivationBlockedError);
   });
 
+  it('un numéro parti rouvre le délai : admise, lue en base puis servie du cache (#26845)', async () => {
+    const ligne = compte({ phoneTransferredAt: jour(40) });
+    const prisma = {
+      ...(prismaFor(ligne) as Record<string, unknown>),
+      user: {
+        findUnique: jest.fn(async ({ select }: { select: Record<string, boolean> }) =>
+          Object.fromEntries(Object.entries(ligne).filter(([colonne]) => select[colonne]))),
+      },
+    } as never;
+
+    const enBase = await new AuthMiddleware(prisma, undefined, { now: () => jour(41) }).createAuthContext(bearer());
+    const duCache = await new AuthMiddleware(prisma, undefined, { now: () => jour(50) }).createAuthContext(bearer());
+
+    expect(enBase.registeredUser?.activation).toEqual({ phase: 'quiet', deadline: jour(68).toISOString(), missing: ['email', 'phone'] });
+    expect(duCache.registeredUser?.activation?.phase).toBe('invite');
+  });
+
   it('un compte qui porte un numéro n’est jamais refusé', async () => {
     const middleware = new AuthMiddleware(prismaFor(compte({ phoneNumber: '+33612345678' })), undefined, { now: () => jour(400) });
 

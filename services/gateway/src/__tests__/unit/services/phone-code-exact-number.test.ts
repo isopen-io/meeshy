@@ -31,15 +31,16 @@ const compte = (extra: MongoDocument = {}): MongoDocument => ({
 function base(rows: readonly MongoDocument[]) {
   const update = jest.fn<any>(async () => rows[0]);
   const findFirst = jest.fn<any>(async ({ where }: { where: MongoDocument }) => rows.find((row) => matchesMongoWhere(row, where)) ?? null);
-  return { prisma: { user: { findFirst, update } } as never, update };
+  const updateMany = jest.fn<any>(async ({ where }: { where: MongoDocument }) => ({ count: rows.filter((row) => matchesMongoWhere(row, where)).length }));
+  return { prisma: { user: { findFirst, update, updateMany } } as never, update, updateMany };
 }
 
 describe('vérifier un numéro par code SMS', () => {
   it.each(['+3361234', '612345', '33612345', '78'])('refuse le bon code avec le morceau de numéro %s', async (morceau) => {
-    const { prisma, update } = base([compte()]);
+    const { prisma, updateMany } = base([compte()]);
 
     expect((await verifyPhoneCode(prisma, morceau, '123456')).success).toBe(false);
-    expect(update).not.toHaveBeenCalled();
+    expect(updateMany).not.toHaveBeenCalled();
   });
 
   it.each(['+33612345678', '+33 6 12 34 56 78', '33612345678', '0612345678'])('retrouve le compte sous l’écriture %s', async (ecriture) => {

@@ -78,6 +78,7 @@ const passerelle = (existant: Row | null = null) => {
     create,
     update,
     prisma: {
+      securityEvent: { findFirst: async () => null },
       user: { findFirst: lookup, findMany: jest.fn(async () => []), create, update },
       conversation: { findFirst: jest.fn(async () => null) },
       participant: {

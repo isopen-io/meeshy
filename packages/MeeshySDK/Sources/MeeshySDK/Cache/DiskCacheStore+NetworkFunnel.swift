@@ -49,7 +49,7 @@ extension DiskCacheStore {
         return try await launchTransfer(fileKey: fileKey, fetch: fetch)
     }
 
-    private func join(_ existing: InFlightDownload, fileKey: String, fetch: NetworkFetch) async throws -> Data {
+    private func join(_ existing: InFlightMediaDownload, fileKey: String, fetch: NetworkFetch) async throws -> Data {
         do {
             return try await existing.task.value
         } catch let error as URLError where !existing.profile.covers(fetch.profile) {
@@ -76,10 +76,12 @@ extension DiskCacheStore {
     /// Ouvre le transfert et l'inscrit au registre SANS l'attendre : un lecteur
     /// vidéo obtient ainsi, dans le même tour, le fichier qu'il va lire pendant
     /// que le cache l'écrit (#9881). Une TÊTE amorcée de la même clé (#11288)
-    /// devient ce fichier : le transfert la reprend là où elle s'est arrêtée.
-    func startTransfer(fileKey: String, fetch: NetworkFetch) -> InFlightDownload {
+    /// devient ce fichier : le transfert la reprend là où elle s'est arrêtée. De
+    /// même pour le début laissé par un transfert interrompu (#26836).
+    func startTransfer(fileKey: String, fetch: NetworkFetch) -> InFlightMediaDownload {
+        abandonTransfer(of: fileKey)
         let head = fetch.transfer == .streamedToFile ? heads.take(fileKey) : nil
-        let readable = fetch.transfer == .streamedToFile ? head?.download ?? makeReadableDownload() : nil
+        let staged = fetch.transfer == .streamedToFile ? stagedDownload(for: fileKey, continuing: head?.download) : nil
         let task = Task<Data, Error> {
             // Média protégé même-origine (ex. audio de la bibliothèque de sons
             // servi par `/api/v1/static/:filename`, route JWT) : la requête nue
@@ -92,13 +94,13 @@ extension DiskCacheStore {
                 sessionToken: APIClient.shared.anonymousSessionToken
             )
             if fetch.transfer == .streamedToFile {
-                if let readable {
+                if let staged {
                     return try await readableNetworkData(
                         for: fetch.urlString,
                         request: request,
                         profile: fetch.profile,
                         progress: fetch.progress,
-                        into: readable,
+                        into: staged,
                         after: head
                     )
                 }
@@ -112,9 +114,9 @@ extension DiskCacheStore {
             return try await inMemoryNetworkData(for: fetch.urlString, request: request)
         }
 
-        let entry = InFlightDownload(task: task, profile: fetch.profile)
+        let entry = InFlightMediaDownload(task: task, profile: fetch.profile, download: staged)
         inFlightTasks[fileKey] = entry
-        if let readable { registerReadable(readable, entryId: entry.id, fileKey: fileKey) }
+        if readsWhileDownloading, let staged { registerReadable(staged, entryId: entry.id, fileKey: fileKey) }
         Task {
             _ = await task.result
             finishTransfer(entry.id, fileKey: fileKey)

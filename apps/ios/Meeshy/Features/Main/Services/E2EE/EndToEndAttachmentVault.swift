@@ -128,7 +128,7 @@ actor EndToEndAttachmentVault: EndToEndAttachmentMaterializing {
         _ blobId: String, to target: URL, with secret: E2EEAttachmentSecret,
         fetcher: any EndToEndBlobFetching, paths: EndToEndMediaPaths, logger: Logger
     ) async -> Bool {
-        let blob = FileManager.default.temporaryDirectory.appendingPathComponent("e2ee-blob-\(UUID().uuidString)")
+        let blob = InterruptedBlob.destination(for: target)
         defer { try? FileManager.default.removeItem(at: blob) }
         do {
             try prepare(paths)
@@ -166,6 +166,7 @@ actor EndToEndAttachmentVault: EndToEndAttachmentMaterializing {
         let leftovers = (try? FileManager.default.contentsOfDirectory(at: paths.directory, includingPropertiesForKeys: nil)) ?? []
         leftovers.filter { $0.pathExtension == "partial" }.forEach { try? FileManager.default.removeItem(at: $0) }
         EndToEndPendingPieces(paths: paths).sweep(leftovers)
+        InterruptedBlob.sweep(leftovers)
     }
 
     func discard(_ pointers: [E2EEAttachmentPointer]) async {
@@ -177,6 +178,7 @@ actor EndToEndAttachmentVault: EndToEndAttachmentMaterializing {
                 _ = await running.value
             }
             try? FileManager.default.removeItem(at: target)
+            InterruptedBlob(of: InterruptedBlob.destination(for: target)).forget()
         }
     }
 
@@ -290,7 +292,11 @@ nonisolated struct GatewayEndToEndBlobFetcher: EndToEndBlobFetching {
 /// tout octet ; puis chaque morceau du flux se compte, et le téléchargement est
 /// annulé au premier octet de trop. Un serveur compromis qui sert un blob sans
 /// fin ne remplit donc pas le disque. Rien n'est posé à `destination` qu'un
-/// blob entier, dans la limite et sous un statut 200.
+/// blob entier, dans la limite.
+///
+/// Une coupure garde les octets reçus à côté de `destination`
+/// (`InterruptedBlob`) : le téléchargement suivant ne demande que la suite
+/// (#26836), et la limite se compte sur le blob ENTIER, début compris.
 nonisolated final class BoundedBlobDownload: NSObject, URLSessionDataDelegate, Sendable {
     enum Refusal: Error, Equatable {
         case status(Int)
@@ -298,33 +304,39 @@ nonisolated final class BoundedBlobDownload: NSObject, URLSessionDataDelegate, S
     }
 
     private let maxBytes: Int
-    private let partial: URL
+    private let interrupted: InterruptedBlob
+    private let resume: InterruptedBlob.Resume?
     nonisolated private struct Transfer {
         var handle: FileHandle?
         var received = 0
+        var isKept = false
         var refusal: (any Error)?
         var continuation: CheckedContinuation<Void, any Error>?
     }
 
-    private let transfer = OSAllocatedUnfairLock(uncheckedState: Transfer())
+    private let transfer: OSAllocatedUnfairLock<Transfer>
 
-    private init(maxBytes: Int, partial: URL) {
+    private init(maxBytes: Int, interrupted: InterruptedBlob) {
         self.maxBytes = maxBytes
-        self.partial = partial
+        self.interrupted = interrupted
+        let resume = interrupted.resume(within: maxBytes)
+        self.resume = resume
+        // Sans réponse du serveur (hors ligne), le début déjà reçu reste.
+        self.transfer = OSAllocatedUnfairLock(uncheckedState: Transfer(isKept: resume != nil))
     }
 
     static func fetch(
         _ request: URLRequest, to destination: URL, maxBytes: Int,
         configuration: URLSessionConfiguration = .ephemeral
     ) async throws {
-        let partial = destination.appendingPathExtension("download")
-        let download = BoundedBlobDownload(maxBytes: maxBytes, partial: partial)
+        let interrupted = InterruptedBlob(of: destination)
+        let download = BoundedBlobDownload(maxBytes: maxBytes, interrupted: interrupted)
         let session = URLSession(configuration: configuration, delegate: download, delegateQueue: nil)
         defer {
             session.invalidateAndCancel()
-            try? FileManager.default.removeItem(at: partial)
+            if !download.transfer.withLockUnchecked({ $0.isKept }) { interrupted.forget() }
         }
-        let task = session.dataTask(with: request)
+        let task = session.dataTask(with: download.resume?.asking(request) ?? request)
         try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 download.transfer.withLockUnchecked { $0.continuation = continuation }
@@ -334,7 +346,8 @@ nonisolated final class BoundedBlobDownload: NSObject, URLSessionDataDelegate, S
             task.cancel()
         }
         try? FileManager.default.removeItem(at: destination)
-        try FileManager.default.moveItem(at: partial, to: destination)
+        try FileManager.default.moveItem(at: interrupted.file, to: destination)
+        interrupted.forget()
     }
 
     /// La taille que la réponse annonce, par l'un ou l'autre de ses deux canaux.
@@ -348,19 +361,29 @@ nonisolated final class BoundedBlobDownload: NSObject, URLSessionDataDelegate, S
         _ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
         completionHandler: @escaping @Sendable (URLSession.ResponseDisposition) -> Void
     ) {
-        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
-            refuse(Refusal.status((response as? HTTPURLResponse)?.statusCode ?? 0))
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard let http = response as? HTTPURLResponse, status == 200 || (status == 206 && resume != nil) else {
+            // Rappelé, expiré, ou plage sans objet : ce début ne sert plus. Une
+            // session périmée ou un serveur absent, eux, le laissent en place.
+            refuse(Refusal.status(status), forgetting: [404, 410, 416].contains(status))
             return completionHandler(.cancel)
         }
-        if let declared = Self.declaredLength(of: http), declared > maxBytes {
-            refuse(Refusal.tooLarge)
+        let start = status == 206 ? resume?.offset ?? 0 : 0
+        guard ProgressiveResumeLaw.acceptance(of: http, resumingAt: Int64(start)) != nil else {
+            refuse(Refusal.status(status), forgetting: true)
+            return completionHandler(.cancel)
+        }
+        if let declared = Self.declaredLength(of: http), declared > maxBytes - start {
+            refuse(Refusal.tooLarge, forgetting: true)
             return completionHandler(.cancel)
         }
         do {
-            try? FileManager.default.removeItem(at: partial)
-            guard FileManager.default.createFile(atPath: partial.path, contents: nil) else { throw URLError(.cannotCreateFile) }
-            let opened = try FileHandle(forWritingTo: partial)
-            transfer.withLockUnchecked { $0.handle = opened }
+            let opened = try interrupted.open(at: start, validator: InterruptedBlob.validator(of: http))
+            transfer.withLockUnchecked {
+                $0.handle = opened.handle
+                $0.received = start
+                $0.isKept = opened.isKept
+            }
             completionHandler(.allow)
         } catch {
             refuse(error)
@@ -375,7 +398,7 @@ nonisolated final class BoundedBlobDownload: NSObject, URLSessionDataDelegate, S
             return state.received <= maxBytes ? state.handle : nil
         }
         guard let accepted else {
-            refuse(Refusal.tooLarge)
+            refuse(Refusal.tooLarge, forgetting: true)
             return dataTask.cancel()
         }
         do {
@@ -402,7 +425,99 @@ nonisolated final class BoundedBlobDownload: NSObject, URLSessionDataDelegate, S
         }
     }
 
-    private func refuse(_ error: any Error) {
-        transfer.withLockUnchecked { if $0.refusal == nil { $0.refusal = error } }
+    private func refuse(_ error: any Error, forgetting: Bool = false) {
+        transfer.withLockUnchecked {
+            if $0.refusal == nil { $0.refusal = error }
+            if forgetting { $0.isKept = false }
+        }
     }
+}
+
+/// **Le début d'un blob CHIFFRÉ dont le téléchargement s'est interrompu**
+/// (#26836) : `<destination>.download`, et à côté la note qui porte son
+/// validateur. Rien de clair n'y vit : ces octets sont ceux du serveur, ouverts
+/// seulement une fois le blob entier et son condensat vérifié.
+///
+/// Illisible seulement avant le premier déverrouillage (et non dès que
+/// l'appareil se verrouille, comme le clair) : la reprise doit pouvoir relire
+/// son propre début, écran éteint.
+nonisolated struct InterruptedBlob: Sendable {
+    /// La durée de garde des documents : un début oublié ne reste pas pour toujours.
+    static let retention: TimeInterval = 180 * 86_400
+    private static let blobExtension = "blob"
+
+    struct Resume: Sendable, Equatable {
+        let offset: Int
+        let validator: String
+
+        func asking(_ request: URLRequest) -> URLRequest {
+            var continued = request
+            continued.setValue(ProgressiveResumeLaw.rangeHeader(from: Int64(offset), length: nil), forHTTPHeaderField: "Range")
+            continued.setValue(validator, forHTTPHeaderField: "If-Range")
+            continued.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+            return continued
+        }
+    }
+
+    let file: URL
+    private let note: URL
+
+    /// Le blob qui, déchiffré, donne `target` : une adresse STABLE, sans laquelle rien ne se reprend.
+    static func destination(for target: URL) -> URL { target.appendingPathExtension(blobExtension) }
+
+    init(of destination: URL) {
+        file = destination.appendingPathExtension("download")
+        note = file.appendingPathExtension("note")
+    }
+
+    /// Une réponse qui interdit la garde (`no-store`, `no-cache`) n'a pas de suite à demander.
+    static func validator(of response: HTTPURLResponse) -> String? {
+        guard MediaCacheDirective(response: response) == .persist else { return nil }
+        return ProgressiveResumeLaw.validator(of: response)
+    }
+
+    /// Où reprendre, ou `nil`. Un début déjà entier redemande son dernier octet :
+    /// le serveur confirme que la pièce existe encore.
+    func resume(within maxBytes: Int) -> Resume? {
+        let attributes = try? FileManager.default.attributesOfItem(atPath: file.path)
+        guard let bytes = (attributes?[.size] as? NSNumber)?.intValue,
+              let validator = try? String(contentsOf: note, encoding: .utf8) else { return nil }
+        let offset = min(bytes, maxBytes - 1)
+        return offset > 0 ? Resume(offset: offset, validator: validator) : nil
+    }
+
+    /// Ouvre le fichier à `start`. Reparti de zéro, sa note s'écrit en DERNIER :
+    /// jamais un début sous le validateur d'une autre version.
+    func open(at start: Int, validator: String?) throws -> (handle: FileHandle, isKept: Bool) {
+        if start == 0 || validator == nil { try? FileManager.default.removeItem(at: note) }
+        if start == 0 {
+            try? FileManager.default.removeItem(at: file)
+            guard FileManager.default.createFile(atPath: file.path, contents: nil, attributes: Self.protection) else {
+                throw URLError(.cannotCreateFile)
+            }
+        }
+        let handle = try FileHandle(forWritingTo: file)
+        try handle.truncate(atOffset: UInt64(start))
+        guard let validator else { return (handle, false) }
+        if start == 0 {
+            let written = FileManager.default.createFile(atPath: note.path, contents: Data(validator.utf8), attributes: Self.protection)
+            return (handle, written)
+        }
+        return (handle, true)
+    }
+
+    func forget() {
+        try? FileManager.default.removeItem(at: note)
+        try? FileManager.default.removeItem(at: file)
+    }
+
+    static func sweep(_ files: [URL], now: Date = Date()) {
+        files.filter { [blobExtension, "download", "note"].contains($0.pathExtension) }.forEach { file in
+            let written = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.modificationDate] as? Date
+            guard let written, now.timeIntervalSince(written) > retention else { return }
+            try? FileManager.default.removeItem(at: file)
+        }
+    }
+
+    private static let protection: [FileAttributeKey: any Sendable] = [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication]
 }

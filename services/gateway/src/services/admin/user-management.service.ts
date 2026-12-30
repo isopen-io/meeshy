@@ -1,4 +1,4 @@
-import { PrismaClient, UserRole } from '@meeshy/shared/prisma/client';
+import { Prisma, PrismaClient, UserRole } from '@meeshy/shared/prisma/client';
 import { isReservedAgentUsername } from '@meeshy/shared/utils/official-agent';
 import {
   FullUser,
@@ -24,7 +24,8 @@ import {
   ensureGlobalConversationMembership,
   type GlobalMembershipSocketManager,
 } from '../conversations/ensureGlobalConversationMembership';
-import { revokePasswordResetTokensForEmailChange } from '../../utils/password-reset-revocation';
+import { returnWithOwnNumber, type ReturningNumber } from '../auth/returning-number';
+import { numberTypedByTeam, teamContactChanges, writeTeamContacts } from './team-contact-change';
 import { cutTogetherWhere } from '../together/togetherDeps';
 import type { AccountExitFinish } from '../relations/accountExitLive';
 import { sharedFormerEmitters, type FormerEmitters } from '../battery/batteryAccess';
@@ -347,9 +348,9 @@ export class UserManagementService {
       data.lastName !== undefined;
 
     const email = data.email === undefined ? undefined : normalizeEmail(data.email);
-    const emailChanges = email !== undefined && await this.emailDiffersFromCurrent(userId, email);
-    if (email !== undefined && emailChanges) assertEmailDomainAllowed(email);
-    const phoneChanges = data.phoneNumber !== undefined && await this.phoneDiffersFromCurrent(userId, data.phoneNumber);
+    const phone = await numberTypedByTeam(this.prisma, userId, data);
+    const contactChanges = await teamContactChanges(this.prisma, userId, { email, phoneNumber: phone.phoneNumber });
+    if (email !== undefined && contactChanges.email) assertEmailDomainAllowed(email);
     if (email !== undefined) await this.assertEmailAvailable(email, userId);
     if (data.username !== undefined) await this.assertUsernameAvailable(data.username, userId);
 
@@ -357,33 +358,25 @@ export class UserManagementService {
       ? searchTokensFor(await this.resolveNameFields(userId, data))
       : undefined;
 
-    const write = {
+    const write = (contactFields: Prisma.UserUpdateInput = {}) => ({
       where: { id: userId },
       data: {
         ...data,
         ...(email !== undefined ? { email } : {}),
+        ...phone,
         ...(searchTokens ? { searchTokens } : {}),
         // #19395 : une bio réécrite par l'administration porte SA langue, jamais celle de l'ancienne.
         ...(data.bio !== undefined ? bioWrittenFields(data.bio ?? '') : {}),
-        // Une coordonnée CHANGÉE par l'administration n'a pas été prouvée :
-        // elle perd son état vérifié (spec 2026-10-04 § 7). Resoumettre la
-        // même valeur ne touche à rien.
-        ...(emailChanges ? { emailVerifiedAt: null } : {}),
-        ...(phoneChanges ? { phoneVerifiedAt: null } : {}),
+        ...contactFields,
         updatedAt: new Date()
       },
-    };
+    });
 
-    // Un changement d'adresse révoque, dans la MÊME écriture, les liens de
-    // réinitialisation émis vers l'ancienne (#6661) — la règle vivait sur
-    // `updateEmail`, méthode qu'aucune route n'appelait, retirée par #8215.
-    const user = await (emailChanges
-      ? this.prisma.$transaction(async (tx) => {
-          const written = await tx.user.update(write);
-          await revokePasswordResetTokensForEmailChange(tx, userId);
-          return written;
-        })
-      : this.prisma.user.update(write)
+    // Une coordonnée CHANGÉE emporte son état vérifié, la demande en attente et
+    // les liens déjà émis, dans la MÊME écriture (`team-contact-change`).
+    const user = await (contactChanges.email || contactChanges.phone
+      ? writeTeamContacts(this.prisma, { userId, changes: contactChanges, phoneNumber: phone.phoneNumber }, (tx, contactFields) => tx.user.update(write(contactFields)))
+      : this.prisma.user.update(write())
     ).catch(rethrowIdentifierTaken);
 
     if (data.birthDate !== undefined) await this.forgetTeamCirclesBestEffort(userId);
@@ -438,22 +431,6 @@ export class UserManagementService {
     } catch {
       return [];
     }
-  }
-
-  private async phoneDiffersFromCurrent(userId: string, phoneNumber: string | null): Promise<boolean> {
-    const current = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { phoneNumber: true },
-    });
-    return (current?.phoneNumber ?? '').trim() !== (phoneNumber ?? '').trim();
-  }
-
-  private async emailDiffersFromCurrent(userId: string, email: string): Promise<boolean> {
-    const current = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { email: true },
-    });
-    return normalizeEmail(current?.email ?? '') !== email;
   }
 
   private async resolveNameFields(
@@ -513,14 +490,16 @@ export class UserManagementService {
     // #20973 — une seule énumération des émetteurs possibles pour la sortie ET l'extinction qui la suit ; elle ne
     // se lit qu'au premier appel, donc après l'écriture.
     const formerEmitters = sharedFormerEmitters(this.prisma, userId);
-    const user = await this.prisma.user.update({
+    const write = (number: ReturningNumber = {}) => this.prisma.user.update({
       where: { id: userId, ...(data.isActive ? unsetOrNull('deletedAt') : {}) },
       data: {
         isActive: data.isActive,
         deactivatedAt: data.isActive ? null : new Date(),
+        ...number,
         updatedAt: new Date()
       },
-    }).catch((error: unknown) => {
+    });
+    const user = await (data.isActive ? returnWithOwnNumber(this.prisma, userId, write) : write()).catch((error: unknown) => {
       const unmatched = (error as { code?: unknown } | null)?.code === 'P2025';
       throw data.isActive && unmatched ? new AccountRemovedError() : error;
     });
@@ -731,16 +710,17 @@ export class UserManagementService {
    */
   async restoreUser(userId: string): Promise<FullUser> {
     await this.withdrawLeftoverRitualSharesBeforeReturn(userId);
-    const user = await this.prisma.user.update({
+    const user = await returnWithOwnNumber(this.prisma, userId, (number) => this.prisma.user.update({
       where: { id: userId },
       data: {
         isActive: true,
         deactivatedAt: null,
         deletedAt: null,
         deletedBy: null,
+        ...number,
         updatedAt: new Date()
       },
-    });
+    }));
 
     await this.forgetTeamCirclesBestEffort(userId);
 

@@ -80,7 +80,7 @@ const monter = (ligne: Record<string, unknown>) => {
       updateMany: jest.fn(async () => ({ count: 1 })),
     },
     emailVerificationWatch: { updateMany: jest.fn(async () => ({ count: 0 })) },
-    securityEvent: { create: jest.fn(async () => ({ id: 'ev-1' })) },
+    securityEvent: { create: jest.fn(async () => ({ id: 'ev-1' })), findFirst: async () => null },
   };
   const cache = { get: jest.fn(), set: jest.fn(), del: jest.fn(async (_key: string) => undefined) };
   const service = new MagicLinkService(prisma as never, cache as never, { now: () => J40 });

@@ -11,6 +11,7 @@
 
 import axios from 'axios';
 import { enhancedLogger } from '../utils/logger-enhanced.js';
+import { phoneTransferSms } from './auth/phone-transfer-sms';
 
 const logger = enhancedLogger.child({ module: 'SmsService' });
 
@@ -312,6 +313,16 @@ export class SmsService {
     return this.sendSms({
       to: phoneNumber,
       message,
+    });
+  }
+
+  /**
+   * Send the code that moves a phone number to another account
+   */
+  async sendPhoneTransferCode(phoneNumber: string, code: string, language: string): Promise<SmsResult> {
+    return this.sendSms({
+      to: phoneNumber,
+      message: phoneTransferSms(code, language),
     });
   }
 

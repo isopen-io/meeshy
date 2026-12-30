@@ -155,7 +155,7 @@ const makeStore = (seed: Row) => {
           return { count: 1 };
         })
       },
-      securityEvent: { create: jest.fn(async () => ({ id: 'sec-1' })) }
+      securityEvent: { create: jest.fn(async () => ({ id: 'sec-1' })), findFirst: async () => null }
     } as any
   };
 };

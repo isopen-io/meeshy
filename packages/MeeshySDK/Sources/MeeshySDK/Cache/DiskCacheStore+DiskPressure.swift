@@ -15,21 +15,13 @@ extension DiskCacheStore {
         let now = Date()
         purgeExpiredPins(now: now)
         let protected = protectedFileNamesUnderPressure(now: now)
-        let candidates = diskPressureCandidates()
-        let victims = DiskPressureReclaimPlan.victims(
-            candidates: candidates,
+        let items = evictableItems()
+        let victims = Set(DiskPressureReclaimPlan.victims(
+            candidates: items.map { DiskPressureCandidate(fileName: $0.fileName, modifiedAt: $0.modifiedAt, sizeBytes: $0.bytes) },
             availableBytes: free,
             protectedFileNames: protected
-        )
-        victims.forEach { victim in
-            memoryCache.removeObject(forKey: victim.fileName as NSString)
-            fileTimestamps.removeValue(forKey: victim.fileName)
-            fileManager.removeItemLogging(
-                at: diskFilePath(for: victim.fileName),
-                context: "cache disk-pressure eviction",
-                logger: logger
-            )
-        }
+        ).map(\.fileName))
+        items.filter { victims.contains($0.fileName) }.forEach { evict($0, context: "cache disk-pressure eviction") }
         if !victims.isEmpty {
             logger.debug("Disk pressure eviction: \(victims.count) files removed, free was \(free) bytes")
         }
@@ -54,20 +46,5 @@ extension DiskCacheStore {
         Set(pinExpiries.keys)
             .union(inFlightTasks.keys)
             .union(readRegistry.recentlyRead(now: now))
-    }
-
-    private func diskPressureCandidates() -> [DiskPressureCandidate] {
-        guard let enumerator = fileManager.enumerator(
-            at: baseDirectory,
-            includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey],
-            options: [.skipsHiddenFiles]
-        ) else { return [] }
-        return enumerator.allObjects.compactMap { item -> DiskPressureCandidate? in
-            guard let fileURL = item as? URL,
-                  let values = try? fileURL.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey]),
-                  let modDate = values.contentModificationDate,
-                  let size = values.fileSize else { return nil }
-            return DiskPressureCandidate(fileName: fileURL.lastPathComponent, modifiedAt: modDate, sizeBytes: size)
-        }
     }
 }

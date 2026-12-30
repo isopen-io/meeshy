@@ -6,7 +6,8 @@
  * cancelTransfer, resendCode (expired, rate limited, SMS fail, happy path),
  * initiateTransferForRegistration (no owner, SMS fail, happy path),
  * verifyForRegistration (expired, wrong type, max attempts, invalid code, valid code),
- * executeRegistrationTransfer (invalid token, expired, not verified, happy path),
+ * claimRegistrationProof (invalid token, expired, not verified, another number, once),
+ * executeRegistrationTransfer (happy path, number held elsewhere),
  * getTransferDataByToken (invalid token, expired, not verified, valid).
  *
  * @jest-environment node
@@ -17,11 +18,13 @@ import crypto from 'crypto';
 
 jest.mock('../../../utils/logger-enhanced', () => ({
   enhancedLogger: {
+    info: jest.fn(),
     child: () => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() }),
   },
 }));
 
 import { PhoneTransferService } from '../../../services/PhoneTransferService';
+import { PhoneNumberLockUnavailable } from '../../../services/auth/phone-number-lock';
 
 // ─── Factories ────────────────────────────────────────────────────────────────
 
@@ -39,13 +42,19 @@ function makePrisma(overrides: {
   const { owner = OWNER } = overrides;
 
   const txClient = {
-    user: { update: jest.fn<any>().mockResolvedValue({}) },
+    user: {
+      findFirst: jest.fn<any>().mockResolvedValue(null),
+      findUniqueOrThrow: jest.fn<any>().mockResolvedValue({ displayName: null, avatar: null, bio: null, email: 'new@example.com' }),
+      updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }),
+      update: jest.fn<any>().mockResolvedValue({}),
+    },
     securityEvent: { create: jest.fn<any>().mockResolvedValue({}) },
   };
 
   return {
     user: {
       findFirst: jest.fn<any>().mockResolvedValue(owner),
+      findUnique: jest.fn<any>().mockResolvedValue(owner),
     },
     securityEvent: {
       create: jest.fn<any>().mockResolvedValue({}),
@@ -57,26 +66,31 @@ function makePrisma(overrides: {
 
 function makeCache(initialData: Record<string, string | null> = {}) {
   const store: Record<string, string | null> = { ...initialData };
+  const read = async (key: string) => store[key] ?? null;
+  const claim = async (key: string, value: string) => {
+    if (store[key]) return false;
+    store[key] = value;
+    return true;
+  };
   return {
-    get: jest.fn<any>().mockImplementation(async (key: string) => store[key] ?? null),
+    get: jest.fn<any>().mockImplementation(read),
+    getStrict: jest.fn<any>().mockImplementation(read),
     set: jest.fn<any>().mockImplementation(async (key: string, value: string) => {
       store[key] = value;
     }),
     del: jest.fn<any>().mockImplementation(async (key: string) => {
       delete store[key];
     }),
-    setnx: jest.fn<any>().mockImplementation(async (key: string, value: string) => {
-      if (store[key]) return false;
-      store[key] = value;
-      return true;
-    }),
+    setnx: jest.fn<any>().mockImplementation(claim),
+    setnxStrict: jest.fn<any>().mockImplementation(claim),
+    delIfStrict: jest.fn<any>().mockImplementation(async (key: string, value: string) => store[key] === value && delete store[key]),
     _store: store,
   };
 }
 
 function makeSms(success = true) {
   return {
-    sendPasswordResetCode: jest.fn<any>().mockResolvedValue({ success }),
+    sendPhoneTransferCode: jest.fn<any>().mockResolvedValue({ success }),
   };
 }
 
@@ -150,6 +164,7 @@ describe('initiateTransfer', () => {
     phoneNumber: '+33612345678',
     phoneCountryCode: '+33',
     newUserId: 'new-user-1',
+    language: 'fr',
     ipAddress: '1.2.3.4',
     userAgent: 'jest',
   };
@@ -219,7 +234,7 @@ describe('verifyAndTransfer', () => {
     const { _code, ...data } = makeTransferData(overrides);
     const { sut, prisma } = makeSut({ cacheData: { 'phone-transfer:xfer-0': JSON.stringify(data) } });
 
-    const result = await sut.verifyAndTransfer({ transferId: 'xfer-0', code: _code, ipAddress: '1.2.3.4', callerUserId: CALLER });
+    const result = await sut.verifyAndTransfer({ transferId: 'xfer-0', code: _code, ipAddress: '1.2.3.4', callerUserId: CALLER, proof: 'none', language: 'fr' });
 
     expect(result).toEqual({ success: false, error: 'transfer_expired' });
     expect(prisma.$transaction).not.toHaveBeenCalled();
@@ -228,7 +243,7 @@ describe('verifyAndTransfer', () => {
   it('returns transfer_expired when cache has no matching entry', async () => {
     const { sut } = makeSut({ cacheData: {} });
 
-    const result = await sut.verifyAndTransfer({ transferId: 'bad-id', code: '123456', ipAddress: '1.2.3.4', callerUserId: CALLER });
+    const result = await sut.verifyAndTransfer({ transferId: 'bad-id', code: '123456', ipAddress: '1.2.3.4', callerUserId: CALLER, proof: 'none', language: 'fr' });
 
     expect(result.success).toBe(false);
     expect(result.error).toBe('transfer_expired');
@@ -238,9 +253,9 @@ describe('verifyAndTransfer', () => {
     const td = makeTransferData();
     const { _code, ...data } = td;
     const { sut, cache } = makeSut({ cacheData: { 'phone-transfer:xfer-1': JSON.stringify(data) } });
-    for (let i = 0; i < 5; i += 1) await sut.verifyAndTransfer({ transferId: 'xfer-1', code: `00000${i}`, ipAddress: '1.2.3.4', callerUserId: CALLER });
+    for (let i = 0; i < 5; i += 1) await sut.verifyAndTransfer({ transferId: 'xfer-1', code: `00000${i}`, ipAddress: '1.2.3.4', callerUserId: CALLER, proof: 'none', language: 'fr' });
 
-    const result = await sut.verifyAndTransfer({ transferId: 'xfer-1', code: '123456', ipAddress: '1.2.3.4', callerUserId: CALLER });
+    const result = await sut.verifyAndTransfer({ transferId: 'xfer-1', code: '123456', ipAddress: '1.2.3.4', callerUserId: CALLER, proof: 'none', language: 'fr' });
 
     expect(result.success).toBe(false);
     expect(result.error).toBe('max_attempts_exceeded');
@@ -252,7 +267,7 @@ describe('verifyAndTransfer', () => {
     const { _code, ...data } = td;
     const { sut, cache } = makeSut({ cacheData: { 'phone-transfer:xfer-2': JSON.stringify(data) } });
 
-    const result = await sut.verifyAndTransfer({ transferId: 'xfer-2', code: 'WRONG_CODE', ipAddress: '1.2.3.4', callerUserId: CALLER });
+    const result = await sut.verifyAndTransfer({ transferId: 'xfer-2', code: 'WRONG_CODE', ipAddress: '1.2.3.4', callerUserId: CALLER, proof: 'none', language: 'fr' });
 
     expect(result.success).toBe(false);
     expect(result.error).toBe('invalid_code');
@@ -267,7 +282,7 @@ describe('verifyAndTransfer', () => {
     const { sut } = makeSut({ cacheData: { 'phone-transfer:burst': JSON.stringify(data) } });
 
     const issues = await Promise.all(
-      Array.from({ length: 20 }, (_, i) => sut[method]({ transferId: 'burst', code: String(200000 + i), ipAddress: '1.2.3.4', callerUserId: CALLER })),
+      Array.from({ length: 20 }, (_, i) => sut[method]({ transferId: 'burst', code: String(200000 + i), ipAddress: '1.2.3.4', callerUserId: CALLER, proof: 'none', language: 'fr' })),
     );
 
     expect(issues.filter((issue) => issue.error === 'invalid_code')).toHaveLength(5);
@@ -278,7 +293,7 @@ describe('verifyAndTransfer', () => {
     const { _code, ...data } = td;
     const { sut, prisma, cache } = makeSut({ cacheData: { 'phone-transfer:xfer-3': JSON.stringify(data) } });
 
-    const result = await sut.verifyAndTransfer({ transferId: 'xfer-3', code: td._code, ipAddress: '1.2.3.4', callerUserId: CALLER });
+    const result = await sut.verifyAndTransfer({ transferId: 'xfer-3', code: td._code, ipAddress: '1.2.3.4', callerUserId: CALLER, proof: 'none', language: 'fr' });
 
     expect(result.success).toBe(true);
     expect(result.transferred).toBe(true);
@@ -292,7 +307,7 @@ describe('verifyAndTransfer', () => {
     const { sut, prisma, cache: _cache } = makeSut({ cacheData: { 'phone-transfer:xfer-4': JSON.stringify(data) } });
     (prisma.$transaction as jest.Mock<any>).mockRejectedValue(new Error('DB crash'));
 
-    const result = await sut.verifyAndTransfer({ transferId: 'xfer-4', code: td._code, ipAddress: '1.2.3.4', callerUserId: CALLER });
+    const result = await sut.verifyAndTransfer({ transferId: 'xfer-4', code: td._code, ipAddress: '1.2.3.4', callerUserId: CALLER, proof: 'none', language: 'fr' });
 
     expect(result.success).toBe(false);
     expect(result.error).toBe('internal_error');
@@ -360,7 +375,7 @@ describe('resendCode', () => {
     const issues = await Promise.all(Array.from({ length: 10 }, () => sut.resendCode('xfer-burst', '1.2.3.4')));
 
     expect(issues.filter((issue) => issue.success)).toHaveLength(1);
-    expect(sms.sendPasswordResetCode).toHaveBeenCalledTimes(1);
+    expect(sms.sendPhoneTransferCode).toHaveBeenCalledTimes(1);
   });
 
   it('updates the code hash and sets the rate limit on success', async () => {
@@ -373,7 +388,7 @@ describe('resendCode', () => {
     const result = await sut.resendCode('xfer-ok', '1.2.3.4');
 
     expect(result.success).toBe(true);
-    expect(sms.sendPasswordResetCode).toHaveBeenCalled();
+    expect(sms.sendPhoneTransferCode).toHaveBeenCalled();
     expect(cache.setnx).toHaveBeenCalledWith(
       'ratelimit:phone-transfer:resend:xfer-ok',
       '1',
@@ -415,6 +430,7 @@ describe('initiateTransferForRegistration', () => {
     phoneCountryCode: '+33',
     pendingUsername: 'newuser',
     pendingEmail: 'new@example.com',
+    language: 'fr',
     ipAddress: '1.2.3.4',
     userAgent: 'jest',
   };
@@ -517,75 +533,114 @@ describe('verifyForRegistration', () => {
   });
 });
 
+// ─── claimRegistrationProof ──────────────────────────────────────────────────
+
+const hashOf = (token: string) => crypto.createHash('sha256').update(token).digest('hex');
+
+function verifiedTransfer(token: string, transferId: string, overrides: Record<string, unknown> = {}) {
+  const { _code, ...data } = makeTransferData({ type: 'registration', verified: true, transferTokenHash: hashOf(token), ...overrides });
+  return {
+    [`phone-transfer-token:${hashOf(token)}`]: transferId,
+    [`phone-transfer:${transferId}`]: JSON.stringify(data),
+  };
+}
+
+describe('claimRegistrationProof', () => {
+  it('gives no proof when no token→transferId mapping exists', async () => {
+    const { sut } = makeSut({ cacheData: {} });
+
+    expect(await sut.claimRegistrationProof('fake-token', '+33612345678')).toBeNull();
+  });
+
+  it('gives no proof when transfer data no longer exists in cache', async () => {
+    const { sut } = makeSut({ cacheData: { [`phone-transfer-token:${hashOf('raw-token-value')}`]: 'xfer-ghost' } });
+
+    expect(await sut.claimRegistrationProof('raw-token-value', '+33612345678')).toBeNull();
+  });
+
+  it('gives no proof when transfer is not verified', async () => {
+    const { sut } = makeSut({ cacheData: verifiedTransfer('raw-token-not-verified', 'xfer-nv', { verified: false }) });
+
+    expect(await sut.claimRegistrationProof('raw-token-not-verified', '+33612345678')).toBeNull();
+  });
+
+  it('the proof belongs to its own number, and stays available for it', async () => {
+    const { sut } = makeSut({ cacheData: verifiedTransfer('own-number', 'xfer-own') });
+
+    expect(await sut.claimRegistrationProof('own-number', '+33699999999')).toBeNull();
+    expect(await sut.claimRegistrationProof('own-number', '+33612345678')).toMatchObject({ transferId: 'xfer-own', phoneNumber: '+33612345678' });
+  });
+
+  it('a registration without a number takes the proven one', async () => {
+    const { sut } = makeSut({ cacheData: verifiedTransfer('no-number', 'xfer-none') });
+
+    expect(await sut.claimRegistrationProof('no-number', null)).toMatchObject({ phoneNumber: '+33612345678', fromUserId: 'owner-1' });
+  });
+
+  it('a proof is claimed once, and again only after it was released', async () => {
+    const { sut } = makeSut({ cacheData: verifiedTransfer('once', 'xfer-once') });
+
+    const claims = await Promise.all([1, 2].map(() => sut.claimRegistrationProof('once', '+33612345678')));
+    const taken = claims.filter((claim) => claim !== null);
+    expect(taken).toHaveLength(1);
+
+    await sut.releaseRegistrationProof(taken[0]!);
+    expect(await sut.claimRegistrationProof('once', '+33612345678')).not.toBeNull();
+  });
+
+  it('a store that does not answer is not an unknown token: the same proof is presented again', async () => {
+    const { sut, cache } = makeSut({ cacheData: verifiedTransfer('silent', 'xfer-silent') });
+    cache.getStrict.mockRejectedValueOnce(new Error('store down'));
+
+    await expect(sut.claimRegistrationProof('silent', '+33612345678')).rejects.toBeInstanceOf(PhoneNumberLockUnavailable);
+    expect(await sut.claimRegistrationProof('silent', '+33612345678')).not.toBeNull();
+  });
+
+  it('a proof taken by a claim whose answer never came back is given back, never one taken by another', async () => {
+    const { sut, cache } = makeSut({ cacheData: verifiedTransfer('late', 'xfer-late') });
+    cache.setnxStrict.mockImplementationOnce(async (key: string, value: string) => {
+      cache._store[key] = value;
+      throw new Error('answer lost');
+    });
+
+    await expect(sut.claimRegistrationProof('late', '+33612345678')).rejects.toBeInstanceOf(PhoneNumberLockUnavailable);
+    expect(await sut.claimRegistrationProof('late', '+33612345678')).not.toBeNull();
+
+    cache.setnxStrict.mockRejectedValueOnce(new Error('store down'));
+    await expect(sut.claimRegistrationProof('late', '+33612345678')).rejects.toBeInstanceOf(PhoneNumberLockUnavailable);
+    expect(await sut.claimRegistrationProof('late', '+33612345678')).toBeNull();
+  });
+});
+
 // ─── executeRegistrationTransfer ─────────────────────────────────────────────
 
 describe('executeRegistrationTransfer', () => {
-  it('returns invalid_transfer_token when no token→transferId mapping exists', async () => {
-    const { sut } = makeSut({ cacheData: {} });
-
-    const result = await sut.executeRegistrationTransfer('fake-token', 'new-user', '1.2.3.4');
-
-    expect(result.success).toBe(false);
-    expect(result.error).toBe('invalid_transfer_token');
-  });
-
-  it('returns transfer_expired when transfer data no longer exists in cache', async () => {
-    const fakeToken = 'raw-token-value';
-    const tokenHash = crypto.createHash('sha256').update(fakeToken).digest('hex');
-    const { sut } = makeSut({
-      cacheData: {
-        [`phone-transfer-token:${tokenHash}`]: 'xfer-ghost',
-        // no 'phone-transfer:xfer-ghost' entry
-      },
-    });
-
-    const result = await sut.executeRegistrationTransfer(fakeToken, 'new-user', '1.2.3.4');
-
-    expect(result.success).toBe(false);
-    expect(result.error).toBe('transfer_expired');
-  });
-
-  it('returns invalid_transfer_token when transfer is not verified', async () => {
-    const fakeToken = 'raw-token-not-verified';
-    const tokenHash = crypto.createHash('sha256').update(fakeToken).digest('hex');
-    const td = { ...makeTransferData(), type: 'registration', verified: false, transferTokenHash: tokenHash };
-    const { _code, ...data } = td;
-    const { sut } = makeSut({
-      cacheData: {
-        [`phone-transfer-token:${tokenHash}`]: 'xfer-nv',
-        'phone-transfer:xfer-nv': JSON.stringify(data),
-      },
-    });
-
-    const result = await sut.executeRegistrationTransfer(fakeToken, 'new-user', '1.2.3.4');
-
-    expect(result.success).toBe(false);
-    expect(result.error).toBe('invalid_transfer_token');
-  });
+  const claimed = async (token: string, transferId: string) => {
+    const world = makeSut({ cacheData: verifiedTransfer(token, transferId) });
+    return { ...world, proof: (await world.sut.claimRegistrationProof(token, '+33612345678'))! };
+  };
 
   it('executes transfer atomically and cleans up both cache keys on happy path', async () => {
-    const fakeToken = 'valid-raw-token';
-    const tokenHash = crypto.createHash('sha256').update(fakeToken).digest('hex');
-    const td = {
-      ...makeTransferData(),
-      type: 'registration',
-      verified: true,
-      transferTokenHash: tokenHash,
-    };
-    const { _code, ...data } = td;
-    const { sut, prisma, cache } = makeSut({
-      cacheData: {
-        [`phone-transfer-token:${tokenHash}`]: 'xfer-happy',
-        'phone-transfer:xfer-happy': JSON.stringify(data),
-      },
-    });
+    const { sut, prisma, cache, proof } = await claimed('valid-raw-token', 'xfer-happy');
 
-    const result = await sut.executeRegistrationTransfer(fakeToken, 'new-user', '1.2.3.4');
+    const result = await sut.executeRegistrationTransfer(proof, 'new-user', '1.2.3.4');
 
     expect(result.success).toBe(true);
     expect(prisma.$transaction).toHaveBeenCalled();
+    expect(prisma._txClient.user.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 'owner-1', phoneNumber: '+33612345678' } }));
     expect(cache.del).toHaveBeenCalledWith('phone-transfer:xfer-happy');
-    expect(cache.del).toHaveBeenCalledWith(`phone-transfer-token:${tokenHash}`);
+    expect(cache.del).toHaveBeenCalledWith(`phone-transfer-token:${hashOf('valid-raw-token')}`);
+  });
+
+  it('writes nothing when another active account now holds the number', async () => {
+    const { sut, prisma, proof } = await claimed('held-token', 'xfer-held');
+    prisma._txClient.user.findFirst.mockResolvedValue({ id: 'third-account' });
+
+    const result = await sut.executeRegistrationTransfer(proof, 'new-user', '1.2.3.4');
+
+    expect(result).toEqual({ success: false, error: 'phone_held_elsewhere' });
+    expect(prisma._txClient.user.updateMany).not.toHaveBeenCalled();
+    expect(prisma._txClient.user.update).not.toHaveBeenCalled();
   });
 });
 
