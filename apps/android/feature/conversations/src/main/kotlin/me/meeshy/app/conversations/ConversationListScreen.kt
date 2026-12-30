@@ -30,6 +30,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.sdk.model.conversationlist.ConversationSearchBarScrollLaw
 import me.meeshy.sdk.model.conversationlist.ConversationShelf
 import me.meeshy.sdk.theme.displayTitle
+import me.meeshy.ui.component.capture.SecureWindow
 import me.meeshy.ui.component.chrome.CollapsibleHeaderDefaults
 import me.meeshy.ui.component.chrome.CollapsibleHeaderMotion
 import me.meeshy.ui.component.chrome.MeeshyBackground
@@ -114,6 +115,8 @@ fun ConversationListScreen(
         }
     }
 
+    // #26785 — comme le Kernel, l'étagère des chats protégés reste hors des captures et des applications récentes.
+    SecureWindow(active = state.scope.showsProtected)
     MeeshyBackground {
     Scaffold(
         containerColor = Color.Transparent,

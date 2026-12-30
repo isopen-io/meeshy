@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.app.conversations.ConversationLockPinSheet
+import me.meeshy.ui.component.capture.SecureWindow
 import me.meeshy.ui.theme.MeeshyTheme
 
 /**
@@ -31,6 +32,7 @@ fun ChatLockGate(
     val initial = remember(conversationId) { viewModel.isAdmitted(conversationId) }
     val admittedFlow = remember(conversationId) { viewModel.admitted(conversationId) }
     val admitted by admittedFlow.collectAsStateWithLifecycle(initialValue = initial)
+    ProtectedChatWindow(conversationId, viewModel)
     if (admitted) {
         content()
         return
@@ -53,4 +55,12 @@ fun ChatLockGate(
             onBack()
         },
     )
+}
+
+/** Un chat à code reste hors des captures et des applications récentes tant qu'il est à l'écran, code donné ou non (#26785). */
+@Composable
+private fun ProtectedChatWindow(conversationId: String, viewModel: ChatLockGateViewModel) {
+    val flow = remember(conversationId) { viewModel.protection(conversationId) }
+    val isProtected by flow.collectAsStateWithLifecycle(initialValue = remember(conversationId) { viewModel.isProtected(conversationId) })
+    SecureWindow(active = isProtected)
 }

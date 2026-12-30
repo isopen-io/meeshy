@@ -62,6 +62,11 @@ class ChatLockGateViewModel @Inject constructor(
             session.admits(conversationId, lockStore.isLocked(conversationId))
         }.onStart { shownId = conversationId }
 
+    fun isProtected(conversationId: String): Boolean = lockStore.isLocked(conversationId)
+
+    fun protection(conversationId: String): Flow<Boolean> =
+        lockStore.lockedConversationIdsFlow.map { lockStore.isLocked(conversationId) }.distinctUntilChanged()
+
     /** Le Kernel vaut pour UNE ouverture : le chat refermé, il se redemande. */
     override fun onCleared() {
         shownId?.let {

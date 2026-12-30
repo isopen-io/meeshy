@@ -1,8 +1,12 @@
 package me.meeshy.app.navigation
 
+import android.app.Activity
 import android.content.Context
+import android.view.Window
+import android.view.WindowManager
 import androidx.activity.ComponentDialog
 import androidx.compose.material3.Text
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -53,11 +57,42 @@ class ChatLockGateTest {
         )
     }
 
-    private fun show(onBack: () -> Unit = {}) {
+    private var window: Window? = null
+
+    private fun show(conversationId: String = "a", onBack: () -> Unit = {}) {
         compose.setContent {
-            MeeshyTheme(darkTheme = false) { ChatLockGate("a", onBack = onBack, viewModel = gate) { Text(THREAD) } }
+            window = (LocalContext.current as Activity).window
+            MeeshyTheme(darkTheme = false) { ChatLockGate(conversationId, onBack = onBack, viewModel = gate) { Text(THREAD) } }
         }
         compose.waitForIdle()
+    }
+
+    private fun isOutOfRecents(): Boolean = compose.runOnIdle {
+        (checkNotNull(window).attributes.flags and WindowManager.LayoutParams.FLAG_SECURE) != 0
+    }
+
+    @Test
+    fun `an open protected chat never shows in the recent apps, as long as it keeps its code`() {
+        session.unlock("a")
+        show("a")
+
+        compose.onNodeWithText(THREAD).assertExists()
+        assertThat(isOutOfRecents()).isTrue()
+
+        locks.removeLock("a")
+
+        assertThat(isOutOfRecents()).isFalse()
+    }
+
+    @Test
+    fun `an ordinary chat still shows there, until it takes a code`() {
+        show("b")
+        assertThat(isOutOfRecents()).isFalse()
+
+        session.unlock("b")
+        locks.setLock("b", "1234")
+
+        assertThat(isOutOfRecents()).isTrue()
     }
 
     @Test
