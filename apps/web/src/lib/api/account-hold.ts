@@ -45,9 +45,4 @@ export function createAccountHolds(params: {
 export const holdAccount: () => AccountHold = createAccountHolds({
   read: () => sessionIdentityKey(sessionStore.getState().session),
   subscribe: (listener) => void sessionStore.subscribe(listener),
-  /* Un invité n'a pas de `forgetAccountCaches` : ses reprises partent ici, avec sa session. */
-  onLeft: (identity) => {
-    if (identity?.startsWith('g:') !== true) return;
-    void import('./tus-checkpoint').then(({ forgetTusCheckpointsOf }) => forgetTusCheckpointsOf(identity)).catch(() => undefined);
-  },
 });

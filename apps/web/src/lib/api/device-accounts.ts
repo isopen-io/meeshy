@@ -11,6 +11,7 @@ import { logout } from './auth';
 import { httpTransport } from './client';
 import { apiConfig } from './config';
 import { closeForeignSession } from './foreign-session-closure';
+import { forgetGuest, heldGuestsOf } from './guest-sessions';
 import { createPendingSessionClosures } from './pending-session-closures';
 import { createProvenSessionGestures } from './proven-session';
 import { sessionStore } from './session';
@@ -43,6 +44,8 @@ function forgetAccountLocally(userId: string): void {
   draftStore.forgetScope(`u_${userId}`);
   commentDrafts.forgetScope(`u_${userId}`);
   unsentComments.getState().forgetScope(`u_${userId}`);
+  /* Lues avant que leur liste ne parte : les identités anonymes qu'il tenait finissent avec lui (#8682). */
+  heldGuestsOf(userId).forEach(forgetGuest);
   purgeAccountLocalData({ storage: safeLocalStorage(), userId, keys: storedKeys() });
   forgetAccountCaches({ userId });
   /* Ses envois en attente (contenu et fichiers dans IndexedDB) partent avec lui ; chargé au geste. */

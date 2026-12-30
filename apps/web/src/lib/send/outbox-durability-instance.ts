@@ -2,6 +2,7 @@ import { holdAccount } from '@/lib/api/account-hold';
 import { apiDeps } from '@/lib/api/deps';
 import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore } from '@/lib/api/session';
+import { endedGuestOf, forgetGuest } from '@/lib/api/guest-sessions';
 import { resolveViewer } from '@/lib/api/viewer';
 
 import { idbDeviceRecords } from './device-records';
@@ -37,7 +38,10 @@ export function startOutboxDurability(target: Pick<Window, 'addEventListener'> |
   void import('@/lib/api/tus-checkpoint').then(({ sweepTusCheckpoints }) => sweepTusCheckpoints(Date.now())).catch(() => undefined);
   target?.addEventListener('online', () => void outboxDurability.flush());
   let last = activeViewer();
-  sessionStore.subscribe(() => {
+  sessionStore.subscribe((state, previous) => {
+    /* Un invité n'a pas de `forgetAccountCaches` : ce qu'il laisse sur l'appareil part ici, à sa fin réelle (#8682). */
+    const ended = endedGuestOf(previous.session, state.session);
+    if (ended !== null) forgetGuest(ended);
     const next = activeViewer();
     if (next === last) return;
     last = next;

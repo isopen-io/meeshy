@@ -1,0 +1,58 @@
+import { anonymousSessionsKey, SESSION_STORAGE_KEY, sessionIdentityKey, type SessionState } from './session';
+
+/**
+ * **QUAND UN INVITÉ FINIT-IL VRAIMENT ?** (#8682) — un compte tient plusieurs
+ * identités anonymes, une par conversation (#8816) : quitter la conversation
+ * rend le compte sans fermer l'identité, qui resservira. Seule la fin réelle
+ * (refus de la passerelle, sortie, connexion d'un compte, déconnexion du
+ * compte qui la tenait) emporte ce que l'invité laissait sur l'appareil. Ce
+ * que l'appareil garde fait foi : le magasin de session écrit AVANT de prévenir.
+ */
+export type DeviceGuest = { readonly sessionToken: string; readonly participantId: string | null };
+
+const HELD_PREFIX = anonymousSessionsKey('');
+
+const guestOf = (value: unknown): readonly DeviceGuest[] => {
+  if (typeof value !== 'object' || value === null) return [];
+  const { sessionToken, guest } = value as { readonly sessionToken?: unknown; readonly guest?: { readonly participantId?: unknown } | null };
+  if (typeof sessionToken !== 'string' || sessionToken === '' || typeof guest !== 'object' || guest === null) return [];
+  return [{ sessionToken, participantId: typeof guest.participantId === 'string' ? guest.participantId : null }];
+};
+
+function guestsAt(key: string): readonly DeviceGuest[] {
+  try {
+    const stored: unknown = JSON.parse(globalThis.localStorage.getItem(key) ?? 'null');
+    return (Array.isArray(stored) ? stored : [stored]).flatMap(guestOf);
+  } catch {
+    return [];
+  }
+}
+
+function heldKeys(): readonly string[] {
+  try {
+    const storage = globalThis.localStorage;
+    return Array.from({ length: storage.length }, (_, index) => storage.key(index) ?? '').filter((key) => key.startsWith(HELD_PREFIX));
+  } catch {
+    return [];
+  }
+}
+
+/** Les identités anonymes que ce compte tient à côté de lui. */
+export const heldGuestsOf = (userId: string): readonly DeviceGuest[] => guestsAt(anonymousSessionsKey(userId));
+
+export const guestIsHeld = (sessionToken: string): boolean =>
+  [SESSION_STORAGE_KEY, ...heldKeys()].some((key) => guestsAt(key).some((guest) => guest.sessionToken === sessionToken));
+
+/** L'invité que ce changement de session vient de FINIR, ou `null`. */
+export function endedGuestOf(left: SessionState, arrived: SessionState): DeviceGuest | null {
+  if (left.status !== 'guest' || sessionIdentityKey(arrived) === sessionIdentityKey(left) || guestIsHeld(left.sessionToken)) return null;
+  return { sessionToken: left.sessionToken, participantId: left.guest.participantId };
+}
+
+/** Ses messages et ses partages en attente, et ses reprises d'envoi, quittent l'appareil. Meilleur effort. */
+export function forgetGuest({ sessionToken, participantId }: DeviceGuest): void {
+  void import('./tus-checkpoint').then(({ forgetTusCheckpointsOf }) => forgetTusCheckpointsOf(`g:${sessionToken}`)).catch(() => undefined);
+  if (participantId === null) return;
+  void import('../send/outbox-durability-instance').then(({ outboxDurability }) => outboxDurability.forget(participantId)).catch(() => undefined);
+  void import('../send/send-queue-instance').then(({ sendQueue }) => sendQueue.forget(participantId)).catch(() => undefined);
+}
