@@ -4,7 +4,7 @@ import { anonymousSessionsKey, sessionStore } from '@/lib/api/session';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { isolateSessionStore } from '@/test-support/session-isolation';
 
-import { outboxDurability, startOutboxDurability } from './outbox-durability-instance';
+import { onceOutboxStart, outboxDurability } from './outbox-durability-instance';
 
 isolateSessionStore();
 beforeAll(() => {
@@ -27,7 +27,7 @@ test('une identité anonyme échue emporte ce qu’elle laissait : au lancement,
   };
   try {
     onDevice(held('p-echu', Date.now() - 1), held('p-tenu', Date.now() + 60_000));
-    startOutboxDurability({ addEventListener: () => undefined });
+    onceOutboxStart()({ addEventListener: () => undefined });
     await told(1);
     expect(forgotten).toEqual(['p-echu']);
     expect(globalThis.localStorage.getItem(anonymousSessionsKey('u-ada'))).toContain('p-tenu');

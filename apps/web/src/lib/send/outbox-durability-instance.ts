@@ -28,11 +28,23 @@ export const outboxDurability: OutboxDurability = createOutboxDurability({
   deps: () => ({ ...apiDeps, queryClient: appQueryClient, outbox: outboxStore, online: isOnline(), transfer: sendTransfer, owner: holdAccount() }),
 });
 
-let started = false;
+type OnlineTarget = Pick<Window, 'addEventListener'>;
 
-export function startOutboxDurability(target: Pick<Window, 'addEventListener'> | undefined = typeof window === 'undefined' ? undefined : window): void {
-  if (started) return;
-  started = true;
+/** Un démarrage qui ne se joue qu'une fois ; l'application n'en a qu'un, un test prend le sien. */
+export function onceOutboxStart(): (target?: OnlineTarget) => void {
+  let started = false;
+  return (target) => {
+    if (started) return;
+    started = true;
+    startOnce(target);
+  };
+}
+
+const start = onceOutboxStart();
+
+export const startOutboxDurability = (target: OnlineTarget | undefined = typeof window === 'undefined' ? undefined : window): void => start(target);
+
+function startOnce(target: OnlineTarget | undefined): void {
   void outboxDurability.start();
   forgetExpiredGuests();
   /* Les points de reprise périmés ne restent pas sur l'appareil (#8682). */
