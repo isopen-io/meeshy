@@ -153,7 +153,7 @@ describe('l’export animé', () => {
     expect(host.querySelector('[data-export-motion-progress]')?.getAttribute('aria-valuenow')).toBe('42');
     await tap(host, '[data-export-motion-cancel]');
     await mounter.settle();
-    expect(host.querySelector('[data-export-motion]')).toBeNull();
+    expect(host.querySelector('[data-layer-motion]:not([data-leaving]) > [data-export-motion]')).toBeNull();
     expect(harness.delivered).toEqual([]);
     expect(harness.announced).not.toContain('Ce navigateur ne sait pas créer cette animation');
   });

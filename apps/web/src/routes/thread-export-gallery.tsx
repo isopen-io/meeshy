@@ -6,6 +6,7 @@ import { CARD_LINKS, CARD_TYPEFACE_IDS, type MessageCardTemplateId } from '@/lib
 import type { TemplateUsage } from '@/lib/export/message-card-usage';
 import { translateExportCard, type ExportCardCatalogKey } from '@/lib/i18n-export-card-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { INFORM_FADE, layerMotion } from '@/lib/view/layer-presence';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 
 import { CONNECTOR_LABEL, TYPEFACE_LABEL, templateLabel } from './thread-export-labels';
@@ -33,11 +34,17 @@ export const vocabularyOf = (language: InterfaceLanguage): TemplateVocabulary =>
   tone: { dark: translateExportCard(language, 'export.card.tone.dark'), light: translateExportCard(language, 'export.card.tone.light') },
 });
 
+function GalleryBack({ onClose }: { readonly onClose: () => void }) {
+  useBackDismiss(onClose, { escape: true });
+  return null;
+}
+
 export function ExportGallery({
   language,
   usage,
   selected,
   thumbs,
+  leaving,
   onPick,
   onClose,
 }: {
@@ -45,10 +52,11 @@ export function ExportGallery({
   readonly usage: TemplateUsage;
   readonly selected: MessageCardTemplateId;
   readonly thumbs: ThumbSource;
+  /** Refermée, elle s'efface : le retour et Échap sont déjà à la feuille. */
+  readonly leaving: boolean;
   readonly onPick: (id: MessageCardTemplateId) => void;
   readonly onClose: () => void;
 }) {
-  useBackDismiss(onClose, { escape: true });
   const [query, setQuery] = useState('');
   const [tone, setTone] = useState<CardTone | null>(null);
   const [shown, setShown] = useState(PAGE);
@@ -72,7 +80,8 @@ export function ExportGallery({
   const suggest = (word: string) => setQuery((current) => `${current.trim()} ${word}`.trim());
 
   return (
-    <div data-export-gallery-sheet="" className="glass-prominent absolute inset-0 z-10 flex flex-col" role="region" aria-label={translateExportCard(language, 'export.card.gallery.title')}>
+    <div data-export-gallery-sheet="" {...layerMotion(leaving, INFORM_FADE)} className="glass-prominent absolute inset-0 z-10 flex flex-col" role="region" aria-label={translateExportCard(language, 'export.card.gallery.title')}>
+      {leaving ? null : <GalleryBack onClose={onClose} />}
       <div className="grid shrink-0 gap-2 px-4 pb-2 pt-3">
         <div className="flex items-center gap-2">
           <label className="flex min-w-0 flex-1 items-center gap-2 rounded-full px-4" style={{ minHeight: 44, backgroundColor: 'color-mix(in srgb, var(--color-ios-ink) 7%, transparent)' }}>
