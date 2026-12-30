@@ -63,37 +63,23 @@ private final class BoundedParallelTurn {
 
 /// Le même plafond pour des travaux lancés un à un, chacun de son côté : au-delà des places libres, chacun attend
 /// son tour, dans l'ordre d'arrivée.
-///
-/// Un seul réveil à la fois : deux continuations reprises l'une après l'autre repassent par des fils différents et
-/// peuvent revenir inversées. Le suivant n'est donc réveillé qu'une fois le précédent parti.
 @MainActor
 public final class BoundedLane {
     private var free: Int
     private var waiting: ArraySlice<CheckedContinuation<Void, Never>> = []
-    private var isWaking = false
 
     public init(limit: Int = BoundedParallel.mediaLimit) { free = max(limit, 1) }
 
     nonisolated deinit {}
 
     public func run(_ work: @MainActor () async -> Void) async {
-        if free > 0, !isWaking {
+        if free > 0 {
             free -= 1
         } else {
             await withCheckedContinuation { waiting.append($0) }
-            isWaking = false
-            wakeNext()
         }
         await work()
-        free += 1
-        wakeNext()
-    }
-
-    private func wakeNext() {
-        guard !isWaking, free > 0, let next = waiting.popFirst() else { return }
-        free -= 1
-        isWaking = true
-        next.resume()
+        if let next = waiting.popFirst() { next.resume() } else { free += 1 }
     }
 }
 
