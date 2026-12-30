@@ -8,7 +8,7 @@
  * rendrait le même résultat qu'une absence de traduction) : ce témoin
  * garde tout le corpus, pas seulement `c-salon-riviere`.
  */
-import { expect, test } from 'bun:test';
+import { expect, test, setSystemTime } from 'bun:test';
 
 import {
   BLURRED_WITNESS_ID,
@@ -167,11 +167,15 @@ test('VIEW_ONCE_WITNESS_ID est le DERNIER de son groupe — sans quoi le témoin
   expect(placed.find((p) => p.message.id === VIEW_ONCE_WITNESS_ID)?.tail).toBe(true);
 });
 
-test('EPHEMERAL_WITNESS_ID : expiresAt dans le futur', () => {
-  const witness = messagesOf(PROTECTION_CONVERSATION_ID).find((m) => m.id === EPHEMERAL_WITNESS_ID);
-  expect(witness?.expiresAt).toBeDefined();
-  const fixtureNow = new Date(witness!.createdAt).getTime() + 14 * 60_000;
-  expect(new Date(witness!.expiresAt!).getTime()).toBeGreaterThan(fixtureNow);
+test('EPHEMERAL_WITNESS_ID : encore vivant quand on le lit longtemps après le chargement (#6969)', () => {
+  const later = Date.now() + 10 * 60_000;
+  setSystemTime(new Date(later));
+  try {
+    const witness = messagesOf(PROTECTION_CONVERSATION_ID).find((m) => m.id === EPHEMERAL_WITNESS_ID);
+    expect(new Date(witness?.expiresAt ?? 0).getTime()).toBe(later + 2 * 60_000);
+  } finally {
+    setSystemTime();
+  }
 });
 
 test('DELETED_WITNESS_ID : deletedAt posé ET contenu NON VIDE (la fuite doit pouvoir rougir)', () => {

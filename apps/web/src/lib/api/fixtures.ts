@@ -877,6 +877,10 @@ export function sharedConversationsWith(participantId: string): readonly Convers
   );
 }
 
+/** L'éphémère expire deux minutes après sa LECTURE (#6969) : figé au chargement, il était déjà mort dans une suite de plusieurs minutes. */
+const withLiveEphemeral = (messages: readonly Message[]): readonly Message[] =>
+  messages.map((m) => (m.id === EPHEMERAL_WITNESS_ID ? { ...m, expiresAt: minutesAgo(-2) } : m));
+
 const withConsumption = (messages: readonly Message[]): readonly Message[] => {
   if (consumedViewOnceIds.size === 0) return messages;
   return messages.map((m) => {
@@ -1035,7 +1039,7 @@ export const messagesOf = (conversationId: string): readonly Message[] => {
   if (conversationId === CONVERSATION_ID) return withSent(conversationId, withConsumption(THREAD_MESSAGES));
   if (conversationId === RIVER_CONVERSATION_ID) return withSent(conversationId, withConsumption(RIVER_MESSAGES));
   if (conversationId === PROTECTION_CONVERSATION_ID)
-    return withSent(conversationId, withConsumption(PROTECTION_MESSAGES));
+    return withSent(conversationId, withConsumption(withLiveEphemeral(PROTECTION_MESSAGES)));
   if (conversationId === CATCHUP_CONVERSATION_ID) return withSent(conversationId, withConsumption(CATCHUP_MESSAGES));
   if (conversationId === MEDIA_CONVERSATION_ID) return withSent(conversationId, withConsumption(MEDIA_MESSAGES));
   if (conversationId === STATES_CONVERSATION_ID) return withSent(conversationId, withConsumption(STATES_MESSAGES));
