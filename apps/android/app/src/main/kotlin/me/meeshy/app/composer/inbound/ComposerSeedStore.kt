@@ -143,6 +143,6 @@ class ComposerSeedStore internal constructor(
         const val STAGED_DIRECTORY = "composer-staged"
         const val STAGED_TTL_MS = 24L * 60L * 60_000L
         private const val TOKEN_BYTES = 16
-        private val ITEM_NAME = Regex("\\d{1,2}\\.[a-z0-9]{2,5}")
+        private val ITEM_NAME = Regex("\\d{1,3}\\.[a-z0-9]{2,5}")
     }
 }

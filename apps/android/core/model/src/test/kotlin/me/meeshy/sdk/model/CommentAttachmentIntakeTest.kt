@@ -37,11 +37,11 @@ class CommentAttachmentIntakeTest {
 
     @Test
     fun `le plafond est celui du serveur et les pieces en trop sont refusees`() {
-        val staged = (1..9).map { candidate("s$it") }
+        val staged = (1 until MAX_POST_MEDIA).map { candidate("s$it") }
         val outcome = CommentAttachmentIntake.admit(listOf(candidate("a"), candidate("b")), staged, limit = MAX_POST_MEDIA)
         assertThat(outcome.accepted.map { it.id }).containsExactly("a")
         assertThat(outcome.refused.map { it.id }).containsExactly("b")
-        assertThat(outcome.zone).hasSize(10)
+        assertThat(outcome.zone).hasSize(MAX_POST_MEDIA)
         assertThat(outcome.shouldWarn).isTrue()
     }
 
