@@ -1359,6 +1359,14 @@ jobs:
           cd apps/web
           node scripts/check-links.mjs
 
+      # #12915 — un écran dont le chunk ne vient pas montre un état « Hors
+      # ligne » avec « Réessayer », et le reste de l'application se repeint.
+      - name: Gate écran perdu (chunk injoignable, état d'erreur, reprise)
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 4 }}
+        run: |
+          cd apps/web
+          node scripts/check-screen-failure.mjs
+
       # #6457 — les Réels : le bouton de l'en-tête du Flux, un réel touché ouvre
       # le lecteur SUR lui depuis le cache (sans squelette, sans disque), un seul
       # réel joue, un balayage tactile accroche le suivant puis le précédent, le
