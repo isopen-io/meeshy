@@ -1,12 +1,9 @@
 package me.meeshy.sdk.model.lock
 
 import java.security.MessageDigest
-import java.security.SecureRandom
 import java.text.Normalizer
 import java.util.Base64
 import java.util.Locale
-import javax.crypto.SecretKeyFactory
-import javax.crypto.spec.PBEKeySpec
 
 /**
  * Le code qui fait paraître « Chats protégés » (#26798, #26785, miroir iOS) : un mot ou des chiffres au choix, tapés dans la
@@ -41,15 +38,13 @@ public class ProtectedChatsCredential private constructor(
             .joinToString(SEPARATOR)
 
     internal fun matches(normalized: String): Boolean =
-        MessageDigest.isEqual(derived, derivation(normalized, salt, iterations))
+        MessageDigest.isEqual(derived, PinDerivation.derive(normalized, salt, iterations))
 
     override fun toString(): String = "ProtectedChatsCredential"
 
     public companion object {
         private const val VERSION = "v1"
         private const val SEPARATOR = "$"
-        private const val SALT_BYTES = 16
-        private const val DERIVED_BITS = 256
 
         /** Vérifié pendant la frappe : la dérivation reste brève. La barrière est le coffre de cet appareil, pas elle. */
         private const val ITERATIONS = 2_000
@@ -57,32 +52,17 @@ public class ProtectedChatsCredential private constructor(
         private val encoder = Base64.getEncoder().withoutPadding()
 
         internal fun derive(normalized: String): ProtectedChatsCredential {
-            val salt = ByteArray(SALT_BYTES).also(SecureRandom()::nextBytes)
-            return ProtectedChatsCredential(salt, derivation(normalized, salt, ITERATIONS), ITERATIONS)
+            val salt = PinDerivation.salt()
+            return ProtectedChatsCredential(salt, PinDerivation.derive(normalized, salt, ITERATIONS), ITERATIONS)
         }
 
         public fun decode(encoded: String): ProtectedChatsCredential? {
             val parts = encoded.split(SEPARATOR)
             if (parts.size != 4 || parts[0] != VERSION) return null
             val iterations = parts[1].toIntOrNull()?.takeIf { it in 1..MAX_ITERATIONS } ?: return null
-            val salt = bytes(parts[2]) ?: return null
-            val derived = bytes(parts[3])?.takeIf { it.size * Byte.SIZE_BITS == DERIVED_BITS } ?: return null
+            val salt = PinDerivation.bytes(parts[2]) ?: return null
+            val derived = PinDerivation.bytes(parts[3])?.takeIf { it.size == PinDerivation.DERIVED_BYTES } ?: return null
             return ProtectedChatsCredential(salt, derived, iterations)
-        }
-
-        private fun bytes(text: String): ByteArray? = try {
-            Base64.getDecoder().decode(text).takeIf { it.isNotEmpty() }
-        } catch (_: IllegalArgumentException) {
-            null
-        }
-
-        private fun derivation(text: String, salt: ByteArray, iterations: Int): ByteArray {
-            val spec = PBEKeySpec(text.toCharArray(), salt, iterations, DERIVED_BITS)
-            return try {
-                SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
-            } finally {
-                spec.clearPassword()
-            }
         }
     }
 }

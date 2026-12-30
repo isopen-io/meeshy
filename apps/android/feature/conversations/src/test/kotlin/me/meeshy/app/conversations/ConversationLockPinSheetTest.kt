@@ -7,8 +7,10 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import me.meeshy.feature.conversations.R
+import me.meeshy.sdk.model.lock.LockPinError
 import me.meeshy.sdk.model.lock.LockPinMode
 import me.meeshy.sdk.model.lock.LockPinState
+import me.meeshy.ui.R as UiR
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
 import org.junit.Test
@@ -26,11 +28,11 @@ class ConversationLockPinSheetTest {
 
     private val context get() = ApplicationProvider.getApplicationContext<Context>()
 
-    private fun show(mode: LockPinMode, name: String) {
+    private fun show(mode: LockPinMode, name: String, prompt: LockPinState = LockPinState(mode, "a")) {
         compose.setContent {
             MeeshyTheme(darkTheme = false) {
                 ConversationLockPinSheet(
-                    prompt = LockPinState(mode, "a"),
+                    prompt = prompt,
                     conversationName = name,
                     onDigit = {},
                     onDelete = {},
@@ -54,6 +56,22 @@ class ConversationLockPinSheetTest {
 
         compose.onNodeWithText(context.getString(R.string.conversations_lock_title_open)).assertExists()
         compose.onAllNodesWithText(context.getString(R.string.conversations_lock_subtitle_open, "")).assertCountEquals(0)
+    }
+
+    @Test
+    fun `too many tries say how long to wait`() {
+        val mode = LockPinMode.OPEN_CONVERSATION
+        show(mode, name = "", LockPinState(mode, "a", retryInSeconds = 60))
+
+        compose.onNodeWithText(context.getString(UiR.string.lock_pin_wait, "1 minute")).assertExists()
+    }
+
+    @Test
+    fun `a code the vault refused to keep says so`() {
+        val mode = LockPinMode.LOCK_CONVERSATION
+        show(mode, name = "", LockPinState(mode, "a", step = 1, error = LockPinError.CODE_NOT_SAVED))
+
+        compose.onNodeWithText(context.getString(UiR.string.protected_chats_code_not_saved)).assertExists()
     }
 
     @Test

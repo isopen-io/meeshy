@@ -6,12 +6,17 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import me.meeshy.sdk.model.lock.ConversationPinCredential
+import me.meeshy.sdk.model.lock.ConversationPinThrottle
 import me.meeshy.sdk.model.lock.ConversationShelter
+import me.meeshy.sdk.model.lock.PinAttemptOutcome
 import me.meeshy.sdk.model.lock.ProtectedChatsCode
 import me.meeshy.sdk.model.lock.ProtectedChatsCredential
 import me.meeshy.sdk.model.security.SecureRead
 import me.meeshy.sdk.model.security.SecureStore
 import me.meeshy.sdk.model.security.VaultCondition
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 
 /**
  * [ConversationLockStore] on the device [SecureStore] (the Keystore-backed
@@ -25,15 +30,23 @@ import me.meeshy.sdk.model.security.VaultCondition
  * l'a fait. Une valeur sans compte (rangée avant que le compte ne se retienne, ou abîmée) est à qui la lit. Un coffre qui
  * cesse de s'énumérer garde la dernière liste connue au lieu de rendre tous les chats.
  *
+ * Les échecs d'un code se comptent à côté de lui (`attempts_<clé>`), hors des deux préfixes qui listent les chats.
+ *
  * The flows are seeded lazily: nothing opens the Keystore at construction.
  */
 class EncryptedConversationLockStore(
     private val store: SecureStore,
     private val kernelServed: StateFlow<Boolean> = MutableStateFlow(false),
     private val account: OpenAccount = InMemoryOpenAccount(),
+    override val derivation: CoroutineContext = EmptyCoroutineContext,
+    private val iterations: Int = ConversationPinCredential.ITERATIONS,
+    private val now: () -> Long = System::currentTimeMillis,
 ) : ConversationLockStore {
 
     private val writes = Any()
+
+    /** Deux essais ne se comptent jamais pour un. */
+    private val attempts = Any()
 
     override val lockedConversationIds: Set<String>
         get() = listed(LOCK_KEY_PREFIX) ?: _lockedConversationIdsFlow.value
@@ -137,20 +150,59 @@ class EncryptedConversationLockStore(
 
     override fun hasMasterPin(): Boolean = store.get(MASTER_PIN_KEY) != null
 
-    override fun setMasterPin(pin: String) {
-        store.put(MASTER_PIN_KEY, PinHasher.hash(pin))
+    override fun setMasterPin(pin: String): Boolean {
+        val credential = ConversationPinCredential.derive(pin, iterations)
+        val kept = synchronized(writes) { keepCode(MASTER_PIN_KEY, credential) }
         _masterPinConfigured.value = hasMasterPin()
+        return kept
     }
 
-    override fun verifyMasterPin(pin: String): Boolean =
-        store.get(MASTER_PIN_KEY) == PinHasher.hash(pin)
+    override fun attemptMasterPin(pin: String): PinAttemptOutcome = attempt(pin, MASTER_PIN_KEY)
+
+    /**
+     * Pendant l'attente, un essai n'est ni examiné ni compté. Un code juste remet le compte à zéro, et se réécrit s'il avait
+     * été gardé moins bien : jamais par-dessus un code changé entre-temps, et un coffre qui refuse garde l'ancien.
+     */
+    private fun attempt(pin: String, key: String): PinAttemptOutcome = synchronized(attempts) {
+        val stored = store.get(key)
+        val credential = stored?.let(ConversationPinCredential::decode) ?: return PinAttemptOutcome.Rejected()
+        val moment = now()
+        val recorded = store.get(attemptsKey(key))?.let(ConversationPinThrottle::decode) ?: ConversationPinThrottle()
+        val current = recorded.anchored(moment)
+        if (current != recorded) store.put(attemptsKey(key), current.encoded)
+        val wait = current.retryDelay(moment)
+        if (wait > 0) return PinAttemptOutcome.Throttled(wait)
+        if (!credential.matches(pin)) {
+            val failed = current.recordingFailure(moment)
+            store.put(attemptsKey(key), failed.encoded)
+            return PinAttemptOutcome.Rejected(failed.retryDelay(moment))
+        }
+        store.remove(attemptsKey(key))
+        if (credential.needsUpgrade(iterations)) {
+            val renewed = ConversationPinCredential.derive(pin, iterations)
+            synchronized(writes) { if (store.get(key) == stored) keepCode(key, renewed) }
+        }
+        PinAttemptOutcome.Granted
+    }
+
+    /** Un code neuf ne doit rien aux échecs du précédent. */
+    private fun keepCode(key: String, credential: ConversationPinCredential): Boolean {
+        if (!store.put(key, credential.encoded)) return false
+        store.remove(attemptsKey(key))
+        return true
+    }
+
+    private fun eraseCode(key: String) {
+        store.remove(key)
+        store.remove(attemptsKey(key))
+    }
 
     override fun removeMasterPin() {
         if (listed(LOCK_KEY_PREFIX)?.isEmpty() == true) forceRemoveMasterPin()
     }
 
     override fun forceRemoveMasterPin() {
-        store.remove(MASTER_PIN_KEY)
+        synchronized(writes) { eraseCode(MASTER_PIN_KEY) }
         _masterPinConfigured.value = hasMasterPin()
         removeProtectedCode()
     }
@@ -180,21 +232,23 @@ class EncryptedConversationLockStore(
         _asksProtectedCode.value = false
     }
 
-    override fun setLock(conversationId: String, pin: String) = writing(locked = { it + conversationId }) {
-        store.put(lockKey(conversationId), PinHasher.hash(pin))
+    override fun setLock(conversationId: String, pin: String): Boolean {
+        val credential = ConversationPinCredential.derive(pin, iterations)
+        var kept = false
+        writing(locked = { if (kept) it + conversationId else it }) { kept = keepCode(lockKey(conversationId), credential) }
+        return kept
     }
 
-    override fun verifyLock(conversationId: String, pin: String): Boolean =
-        store.get(lockKey(conversationId)) == PinHasher.hash(pin)
+    override fun attemptLock(conversationId: String, pin: String): PinAttemptOutcome = attempt(pin, lockKey(conversationId))
 
     override fun removeLock(conversationId: String) = writing({ it - conversationId }, { it - conversationId }) {
         store.remove(kernelKey(conversationId))
-        store.remove(lockKey(conversationId))
+        eraseCode(lockKey(conversationId))
     }
 
     override fun removeAllLocks() = writing({ emptySet() }, { emptyMap() }) {
         everyKept().forEach { store.remove(kernelKey(it)) }
-        lockedConversationIds.forEach { store.remove(lockKey(it)) }
+        lockedConversationIds.forEach { eraseCode(lockKey(it)) }
     }
 
     override fun removeLocksOutsideKernel() {
@@ -202,7 +256,7 @@ class EncryptedConversationLockStore(
         writing({ it - outside }, { it - outside }) {
             outside.forEach {
                 store.remove(kernelKey(it))
-                store.remove(lockKey(it))
+                eraseCode(lockKey(it))
             }
         }
     }
@@ -260,12 +314,15 @@ class EncryptedConversationLockStore(
 
     private fun lockKey(conversationId: String) = "$LOCK_KEY_PREFIX$conversationId"
 
+    private fun attemptsKey(key: String) = "$ATTEMPTS_KEY_PREFIX$key"
+
     private fun kernelKey(conversationId: String) = "$KERNEL_KEY_PREFIX$conversationId"
 
     private companion object {
         private const val MASTER_PIN_KEY = "master_pin"
         private const val LOCK_KEY_PREFIX = "lock_"
         private const val KERNEL_KEY_PREFIX = "kernel_"
+        private const val ATTEMPTS_KEY_PREFIX = "attempts_"
         private const val PROTECTED_CODE_KEY = "protected_code"
         private const val KEPT_BY_NO_ONE = "1"
         private const val KEEPER_SEPARATOR = ","

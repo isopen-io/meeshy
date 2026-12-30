@@ -30,6 +30,7 @@ import me.meeshy.feature.settings.R
 import me.meeshy.sdk.model.lock.LockPinCopy
 import me.meeshy.sdk.model.lock.LockPinError
 import me.meeshy.sdk.model.lock.LockPinState
+import me.meeshy.ui.R as UiR
 import me.meeshy.ui.component.chrome.MeeshyGlassSurface
 import me.meeshy.ui.component.kit.MeeshyButton
 import me.meeshy.ui.component.kit.MeeshyButtonKind
@@ -165,6 +166,7 @@ private fun SecurityLockPinSheet(
         errorText = prompt.error?.let { stringResource(it.lockMessageRes()) },
         dotsDescription = stringResource(R.string.security_lock_dots_a11y, prompt.filledCount, prompt.pinLength),
         deleteDescription = stringResource(R.string.security_lock_delete_digit),
+        retryInSeconds = prompt.retryInSeconds,
     )
     LockPinSheet(
         texts = texts,
@@ -208,4 +210,5 @@ internal fun LockPinCopy.lockSubtitleRes(): Int = when (this) {
 internal fun LockPinError.lockMessageRes(): Int = when (this) {
     LockPinError.MASTER_PIN_INCORRECT, LockPinError.CODE_INCORRECT -> R.string.security_lock_error_master_incorrect
     LockPinError.PIN_MISMATCH, LockPinError.CODE_MISMATCH -> R.string.security_lock_error_pin_mismatch
+    LockPinError.CODE_NOT_SAVED -> UiR.string.protected_chats_code_not_saved
 }

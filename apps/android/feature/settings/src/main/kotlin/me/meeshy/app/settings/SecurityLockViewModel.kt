@@ -15,13 +15,15 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.conversation.AppForegroundSignal
 import me.meeshy.sdk.lock.ConversationLockStore
+import me.meeshy.sdk.lock.deriving
+import me.meeshy.sdk.lock.oracle
 import me.meeshy.sdk.model.lock.ConversationProtections
 import me.meeshy.sdk.model.lock.LockPinEffect
+import me.meeshy.sdk.model.lock.LockPinKeypad
 import me.meeshy.sdk.model.lock.LockPinMode
-import me.meeshy.sdk.model.lock.LockPinOracle
-import me.meeshy.sdk.model.lock.LockPinReducer
 import me.meeshy.sdk.model.lock.LockPinResult
 import me.meeshy.sdk.model.lock.LockPinState
+import me.meeshy.sdk.model.lock.notSaved
 
 /**
  * Au repos, l'écran dit seulement si un code PIN principal existe. [protections] ne se remplit que ce code saisi : avant,
@@ -58,14 +60,17 @@ class SecurityLockViewModel @Inject constructor(
     foreground: AppForegroundSignal = AppForegroundSignal(),
 ) : ViewModel() {
 
-    private val reducer = LockPinReducer(object : LockPinOracle {
-        override fun verifyMasterPin(pin: String): Boolean = lockStore.verifyMasterPin(pin)
-        override fun verifyLock(conversationId: String, pin: String): Boolean = lockStore.verifyLock(conversationId, pin)
-    })
-
     private data class Door(val prompt: LockPinState? = null, val isOpen: Boolean = false, val removalRefused: Boolean = false)
 
     private val door = MutableStateFlow(Door())
+
+    private val keypad = LockPinKeypad(
+        oracle = lockStore.oracle(),
+        scope = viewModelScope,
+        show = { typed -> door.update { it.copy(prompt = typed) } },
+        stillShown = { door.value.prompt == it },
+        settled = ::apply,
+    )
 
     private val protections: Flow<ConversationProtections> = combine(
         lockStore.shelterFlow,
@@ -88,8 +93,8 @@ class SecurityLockViewModel @Inject constructor(
             SecurityLockUiEvent.ChangeMasterPin -> behindTheDoor { ask(LockPinMode.CHANGE_MASTER_PIN, step = 1) }
             SecurityLockUiEvent.UnlockAll -> behindTheDoor { lockStore.removeLocksOutsideKernel() }
             SecurityLockUiEvent.RemoveMasterPin -> behindTheDoor(::removeMasterPin)
-            is SecurityLockUiEvent.Digit -> door.value.prompt?.let { apply(reducer.onDigit(it, event.digit)) }
-            SecurityLockUiEvent.Delete -> door.update { it.copy(prompt = it.prompt?.let(reducer::onDelete)) }
+            is SecurityLockUiEvent.Digit -> door.value.prompt?.let { keypad.onDigit(it, event.digit) }
+            SecurityLockUiEvent.Delete -> door.value.prompt?.let(keypad::onDelete)
             SecurityLockUiEvent.DismissPrompt -> door.update { it.copy(prompt = null) }
             SecurityLockUiEvent.CloseProtections -> close()
         }
@@ -115,11 +120,13 @@ class SecurityLockViewModel @Inject constructor(
         if (lockStore.hasMasterPin()) door.update { it.copy(removalRefused = true) } else close()
     }
 
-    private fun apply(result: LockPinResult) {
+    /** Garder un code prend du temps : une feuille refermée entre-temps ne revient pas. */
+    private suspend fun apply(result: LockPinResult) {
+        val shown = door.value.prompt
         val opens = result.state.mode == LockPinMode.OPEN_PROTECTIONS && LockPinEffect.Completed in result.effects
-        result.effects.forEach { effect -> if (effect is LockPinEffect.CommitMasterPin) lockStore.setMasterPin(effect.pin) }
-        door.update {
-            it.copy(prompt = result.state.takeUnless { LockPinEffect.Completed in result.effects }, isOpen = it.isOpen || opens)
-        }
+        val chosen = result.effects.filterIsInstance<LockPinEffect.CommitMasterPin>().firstOrNull()
+        val saved = chosen == null || lockStore.deriving { setMasterPin(chosen.pin) }
+        val next = if (saved) result.state.takeUnless { LockPinEffect.Completed in result.effects } else result.state.notSaved()
+        door.update { if (it.prompt == shown) it.copy(prompt = next, isOpen = it.isOpen || opens) else it }
     }
 }

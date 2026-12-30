@@ -1,9 +1,14 @@
 package me.meeshy.app.navigation
 
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import me.meeshy.sdk.chat.ChatRouterBus
 import me.meeshy.sdk.lock.ConversationLockStore
 import me.meeshy.sdk.lock.ConversationUnlockSessionStore
@@ -12,10 +17,17 @@ import me.meeshy.sdk.lock.InMemoryOpenAccount
 import me.meeshy.sdk.lock.KernelConversations
 import me.meeshy.sdk.lock.KernelDoor
 import me.meeshy.sdk.model.security.InMemorySecureStore
+import org.junit.After
+import org.junit.Before
 import org.junit.Test
 
 /** #26785 : un coffre abîmé n'ouvre pas la porte du fil. Ce qui ne se lit pas compte comme verrouillé. */
+@OptIn(ExperimentalCoroutinesApi::class)
 class ChatLockGateViewModelTest {
+
+    @Before fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
+
+    @After fun tearDown() = Dispatchers.resetMain()
 
     private val served = MutableStateFlow(true)
 
@@ -81,6 +93,18 @@ class ChatLockGateViewModelTest {
         "1234".forEach { sut.onDigit("a", it.digitToInt()) }
 
         assertThat(sut.isAdmitted("a")).isTrue()
+    }
+
+    @Test
+    fun `opened from a banner or a link, a chat makes repeated wrong codes wait too`() = runTest {
+        val sut = gate(InMemoryConversationLockStore(served).apply { setLock("a", "1234") })
+        repeat(5) { "0000".forEach { sut.onDigit("a", it.digitToInt()) } }
+        assertThat(sut.prompt.value?.retryInSeconds).isEqualTo(30)
+
+        "1234".forEach { sut.onDigit("a", it.digitToInt()) }
+
+        assertThat(sut.isAdmitted("a")).isFalse()
+        assertThat(sut.prompt.value?.retryInSeconds).isGreaterThan(0)
     }
 
     @Test

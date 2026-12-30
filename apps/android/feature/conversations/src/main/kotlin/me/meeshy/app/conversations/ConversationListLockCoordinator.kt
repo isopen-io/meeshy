@@ -4,20 +4,24 @@ import me.meeshy.sdk.model.lock.LockPinState
 import me.meeshy.sdk.model.lock.LockPinMode
 import me.meeshy.sdk.model.lock.LockPinEffect
 import me.meeshy.sdk.model.lock.LockPinResult
-import me.meeshy.sdk.model.lock.LockPinReducer
-import me.meeshy.sdk.model.lock.LockPinOracle
+import me.meeshy.sdk.model.lock.LockPinKeypad
+import me.meeshy.sdk.model.lock.notSaved
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import me.meeshy.sdk.lock.ConversationLockStore
 import me.meeshy.sdk.lock.ConversationUnlockSessionStore
+import me.meeshy.sdk.lock.deriving
+import me.meeshy.sdk.lock.oracle
 
 /**
  * Verrou par code de la liste : ouverture des feuilles PIN, enchainement
- * SETUP_MASTER_PIN -> saisie du code, application des effets du [LockPinReducer].
+ * SETUP_MASTER_PIN -> saisie du code, application des effets de chaque etape ([LockPinKeypad]).
  * Instancie par le ViewModel ; l'ouverture d'une conversation lui est deleguee
  * par [openConversation].
  */
 internal class ConversationListLockCoordinator(
+    scope: CoroutineScope,
     private val state: MutableStateFlow<ConversationListUiState>,
     private val lockStore: ConversationLockStore,
     private val unlockSession: ConversationUnlockSessionStore = ConversationUnlockSessionStore(),
@@ -30,12 +34,13 @@ internal class ConversationListLockCoordinator(
     private val openConversation: (String) -> Unit,
 ) {
 
-    /** Controles de code en lecture seule, adosses au coffre chiffre. */
-    private val lockPinReducer = LockPinReducer(object : LockPinOracle {
-        override fun verifyMasterPin(pin: String): Boolean = lockStore.verifyMasterPin(pin)
-        override fun verifyLock(conversationId: String, pin: String): Boolean =
-            lockStore.verifyLock(conversationId, pin)
-    })
+    private val keypad = LockPinKeypad(
+        oracle = lockStore.oracle(),
+        scope = scope,
+        show = { typed -> state.update { it.copy(lockPrompt = typed) } },
+        stillShown = { state.value.lockPrompt == it },
+        settled = ::applyLockResult,
+    )
 
     /**
      * Pose uniquement pendant une feuille SETUP_MASTER_PIN ouverte pour un verrou
@@ -120,13 +125,11 @@ internal class ConversationListLockCoordinator(
     }
 
     fun onLockDigit(digit: Int) {
-        val current = state.value.lockPrompt ?: return
-        applyLockResult(lockPinReducer.onDigit(current, digit))
+        state.value.lockPrompt?.let { keypad.onDigit(it, digit) }
     }
 
     fun onLockDelete() {
-        val current = state.value.lockPrompt ?: return
-        state.update { it.copy(lockPrompt = lockPinReducer.onDelete(current)) }
+        state.value.lockPrompt?.let(keypad::onDelete)
     }
 
     fun dismissLockPrompt() {
@@ -135,13 +138,19 @@ internal class ConversationListLockCoordinator(
         state.update { it.copy(lockPrompt = null) }
     }
 
-    private fun applyLockResult(result: LockPinResult) {
+    private suspend fun applyLockResult(result: LockPinResult) {
+        val shown = state.value.lockPrompt
         var nextPrompt: LockPinState? = result.state
+        /** Garder un code prend du temps : une feuille refermée ou changée entre-temps ne revient pas. */
+        fun show(prompt: LockPinState?) = state.update {
+            it.copy(lockPrompt = if (it.lockPrompt == shown) prompt else it.lockPrompt, hasMasterPin = lockStore.hasMasterPin())
+        }
         result.effects.forEach { effect ->
             when (effect) {
-                is LockPinEffect.CommitMasterPin -> lockStore.setMasterPin(effect.pin)
+                is LockPinEffect.CommitMasterPin ->
+                    if (!lockStore.deriving { setMasterPin(effect.pin) }) return show(result.state.notSaved())
                 is LockPinEffect.CommitLock -> {
-                    lockStore.setLock(effect.conversationId, effect.pin)
+                    if (!lockStore.deriving { setLock(effect.conversationId, effect.pin) }) return show(result.state.notSaved())
                     unlockSession.revoke(effect.conversationId)
                     if (lockStore.isLocked(effect.conversationId)) onLocked(effect.conversationId)
                 }
@@ -167,6 +176,6 @@ internal class ConversationListLockCoordinator(
         }
         // Un changement / retrait du code maitre ne touche pas l'ensemble verrouille :
         // le collecteur ne se declenche pas, on rafraichit la presence ici.
-        state.update { it.copy(lockPrompt = nextPrompt, hasMasterPin = lockStore.hasMasterPin()) }
+        show(nextPrompt)
     }
 }

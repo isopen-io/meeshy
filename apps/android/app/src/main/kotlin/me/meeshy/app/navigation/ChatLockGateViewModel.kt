@@ -1,6 +1,7 @@
 package me.meeshy.app.navigation
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
@@ -12,17 +13,17 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
-import kotlinx.coroutines.flow.update
 import me.meeshy.sdk.chat.ChatRouterBus
 import me.meeshy.sdk.lock.ConversationLockStore
 import me.meeshy.sdk.lock.ConversationUnlockSessionStore
 import me.meeshy.sdk.lock.KernelConversations
 import me.meeshy.sdk.lock.KernelDoor
 import me.meeshy.sdk.lock.KernelOpening
+import me.meeshy.sdk.lock.oracle
 import me.meeshy.sdk.model.lock.LockPinEffect
+import me.meeshy.sdk.model.lock.LockPinKeypad
 import me.meeshy.sdk.model.lock.LockPinMode
-import me.meeshy.sdk.model.lock.LockPinOracle
-import me.meeshy.sdk.model.lock.LockPinReducer
+import me.meeshy.sdk.model.lock.LockPinResult
 import me.meeshy.sdk.model.lock.LockPinState
 
 /**
@@ -39,14 +40,16 @@ class ChatLockGateViewModel @Inject constructor(
     private val door: KernelDoor,
 ) : ViewModel() {
 
-    private val reducer = LockPinReducer(object : LockPinOracle {
-        override fun verifyMasterPin(pin: String): Boolean = lockStore.verifyMasterPin(pin)
-        override fun verifyLock(conversationId: String, pin: String): Boolean =
-            lockStore.verifyLock(conversationId, pin)
-    })
-
     private val _prompt = MutableStateFlow<LockPinState?>(null)
     val prompt: StateFlow<LockPinState?> = _prompt.asStateFlow()
+
+    private val keypad = LockPinKeypad(
+        oracle = lockStore.oracle(),
+        scope = viewModelScope,
+        show = { _prompt.value = it },
+        stillShown = { _prompt.value == it },
+        settled = ::settle,
+    )
 
     private var shownId: String? = null
 
@@ -95,15 +98,14 @@ class ChatLockGateViewModel @Inject constructor(
         chats.consume(conversationId)
     }
 
-    fun onDigit(conversationId: String, digit: Int) {
-        val result = reducer.onDigit(promptFor(conversationId), digit)
-        _prompt.value = result.state
+    fun onDigit(conversationId: String, digit: Int) = keypad.onDigit(promptFor(conversationId), digit)
+
+    fun onDelete(conversationId: String) = keypad.onDelete(promptFor(conversationId))
+
+    private fun settle(result: LockPinResult) {
+        _prompt.value = result.state.takeUnless { LockPinEffect.Completed in result.effects }
         result.effects.forEach { effect ->
             if (effect is LockPinEffect.OpenConversation) unlockSession.unlock(effect.conversationId)
         }
-    }
-
-    fun onDelete(conversationId: String) {
-        _prompt.update { reducer.onDelete(it ?: LockPinState(LockPinMode.OPEN_CONVERSATION, conversationId)) }
     }
 }

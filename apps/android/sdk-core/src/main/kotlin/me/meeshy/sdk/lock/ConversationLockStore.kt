@@ -1,28 +1,24 @@
 package me.meeshy.sdk.lock
 
-import java.security.MessageDigest
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withContext
 import me.meeshy.sdk.model.lock.ConversationShelter
+import me.meeshy.sdk.model.lock.LockPinOracle
+import me.meeshy.sdk.model.lock.PinAttemptOutcome
 import me.meeshy.sdk.model.security.InMemorySecureStore
 import me.meeshy.sdk.model.security.SecureStore
 
 /**
- * Hashes a PIN for storage — never persist a PIN in plaintext. Port of iOS
- * `ConversationLockManager.sha256`.
- */
-internal object PinHasher {
-    fun hash(pin: String): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest(pin.toByteArray(Charsets.UTF_8))
-        return digest.joinToString("") { "%02x".format(it) }
-    }
-}
-
-/**
  * Local PIN-based lock for conversations — port of iOS `ConversationLockManager`.
  * A 6-digit master PIN gates unlocking; each locked conversation additionally
- * carries its own 4-digit PIN. Both are stored hashed, compared by hash.
+ * carries its own 4-digit PIN. Both are kept salted and slowly derived
+ * ([me.meeshy.sdk.model.lock.ConversationPinCredential]), and every wrong try is
+ * counted ([me.meeshy.sdk.model.lock.ConversationPinThrottle], #15076) : poser ou
+ * essayer un code est LENT, donc se fait dans [derivation] ([deriving], [oracle]).
  */
 interface ConversationLockStore {
     val lockedConversationIds: Set<String>
@@ -57,9 +53,17 @@ interface ConversationLockStore {
     /** Reactive count of locked conversations — always `lockedConversationIdsFlow.value.size`. */
     val lockCount: StateFlow<Int>
 
+    /** Où un code se dérive. Le vrai magasin y met un fil à part ; un magasin en mémoire, celui de l'appelant. */
+    val derivation: CoroutineContext get() = EmptyCoroutineContext
+
     fun hasMasterPin(): Boolean
-    fun setMasterPin(pin: String)
-    fun verifyMasterPin(pin: String): Boolean
+
+    /** `false` : rien n'est écrit, un code déjà posé reste le seul valable. */
+    fun setMasterPin(pin: String): Boolean
+
+    /** Un essai, compté : passé les essais libres, il faut attendre, même pour le bon code. */
+    fun attemptMasterPin(pin: String): PinAttemptOutcome
+    fun verifyMasterPin(pin: String): Boolean = attemptMasterPin(pin) == PinAttemptOutcome.Granted
 
     /** No-op while any conversation is still locked — see [forceRemoveMasterPin]. */
     fun removeMasterPin()
@@ -87,8 +91,12 @@ interface ConversationLockStore {
      */
     fun acknowledgeLostLocks(): Boolean = false
 
-    fun setLock(conversationId: String, pin: String)
-    fun verifyLock(conversationId: String, pin: String): Boolean
+    /** `false` : le coffre n'a pas gardé le code, le chat n'est pas verrouillé par lui. */
+    fun setLock(conversationId: String, pin: String): Boolean
+
+    /** [attemptMasterPin], pour le code de ce chat. */
+    fun attemptLock(conversationId: String, pin: String): PinAttemptOutcome
+    fun verifyLock(conversationId: String, pin: String): Boolean = attemptLock(conversationId, pin) == PinAttemptOutcome.Granted
 
     /** Sans verrou, le chat quitte aussi le Kernel. */
     fun removeLock(conversationId: String)
@@ -133,9 +141,18 @@ interface ConversationLockStore {
     }
 }
 
+/** Poser ou essayer un code, hors du fil qui le demande. */
+suspend fun <T> ConversationLockStore.deriving(block: ConversationLockStore.() -> T): T = withContext(derivation) { block() }
+
+/** Les essais que juge ce magasin, pour toute feuille de code ([me.meeshy.sdk.model.lock.LockPinKeypad]). */
+fun ConversationLockStore.oracle(): LockPinOracle = object : LockPinOracle {
+    override suspend fun attemptMasterPin(pin: String) = deriving { attemptMasterPin(pin) }
+    override suspend fun attemptLock(conversationId: String, pin: String) = deriving { attemptLock(conversationId, pin) }
+}
+
 /** Volatile lock store — for tests and previews : la logique du vrai, sur un coffre en mémoire. */
 class InMemoryConversationLockStore(
     kernelServed: StateFlow<Boolean> = MutableStateFlow(false),
     vault: SecureStore = InMemorySecureStore(),
     account: OpenAccount = InMemoryOpenAccount(),
-) : ConversationLockStore by EncryptedConversationLockStore(vault, kernelServed, account)
+) : ConversationLockStore by EncryptedConversationLockStore(vault, kernelServed, account, iterations = 1)

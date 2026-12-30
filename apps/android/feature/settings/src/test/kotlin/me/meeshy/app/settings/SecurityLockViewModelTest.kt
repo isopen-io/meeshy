@@ -143,6 +143,25 @@ class SecurityLockViewModelTest {
     }
 
     @Test
+    fun `apres trop de codes faux, les reglages font attendre meme le bon`() = runTest {
+        val s = store("123456", listOf("c1"))
+        val sut = SecurityLockViewModel(s)
+        sut.state.test {
+            awaitItem()
+            sut.onEvent(SecurityLockUiEvent.Manage)
+            repeat(5) { sut.type("000000") }
+            assertThat(expectMostRecentItem().prompt?.retryInSeconds).isEqualTo(30)
+
+            sut.type("123456")
+
+            val item = expectMostRecentItem()
+            assertThat(item.prompt?.retryInSeconds).isGreaterThan(0)
+            assertThat(item.protections).isNull()
+        }
+        assertThat(s.isLocked("c1")).isTrue()
+    }
+
+    @Test
     fun `tout deverrouiller laisse au Kernel ce qu il garde, sans le dire`() = runTest {
         val s = store("123456", listOf("c1", "c2")).also { it.moveToKernel("c2") }
         val sut = SecurityLockViewModel(s)

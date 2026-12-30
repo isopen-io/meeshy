@@ -16,16 +16,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import me.meeshy.feature.conversations.R
 import me.meeshy.sdk.lock.ConversationLockStore
+import me.meeshy.sdk.lock.oracle
 import me.meeshy.sdk.model.lock.LockPinEffect
 import me.meeshy.sdk.model.lock.LockPinMode
-import me.meeshy.sdk.model.lock.LockPinOracle
-import me.meeshy.sdk.model.lock.LockPinReducer
+import me.meeshy.sdk.model.lock.LockPinKeypad
 import me.meeshy.sdk.model.lock.LockPinState
 import me.meeshy.ui.component.lock.ProtectedChatsAccessEditor
 import me.meeshy.ui.component.presentation.MeeshyModalSheet
@@ -46,16 +46,26 @@ internal sealed interface ProtectedChatsSettingsState {
  * d'ici ; en changer ou le retirer passe d'abord par le code PIN principal. Chaque écriture relit l'état : la feuille
  * fermée, ou gardée, n'écrit rien.
  */
-internal class ProtectedChatsSettings(private val lockStore: ConversationLockStore) {
+internal class ProtectedChatsSettings(scope: CoroutineScope, private val lockStore: ConversationLockStore) {
     private val mutableState = MutableStateFlow<ProtectedChatsSettingsState>(ProtectedChatsSettingsState.Closed)
     val state: StateFlow<ProtectedChatsSettingsState> = mutableState.asStateFlow()
 
     val asksCode: StateFlow<Boolean> get() = lockStore.asksProtectedCode
 
-    private val reducer = LockPinReducer(object : LockPinOracle {
-        override fun verifyMasterPin(pin: String): Boolean = lockStore.verifyMasterPin(pin)
-        override fun verifyLock(conversationId: String, pin: String): Boolean = false
-    })
+    private val keypad = LockPinKeypad(
+        oracle = lockStore.oracle(),
+        scope = scope,
+        show = { mutableState.value = ProtectedChatsSettingsState.Guarded(it) },
+        stillShown = { mutableState.value == ProtectedChatsSettingsState.Guarded(it) },
+    ) { result ->
+        mutableState.value = if (LockPinEffect.Completed in result.effects) {
+            ProtectedChatsSettingsState.Open
+        } else {
+            ProtectedChatsSettingsState.Guarded(result.state)
+        }
+    }
+
+    private val prompt: LockPinState? get() = (mutableState.value as? ProtectedChatsSettingsState.Guarded)?.prompt
 
     fun open() {
         mutableState.value = if (lockStore.guardsProtectedCode()) {
@@ -70,14 +80,11 @@ internal class ProtectedChatsSettings(private val lockStore: ConversationLockSto
     }
 
     fun onDigit(digit: Int) {
-        val guarded = mutableState.value as? ProtectedChatsSettingsState.Guarded ?: return
-        val result = reducer.onDigit(guarded.prompt, digit)
-        mutableState.value =
-            if (LockPinEffect.Completed in result.effects) ProtectedChatsSettingsState.Open else guarded.copy(prompt = result.state)
+        prompt?.let { keypad.onDigit(it, digit) }
     }
 
-    fun onDelete() = mutableState.update { current ->
-        if (current is ProtectedChatsSettingsState.Guarded) current.copy(prompt = reducer.onDelete(current.prompt)) else current
+    fun onDelete() {
+        prompt?.let(keypad::onDelete)
     }
 
     fun setCode(code: String): Boolean = isOpen && lockStore.setProtectedCode(code)

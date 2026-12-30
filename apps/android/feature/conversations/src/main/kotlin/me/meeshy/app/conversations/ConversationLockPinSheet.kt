@@ -7,6 +7,7 @@ import me.meeshy.feature.conversations.R
 import me.meeshy.sdk.model.lock.LockPinCopy
 import me.meeshy.sdk.model.lock.LockPinError
 import me.meeshy.sdk.model.lock.LockPinState
+import me.meeshy.ui.R as UiR
 import me.meeshy.ui.component.lock.LockPinSheet
 import me.meeshy.ui.component.lock.LockPinSheetTexts
 
@@ -56,6 +57,7 @@ private fun LockPinError.messageRes(): Int = when (this) {
     LockPinError.PIN_MISMATCH -> R.string.conversations_lock_error_pin_mismatch
     LockPinError.CODE_MISMATCH -> R.string.conversations_lock_error_code_mismatch
     LockPinError.CODE_INCORRECT -> R.string.conversations_lock_error_code_incorrect
+    LockPinError.CODE_NOT_SAVED -> UiR.string.protected_chats_code_not_saved
 }
 
 /**
@@ -82,6 +84,7 @@ fun ConversationLockPinSheet(
         errorText = prompt.error?.let { stringResource(it.messageRes()) },
         dotsDescription = stringResource(R.string.conversations_lock_dots_a11y, prompt.filledCount, prompt.pinLength),
         deleteDescription = stringResource(R.string.conversations_lock_delete_digit),
+        retryInSeconds = prompt.retryInSeconds,
     )
     LockPinSheet(
         texts = texts,

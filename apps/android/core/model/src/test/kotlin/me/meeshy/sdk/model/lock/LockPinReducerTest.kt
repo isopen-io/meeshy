@@ -1,6 +1,7 @@
 package me.meeshy.sdk.model.lock
 
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.runBlocking
 import org.junit.Test
 
 /**
@@ -19,9 +20,15 @@ class LockPinReducerTest {
         private val masterPin: String? = null,
         private val locks: Map<String, String> = emptyMap(),
     ) : LockPinOracle {
-        override fun verifyMasterPin(pin: String): Boolean = masterPin != null && masterPin == pin
-        override fun verifyLock(conversationId: String, pin: String): Boolean =
-            locks[conversationId] == pin
+        override suspend fun attemptMasterPin(pin: String): PinAttemptOutcome = judged(masterPin != null && masterPin == pin)
+        override suspend fun attemptLock(conversationId: String, pin: String): PinAttemptOutcome = judged(locks[conversationId] == pin)
+        private fun judged(right: Boolean) = if (right) PinAttemptOutcome.Granted else PinAttemptOutcome.Rejected()
+    }
+
+    /** Ce que fait la feuille : le chiffre s'affiche, puis le code complet se juge. */
+    private fun LockPinReducer.onDigit(state: LockPinState, digit: Int): LockPinResult {
+        val typed = typed(state, digit)
+        return if (typed == state) LockPinResult(state, emptyList()) else runBlocking { settle(typed) }
     }
 
     private fun reducer(
@@ -428,5 +435,50 @@ class LockPinReducerTest {
         assertThat(wrong.state.pin).isEmpty()
         assertThat(wrong.state.error).isEqualTo(LockPinError.MASTER_PIN_INCORRECT)
         assertThat(wrong.effects).isEmpty()
+    }
+
+    // MARK: - Waiting
+
+    /** Un magasin qui répond toujours la même chose. */
+    private fun answering(outcome: PinAttemptOutcome) = LockPinReducer(
+        object : LockPinOracle {
+            override suspend fun attemptMasterPin(pin: String) = outcome
+            override suspend fun attemptLock(conversationId: String, pin: String) = outcome
+        },
+    )
+
+    @Test
+    fun after_too_many_failures_every_sheet_says_how_long_to_wait_instead_of_incorrect() {
+        val refusals = listOf(PinAttemptOutcome.Rejected(30_000), PinAttemptOutcome.Throttled(29_001))
+        val sheets = LockPinMode.entries.filter { it != LockPinMode.SETUP_MASTER_PIN }.map { LockPinState(it, "c1") }
+
+        refusals.forEach { refusal ->
+            sheets.forEach { sheet ->
+                val refused = answering(refusal).type(sheet, "1".repeat(sheet.pinLength))
+
+                assertThat(refused.state.retryInSeconds).isEqualTo(30)
+                assertThat(refused.state.error).isNull()
+                assertThat(refused.state.currentPin).isEmpty()
+                assertThat(refused.effects).isEmpty()
+            }
+        }
+    }
+
+    @Test
+    fun the_wait_is_no_longer_said_once_a_new_code_is_typed() {
+        val waiting = LockPinState(LockPinMode.OPEN_CONVERSATION, "c1", retryInSeconds = 30)
+
+        assertThat(reducer().onDigit(waiting, 1).state.retryInSeconds).isNull()
+    }
+
+    @Test
+    fun a_code_the_vault_refused_to_keep_is_said_and_chosen_again() {
+        fun refused(mode: LockPinMode) = LockPinState(mode, "c1", step = 2, pin = "1", confirmPin = "1").notSaved()
+
+        assertThat(refused(LockPinMode.SETUP_MASTER_PIN)).isEqualTo(
+            LockPinState(LockPinMode.SETUP_MASTER_PIN, "c1", step = 0, error = LockPinError.CODE_NOT_SAVED),
+        )
+        assertThat(refused(LockPinMode.LOCK_CONVERSATION).step).isEqualTo(1)
+        assertThat(refused(LockPinMode.CHANGE_MASTER_PIN).step).isEqualTo(1)
     }
 }

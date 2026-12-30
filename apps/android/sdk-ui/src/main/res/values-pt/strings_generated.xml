@@ -382,6 +382,7 @@
     <string name="location_fullscreen_directions">Direções</string>
     <string name="location_fullscreen_mapStyle">Estilo do mapa</string>
     <string name="location_fullscreen_sharedPosition">Posição compartilhada</string>
+    <string name="lock_pin_wait">Tentativas demais. Tente novamente em %1$s</string>
     <string name="media_audio_open_fullscreen">Abrir em tela cheia, reprodução %1$d%%</string>
     <string name="media_audio_open_fullscreen_hint">Mostra a visualização em tela cheia com as opções de salvamento</string>
     <string name="media_audio_original">Original</string>

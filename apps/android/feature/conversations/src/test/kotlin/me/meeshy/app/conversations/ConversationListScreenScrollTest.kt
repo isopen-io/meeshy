@@ -24,6 +24,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import me.meeshy.feature.conversations.R
@@ -95,7 +97,7 @@ class ConversationListScreenScrollTest {
                 every { reveal } returns MutableStateFlow(ConversationPullReveal())
                 every { notices } returns emptyFlow()
             }
-            every { protectedSettings } returns ProtectedChatsSettings(InMemoryConversationLockStore())
+            every { protectedSettings } returns ProtectedChatsSettings(CoroutineScope(Dispatchers.Unconfined), InMemoryConversationLockStore())
         }
         compose.setContent {
             MeeshyTheme {

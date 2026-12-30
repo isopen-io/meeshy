@@ -131,6 +131,7 @@ class ConversationListViewModel @Inject constructor(
     private var rawConversations: List<ApiConversation> = firstFrame
 
     private val lock: ConversationListLockCoordinator = ConversationListLockCoordinator(
+        scope = viewModelScope,
         state = _state,
         lockStore = lockStore,
         openConversation = { dialogs.onConversationOpened(it); openConversationRequests.trySend(it) },
@@ -154,7 +155,7 @@ class ConversationListViewModel @Inject constructor(
     )
 
     /** La roue dentée de « Chats protégés ». */
-    internal val protectedSettings: ProtectedChatsSettings = ProtectedChatsSettings(lockStore)
+    internal val protectedSettings: ProtectedChatsSettings = ProtectedChatsSettings(viewModelScope, lockStore)
     private val actions = ConversationListRowActions(
         scope = viewModelScope,
         state = _state,
