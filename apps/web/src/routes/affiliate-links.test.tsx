@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { act } from 'react';
 
+import { AFFILIATE_STATS_QUERY_KEY } from '@/lib/api/affiliate-tokens';
 import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore, type AuthenticatedSession } from '@/lib/api/session';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
@@ -106,5 +107,23 @@ describe('supprimer un jeton de parrainage', () => {
       confirm?.click();
     });
     expect(host.querySelector('[data-family-row="aff1"]')).toBeNull();
+  });
+});
+
+describe('les filleuls qui ne se chargent pas (#6585)', () => {
+  test('l’échec se dit avec un réessai, les liens restent là, et réessayer rend les filleuls', async () => {
+    const failed = appQueryClient.getQueryCache().build(appQueryClient, { queryKey: AFFILIATE_STATS_QUERY_KEY });
+    failed.setState({ status: 'error', error: new Error('panne'), data: undefined, errorUpdatedAt: Date.now(), errorUpdateCount: 1, fetchStatus: 'idle' });
+    restores.push(stubOnline(true));
+    appQueryClient.setQueryDefaults(AFFILIATE_STATS_QUERY_KEY, { retryOnMount: false });
+    restores.push(() => appQueryClient.setQueryDefaults(AFFILIATE_STATS_QUERY_KEY, {}));
+    const host = await mountAffiliateList();
+    expect(host.querySelector('[data-referrals]')).toBeNull();
+    const error = host.querySelector<HTMLElement>('[data-links-section="affiliate-stats"][data-links-section-error]');
+    expect(error?.textContent).toContain('Impossible de charger les mesures');
+    expect(host.querySelector('[data-family-row="aff1"]')).not.toBeNull();
+    await mounter.click(error?.querySelector<HTMLButtonElement>('button') ?? null);
+    await mounter.settleUntil(() => host.querySelector('[data-referrals]') !== null, 'les filleuls après réessai');
+    expect(host.querySelector('[data-links-section="affiliate-stats"][data-links-section-error]')).toBeNull();
   });
 });

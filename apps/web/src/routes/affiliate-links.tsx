@@ -27,6 +27,7 @@ import { usePullToRefresh } from '@/lib/view/use-pull-to-refresh';
 import { AffiliateInviteSheet } from '@/routes/affiliate-invite-sheet';
 import { AFFILIATE_TINT, CopyRowAction, FAMILY_ROW_HEIGHT, FamilyDisc, FamilyEmpty, FamilyRow, FamilySkeleton, FamilyStats, RowMore, SEPARATOR } from '@/routes/link-families-parts';
 import { LinksGlyph, LinksHeader, LinksLoadError, LinkCreated, LinksOfflineNotice, linkCreatedLabel, statusLabel } from '@/routes/links-parts';
+import { LinksSectionStates } from '@/routes/links-section-states';
 
 /**
  * **SES LIENS DE PARRAINAGE** (#6409) — miroir `AffiliateView.swift` : en-tête
@@ -317,6 +318,20 @@ export default function AffiliateLinksScreen() {
       >
         <div className="mx-auto grid max-w-xl gap-5 pb-24 pt-2">
           {online ? null : <LinksOfflineNotice language={language} />}
+          {served === null ? (
+            <LinksSectionStates
+              language={language}
+              name="affiliate-stats"
+              isPending={stats.isPending}
+              isError={stats.isError}
+              hasData={false}
+              errorTitle={translateLinkFamilies(language, 'linkFamilies.measures.error')}
+              retrying={stats.isFetching}
+              onRetry={() => void refetchStats()}
+            >
+              {null}
+            </LinksSectionStates>
+          ) : null}
           {served === null ? null : (
             <FamilyStats
               language={language}
