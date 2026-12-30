@@ -5,6 +5,9 @@ import XCTest
 
 /// Une app hôte qui remet ses fichiers quand le test le décide.
 private final class HeldFiles: @unchecked Sendable {
+    /// L'extension sous laquelle le système remet la copie d'une photo, quel que soit le nom d'origine.
+    static let photoExtension = UTType.jpeg.preferredFilenameExtension ?? "jpeg"
+
     typealias Completion = (URL?, Bool, (any Error)?) -> Void
 
     private let lock = NSLock()
@@ -36,7 +39,7 @@ private final class HeldFiles: @unchecked Sendable {
     private func take(_ name: String) -> Completion? { lock.withLock { held.removeValue(forKey: name) } }
 
     func deliver(_ name: String, bytes: Int = 256) throws {
-        let url = directory.appendingPathComponent("\(name).jpg")
+        let url = directory.appendingPathComponent("\(name).\(Self.photoExtension)")
         try Data(repeating: 7, count: bytes).write(to: url)
         take(name)?(url, false, nil)
     }
@@ -119,11 +122,11 @@ final class ShareIntakeTests: XCTestCase {
         let piece = try XCTUnwrap(journal.pieces.first)
         XCTAssertTrue(piece.isReady)
         XCTAssertEqual(piece.bytes, 300)
-        XCTAssertEqual(piece.fileURL, root.appendingPathComponent("share-1/1.jpg"))
+        XCTAssertEqual(piece.fileURL, root.appendingPathComponent("share-1/1.\(HeldFiles.photoExtension)"))
 
         try host.deliver("a")
         await wait { journal.lines.count == 4 }
-        XCTAssertEqual(intake.gathered.media.map(\.relPath), ["share-1/0.jpg", "share-1/1.jpg"], "l'ordre des fournisseurs fait foi")
+        XCTAssertEqual(intake.gathered.media.map(\.relPath), (0...1).map { "share-1/\($0).\(HeldFiles.photoExtension)" }, "l'ordre des fournisseurs fait foi")
     }
 
     func test_aFailingPiece_saysSo_andTheOthersStillArrive() async throws {
@@ -206,7 +209,7 @@ final class ShareIntakeTests: XCTestCase {
 
         XCTAssertEqual(Set(journal.pieces.map(\.id)), ["share-1/1", "share-1/2", "share-1/3"])
         await wait { (try? FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent("share-1").path).count) == 3 }
-        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("share-1/0.jpg").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("share-1/0.\(HeldFiles.photoExtension)").path))
     }
 
     func test_onceTheSheetCloses_nothingIsAsked_norSaid() async throws {
