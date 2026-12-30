@@ -21,18 +21,18 @@ const row = (id: string, over: Record<string, unknown> = {}) => ({
   expiresAt: null, isQuote: false, repostOfId: null, originalRepostOfId: null, commentsDisabled: false, deletedAt: null, ...over,
 });
 
-type Relation = { readonly friends?: boolean; readonly directContact?: boolean; readonly blocked?: boolean; readonly highlighted?: boolean; readonly requestPending?: boolean; readonly reactedOn?: string };
+type Relation = { readonly friends?: boolean; readonly directContact?: boolean; readonly blocked?: boolean; readonly highlighted?: boolean; readonly requestPending?: boolean; readonly reactedOn?: string; readonly named?: boolean };
 
-const prismaFor = (posts: readonly ReturnType<typeof row>[], { friends, directContact, blocked, highlighted, requestPending, reactedOn }: Relation) => ({
-  postReaction: { findFirst: async ({ where }: any) => (where.userId === VIEWER && where.postId === reactedOn ? { id: 'r' } : null) },
+const prismaFor = (posts: readonly ReturnType<typeof row>[], { friends, directContact, blocked, highlighted, requestPending, reactedOn, named }: Relation) => ({
+  postReaction: { findFirst: async ({ where }: any) => (where.userId === VIEWER && where.postId === reactedOn && (where.emoji ?? '👍') === '👍' ? { id: 'r' } : null) },
   storyHighlight: { findFirst: async () => (highlighted ? { id: 'h' } : null) },
   post: { findFirst: jest.fn(async ({ where }: any) => posts.find((post) => post.id === where.id) ?? null) },
   userRelation: { findUnique: async () => null, findMany: async () => [] },
   user: { ...noBlockUserDelegate(), findMany: usableAccountsFindMany(), findFirst: async () => (blocked ? { id: AUTHOR } : null) },
   friendRequest: { findFirst: async () => (friends ? { id: 'f', status: 'accepted', respondedAt: new Date(), updatedAt: new Date() } : null), findMany: async () => [] },
   communityMember: { findMany: async () => [], findFirst: async () => null },
-  postMention: { findFirst: async () => null, findUnique: async () => null, findMany: async () => [] },
-  participant: { findMany: async () => (directContact ? [{ conversationId: 'dm' }] : []), findFirst: async ({ where }: any) => ((where.messageRequestAt ? requestPending : directContact) ? { id: 'p' } : null) },
+  postMention: { findFirst: async () => (named ? { id: 'm' } : null), findUnique: async () => (named ? { id: 'm', mentionedUserId: VIEWER } : null), findMany: async () => [] },
+  participant: { findMany: async () => (directContact ? [{ conversationId: 'dm' }] : []), findFirst: async ({ where }: any) => ((where.OR ? requestPending : directContact) ? { id: 'p' } : null) },
 }) as any;
 
 const reacts = async (post: ReturnType<typeof row>, relation: Relation, also: readonly ReturnType<typeof row>[] = []) =>
@@ -94,6 +94,15 @@ describe('resolveReactionTarget', () => {
     expect(await reacts(row(STORY), { directContact: true, requestPending: true })).toBeNull();
   });
 
+  it('la personne nommée dans la story y réagit, même en attente d’être acceptée', async () => {
+    expect(await reacts(row(STORY), { directContact: true, requestPending: true, named: true })).toBe(STORY);
+  });
+
+  it('la publication publique d’un tiers, partagée en story, reste ouverte par la story', async () => {
+    const root = row(ROOT, { type: 'POST', authorId: '507f1f77bcf86cd799439099', visibility: PostVisibility.PUBLIC });
+    expect(await reacts(row(STORY, { repostOfId: ROOT, originalRepostOfId: ROOT }), { directContact: true }, [root])).toBe(ROOT);
+  });
+
   it('un refus ne lit la publication qu’une fois, et ne cherche rien de plus hors d’une story', async () => {
     const missing = prismaFor([], {});
     await resolveReactionTarget(missing, STORY, VIEWER);
@@ -126,5 +135,11 @@ describe('resolveOwnReactionTarget — on retire toujours la réaction qu’on a
   it('sans réaction à soi, le refus reste celui de la pose', async () => {
     expect(await undoes(row(STORY), {})).toBeNull();
     expect(await undoes(row(STORY), { directContact: true })).toBe(STORY);
+  });
+
+  it('un autre emoji que le sien ne retire rien, donc ne rend rien', async () => {
+    const closed = prismaFor([row(STORY, { visibility: PostVisibility.PRIVATE })], { reactedOn: STORY });
+    expect(await resolveOwnReactionTarget(closed, STORY, VIEWER, '🔥')).toBeNull();
+    expect((await resolveOwnReactionTarget(closed, STORY, VIEWER, '👍'))?.id).toBe(STORY);
   });
 });

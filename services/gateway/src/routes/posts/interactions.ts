@@ -323,7 +323,7 @@ export function registerInteractionRoutes(
       // Retirer reste une interaction avec le post — même garde et même
       // redirection repost simple → racine que la pose, plus sa propre réaction :
       // `resolveOwnReactionTarget` laisse toujours défaire ce qu'on a posé.
-      const target = await resolveOwnReactionTarget(prisma, postId, authContext.registeredUser.id);
+      const target = await resolveOwnReactionTarget(prisma, postId, authContext.registeredUser.id, requestedEmoji);
       if (!target) {
         return sendNotFound(reply, 'Post not found', { code: 'POST_NOT_FOUND' });
       }

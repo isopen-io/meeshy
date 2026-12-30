@@ -5,9 +5,11 @@
  * handler that needs to gate access by post visibility).
  */
 
+import { NOT_YET_ACCEPTED } from '../messaging/messageRequests';
 import { snapshotAuthorNotSeparated } from './separatedCompanions';
 import { USABLE_ACCOUNT_WHERE } from '../relations/usableAccount';
 import { PrismaClient, PostType, PostVisibility } from '@meeshy/shared/prisma/client';
+import { sanitizeEmoji } from '@meeshy/shared/types/reaction';
 import { isValidObjectId } from '@meeshy/shared/utils/object-id';
 import { doUsersShareCommunity, isCommunityReadableBy } from './communityVisibility';
 import { doUsersShareDirectConversation } from './directContactVisibility';
@@ -811,6 +813,7 @@ export function resolveConsumptionTarget(
  * du porteur du 2026-12-30). Tout autre contenu garde les amis stricts de
  * {@link resolveInteractionTarget}, jugés d'abord. Une publication que SON AUTEUR
  * partage en story se touche par cette story ; celle d'un autre garde sa règle.
+ * Une demande de message en attente ne fait pas un contact ; être nommé suffit.
  * L'échéance se lit comme pour la salle ({@link resolveRoomTarget}).
  */
 export async function resolveReactionTarget(
@@ -824,29 +827,33 @@ export async function resolveReactionTarget(
   const open = await redirectLoadedPost(prisma, post, userId, canUserInteractWithPost);
   if (open !== null || post.type !== PostType.STORY) return open;
   const seen = await redirectLoadedPost(prisma, post, userId, roomVerdict(new Date()));
-  if (seen === null || seen.authorId !== post.authorId) return null;
-  return (await awaitsMessageRequest(prisma, post.authorId, userId)) ? null : seen;
+  if (seen === null) return null;
+  if (seen.authorId !== post.authorId && !(await canUserInteractWithPost(prisma, seen, userId))) return null;
+  if (!(await awaitsMessageRequest(prisma, post.authorId, userId))) return seen;
+  return (await canUserViewPost(prisma, post, userId, { includeReferenced: true })) ? seen : null;
 }
 
 /**
  * Redirection pour RETIRER sa réaction : pouvoir la poser, ou l'avoir posée. Un
- * lien rompu depuis n'enferme jamais une réaction chez l'autre.
+ * lien rompu depuis n'enferme jamais une réaction chez l'autre ; `emoji` est
+ * celui qu'on retire, et un autre que le sien n'ouvre rien.
  */
 export async function resolveOwnReactionTarget(
   prisma: PostAclPrisma & Pick<PrismaClient, 'postReaction'>,
   postId: string,
   userId: string,
+  emoji?: string,
 ): Promise<PostRedirectRecord | null> {
   const target = await resolveReactionTarget(prisma, postId, userId);
   if (target !== null) return target;
   const reacted = await resolveRedirectTarget(prisma, postId, userId, async () => true);
-  return reacted !== null && (await hasOwnPostReaction(prisma, reacted.id, userId)) ? reacted : null;
+  return reacted !== null && (await hasOwnPostReaction(prisma, reacted.id, userId, emoji)) ? reacted : null;
 }
 
 /** Une lecture qui échoue répond « rien à défaire » : le retrait se rejoue. */
-async function hasOwnPostReaction(prisma: Pick<PrismaClient, 'postReaction'>, postId: string, userId: string): Promise<boolean> {
+async function hasOwnPostReaction(prisma: Pick<PrismaClient, 'postReaction'>, postId: string, userId: string, emoji?: string): Promise<boolean> {
   try {
-    return (await prisma.postReaction.findFirst({ where: { postId, userId }, select: { id: true } })) !== null;
+    return (await prisma.postReaction.findFirst({ where: { postId, userId, ...(emoji ? { emoji: sanitizeEmoji(emoji) ?? emoji } : {}) }, select: { id: true } })) !== null;
   } catch {
     return false;
   }
@@ -856,7 +863,7 @@ async function hasOwnPostReaction(prisma: Pick<PrismaClient, 'postReaction'>, po
 async function awaitsMessageRequest(prisma: PostAclPrisma, authorId: string, userId: string): Promise<boolean> {
   try {
     const pending = await prisma.participant.findFirst({
-      where: { userId: authorId, messageRequestAt: { not: null }, conversation: { type: 'direct', participants: { some: { userId } } } },
+      where: { userId: authorId, isActive: true, ...NOT_YET_ACCEPTED, conversation: { type: 'direct', participants: { some: { userId, isActive: true } } } },
       select: { id: true },
     });
     return pending !== null;

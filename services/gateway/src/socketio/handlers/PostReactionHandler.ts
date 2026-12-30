@@ -409,7 +409,7 @@ export class PostReactionHandler {
       // (`resolveOwnReactionTarget`, qui admet aussi sa propre réaction), pour que ni l'ACL ni la cible ne
       // dépendent du sens du geste : retirer via un repost DIFFÉRENT de
       // celui qui a servi à poser retire bien la même réaction sur la racine.
-      const target = await resolveOwnReactionTarget(this.prisma, validated.postId, userId);
+      const target = await resolveOwnReactionTarget(this.prisma, validated.postId, userId, validated.emoji);
       if (!target) {
         this.logger.warn('[PostReactionHandler] post:reaction-remove denied (visibility)', { userId, postId: validated.postId });
         if (callback) callback({ success: false, error: 'Post not found' });
