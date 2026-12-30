@@ -2,6 +2,7 @@ import type { PerformReactionDeps, ReactionPlan } from './reactions';
 import { createOfflineQueue, type OfflineQueue } from '@/lib/offline-queue';
 import type { SafeStorage } from '@/lib/storage';
 
+import { boundToIdentity } from './identity-bound';
 import { outcomeOf } from './outcome';
 import type { ApiResult } from './http';
 
@@ -72,9 +73,11 @@ export function beginReaction(queue: ReactionReplayQueue | null | undefined, ges
 }
 
 /** Rejoue la file en FIFO, s'arrête à la première panne. */
-export async function replayPendingReactions(deps: PerformReactionDeps): Promise<void> {
-  const queue = deps.replay;
+export async function replayPendingReactions(params: PerformReactionDeps): Promise<void> {
+  const queue = params.replay;
   if (queue == null || queue.size() === 0) return;
+  /* La file est à son compte (#8682) : lié ici, avant tout chargement, le rejeu s'arrête s'il part. */
+  const deps = { ...params, transport: boundToIdentity(params.transport) };
   const { sendReaction, showReaction } = await import('./reactions');
   const latest = latestOf(queue);
   await queue.flush(async (gesture) => {

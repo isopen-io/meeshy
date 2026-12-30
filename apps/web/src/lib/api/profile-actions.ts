@@ -136,6 +136,8 @@ function confirmOntoPublicProfile(queryClient: QueryClient, profile: MyProfile):
  */
 async function confirm(deps: ProfileActionDeps, answer: MyProfile, sent?: ProfileEditField): Promise<void> {
   await deps.queryClient.cancelQueries({ queryKey: MY_PROFILE_QUERY_KEY });
+  /* Le compte a changé pendant l'annulation : rien de celui-ci ne s'écrit dans la session du suivant (#8682). */
+  if (heldUser(deps.session)?.id !== answer.id) return;
   const served = withPendingEdits(answer, deps.edits, sent);
   const held = deps.queryClient.getQueryData<MyProfile>(MY_PROFILE_QUERY_KEY)?.profileDecor;
   const profile = served.profileDecor === undefined && held !== undefined ? { ...served, profileDecor: held } : served;

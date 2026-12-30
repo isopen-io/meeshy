@@ -429,3 +429,18 @@ describe('parsePendingReaction — forme stricte, frontière de confiance', () =
     expect(parsePendingReaction(['c1', 'm1', '👍', 'add'])).toBeNull();
   });
 });
+
+describe('rejeu — le compte change (#5868, #8682)', () => {
+  test('passée à Bob avant que la réaction d’Ada ne parte : rien ne part sous Bob, la file d’Ada la garde', async () => {
+    const { queue, api, deps } = setup();
+    await performReaction({ conversationId: 'c1', messageId: 'm1', emoji: '👍', deps });
+    let who = 'u:ada';
+    const transport = Object.assign(Object.create(api.transport) as HttpTransport, { request: api.transport.request, identity: () => who });
+    api.state.online = true;
+    const replaying = replayPendingReactions({ ...deps, transport });
+    who = 'u:bob';
+    await replaying;
+    expect(api.sent).toHaveLength(0);
+    expect(queue.size()).toBe(1);
+  });
+});

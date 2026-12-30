@@ -100,4 +100,31 @@ describe('le compte change pendant une édition de profil en vol', () => {
       performImageUpdate({ kind: 'avatar', file: new Blob(['x'], { type: 'image/png' }), deps: { ...deps, recompress: () => new Promise<Blob>(() => undefined) } });
     expect(await languageAfterSwitchDuring(photo)).toEqual(FOLLOWED);
   });
+
+  test('le compte change entre deux éditions rejouées : la seconde ne part pas sous Bob, et sa session ne prend rien d’Ada', async () => {
+    const session = createSessionStore({ storage: memory(), now: () => NOW });
+    const login = (id: string): void =>
+      session.getState().establish({ user: { id, username: id, displayName: id, systemLanguage: 'fr' }, token: `t-${id}`, sessionToken: `s-${id}`, expiresIn: 3600 });
+    const me = (): string => {
+      const current = session.getState().session;
+      return current.status === 'authenticated' ? current.user.id : '';
+    };
+    login('u-a');
+    const queryClient = new QueryClient();
+    const sent: string[] = [];
+    const fetchImpl = (async (_: unknown, init?: RequestInit) => {
+      sent.push(`${me()}:${String(init?.body)}`);
+      return new Response(JSON.stringify({ success: true, data: { user: wire('u-a', 'de') } }), { status: 200, headers: { 'content-type': 'application/json' } });
+    }) as unknown as typeof fetch;
+    const transport = createHttpTransport({ base: 'https://gate.test', fetchImpl, timeoutMs: 0, identity: me, credential: () => ({ kind: 'registered', token: me() }) });
+    const edits = profileEditQueueFor(memory(), 'u-a');
+    edits.enqueue('bio', { field: 'bio', value: 'neuf', previous: '' });
+    edits.enqueue('firstName', { field: 'firstName', value: 'Ada', previous: '' });
+    /* La bascule tombe pendant que la confirmation annule les relectures. */
+    queryClient.cancelQueries = async () => login('u-b');
+    await replayProfileEdits({ source: 'gateway', transport, queryClient, session, accounts: createAccountVault({ storage: memory(), now: () => NOW }), edits, isOnline: () => true });
+    expect(sent).toHaveLength(1);
+    const current = session.getState().session;
+    expect(current.status === 'authenticated' ? [current.user.username, current.user.systemLanguage] : null).toEqual(['u-b', 'fr']);
+  });
 });

@@ -1,5 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query';
 
+import { boundToIdentity } from './identity-bound';
 import { outcomeOf } from './outcome';
 import { MY_PROFILE_QUERY_KEY, patchMyProfile, type MyProfile } from './profile';
 import { applyProfileEdit, settleProfileEdit, type ProfileActionDeps } from './profile-actions';
@@ -69,8 +70,10 @@ async function sendEdit(deps: ProfileEditDeps, edit: ProfileEdit): Promise<boole
   return true;
 }
 
-export async function replayProfileEdits(deps: ProfileEditDeps): Promise<void> {
-  if (deps.edits.size() === 0) return;
+export async function replayProfileEdits(params: ProfileEditDeps): Promise<void> {
+  if (params.edits.size() === 0) return;
+  /* La file est à son compte (#8682) : la suite d'un rejeu ne part jamais sous un autre. */
+  const deps = { ...params, transport: boundToIdentity(params.transport) };
   const release = holdProfileEdit(deps.queryClient, deps.session);
   try {
     await deps.edits.flush((edit) => sendEdit(deps, edit).catch(() => false));
