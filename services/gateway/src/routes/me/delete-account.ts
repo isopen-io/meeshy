@@ -62,7 +62,7 @@ export async function deleteAccountRoutes(fastify: FastifyInstance) {
     async (request, reply) => {
       const authContext = (request as unknown as UnifiedAuthRequest).authContext;
 
-      if (!authContext?.isAuthenticated || !authContext?.registeredUser) {
+      if (!authContext?.isAuthenticated || !authContext?.registeredUser || !authContext.userId) {
         return sendUnauthorized(reply, 'Authentication required', { code: 'UNAUTHORIZED' });
       }
 
