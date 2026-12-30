@@ -65,6 +65,7 @@ import { join } from 'node:path';
 
 import { readTranslated } from './lib/automatic-translation.mjs';
 import { launchChromium } from './lib/browser.mjs';
+import { checkPlayerBanner } from './lib/check-player-banner.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
 import { chipContrastOf, contrastOf } from './lib/contrast.mjs';
 import { reachAtRest, resumeExclusions } from './lib/reach-at-rest.mjs';
@@ -995,6 +996,9 @@ try {
   check(servi.includes('the report is ready'), `prisme ['fr','en'] : la publication espagnole se lit au RANG 2 — « ${servi.slice(0, 70)} »`);
   check(!servi.includes('el informe'), `prisme ['fr','en'] : et l'original n'est plus le texte servi`);
   await rangContext.close();
+
+  /* Le bandeau du joueur, entier à 320 px dans les sept langues (#18284). */
+  await checkPlayerBanner({ browser, base: BASE, check, capture });
 } finally {
   await browser.close();
   served.close();
