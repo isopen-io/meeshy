@@ -169,7 +169,10 @@ final class EndToEndThreadClear {
                 guard await cancellableSleep(for: .seconds(min(remaining, 86_400))) else { return }
                 remaining = deadline.timeIntervalSinceNow
             }
-            guard let self else { return await media.discard(pointers) }
+            guard let self else {
+                await media.discard(pointers)
+                return
+            }
             self.discardPieces(pointers, of: messageId)
         }
         deadlines[messageId] = (deadline, task)

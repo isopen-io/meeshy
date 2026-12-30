@@ -608,8 +608,18 @@ nonisolated final class RecordingMaterializer: EndToEndAttachmentMaterializing, 
 
     func adopt(localFile: URL, secret: E2EEAttachmentSecret, contentType: String) async {}
 
-    func discard(_ pointers: [E2EEAttachmentPointer]) async {
-        lock.withLock { discardedCalls.append(pointers) }
+    /// Les pièces dont le fichier refuse de partir.
+    var stuckPieces: Set<String> = []
+    /// Ce qui se lit au moment où les fichiers partent.
+    var onDiscard: (@Sendable () -> Void)?
+
+    @discardableResult
+    func discard(_ pointers: [E2EEAttachmentPointer]) async -> Bool {
+        onDiscard?()
+        return lock.withLock {
+            discardedCalls.append(pointers)
+            return stuckPieces.isDisjoint(with: pointers.map(\.id))
+        }
     }
 
     func wipe() async {}
@@ -873,6 +883,8 @@ nonisolated final class CuttingBlobProtocol: URLProtocol, @unchecked Sendable {
     nonisolated struct Script: Sendable {
         var body: Data
         var etag: String? = "\"v1\""
+        /// L'`ETag` d'une suite, quand le serveur se contredit.
+        var claimedEtag: String?
         var cacheControl = "private, max-age=31536000"
         var status: Int?
         /// Les octets servis avant la coupure ; `nil` : tout part.
@@ -884,7 +896,12 @@ nonisolated final class CuttingBlobProtocol: URLProtocol, @unchecked Sendable {
     nonisolated(unsafe) private static var script = Script(body: Data())
     nonisolated(unsafe) private static var asked: [String?] = []
 
-    static func serve(_ next: Script) { lock.withLock { script = next } }
+    /// Là où les octets servis finissent par s'écrire.
+    nonisolated(unsafe) private static var landing: URL?
+
+    static func serve(_ next: Script, landingIn folder: URL? = nil) {
+        lock.withLock { (script, landing) = (next, folder) }
+    }
     static func reset() { lock.withLock { asked = [] } }
     static var ranges: [String?] { lock.withLock { asked } }
 
@@ -906,19 +923,34 @@ nonisolated final class CuttingBlobProtocol: URLProtocol, @unchecked Sendable {
         let start = honoured.flatMap { Int($0.dropFirst("bytes=".count).dropLast()) } ?? 0
         let served = current.body.dropFirst(start)
         var headers = ["Accept-Ranges": "bytes", "Cache-Control": current.cacheControl, "Content-Length": String(served.count)]
-        headers["ETag"] = current.etag
+        headers["ETag"] = current.claimedEtag ?? current.etag
         if honoured != nil { headers["Content-Range"] = "bytes \(start)-\(current.body.count - 1)/\(current.body.count)" }
         let status = current.status ?? (honoured == nil ? 200 : 206)
         let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(served.prefix(current.cutAfter ?? served.count)))
-        guard current.cutAfter == nil else {
-            // Laisse le délégué écrire ce qui est arrivé avant la coupure.
-            Thread.sleep(forTimeInterval: 0.1)
+        if let cut = current.cutAfter {
+            waitUntilWritten(start + min(cut, served.count))
             client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
             return
         }
         client?.urlProtocolDidFinishLoading(self)
+    }
+
+    /// Une panne annoncée dans la foulée fait jeter au système les octets qu'on
+    /// vient de lui remettre : elle attend qu'ils soient écrits.
+    private func waitUntilWritten(_ count: Int) {
+        guard let folder = Self.lock.withLock({ Self.landing }) else { return }
+        let deadline = Date().addingTimeInterval(1)
+        while Date() < deadline {
+            if let task, task.state != .running { return }
+            let sizes = ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).map { name in
+                let file = folder.appendingPathComponent(name)
+                return ((try? FileManager.default.attributesOfItem(atPath: file.path))?[.size] as? NSNumber)?.intValue ?? 0
+            }
+            if sizes.contains(where: { $0 >= count }) { return }
+            Thread.sleep(forTimeInterval: 0.001)
+        }
     }
 }
 
@@ -941,7 +973,7 @@ final class ResumedBlobDownloadTests: XCTestCase {
     }
 
     private func fetch(to target: URL, _ script: CuttingBlobProtocol.Script, maxBytes: Int = 4_000) async throws {
-        CuttingBlobProtocol.serve(script)
+        CuttingBlobProtocol.serve(script, landingIn: target.deletingLastPathComponent())
         let configuration = URLSessionConfiguration.ephemeral
         configuration.protocolClasses = [CuttingBlobProtocol.self]
         try await BoundedBlobDownload.fetch(request, to: target, maxBytes: maxBytes, configuration: configuration)
@@ -1002,6 +1034,18 @@ final class ResumedBlobDownloadTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: target), other)
     }
 
+    func test_fetch_uneSuiteDUneAutreVersion_estRefusee_etToutRepart() async throws {
+        let target = try destination()
+        await cut(target, .init(body: body, cutAfter: 1_500))
+
+        await cut(target, .init(body: body, claimedEtag: "\"v2\""))
+        XCTAssertEqual(leftovers(beside: target), [])
+
+        try await fetch(to: target, .init(body: body))
+        XCTAssertEqual(CuttingBlobProtocol.ranges, [nil, "bytes=1500-", nil])
+        XCTAssertEqual(try Data(contentsOf: target), body)
+    }
+
     func test_fetch_sansGardePermise_neLaisseRien() async throws {
         let refusals: [CuttingBlobProtocol.Script] = [
             .init(body: body, cacheControl: "private, no-store", cutAfter: 1_500),
@@ -1047,8 +1091,73 @@ final class ResumedBlobDownloadTests: XCTestCase {
         await cut(blob, .init(body: body, cutAfter: 1_500))
         XCTAssertFalse(leftovers(beside: target).isEmpty)
 
-        await EndToEndAttachmentVault(paths: paths, fetcher: InMemoryBlobGateway()).discard([pointer])
+        let gone = await EndToEndAttachmentVault(paths: paths, fetcher: InMemoryBlobGateway()).discard([pointer])
 
+        XCTAssertTrue(gone)
         XCTAssertEqual(leftovers(beside: target), [])
+    }
+
+    /// Un dossier qui n'accepte plus d'écriture garde ses fichiers : cela se dit.
+    func test_discard_unFichierQuiResteSeDit() async throws {
+        let paths = EndToEndMediaPaths(directory: try destination().deletingLastPathComponent())
+        let pointer = E2EEAttachmentPointer(
+            id: "6add00000000000000000a02", key: Data(repeating: 1, count: 64), digest: Data(repeating: 2, count: 32),
+            size: 10, contentType: "image/jpeg", fileName: "a.jpg", kind: .image
+        )
+        try body.write(to: paths.file(for: pointer))
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: paths.directory.path)
+        addTeardownBlock { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: paths.directory.path) }
+
+        let gone = await EndToEndAttachmentVault(paths: paths, fetcher: InMemoryBlobGateway()).discard([pointer])
+
+        XCTAssertFalse(gone)
+    }
+
+    /// Une annulation finit parfois le transfert avant que quiconque l'attende :
+    /// l'attente rend la main aussitôt, sinon la file de session s'arrêterait là.
+    func test_uneIssuePoseeAvantLAttente_estRendueAussitot() async throws {
+        let cancelled = TransferOutcome(), finished = TransferOutcome()
+        cancelled.settle(.failure(URLError(.cancelled)))
+        finished.settle(.success(()))
+        finished.settle(.failure(URLError(.cancelled)))
+
+        let bothReturn = expectation(description: "les deux attentes rendent la main")
+        bothReturn.expectedFulfillmentCount = 2
+        Task {
+            do { try await cancelled.value() } catch { bothReturn.fulfill() }
+            do { try await finished.value(); bothReturn.fulfill() } catch {}
+        }
+        await fulfillment(of: [bothReturn], timeout: 5)
+    }
+
+    func test_uneIssuePoseePendantLAttente_laLibere() async throws {
+        let outcome = TransferOutcome()
+        let returned = expectation(description: "l'attente rend la main")
+        Task {
+            try await outcome.value()
+            returned.fulfill()
+        }
+        try await Task.sleep(for: .milliseconds(50))
+        outcome.settle(.success(()))
+        await fulfillment(of: [returned], timeout: 5)
+    }
+
+    func test_fetch_dansUneTacheDejaAnnulee_rendLaMain() async throws {
+        CuttingBlobProtocol.serve(.init(body: body))
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [CuttingBlobProtocol.self]
+        let target = try destination(), request = self.request
+        let returned = expectation(description: "le téléchargement annulé rend la main")
+        returned.expectedFulfillmentCount = 50
+        for _ in 0..<50 {
+            let fetching = Task {
+                withUnsafeCurrentTask { $0?.cancel() }
+                try? await BoundedBlobDownload.fetch(request, to: target, maxBytes: 4_000, configuration: configuration)
+                returned.fulfill()
+            }
+            fetching.cancel()
+        }
+        await fulfillment(of: [returned], timeout: 20)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: target.path))
     }
 }

@@ -9,7 +9,7 @@ import os
 /// seul site qui les touche ; le reste de l'app parle à
 /// `EndToEndMessagingProviding`.
 nonisolated final class LibsignalDeviceProvisioning: EndToEndDeviceProvisioning, @unchecked Sendable {
-    typealias Storage = (vault: E2EEGRDBRecordVault, lock: E2EEProcessLock)
+    typealias Storage = (vault: any E2EERecordVaultProviding, lock: E2EEProcessLock)
 
     private let lock = OSAllocatedUnfairLock()
     private var opened: Storage?
