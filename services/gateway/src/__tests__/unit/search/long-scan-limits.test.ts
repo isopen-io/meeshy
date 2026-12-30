@@ -53,6 +53,10 @@ describe('longScanAllowance', () => {
     expect(verdicts[LONG_SCANS_PER_MINUTE]).toBe(false);
     expect(await longScanAllowance(routes[0], 'reader-b')()).toBe(true);
   });
+
+  it('ne s’ouvre pas sans compte à débiter', async () => {
+    expect(await longScanAllowance({ server: {} } as unknown as FastifyInstance, undefined)()).toBe(false);
+  });
 });
 
 describe('readVisibleRows', () => {

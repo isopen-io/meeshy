@@ -25,9 +25,10 @@ const limiterOf = (fastify: FastifyInstance): RateLimiter => {
   return created;
 };
 
-/** Demandé une fois par long balayage ; débite et dit s'il est permis. */
-export const longScanAllowance = (fastify: FastifyInstance, readerId: string): (() => Promise<boolean>) =>
+/** Demandé une fois par long balayage ; débite et dit s'il est permis. Sans compte à débiter, il ne l'est pas. */
+export const longScanAllowance = (fastify: FastifyInstance, readerId: string | undefined): (() => Promise<boolean>) =>
   async () => {
+    if (readerId === undefined) return false;
     const verdict = await limiterOf(fastify).consume(`reader:${readerId}`, 1);
     return verdict?.retryAfter === undefined;
   };
