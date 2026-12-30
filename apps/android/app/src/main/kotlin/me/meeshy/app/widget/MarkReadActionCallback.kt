@@ -6,6 +6,7 @@ import androidx.glance.action.ActionParameters
 import androidx.glance.appwidget.action.ActionCallback
 import androidx.glance.appwidget.updateAll
 import dagger.hilt.android.EntryPointAccessors
+import me.meeshy.sdk.lock.sealsContentOf
 
 /**
  * Le tap sur la coche d'une ligne non lue : ne lance pas l'app, marque la conversation lue puis
@@ -19,6 +20,7 @@ internal class MarkReadActionCallback : ActionCallback {
         val action = MarkReadWidgetAction(
             port = RepositoryWidgetReadPort(entryPoint.conversationRepository()),
             isSignedIn = { !entryPoint.tokenStore().userId.isNullOrBlank() },
+            isProtected = entryPoint.conversationLocks()::sealsContentOf,
         )
         action.run(conversationId)
         RecentConversationsWidget().updateAll(context)
