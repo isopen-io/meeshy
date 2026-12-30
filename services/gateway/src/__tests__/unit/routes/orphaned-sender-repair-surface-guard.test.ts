@@ -381,6 +381,23 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   'posts/directContactVisibility.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // #19378 — « Notre histoire » : `select: { createdAt: true }` seul (premier message, jalons). Aucun expéditeur servi.
   'relations/pairHistory.ts': { kind: 'exempt', reads: 2, why: DOES_NOT_SELECT_SENDER },
+  // #14033 — rattrapage historique par SET sur 84 jours, paginé par curseur sur
+  // TOUTES les conversations : aucune liste de `conversationIds` bornable ne
+  // peut être donnée à la réparation sans une lecture aussi large que le
+  // balayage lui-même (même forme que `ExpiredMessagesCleanupService`). La
+  // lecture charge `sender: { userId }` et `replyTo.sender` ; le gestionnaire
+  // de ligne tolère un expéditeur absent (`row.sender?.userId`), donc un
+  // orphelin n'y ouvre aucune branche — il ne bloque que la page, comme sur
+  // le balayage de rétention, dont le balayage nocturne répare avant.
+  'relations/pairInteractionBackfill.ts': {
+    kind: 'exempt',
+    reads: 1,
+    why:
+      'Balayage global de rattrapage historique (#14033), paginé sur 84 jours ' +
+      'et toutes les conversations : aucune liste de `conversationIds` bornable ' +
+      'ne peut être donnée à la réparation sans lire aussi large que le ' +
+      'balayage lui-même. Le gestionnaire tolère un expéditeur absent.',
+  },
   // #7578 — purge serveur du contenu d'une vue unique : ni expéditeur ni contenu servi.
   'messaging/purgeViewOnceContent.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // #11269 — rattrapage des médias à vue unique lus par tous : `senderId` (colonne) seul, la relation n'est jamais chargée.

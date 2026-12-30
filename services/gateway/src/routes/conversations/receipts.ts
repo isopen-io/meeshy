@@ -77,7 +77,7 @@ import {
   type ReceiptReader,
   type ReceiptContext,
 } from './receipts-contracts';
-import { announceReceipt } from './receipts-announcement';
+import { announceReceipt, captureCursorPosition } from './receipts-announcement';
 import { writingReceipt } from '../../socketio/owedReceipts';
 import {
   served,
@@ -366,6 +366,7 @@ export async function applyReceipt(
 
   const startedAt = new Date();
   const receipt = { type: params.type, conversationId, participantId: membership.id };
+  const cursorBefore = await captureCursorPosition(ctx, receipt);
   const markedCount = await writingReceipt(receipt, startedAt, () => markFor(ctx, {
     ...receipt,
     targeted,
@@ -380,6 +381,7 @@ export async function applyReceipt(
     targeted,
     markedCount,
     startedAt,
+    cursorBefore,
   });
 
   const unreadCount = await ctx.readStatusService.getUnreadCount(membership.id, conversationId);
