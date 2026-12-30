@@ -201,11 +201,12 @@ export class AuthService {
        * ne punirait que son détenteur.
        *
        * Rien n'est compté ici, et le refus DIT la porte à prendre.
+       * Quand la saisie désigne plusieurs comptes, c'est le premier qui le décide.
        */
       const openable = accounts.filter((account) => account.password);
       const trial = await openWithPassword(this.prisma, openable, credentials.password);
       if (!trial.opened) {
-        if (openable.length < accounts.length) {
+        if (!accounts[0].password) {
           logger.info(`[AUTH_SERVICE] compte sans mot de passe — lien magique requis`, { username: found.username });
           throw new PasswordNotSetError();
         }

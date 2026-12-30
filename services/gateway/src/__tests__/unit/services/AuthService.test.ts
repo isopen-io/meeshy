@@ -194,7 +194,7 @@ const mockPrisma = {
     findUnique: jest.fn(),
     // La GÉNÉRATION de pseudo et les SUGGESTIONS d'un refus testent leurs
     // candidats en UNE requête (#5216) — sept candidats, un `findMany … { in }`.
-    findMany: jest.fn(),
+    findMany: jest.fn<() => Promise<unknown[]>>().mockResolvedValue([]),
     create: jest.fn(),
     update: jest.fn(),
     updateMany: jest.fn()

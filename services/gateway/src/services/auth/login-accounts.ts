@@ -15,6 +15,9 @@ import { AUTH_USER_SELECT } from './auth-user-projection';
  * Elle peut être le pseudo d'un compte et le numéro vérifié d'un autre : c'est
  * alors le mot de passe qui tranche, le pseudo d'abord. De tels pseudos ne se
  * choisissent plus (`utils/username-candidates`), ceux qui existent restent.
+ *
+ * Plusieurs comptes peuvent aussi porter le même numéro : un seul l'a vérifié,
+ * les autres continuent de s'ouvrir par lui.
  */
 
 /** La ligne d'une réponse d'authentification, et le mot de passe à confronter (#4138, #4554). */
@@ -25,19 +28,33 @@ const findLoginAccount = (prisma: PrismaClient, where: { username: string } | { 
 
 type LoginAccount = NonNullable<Awaited<ReturnType<typeof findLoginAccount>>>;
 
-/** Les comptes désignés, dans l'ordre où ils s'ouvrent. `found` seul quand le numéro n'y est que saisi. */
+/** Combien d'autres comptes portant le numéro sont essayés, après celui qui l'a vérifié. */
+const OTHER_CARRIERS_TRIED = 3;
+
+/**
+ * Les comptes désignés, dans l'ordre où ils s'ouvrent : celui dont c'est le
+ * pseudo, celui qui a vérifié le numéro, puis ceux qui le portent sans l'avoir
+ * vérifié, les plus anciens d'abord. `found` n'est jamais écarté.
+ */
 export async function accountsNamedByNumber(
   prisma: PrismaClient,
   typed: string,
   phoneNumber: string,
   found: LoginAccount
 ): Promise<readonly LoginAccount[]> {
-  const [named, holder] = await Promise.all([
+  const [named, holder, carriers] = await Promise.all([
     found.username.toLowerCase() === typed ? found : findLoginAccount(prisma, { username: typed }),
     findLoginAccount(prisma, { phoneNumber, phoneVerifiedAt: { not: null } }),
+    prisma.user.findMany({
+      where: { phoneNumber, isActive: true },
+      orderBy: { createdAt: 'asc' },
+      take: OTHER_CARRIERS_TRIED + 1,
+      select: LOGIN_ACCOUNT_SELECT,
+    }),
   ]);
-  const accounts = [named, ...(holder?.id === named?.id ? [] : [holder])].filter((account): account is LoginAccount => Boolean(account));
-  return accounts.length > 0 ? accounts : [found];
+  const others = carriers.filter(({ id }) => id !== holder?.id).slice(0, OTHER_CARRIERS_TRIED);
+  const accounts = [named, holder, ...others, found].filter((account): account is LoginAccount => Boolean(account));
+  return accounts.filter(({ id }, rank) => accounts.findIndex((account) => account.id === id) === rank);
 }
 
 type PasswordTrial<Account> = {
