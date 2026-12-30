@@ -16,7 +16,7 @@ import { depreciee, type AdresseDepreciee } from '../../utils/deprecation';
 import { apiPath } from '@meeshy/shared/api/prefix';
 import { optionalPasswordConfirmGuard } from '../../utils/password-confirm-guard';
 import { currentSessionOf } from '../../services/auth/current-session';
-import { activateContactChange } from '../../services/auth/contact-change-activation';
+import { activateContactChange, renewContactRequest, sendContactRequestRefusal } from '../../services/auth/contact-change-activation';
 import {
   CONTACT_HOLDER_SELECT,
   admitContactReplacement,
@@ -519,10 +519,11 @@ export async function verifyEmailChange(fastify: FastifyInstance) {
         return sendContactReplacementRefusal(reply, verdict, { channel: 'email', language: recipientLanguage(user, 'fr') });
       }
 
-      await activateContactChange(
+      const activation = await activateContactChange(
         { prisma: fastify.prisma, notifications: fastify.notificationService },
-        { channel: 'email', holder: user, value: user.pendingEmail, proof: verdict.proof, language: recipientLanguage(user, 'fr') }
+        { channel: 'email', holder: user, value: user.pendingEmail, storedSecret: user.pendingEmailVerificationToken, proof: verdict.proof, language: recipientLanguage(user, 'fr') }
       );
+      if (activation.kind !== 'activated') return sendContactRequestRefusal(reply, 'email', activation.kind);
 
       logger.info(`[EMAIL_CHANGE] Email changed successfully for user ${userId}`, { email: user.pendingEmail });
 
@@ -646,14 +647,13 @@ export async function resendEmailChangeVerification(fastify: FastifyInstance) {
       const tokenExpiryHours = 24;
       const verificationExpiry = new Date(Date.now() + tokenExpiryHours * 60 * 60 * 1000);
 
-      // Update user with new token — la preuve donnée à la demande vaut pour le renvoi
-      await fastify.prisma.user.update({
-        where: { id: userId },
-        data: {
-          pendingEmailVerificationToken: markPendingSecret(readPendingSecret(user.pendingEmailVerificationToken).proof, verificationTokenHash),
-          pendingEmailVerificationExpiry: verificationExpiry
-        }
-      });
+      // La preuve donnée à la demande vaut pour son renvoi, et pour elle seule
+      const renewed = await renewContactRequest(
+        fastify.prisma,
+        { channel: 'email', userId, value: user.pendingEmail, storedSecret: user.pendingEmailVerificationToken },
+        { secret: markPendingSecret(readPendingSecret(user.pendingEmailVerificationToken).proof, verificationTokenHash), expiresAt: verificationExpiry }
+      );
+      if (!renewed) return sendContactRequestRefusal(reply, 'email', 'request-gone');
 
       // Set rate limit
       await cacheStore.set(rateLimitKey, Date.now().toString(), 60);
@@ -952,10 +952,11 @@ export async function verifyPhoneChange(fastify: FastifyInstance) {
         return sendContactReplacementRefusal(reply, verdict, { channel: 'phone', language: recipientLanguage(user, 'fr') });
       }
 
-      await activateContactChange(
+      const activation = await activateContactChange(
         { prisma: fastify.prisma, notifications: fastify.notificationService },
-        { channel: 'phone', holder: user, value: user.pendingPhoneNumber, proof: verdict.proof, language: recipientLanguage(user, 'fr') }
+        { channel: 'phone', holder: user, value: user.pendingPhoneNumber, storedSecret: user.pendingPhoneVerificationCode, proof: verdict.proof, language: recipientLanguage(user, 'fr') }
       );
+      if (activation.kind !== 'activated') return sendContactRequestRefusal(reply, 'phone', activation.kind);
 
       await oublierEssais(userId);
 

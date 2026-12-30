@@ -24,7 +24,7 @@ import {
   verifierPlafondValeurCible,
 } from './contact-change';
 import { currentSessionOf } from '../../services/auth/current-session';
-import { activateContactChange } from '../../services/auth/contact-change-activation';
+import { activateContactChange, renewContactRequest, sendContactRequestRefusal, type ContactActivation } from '../../services/auth/contact-change-activation';
 import {
   CONTACT_HOLDER_SELECT,
   admitContactReplacement,
@@ -342,7 +342,7 @@ export async function verifyContactChange(fastify: FastifyInstance) {
       });
       const language = recipientLanguage(user, 'fr');
       const deps = { prisma: fastify.prisma, notifications: fastify.notificationService };
-      let updatedUser: Awaited<ReturnType<typeof activateContactChange>>;
+      let activation: ContactActivation;
 
       if (channel === 'email') {
         if (!user.pendingEmail || !user.pendingEmailVerificationToken) {
@@ -370,8 +370,7 @@ export async function verifyContactChange(fastify: FastifyInstance) {
         if (verdict.kind !== 'admitted') {
           return sendContactReplacementRefusal(reply, verdict, { channel, language });
         }
-        updatedUser = await activateContactChange(deps, { channel, holder: user, value: user.pendingEmail, proof: verdict.proof, language });
-        logger.info(`[CONTACT_CHANGE] Email changed successfully for user ${userId}`);
+        activation = await activateContactChange(deps, { channel, holder: user, value: user.pendingEmail, storedSecret: user.pendingEmailVerificationToken, proof: verdict.proof, language });
       } else {
         if (!user.pendingPhoneNumber || !user.pendingPhoneVerificationCode) {
           return sendBadRequest(reply, 'No pending phone change');
@@ -402,10 +401,12 @@ export async function verifyContactChange(fastify: FastifyInstance) {
         if (verdict.kind !== 'admitted') {
           return sendContactReplacementRefusal(reply, verdict, { channel, language });
         }
-        updatedUser = await activateContactChange(deps, { channel, holder: user, value: user.pendingPhoneNumber, proof: verdict.proof, language });
-        await oublierEssais(userId);
-        logger.info(`[CONTACT_CHANGE] Phone changed successfully for user ${userId}`);
+        activation = await activateContactChange(deps, { channel, holder: user, value: user.pendingPhoneNumber, storedSecret: user.pendingPhoneVerificationCode, proof: verdict.proof, language });
+        if (activation.kind === 'activated') await oublierEssais(userId);
       }
+      if (activation.kind !== 'activated') return sendContactRequestRefusal(reply, channel, activation.kind);
+      const updatedUser = activation.user;
+      logger.info(`[CONTACT_CHANGE] ${channel} changed successfully for user ${userId}`);
 
       // La MATRICE, jamais une copie (#4152) — même garde que `profile.ts`.
       const permissions = servedUserPermissions(updatedUser.role as UserRoleEnum);
@@ -504,13 +505,12 @@ export async function resendContactChangeVerification(fastify: FastifyInstance) 
         const { raw: verificationToken, hash: verificationTokenHash } = generateVerificationToken();
         const tokenExpiryHours = 24;
         const verificationExpiry = new Date(Date.now() + tokenExpiryHours * 60 * 60 * 1000);
-        await fastify.prisma.user.update({
-          where: { id: userId },
-          data: {
-            pendingEmailVerificationToken: markPendingSecret(readPendingSecret(user.pendingEmailVerificationToken).proof, verificationTokenHash),
-            pendingEmailVerificationExpiry: verificationExpiry,
-          }
-        });
+        const renewed = await renewContactRequest(
+          fastify.prisma,
+          { channel, userId, value: user.pendingEmail, storedSecret: user.pendingEmailVerificationToken },
+          { secret: markPendingSecret(readPendingSecret(user.pendingEmailVerificationToken).proof, verificationTokenHash), expiresAt: verificationExpiry },
+        );
+        if (!renewed) return sendContactRequestRefusal(reply, channel, 'request-gone');
         await cacheStore.set(rateLimitKey, Date.now().toString(), 60);
 
         const { EmailService } = await import('../../services/EmailService');
@@ -543,13 +543,12 @@ export async function resendContactChangeVerification(fastify: FastifyInstance) 
       const code = generatePhoneCode();
       const hashedCode = hashToken(code);
       const codeExpiry = new Date(Date.now() + 10 * 60 * 1000);
-      await fastify.prisma.user.update({
-        where: { id: userId },
-        data: {
-          pendingPhoneVerificationCode: markPendingSecret(readPendingSecret(user.pendingPhoneVerificationCode).proof, hashedCode),
-          pendingPhoneVerificationExpiry: codeExpiry,
-        }
-      });
+      const renewed = await renewContactRequest(
+        fastify.prisma,
+        { channel, userId, value: user.pendingPhoneNumber, storedSecret: user.pendingPhoneVerificationCode },
+        { secret: markPendingSecret(readPendingSecret(user.pendingPhoneVerificationCode).proof, hashedCode), expiresAt: codeExpiry },
+      );
+      if (!renewed) return sendContactRequestRefusal(reply, channel, 'request-gone');
       await cacheStore.set(rateLimitKey, Date.now().toString(), 60);
 
       const smsResult = await smsService.sendVerificationCode(user.pendingPhoneNumber, code);

@@ -83,7 +83,7 @@ function makePrisma(row: MongoDocument) {
         return { count: 1 };
       }),
     },
-    securityEvent: { create: jest.fn(async () => ({ id: 'ev-1' })) },
+    securityEvent: { create: jest.fn(async () => ({ id: 'ev-1' })), findFirst: async () => null },
   } as any;
 }
 

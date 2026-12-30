@@ -41,6 +41,8 @@ jest.mock('../../../../services/CacheStore', () => ({
   getCacheStore: jest.fn(() => ({
     get: jest.fn().mockResolvedValue(null),
     set: jest.fn().mockResolvedValue(undefined),
+    setnxStrict: async () => true,
+    delIfStrict: async () => undefined,
   })),
 }));
 
@@ -61,7 +63,7 @@ function makePrisma(overrides: Record<string, any> = {}) {
       findFirst: jest.fn<any>().mockResolvedValue(null),
       update: jest.fn<any>().mockResolvedValue({}),
     },
-    securityEvent: { create: jest.fn<any>().mockResolvedValue({}) },
+    securityEvent: { create: jest.fn<any>().mockResolvedValue({}), findFirst: jest.fn<any>().mockResolvedValue(null) },
     passwordResetToken: {
       updateMany: jest.fn<any>().mockResolvedValue({ count: 0 }),
     },

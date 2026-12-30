@@ -116,7 +116,7 @@ const prisma = {
     count: async () => 0,
     create: async () => ({ id: 'reset-1' })
   },
-  securityEvent: { create: async () => ({}) }
+  securityEvent: { create: async () => ({}), findFirst: async () => null }
 };
 
 const construire = async () => {

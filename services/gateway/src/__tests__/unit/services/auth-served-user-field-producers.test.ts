@@ -255,7 +255,7 @@ const magasin = (graine: Ligne) => {
         return { count: 1 };
       })
     },
-    securityEvent: { create: jest.fn(async () => ({ id: 'sec-1' })) },
+    securityEvent: { create: jest.fn(async () => ({ id: 'sec-1' })), findFirst: async () => null },
     userSession: { findFirst: jest.fn(async () => null), update: jest.fn(async () => ({})) }
   } as never;
 };

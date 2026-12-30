@@ -23,6 +23,8 @@ jest.mock('../../../../services/CacheStore', () => ({
     get: async (k: string) => memoire.get(k) ?? null,
     set: async (k: string, v: string) => { memoire.set(k, v); },
     del: async (k: string) => { memoire.delete(k); },
+    setnxStrict: async () => true,
+    delIfStrict: async () => undefined,
   })),
 }));
 
@@ -60,7 +62,7 @@ async function confirmer(url: string, payload: Record<string, string>) {
       findFirst: jest.fn<any>().mockResolvedValue(null),
       update: jest.fn<any>().mockResolvedValue(EN_ATTENTE),
     },
-    securityEvent: { create: jest.fn<any>().mockResolvedValue({}) },
+    securityEvent: { create: jest.fn<any>().mockResolvedValue({}), findFirst: jest.fn<any>().mockResolvedValue(null) },
     passwordResetToken: { updateMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
   };
   prisma.$transaction = jest.fn<any>((cb: (tx: unknown) => unknown) => cb(prisma));
