@@ -8,7 +8,7 @@ import MeeshySDK
 /// `CacheCoordinator.warmedImage(for:)` regarde d'abord le NSCache, puis —
 /// s'il manque — le DISQUE : `cachedFileURL` fait un `lstat` via
 /// `URL.appendingPathComponent` et `attributesOfItem(atPath:)`. Les quatre
-/// composants d'image de `CachedAsyncImage.swift` l'appellent depuis leur
+/// composants d'image de `CachedAsyncImage.swift` et `ProgressiveCachedImage.swift` l'appellent depuis leur
 /// `init` et depuis leurs `onChange`, c'est-à-dire à CHAQUE évaluation du
 /// `body` de leur hôte.
 ///
@@ -27,7 +27,7 @@ import MeeshySDK
 /// couverture, où le symptôme avait été VU ; l'avatar du même rail, qui fait la
 /// même sonde, n'a rien reçu. La règle n'est pas « la couverture ne sonde pas »
 /// mais « rien ne sonde le disque dans un `body` ». Les dix appels de
-/// `CachedAsyncImage.swift` passent donc par ici, et une garde de source refuse
+/// `CachedAsyncImage.swift` et `ProgressiveCachedImage.swift` passent donc par ici, et une garde de source refuse
 /// qu'on appelle `CacheCoordinator.warmedImage` directement — une image neuve
 /// est couverte parce qu'elle passe par la porte, pas parce qu'on a pensé à
 /// elle.

@@ -18,6 +18,7 @@ final class CompletionSweepSourceGuardTests: XCTestCase {
     private static let sinkFree: [String] = [
         "MeeshySDK/Cache/CacheCoordinator+PostEngagement.swift",
         "MeeshySDK/Services/UserPreferencesManager.swift",
+        "MeeshySDK/Services/UserPreferencesManager+RemoteSync.swift",
     ]
 
     private static let mediaSessionAllowed = "public nonisolated(unsafe) let events = PassthroughSubject<Event, Never>()"

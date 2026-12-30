@@ -45,7 +45,9 @@ final class WindowMetricsSourceGuardTests: XCTestCase {
     }
 
     func test_cachedAsyncImage_derivesEveryDecodeBudgetFromDecodeBudget() throws {
-        let code = try Self.sourceWithoutComments("Sources/MeeshyUI/Primitives/CachedAsyncImage.swift")
+        let code = try ["CachedAsyncImage", "ProgressiveCachedImage"]
+            .map { try Self.sourceWithoutComments("Sources/MeeshyUI/Primitives/\($0).swift") }
+            .joined(separator: "\n")
         XCTAssertFalse(code.contains("UIScreen"))
         XCTAssertFalse(code.contains("func pixelSize("))
     }
