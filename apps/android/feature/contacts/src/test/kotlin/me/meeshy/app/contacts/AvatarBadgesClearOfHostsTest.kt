@@ -11,11 +11,14 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
+import kotlin.math.abs
+import kotlin.math.sqrt
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import me.meeshy.app.contacts.circles.LocationMapRailEntry
@@ -23,6 +26,9 @@ import me.meeshy.app.contacts.circles.LocationMapRailHandle
 import me.meeshy.app.contacts.circles.LocationMotionBadgeTestTag
 import me.meeshy.app.contacts.circles.MapPeopleRail
 import me.meeshy.app.contacts.circles.MapRailHandle
+import me.meeshy.app.contacts.circles.OwnMapFace
+import me.meeshy.app.contacts.circles.OwnPin
+import me.meeshy.app.contacts.circles.OwnPinBattery
 import me.meeshy.app.contacts.circles.PeopleSpokenInputs
 import me.meeshy.app.contacts.circles.PinFace
 import me.meeshy.app.contacts.circles.RailActions
@@ -37,6 +43,7 @@ import me.meeshy.sdk.model.avatar.AvatarCircleLevels
 import me.meeshy.sdk.model.avatar.AvatarContext
 import me.meeshy.sdk.model.friend.ConnectAction
 import me.meeshy.sdk.model.friend.FriendSuggestion
+import me.meeshy.sdk.model.battery.BatteryReading
 import me.meeshy.sdk.model.location.GeoPoint
 import me.meeshy.sdk.model.relation.RelationLevel
 import me.meeshy.sdk.model.relation.SharedLocationEndedPin
@@ -53,6 +60,7 @@ import me.meeshy.ui.component.avatar.LocalAvatarCircleStore
 import me.meeshy.ui.component.avatar.LocalSocialChrome
 import me.meeshy.ui.component.avatar.SocialChromeEnvironment
 import me.meeshy.ui.component.kit.MeeshyMapPin
+import me.meeshy.ui.component.kit.MeeshyMapPinRecipe
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
@@ -208,9 +216,47 @@ class AvatarBadgesClearOfHostsTest {
         assertThat(moving.bottom.value).isAtMost(mood.top.value)
     }
 
+    private val me = OwnMapFace(userId = "me1", name = "Moi", avatarUrl = null, moodEmoji = "🔥", ring = served)
+
+    @Composable
+    private fun MyPin(face: OwnMapFace) =
+        OwnPin(face, OwnPinBattery.of(BatteryReading(42, charging = false, lowPower = false)), isLive = false, isSelected = false, onOpen = {})
+
+    @Test
+    fun `mon epingle porte mon contour, ma batterie descend sous mon humeur (#26878)`() {
+        show { MyPin(me) }
+
+        val mood = compose.onNodeWithText("🔥", useUnmergedTree = true)
+        mood.assertWhole()
+        val face = MeeshyMapPinRecipe.faceDp(isSelected = false)
+        val pin = compose.onNodeWithContentDescription("My position", substring = true).getUnclippedBoundsInRoot()
+        val glyph = mood.getUnclippedBoundsInRoot()
+        val badge = AvatarBadgeLayout(face).mood
+        val fromFace = abs((glyph.left + glyph.right).value - (pin.left + pin.right).value) / 2f * sqrt(2f)
+        assertThat(fromFace).isAtLeast(face / 2f + badge.width / 2f - 0.5f)
+
+        val battery = compose.onNodeWithContentDescription("My battery", substring = true, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertThat(battery.top.value - BATTERY_INSET).isAtLeast((glyph.top + glyph.bottom).value / 2f + badge.height / 2f - 0.5f)
+    }
+
+    @Test
+    fun `sans contour, ma batterie garde sa place`() {
+        show { MyPin(me.copy(ring = null)) }
+
+        val battery = compose.onNodeWithContentDescription("My battery", substring = true, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val pin = compose.onNodeWithContentDescription("My position", substring = true).getUnclippedBoundsInRoot()
+        assertThat((battery.bottom - pin.bottom).value).isWithin(0.5f).of(BATTERY_DROP - BATTERY_INSET)
+    }
+
     @Test
     fun `l'age d'une epingle descend sous les badges d'un contour, et ne bouge pas sans lui`() {
         assertThat(pinStampDrop(null, 42.dp)).isEqualTo(pinStampDrop(null, 50.dp))
         assertThat(pinStampDrop(ring, 42.dp).value).isGreaterThan(pinStampDrop(null, 42.dp).value)
+    }
+
+    private companion object {
+        /** La batterie descend de 22 dp sous l'épingle ; sa voix se lit à l'intérieur de son retrait vertical de 2 dp. */
+        const val BATTERY_DROP = 22f
+        const val BATTERY_INSET = 2f
     }
 }

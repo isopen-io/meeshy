@@ -55,6 +55,7 @@ import me.meeshy.sdk.model.relation.SharedLocationPin
 import me.meeshy.ui.component.avatar.avatarFade
 import me.meeshy.ui.component.avatar.avatarRimBehind
 import me.meeshy.ui.component.kit.MeeshyGlass
+import me.meeshy.ui.component.kit.MeeshyGlassBackplate
 import me.meeshy.ui.component.kit.MeeshyGlassButton
 import me.meeshy.ui.component.kit.MeeshyGlassButtonKind
 import me.meeshy.ui.component.kit.MeeshyGlassButtonRecipe
@@ -338,7 +339,7 @@ internal fun MapPeopleRail(
     val finished = ended.associateBy { it.userId }
     val railLabel = stringResource(R.string.map_rail_label)
     val maxHeight = (RAIL_CELL + 6.dp) * RAIL_VISIBLE_ENTRIES + 16.dp
-    RailGlass(modifier.semantics { contentDescription = railLabel }) {
+    MeeshyGlassBackplate(modifier.semantics { contentDescription = railLabel }, shape = CircleShape) {
         LazyColumn(
             Modifier.heightIn(max = maxHeight),
             contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp),
@@ -372,17 +373,6 @@ internal fun MapPeopleRail(
     }
 }
 
-/**
- * Le verre du rail et de sa poignée, posé DERRIÈRE leur contenu : une surface de verre découpe ce qu'elle contient, et les
- * badges d'un avatar débordent sa cellule (#20532).
- */
-@Composable
-private fun RailGlass(modifier: Modifier, press: MutableInteractionSource? = null, content: @Composable () -> Unit) {
-    Box(modifier) {
-        MeeshyGlass(Modifier.matchParentSize(), shape = CircleShape, interactionSource = press) {}
-        content()
-    }
-}
 
 /** LA POIGNÉE DU RAIL (vue P1), côté publications : le premier avatar et « +N » ; la toucher repasse côté amis. */
 @Composable
@@ -395,7 +385,7 @@ internal fun MapRailHandle(
     val label = stringResource(R.string.map_rail_handle)
     val lead = handle.leadId?.let { id -> pins.firstOrNull { it.userId == id } }
     val press = remember { MutableInteractionSource() }
-    RailGlass(modifier, press) {
+    MeeshyGlassBackplate(modifier, shape = CircleShape, interactionSource = press) {
         Column(
             Modifier
                 .heightIn(min = TAP_TARGET)

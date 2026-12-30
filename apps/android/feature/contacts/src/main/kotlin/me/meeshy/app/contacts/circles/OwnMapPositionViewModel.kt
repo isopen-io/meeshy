@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 import me.meeshy.sdk.battery.DeviceBatteryReader
 import me.meeshy.sdk.location.awaitFreshLocationFix
 import me.meeshy.sdk.model.MeeshyUser
+import me.meeshy.sdk.model.ServedProfileDecorItem
 import me.meeshy.sdk.model.StatusEntry
 import me.meeshy.sdk.model.battery.BatteryReading
 import me.meeshy.sdk.model.location.GeoPoint
@@ -32,8 +33,17 @@ enum class UnifiedMapNotice { LOCATION_REFUSED }
 /** Ce que « ma position » répond : demander l'accès (l'hôte lance la demande système), ou relever. */
 enum class OwnMapLocate { ASK_ACCESS, LOCATING }
 
-/** Mon visage sur la carte : l'avatar complet et mon humeur (celle de mon statut vivant ; `null`, aucune). */
-data class OwnMapFace(val userId: String, val name: String, val avatarUrl: String?, val moodEmoji: String?)
+/**
+ * Mon visage sur la carte : l'avatar complet, mon humeur (celle de mon statut vivant ; `null`, aucune) et mon contour équipé
+ * (#26878), lu de mon compte sur l'appareil : rien ne part, les autres gardent celui que mon profil leur sert déjà.
+ */
+data class OwnMapFace(
+    val userId: String,
+    val name: String,
+    val avatarUrl: String?,
+    val moodEmoji: String?,
+    val ring: ServedProfileDecorItem? = null,
+)
 
 /** Moi sur la carte : où l'appareil me place, si l'accès est refusé, mon visage, et le jeton du vol vers moi. */
 data class OwnMapPositionState(
@@ -89,7 +99,9 @@ class OwnMapPositionViewModel internal constructor(
         val mood = user?.let { OwnMood.of(served, it.id, clock()) }
         position.copy(
             moodEmoji = mood,
-            face = user?.let { OwnMapFace(it.id, it.displayName?.takeIf(String::isNotBlank) ?: it.username, it.avatar, mood) },
+            face = user?.let {
+                OwnMapFace(it.id, it.displayName?.takeIf(String::isNotBlank) ?: it.username, it.avatar, mood, it.servedDecor.avatarRing)
+            },
         )
     }.stateIn(viewModelScope, SharingStarted.Eagerly, OwnMapPositionState())
 
