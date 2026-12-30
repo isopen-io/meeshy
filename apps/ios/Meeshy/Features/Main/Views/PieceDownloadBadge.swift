@@ -69,3 +69,43 @@ private struct PieceDownloadHost: ViewModifier {
         downloader.startDocument(attachment: attachment, origin: .manual)
     }
 }
+
+// MARK: - ArrivingDocument — la fiche plein écran attend sa copie (#26860)
+
+/// La fiche d'un document montre l'avancée de SON téléchargement, le même que celui de la
+/// carte, puis lit la copie de l'appareil : le fichier ne se télécharge qu'une fois, et une
+/// coupure se reprend là où elle s'est arrêtée.
+struct ArrivingDocument: View {
+    let sheet: DocumentFullSheet
+
+    @StateObject private var downloader = AttachmentDownloader()
+    @State private var hasAsked = false
+
+    private var arrival: DocumentArrival? {
+        PieceDownloadLaw.documentArrival(
+            readsFromDevice: sheet.readsFromDevice,
+            isOnDevice: downloader.isCached || AttachmentDownloadCenter.isOnDevice(sheet.attachment),
+            hasAsked: hasAsked,
+            isDownloading: downloader.isDownloading,
+            bytes: PieceDownloadLaw.bytes(
+                downloaded: downloader.downloadedBytes,
+                total: downloader.totalBytes,
+                declaredSize: Int64(sheet.attachment.fileSize)
+            )
+        )
+    }
+
+    var body: some View {
+        sheet.awaiting(arrival, resume: ask)
+            .task(id: sheet.attachment.fileUrl) {
+                await downloader.checkCache(sheet.attachment)
+                ask()
+            }
+    }
+
+    private func ask() {
+        guard sheet.readsFromDevice else { return }
+        downloader.startDocument(attachment: sheet.attachment, origin: .manual)
+        hasAsked = true
+    }
+}
