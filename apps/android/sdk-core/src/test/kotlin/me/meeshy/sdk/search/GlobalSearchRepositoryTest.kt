@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.model.ApiConversation
@@ -262,6 +263,26 @@ class GlobalSearchRepositoryTest {
 
         assertThat(emissions.first().messages.items.map { it.message.id }).containsExactly("l-open")
         assertThat(emissions.last().messages.items.map { it.message.id }).containsExactly("m-open", "l-open")
+    }
+
+    @Test
+    fun `a chat kept in the Kernel lets none of its messages appear either`() = runTest {
+        val locks = InMemoryConversationLockStore(MutableStateFlow(true)).apply {
+            setMasterPin("123456")
+            setLock("c-kept", "1234")
+            check(moveToKernel("c-kept"))
+        }
+        val local = FakeLocal(messages = listOf(hit("l-kept", conversationId = "c-kept"), hit("l-open", conversationId = "c-open")))
+
+        val remote = Remote().apply {
+            serving()
+            servingUnified(GlobalMessageSearchHit(id = "m-kept", conversationId = "c-kept", content = "Bonjour"))
+        }
+
+        val emissions = repository(remote, local, locks = locks).search("bonjour").toList()
+
+        assertThat(emissions.map { snapshot -> snapshot.messages.items.map { it.message.id } }.distinct())
+            .containsExactly(listOf("l-open"))
     }
 
     @Test

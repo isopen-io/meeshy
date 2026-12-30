@@ -29,6 +29,9 @@ import me.meeshy.sdk.conversation.MessageRepository
 import me.meeshy.sdk.friend.BlockCache
 import me.meeshy.sdk.friend.BlockedListRepository
 import me.meeshy.sdk.friend.FriendListRepository
+import me.meeshy.sdk.lock.ConversationLockStore
+import me.meeshy.sdk.lock.InMemoryConversationLockStore
+import me.meeshy.sdk.lock.nameableUnder
 import me.meeshy.sdk.media.MediaUploadItem
 import me.meeshy.sdk.media.MediaUploadQueue
 import me.meeshy.sdk.media.PendingMediaPreviewing
@@ -110,6 +113,8 @@ internal class ShareSheetViewModel @Inject constructor(
     private val trackedLinks: PostShareLinkService,
     private val previews: PendingMediaPreviewing = PendingMediaPreviewing.None,
     private val durable: ShareDurableSending = ShareDurableSending.None,
+    /** #26785 — un chat rangé dans le Kernel n'est nommé ici sous aucune forme. */
+    private val locks: ConversationLockStore = InMemoryConversationLockStore(),
 ) : ViewModel() {
 
     private val effectChannel = Channel<ShareSheetEffect>(Channel.BUFFERED)
@@ -278,7 +283,7 @@ internal class ShareSheetViewModel @Inject constructor(
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             launch { loadPeople() }
-            conversationRepository.conversationsStream().collect { result ->
+            conversationRepository.conversationsStream().nameableUnder(locks).collect { result ->
                 val loaded = result.valueOrNull
                 conversations = loaded ?: conversations
                 _state.update { it.copy(isLoading = loaded == null && conversations.isEmpty()) }

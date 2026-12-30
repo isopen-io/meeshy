@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import kotlinx.serialization.json.Json
 import me.meeshy.sdk.model.StarredMessage
+import me.meeshy.sdk.model.lock.ConversationShelter
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -82,6 +83,17 @@ class SharedPrefsStarredMessagesStoreTest {
         store.removeConversation("c1")
 
         assertThat(newStore().starred.value.ids).containsExactly("m2")
+    }
+
+    @Test
+    fun clearing_what_is_on_screen_keeps_the_stars_of_a_protected_chat() {
+        val store = newStore()
+        store.toggle(snapshot("m1", conversationId = "coded"))
+        store.toggle(snapshot("m2", conversationId = "c2"))
+
+        store.clearShown(ConversationShelter(protectedIds = setOf("coded")))
+
+        assertThat(newStore().starred.value.ids).containsExactly("m1")
     }
 
     @Test

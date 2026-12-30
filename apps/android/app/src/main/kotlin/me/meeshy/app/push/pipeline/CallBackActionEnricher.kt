@@ -10,6 +10,7 @@ import me.meeshy.app.R
 import me.meeshy.app.push.LaunchIntentProof
 import me.meeshy.app.push.MissedCallBackIntent
 import me.meeshy.sdk.lock.ConversationLockStore
+import me.meeshy.sdk.lock.sealsContentOf
 import me.meeshy.sdk.model.push.PushCallBack
 import me.meeshy.sdk.model.push.PushNotificationActions
 import me.meeshy.sdk.net.TokenStore
@@ -18,7 +19,8 @@ import javax.inject.Inject
 
 /**
  * ACTIONS : « Rappeler » sur la notification d'un appel manqué (#12273), comme la catégorie `MEESHY_CALL_MISSED` d'iOS.
- * Elle ouvre l'application (un appel ne se compose jamais en arrière-plan). La décision est
+ * Elle ouvre l'application (un appel ne se compose jamais en arrière-plan). Jamais pour un chat à code (#26800) : elle dirait
+ * qui se cache derrière la bannière neutre, en faisant sonner la personne. La décision est
  * [PushNotificationActions.offer], pure et testée.
  */
 class CallBackActionEnricher @Inject constructor(
@@ -32,7 +34,7 @@ class CallBackActionEnricher @Inject constructor(
 
     override suspend fun enrich(builder: NotificationCompat.Builder, request: EnrichmentRequest) {
         val payload = request.push.payload
-        val locked = payload.conversationId?.let(lockStore::isLocked) ?: false
+        val locked = payload.conversationId?.let(lockStore::sealsContentOf) ?: false
         val callBack = PushNotificationActions.offer(payload, conversationLocked = locked).callBack ?: return
         builder.addAction(
             NotificationCompat.Action.Builder(

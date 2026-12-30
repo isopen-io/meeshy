@@ -85,6 +85,7 @@ fun NotificationsScreen(
     toasts: NotificationFeedbackToasts = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val silence by viewModel.silence.collectAsStateWithLifecycle()
     val haptics = rememberMeeshyHaptics()
     val context = LocalContext.current
     val openConversation by rememberUpdatedState(onOpenConversation)
@@ -189,6 +190,7 @@ fun NotificationsScreen(
         ) {
             NotificationPanes(
                 state = state,
+                silence = silence,
                 listState = listState,
                 onOpen = onOpen,
                 onMarkRead = onMarkRead,
@@ -228,6 +230,7 @@ internal fun NotificationsFrame(
 @Composable
 private fun NotificationPanes(
     state: NotificationsUiState,
+    silence: NotificationSilence,
     onOpen: (ApiNotification) -> Unit,
     onMarkRead: (ApiNotification) -> Unit,
     onDelete: (ApiNotification) -> Unit,
@@ -273,6 +276,7 @@ private fun NotificationPanes(
                         isFriend = notification.actor?.id in state.friendIds,
                         isConnectRequested = notification.actor?.id in state.connectRequestedIds,
                         isWriteInFlight = notification.actor?.id in state.writeInFlightIds,
+                        isProtected = remember(notification.context?.conversationId, silence) { silence.covers(notification) },
                         onOpen = onOpen,
                         onMarkRead = onMarkRead,
                         onDelete = onDelete,

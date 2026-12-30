@@ -67,4 +67,33 @@ class CallFrameTextsResolverTest {
         assertThat(resolver(null).headerNames("g1", "Maillage").groupName).isEqualTo("Maillage")
         assertThat(resolver(null).headerNames(null, null)).isEqualTo(CallHeaderNames(null, null))
     }
+
+    @Test
+    fun `un groupe range dans le Kernel sort sans son nom ni sa couleur, dans l en-tete comme sur les photos`() = runTest {
+        val names = callNames(kernelLocks())
+        val group = ApiConversation(
+            id = "ranged", type = "group", title = "Équipe",
+            userPreferences = listOf(ApiConversationPreferences(customName = "Les copains")),
+        )
+        val resolver = CallFrameTextsResolver({ group.takeIf { g -> g.id == it } }, { day }, { Locale.FRANCE }, names)
+        assertThat(resolver.headerNames("ranged", "Équipe").groupName).isEqualTo(NEUTRAL)
+        val texts = resolver.texts(CallFrameCallContext("ranged", knownGroupTitle = "Équipe", isGroupCall = true))
+        assertThat(texts.groupName).isEqualTo(NEUTRAL)
+        assertThat(texts.accentHex).isNull()
+
+        val uncached = CallFrameTextsResolver({ null }, { day }, { Locale.FRANCE }, names)
+        val context = CallFrameCallContext("ranged", knownGroupTitle = "Équipe", isGroupCall = true)
+        assertThat(uncached.texts(context).groupName).isEqualTo(NEUTRAL)
+        assertThat(uncached.headerNames("ranged", "Équipe").groupName).isEqualTo(NEUTRAL)
+    }
+
+    @Test
+    fun `un tete-a-tete range garde le nom de la personne a qui l on parle`() = runTest {
+        val direct = ApiConversation(
+            id = "ranged", type = "direct", title = "Awa Diallo",
+            userPreferences = listOf(ApiConversationPreferences(customName = "Maman")),
+        )
+        val resolver = CallFrameTextsResolver({ direct }, { day }, { Locale.FRANCE }, callNames(kernelLocks()))
+        assertThat(resolver.headerNames("ranged", null).givenName).isEqualTo("Maman")
+    }
 }

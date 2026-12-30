@@ -47,6 +47,8 @@ import me.meeshy.app.navigation.VisitorLinkGate
 import me.meeshy.sdk.battery.BatteryAskGateway
 import me.meeshy.sdk.auth.AuthRepository
 import me.meeshy.sdk.auth.LoginHandoffs
+import me.meeshy.sdk.lock.ConversationLockStore
+import me.meeshy.sdk.lock.sealsContentOf
 import me.meeshy.sdk.model.auth.LoginAccountIntent
 import me.meeshy.sdk.model.push.PushAccountRoute
 import me.meeshy.app.navigation.WarmDeepLink
@@ -57,7 +59,7 @@ import me.meeshy.app.push.OtherAccountPushTap
 import me.meeshy.app.push.PendingTapAdoption
 import me.meeshy.app.push.PushTapConsumer
 import me.meeshy.app.push.PushTapExtras
-import me.meeshy.app.shortcuts.DynamicShortcutsPublisher
+import me.meeshy.app.shortcuts.LauncherShortcuts
 import me.meeshy.app.theme.LanguageViewModel
 import me.meeshy.app.theme.MeeshyRootTheme
 import me.meeshy.app.theme.ThemeViewModel
@@ -98,7 +100,6 @@ import me.meeshy.sdk.phonecall.PhoneCallStore
 import me.meeshy.sdk.phonereachability.PhoneReachabilityConsentLedger
 import me.meeshy.sdk.phonereachability.PhoneReachabilitySettingsGateway
 import me.meeshy.sdk.phonereachability.PhoneReachabilityStore
-import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.model.SystemBarsAppearance
 import me.meeshy.sdk.model.call.CallLinkRequest
 import me.meeshy.sdk.model.call.CallPictureInPicturePolicy
@@ -187,10 +188,13 @@ class MainActivity : ComponentActivity() {
 
     /** Source des raccourcis dynamiques du lanceur (voir [onResume]). */
     @Inject
-    lateinit var conversationRepository: ConversationRepository
+    lateinit var launcherShortcuts: LauncherShortcuts
 
     @Inject
     lateinit var sessionRepository: SessionRepository
+
+    @Inject
+    lateinit var conversationLocks: ConversationLockStore
 
     /** La carte de présence unique de la session : [LocalPresenceStore] la fournit aux avatars. */
     @Inject
@@ -615,7 +619,8 @@ class MainActivity : ComponentActivity() {
      */
     private fun dialMissedCall(request: MissedCallBackRequest): String? {
         NotificationManagerCompat.from(this).cancel(request.bannerId)
-        val launch = request.launch(getString(R.string.push_someone), authRepository.activeUserId) ?: return null
+        val isProtected = conversationLocks.sealsContentOf(request.conversationId)
+        val launch = request.launch(getString(R.string.push_someone), authRepository.activeUserId, isProtected) ?: return null
         pendingTapNotificationId = launch.consumedNotificationId
         return launch.route
     }
@@ -731,13 +736,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         callPictureInPicture.releaseInAppLaunch()
         videoPictureInPicture.onActivityResumed()
-        lifecycleScope.launch {
-            DynamicShortcutsPublisher.publish(
-                context = this@MainActivity,
-                conversations = conversationRepository.recentCachedConversations(),
-                currentUserId = sessionRepository.currentUserId,
-            )
-        }
+        lifecycleScope.launch { launcherShortcuts.publish() }
     }
 }
 

@@ -7,6 +7,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import me.meeshy.sdk.lock.InMemoryConversationLockStore
 import me.meeshy.sdk.model.ongoing.VoiceRecordingActivityLaw
 import me.meeshy.sdk.model.ongoing.VoiceRecordingSnapshot
 import org.junit.Test
@@ -66,6 +67,28 @@ class VoiceRecordingOngoingControllerTest {
         assertThat(shown.map { it.level }).containsExactly(0, 4).inOrder()
     }
 
+    /** #26800 — le chat à code n'est pas nommé par la notification de la prise, et un code posé au milieu d'elle s'applique. */
+    @Test
+    fun `the take of a chat with a code never names it, even when the code comes during the take`() = runTest {
+        val locks = InMemoryConversationLockStore().apply { setMasterPin("123456"); setLock("c1", "1234") }
+        val bridge = VoiceRecordingActivityBridge()
+        val titles = mutableListOf<String>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { bridge.take.titleUnder(locks) { "Protected" }.collect { titles += it } }
+        runCurrent()
+
+        bridge.updateTake("Famille", emptyList(), "c1")
+        runCurrent()
+        assertThat(titles.last()).isEqualTo("Protected")
+        assertThat(titles).doesNotContain("Famille")
+
+        bridge.updateTake("Travail", emptyList(), "c2")
+        runCurrent()
+        assertThat(titles.last()).isEqualTo("Travail")
+        locks.setLock("c2", "1234")
+        runCurrent()
+        assertThat(titles.last()).isEqualTo("Protected")
+    }
+
     @Test
     fun `a bridge relays the stop button and forgets the take when retired`() = runTest {
         val bridge = VoiceRecordingActivityBridge()
@@ -80,10 +103,10 @@ class VoiceRecordingOngoingControllerTest {
         assertThat(stops).hasSize(1)
 
         bridge.updateTake("Famille", listOf(0.5f))
-        assertThat(bridge.title.value).isEqualTo("Famille")
+        assertThat(bridge.take.value).isEqualTo(VoiceTake("Famille"))
         bridge.retire()
         assertThat(bridge.startedAt.value).isNull()
-        assertThat(bridge.title.value).isEmpty()
+        assertThat(bridge.take.value).isEqualTo(VoiceTake())
         assertThat(bridge.levels.value).isEmpty()
     }
 }

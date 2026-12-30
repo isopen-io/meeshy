@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import android.graphics.Bitmap
+import android.os.Parcelable
 import androidx.core.app.NotificationCompat
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
@@ -13,8 +14,11 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import me.meeshy.app.R
+import me.meeshy.app.push.ConversationBannerExtra
 import me.meeshy.app.push.IncomingPush
 import me.meeshy.app.push.LaunchIntentProof
+import me.meeshy.app.push.PushActionProvider
+import me.meeshy.app.push.PushBannerDecorator
 import me.meeshy.app.push.PushTapExtras
 import me.meeshy.app.push.enrich.RichMediaEnricher
 import me.meeshy.app.push.media.PushMediaFetcher
@@ -26,6 +30,7 @@ import me.meeshy.sdk.net.InMemoryTokenStore
 import me.meeshy.sdk.notification.ActiveConversationStore
 import me.meeshy.sdk.notification.InMemoryNotificationPreferencesStore
 import me.meeshy.sdk.session.SessionRepository
+import me.meeshy.ui.R as UiR
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -36,7 +41,8 @@ import java.io.File
 
 /**
  * Le verrou PIN protège le CONTENU de la bannière (miroir de la NSE iOS, `NSEAttachmentPolicy.sealingLockedConversation`) :
- * une conversation verrouillée affiche un libellé localisé, jamais le texte, la photo, l'avatar ni une action.
+ * une conversation verrouillée affiche un titre neutre et un libellé localisé, jamais qui écrit, dans quel groupe (#26800),
+ * le texte, la photo, l'avatar ni une action.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
@@ -70,6 +76,17 @@ class LockedConversationBannerTest {
         ids.forEach { store.setLock(it, "1234") }
     }
 
+    /** Ce qu'un lot peut ajouter à toute bannière : son bouton, et les mots de sa charge. */
+    private val anyAction = object : PushActionProvider {
+        override fun actions(push: IncomingPush) = listOf(NotificationCompat.Action.Builder(0, "Ouvrir", null).build())
+    }
+
+    private val namingDecorator = object : PushBannerDecorator {
+        override fun decorate(builder: NotificationCompat.Builder, push: IncomingPush) {
+            builder.setSubText(push.payload.senderDisplayName ?: "Bob")
+        }
+    }
+
     private fun pipeline(locks: ConversationLockStore, appInForeground: Boolean = false) = PushNotificationPipeline(
         context = context,
         preferencesStore = InMemoryNotificationPreferencesStore(),
@@ -85,6 +102,7 @@ class LockedConversationBannerTest {
             BigTextEnricher(),
             RichMediaEnricher(context, fetcher),
             MessageActionsEnricher(context, session, LaunchIntentProof(context), InMemoryTokenStore(), locks),
+            BannerAccentEnricher(decorators = setOf(namingDecorator), actionProviders = setOf(anyAction)),
         ),
         summaryNotifier = PushSummaryNotifier(context),
         lockStore = locks,
@@ -135,6 +153,78 @@ class LockedConversationBannerTest {
         assertThat(banner.actions).isNull()
         assertThat(banner.extras.containsKey(NotificationCompat.EXTRA_PICTURE)).isFalse()
         coVerify(exactly = 0) { fetcher.fetch(any(), any(), any(), any(), any()) }
+    }
+
+    private val group = arrayOf(
+        "conversationTitle" to "Famille", "conversationType" to "group", "senderUsername" to "bob75", "senderAvatar" to avatar,
+    )
+
+    private fun assertUnnamed(banner: Notification) {
+        val said = shownText(banner) + listOfNotNull(
+            banner.extras.getCharSequence(NotificationCompat.EXTRA_CONVERSATION_TITLE)?.toString(),
+            banner.tickerText?.toString(),
+        )
+        assertThat(said.filter { "bob" in it.lowercase() || "Famille" in it }).isEmpty()
+        assertThat(banner.extras.getCharSequence(NotificationCompat.EXTRA_TITLE).toString())
+            .isEqualTo(context.getString(UiR.string.conversation_protected_name))
+        assertThat(NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(banner)).isNull()
+        assertThat(banner.shortcutId).isNull()
+        assertThat(banner.extras.getBoolean(ConversationBannerExtra.SEALED_KEY)).isTrue()
+        assertThat(banner.extras.getParcelableArrayList<Parcelable>(Notification.EXTRA_PEOPLE_LIST).orEmpty()).isEmpty()
+        assertThat(banner.getLargeIcon()).isNull()
+        assertThat(banner.actions).isNull()
+    }
+
+    /** Message, réaction, mention, appel manqué, arrivée d'un membre : tout ce qui parle d'un chat à code (#26800). */
+    @Test
+    fun `une banniere d un chat a code ne dit ni qui ni dans quel groupe, quel que soit son type`() = runTest {
+        listOf("new_message", "message_reply", "user_mentioned", "message_reaction", "voicemail", "missed_call", "member_joined").forEach { type ->
+            manager.cancelAll()
+            pipeline(lockedStore("c1")).renderNow(message("c1", "n-$type", "type" to type, *group))
+
+            assertUnnamed(child())
+        }
+    }
+
+    @Test
+    fun `un code illisible tait le nom comme un code pose`() = runTest {
+        val unreadable = EncryptedConversationLockStore(InMemorySecureStore(allUnreadable = true))
+
+        pipeline(unreadable).renderNow(message("c1", "n1", *group))
+
+        assertUnnamed(child())
+    }
+
+    @Test
+    fun `une banniere d avant le code ne laisse pas son nom a la suivante`() = runTest {
+        val locks = InMemoryConversationLockStore()
+        val pipeline = pipeline(locks)
+        pipeline.renderNow(message("c1", "n1", *group))
+        locks.setLock("c1", "1234")
+
+        pipeline.renderNow(message("c1", "n2", *group))
+
+        assertUnnamed(child())
+    }
+
+    @Test
+    fun `un code pose pendant que la banniere se compose ne la laisse pas paraitre`() = runTest {
+        val locks = InMemoryConversationLockStore()
+        coEvery { fetcher.fetch(any(), any(), any(), any(), any()) } answers {
+            locks.setLock("c1", "1234")
+            imageFile()
+        }
+
+        assertThat(pipeline(locks).renderNow(message("c1", "n1", *group))).isFalse()
+        assertThat(manager.activeNotifications).isEmpty()
+    }
+
+    @Test
+    fun `une banniere dit de quel chat elle parle, pour qu un code pose plus tard la retire`() = runTest {
+        pipeline(lockedStore()).renderNow(message("c1", "n1", "type" to "message_reaction"))
+
+        assertThat(child().extras.getString(ConversationBannerExtra.ABOUT_KEY)).isEqualTo("c1")
+        assertThat(child().extras.getBoolean(ConversationBannerExtra.SEALED_KEY)).isFalse()
     }
 
     @Test

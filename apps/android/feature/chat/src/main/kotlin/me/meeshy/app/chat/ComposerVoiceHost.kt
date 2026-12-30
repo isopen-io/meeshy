@@ -74,6 +74,7 @@ internal fun rememberComposerVoice(
     onPickFile: (file: File, fileName: String, mimeType: String?) -> Unit,
     newRecorder: (() -> AudioRecordingProviding)? = LocalComposerVoiceRecorder.current,
     conversationTitle: String = "",
+    conversationId: String? = null,
 ): ComposerVoiceHandle {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -107,7 +108,7 @@ internal fun rememberComposerVoice(
             if (live) {
                 haptics.light()
                 publishedTake.set(true)
-                recordingHost.updateTake(conversationTitle, emptyList())
+                recordingHost.updateTake(conversationTitle, emptyList(), conversationId)
                 recordingHost.publish(System.currentTimeMillis())
             }
         }
@@ -160,7 +161,7 @@ internal fun rememberComposerVoice(
             val before = recorder.session.elapsedSeconds
             recorder.tick(0.1)
             publish()
-            if (publishedTake.get()) recordingHost.updateTake(conversationTitle, recorder.session.levels.takeLast(LEVEL_WINDOW))
+            if (publishedTake.get()) recordingHost.updateTake(conversationTitle, recorder.session.levels.takeLast(LEVEL_WINDOW), conversationId)
             when (CaptureLimitLaw.onTick(before, recorder.session.elapsedSeconds, CaptureLimits.VOICE_RECORDING_MAX_SECONDS)) {
                 CaptureLimitTick.COUNTDOWN_ENTERED -> haptics.warning()
                 CaptureLimitTick.LIMIT_REACHED -> finishTake()

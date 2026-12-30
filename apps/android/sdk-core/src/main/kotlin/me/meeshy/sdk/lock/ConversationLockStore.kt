@@ -68,14 +68,15 @@ interface ConversationLockStore {
     fun forceRemoveMasterPin()
 
     /**
-     * Lecture de la PORTE DU ROUTEUR et de l'interface : fail-soft, un coffre perdu n'a plus aucun verrou (décision
-     * #19088 — la porte d'une app ouverte ne bloque pas une conversation sur un code que plus rien ne peut vérifier).
+     * Lecture de la PORTE DU ROUTEUR et de l'interface. Un coffre perdu en entier n'a plus aucun verrou (décision #19088 —
+     * la porte d'une app ouverte ne bloque pas une conversation sur un code que plus rien ne peut vérifier). Une seule
+     * entrée abîmée, elle, garde son chat fermé : « Déverrouiller tout », derrière le code PIN principal, la retire.
      */
     fun isLocked(conversationId: String): Boolean
 
     /**
-     * Lecture du SCELLÉ des pushs (miroir de `NSEConversationLock.locked || .unknown`, iOS) : un verrou qu'on ne peut
-     * pas lire compte comme posé. Lue seulement par [sealsContentOf].
+     * Lecture de ce qui paraît HORS de l'app ouverte (miroir de `NSEConversationLock.locked || .unknown`, iOS) : un
+     * verrou qu'on ne peut pas lire compte comme posé. Lue par [sealsContentOf] et [unprotected].
      */
     fun isLockedOrUnknown(conversationId: String): Boolean = isLocked(conversationId)
 

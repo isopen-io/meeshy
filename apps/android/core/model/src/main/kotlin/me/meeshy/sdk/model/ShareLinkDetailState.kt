@@ -1,5 +1,7 @@
 package me.meeshy.sdk.model
 
+import me.meeshy.sdk.model.lock.ConversationShelter
+
 /** Cold-load / resolution phase for the per-link detail screen. */
 public enum class ShareLinkDetailPhase { Loading, Loaded, NotFound, Error }
 
@@ -52,6 +54,13 @@ public data class ShareLinkDetailState(
             draft = ShareLinkEditDraft.from(link),
             errorMessage = null,
         )
+
+    /** Ce que la fiche montre : ni titre ni avatar d'un chat rangé dans le Kernel. */
+    public fun nameableUnder(shelter: ConversationShelter, webOrigin: String, nowMillis: Long): ShareLinkDetailState {
+        val shown = link?.nameableUnder(shelter)
+        if (shown == null || shown == link) return this
+        return copy(link = shown, presentation = ShareLinkDetailPresentation.from(shown, webOrigin, nowMillis))
+    }
 
     /** Remplace le brouillon (saisie dans le formulaire). */
     public fun withDraft(draft: ShareLinkEditDraft): ShareLinkDetailState = copy(draft = draft)

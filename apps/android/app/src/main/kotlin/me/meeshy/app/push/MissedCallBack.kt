@@ -2,6 +2,7 @@ package me.meeshy.app.push
 
 import android.content.Intent
 import me.meeshy.app.navigation.CallRoute
+import me.meeshy.app.navigation.Routes
 
 /** L'intent de « Rappeler » sous un appel manqué (#12273) : il vise `MainActivity`, prouvé par Meeshy. */
 object MissedCallBackIntent {
@@ -41,11 +42,13 @@ data class MissedCallBackRequest(
      * L'appel sortant à ouvrir, ou `null` quand le compte du bouton n'est plus celui connecté. La composition elle-même
      * attend la session (la route de lancement) puis la socket (`CallSignalManager.emitInitiate`), app fermée comprise.
      * Comme iOS (`handleCallBack` → `consumeTapped`), la notification de l'appel manqué est consommée.
+     *
+     * [isProtected] (#26800) : le bouton d'une bannière posée avant le code n'appelle plus, il mène au fil, derrière son code.
      */
-    fun launch(fallbackName: String, activeUserId: String?): MissedCallBackLaunch? {
+    fun launch(fallbackName: String, activeUserId: String?, isProtected: Boolean): MissedCallBackLaunch? {
         if (accountId != null && accountId != activeUserId) return null
         return MissedCallBackLaunch(
-            route = CallRoute.path(conversationId, name ?: fallbackName, isVideo, isGroup),
+            route = if (isProtected) Routes.chat(conversationId) else CallRoute.path(conversationId, name ?: fallbackName, isVideo, isGroup),
             consumedNotificationId = notificationId,
         )
     }

@@ -228,6 +228,35 @@ class EncryptedConversationLockStoreTest {
     }
 
     @Test
+    fun `une entree abimee ferme son chat jusqu'a ce que tout soit deverrouille`() {
+        val vault = InMemorySecureStore(unlistable = true, unreadableKeys = setOf("lock_c9"))
+        val sut = EncryptedConversationLockStore(vault, served)
+
+        assertThat(sut.isLocked("c9")).isTrue()
+        assertThat(sut.isLocked("libre")).isFalse()
+        assertThat(sut.verifyLock("c9", "1111")).isFalse()
+
+        sut.shelterFor(listOf("c9", "libre"))
+        assertThat(sut.lockCount.value).isEqualTo(1)
+        sut.removeLocksOutsideKernel()
+
+        assertThat(sut.isLocked("c9")).isFalse()
+        assertThat(sut.shelterFor(listOf("c9", "libre"))).isEqualTo(ConversationShelter())
+    }
+
+    @Test
+    fun `ce qui se lit entree par entree rejoint ce que l'app sait verrouille`() {
+        val vault = InMemorySecureStore(unlistable = true)
+        kernelStore(vault).moveToKernel("c1")
+        val reopened = EncryptedConversationLockStore(vault, served)
+
+        reopened.shelterFor(listOf("c1", "c2", "libre"))
+
+        assertThat(reopened.lockedConversationIdsFlow.value).containsExactly("c1", "c2")
+        assertThat(reopened.shelter).isEqualTo(ConversationShelter(protectedIds = setOf("c2"), kernelIds = setOf("c1")))
+    }
+
+    @Test
     fun `un coffre perdu en entier ne vide pas la liste`() {
         val sut = EncryptedConversationLockStore(InMemorySecureStore(allUnreadable = true), served)
 

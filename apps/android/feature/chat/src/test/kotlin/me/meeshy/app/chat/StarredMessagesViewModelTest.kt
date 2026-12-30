@@ -8,6 +8,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import me.meeshy.sdk.chat.InMemoryStarredMessagesStore
+import me.meeshy.sdk.lock.InMemoryConversationLockStore
 import me.meeshy.sdk.model.StarredAttachmentKind
 import me.meeshy.sdk.model.StarredMessage
 import me.meeshy.sdk.model.StarredMessages
@@ -179,5 +180,48 @@ class StarredMessagesViewModelTest {
         )
 
         assertThat(state.rows.single().snippet).isEqualTo(PinnedSnippet.File)
+    }
+
+    // --- Chat protégé (#26785) ------------------------------------------------------
+
+    @Test
+    fun `the star of a chat behind a code is kept but never shown, and comes back when the code goes`() = runTest(dispatcher) {
+        val store = InMemoryStarredMessagesStore(
+            StarredMessages(listOf(snapshot("a", conversationId = "coded"), snapshot("b", conversationId = "free"))),
+        )
+        val locks = InMemoryConversationLockStore().apply { setLock("coded", "1111") }
+        val vm = StarredMessagesViewModel(store, locks)
+
+        assertThat(vm.state.value.rows.map { it.message.messageId }).containsExactly("b")
+        assertThat(store.starred.value.ids).containsExactly("a", "b")
+
+        locks.removeLock("coded")
+
+        assertThat(vm.state.value.rows.map { it.message.messageId }).containsExactly("a", "b")
+    }
+
+    @Test
+    fun `locking a chat while the screen is open takes its star away at once`() = runTest(dispatcher) {
+        val store = InMemoryStarredMessagesStore(StarredMessages(listOf(snapshot("a", conversationId = "c1"))))
+        val locks = InMemoryConversationLockStore()
+        val vm = StarredMessagesViewModel(store, locks)
+
+        locks.setLock("c1", "1111")
+
+        assertThat(vm.state.value.isEmpty).isTrue()
+    }
+
+    @Test
+    fun `clearAll never erases a star the screen does not show`() = runTest(dispatcher) {
+        val store = InMemoryStarredMessagesStore(
+            StarredMessages(listOf(snapshot("a", conversationId = "coded"), snapshot("b", conversationId = "free"))),
+        )
+        val locks = InMemoryConversationLockStore().apply { setLock("coded", "1111") }
+        val vm = StarredMessagesViewModel(store, locks)
+
+        vm.clearAll()
+
+        assertThat(store.starred.value.ids).containsExactly("a")
+        assertThat(vm.state.value.isEmpty).isTrue()
     }
 }

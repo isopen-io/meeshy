@@ -32,6 +32,8 @@ data class CallTranscriptRequest(
     val recordStartedAt: String,
     val youLabel: String,
     val participantLabel: String,
+    /** Lu hors de sa conversation, dans le journal : ce qui s'est dit dans un chat à code s'y tait (#26800). */
+    val outsideConversation: Boolean = false,
 )
 
 /** The transcript state and the call it belongs to — a sheet never draws another call's lines. */
@@ -56,6 +58,7 @@ class CallDetailTranscriptViewModel internal constructor(
     private val session: SessionRepository,
     private val cache: CallTranscriptCache,
     private val regime: CallConversationRegime,
+    private val names: CallNamePrivacy = CallNamePrivacy.None,
 ) : ViewModel() {
 
     @Inject
@@ -64,7 +67,8 @@ class CallDetailTranscriptViewModel internal constructor(
         session: SessionRepository,
         cache: CallTranscriptCache,
         regime: LedgerCallConversationRegime,
-    ) : this(records, session, cache, regime.asRegime())
+        names: CallNamePrivacy,
+    ) : this(records, session, cache, regime.asRegime(), names)
 
     private val _state = MutableStateFlow(CallTranscriptSnapshot(callId = null, state = CallTranscriptState.ReadingCopy))
     val state: StateFlow<CallTranscriptSnapshot> = _state.asStateFlow()
@@ -72,6 +76,17 @@ class CallDetailTranscriptViewModel internal constructor(
     private var request: CallTranscriptRequest? = null
     private var job: Job? = null
     private var deletion: Job? = null
+
+    private var silenced = false
+
+    init {
+        viewModelScope.launch {
+            names.changes.collect { request?.takeIf { isSilenced(it) != silenced }?.let(::fetch) }
+        }
+    }
+
+    private fun isSilenced(request: CallTranscriptRequest): Boolean =
+        request.outsideConversation && names.isProtected(request.conversationId)
 
     fun load(request: CallTranscriptRequest) {
         if (request == this.request && _state.value.state != CallTranscriptState.Failed) return
@@ -105,7 +120,8 @@ class CallDetailTranscriptViewModel internal constructor(
 
     private fun fetch(request: CallTranscriptRequest) {
         job?.cancel()
-        if (request.callId.isBlank()) {
+        silenced = isSilenced(request)
+        if (request.callId.isBlank() || silenced) {
             publish(request, CallTranscriptState.Absent)
             return
         }

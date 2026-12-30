@@ -8,6 +8,7 @@ import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -17,6 +18,7 @@ import kotlinx.coroutines.test.setMain
 import me.meeshy.sdk.community.CommunityCacheRepository
 import me.meeshy.sdk.community.CommunityRepository
 import me.meeshy.sdk.conversation.ConversationRepository
+import me.meeshy.sdk.lock.InMemoryConversationLockStore
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.CommunityAdditionBudget
 import me.meeshy.sdk.net.ApiError
@@ -246,5 +248,23 @@ class CommunityAddChannelViewModelTest {
         assertThat(vm.state.value.candidates.map { it.id }).containsExactly("a", "c").inOrder()
         assertThat(vm.state.value.errorMessage).isNull()
         assertThat(vm.state.value.hasMore).isFalse()
+    }
+
+    private fun locksKeeping(conversationId: String) = InMemoryConversationLockStore(MutableStateFlow(true)).apply {
+        setMasterPin("123456")
+        setLock(conversationId, "1111")
+        check(moveToKernel(conversationId))
+    }
+
+    @Test
+    fun `a chat kept in the Kernel is never proposed, from the cache or the server`() = runTest {
+        every { session.currentUserId } returns "me"
+        every { conversations.cachedConversations() } returns flowOf(listOf(convo("kept", "Secret"), convo("a", "Alpha")))
+        serverAnswers(listOf(convo("kept", "Secret"), convo("a", "Alpha"), convo("e", "Epsilon")))
+
+        val vm = CommunityAddChannelViewModel(conversations, repository, cache, session, locks = locksKeeping("kept"))
+        vm.start("c1")
+
+        assertThat(vm.state.value.candidates.map { it.id }).containsExactly("a", "e")
     }
 }
