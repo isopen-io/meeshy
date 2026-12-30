@@ -368,8 +368,13 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
     /// inconnue, les conversations dont le trousseau tient le code — même
     /// règle que `isLocked`.
     var contentLockedConversationIds: Set<String> {
-        guard !knowsLockedIds, let inVault = lockedIdsInVault() else { return lockedConversationIds }
-        return lockedConversationIds.union(inVault)
+        readContentLockedIds ?? lockedConversationIds
+    }
+
+    /// Le même jeu, `nil` quand ni la liste ni le trousseau ne répondent (avant le premier déverrouillage) : ce qui écrit
+    /// hors de l'app attend alors, une liste vide n'y voudrait pas dire « aucun verrou ».
+    var readContentLockedIds: Set<String>? {
+        knowsLockedIds ? lockedConversationIds : lockedIdsInVault().map { lockedConversationIds.union($0) }
     }
 
     var contentLocks: ConversationContentLocks {
