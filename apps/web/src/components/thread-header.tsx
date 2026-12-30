@@ -10,6 +10,7 @@ import { PersonName } from './person-name';
 import { ChromeActionDisc, CHROME_ACTION_HIT_CLASS } from './chrome-action';
 import { Glyph } from './glyph';
 import { ThreadCallButton } from './thread-call-button';
+import { ThreadHeaderBlock, useHeaderStays } from './thread-header-block';
 import { ThreadFallLine } from './thread-fall-line';
 import { ThreadInactivityLine } from './thread-inactivity-line';
 import { ThreadLocalTimeLine } from './thread-local-time-line';
@@ -66,6 +67,9 @@ import { useThreadSearchDoor } from '@/lib/view/thread-search-door';
 import { useOptionalRoute } from '@/lib/router';
 import { accentPaletteOf } from '@/lib/accent';
 import { headerTalkieChrome, talkieLevelMeters, threadHeaderTalkiePeer, type TalkieHeaderDelivery, type TalkieHeaderVoice } from '@/lib/talkie/talkie-header-law';
+
+/** Ce que déplier ajoute à côté de l'identité, et qui repart avec elle. */
+const UNFOLDED_NEIGHBOURS = '[data-engagement-pill], [data-active-members]';
 
 const ThreadHeaderTalkie = lazy(() => import('./thread-header-talkie').then((m) => ({ default: m.ThreadHeaderTalkie })));
 const ThreadHeaderBring = lazy(() => import('./thread-header-bring').then((m) => ({ default: m.ThreadHeaderBring })));
@@ -285,6 +289,7 @@ export function ThreadHeader({
     ? {}
     : { presence: peerPresence, here: peerHere, hereActive: peerActive, hereFocused: peerFocused, ...(peerContour === null ? {} : { ring: peerContour }), ...(peerMood === undefined ? {} : { mood: peerMood, ...(peerMoodPostId === undefined ? {} : { moodPostId: peerMoodPostId }) }), ...(peerListening === undefined ? {} : { listening: peerListening }), ...peerWears };
   const interfaceLanguage = currentInterfaceLanguage();
+  const headerStays = useHeaderStays();
   const toggleLabel = translate(interfaceLanguage, expanded ? 'thread.header.collapse' : 'thread.header.expand');
   /* LA RECHERCHE DANS LA CONVERSATION — la loupe était un bouton SANS
      gestionnaire depuis septembre : elle ouvre maintenant le panneau
@@ -403,7 +408,9 @@ export function ThreadHeader({
 
         {compact ? <span className="flex-1" aria-hidden="true" /> : null}
         {(besideIdentity || expanded) && !compact ? (
-          <div
+          <ThreadHeaderBlock
+            stays={headerStays}
+            along={UNFOLDED_NEIGHBOURS}
             className="relative flex min-w-0 flex-1 flex-col gap-0.5"
             {...(returning ? { 'data-thread-header-returning': '' } : {})}
             {...(expanded && !preview ? { 'data-thread-expanded': '' } : {})}
@@ -487,7 +494,7 @@ export function ThreadHeader({
             {/* LA DISTANCE D'UN SANG (#18752) : « à 3,2 km », tant que le serveur la sert. */}
             {group ? null : <ThreadDistanceLine userId={peerKey} name={title} language={currentInterfaceLanguage()} />}
             {expanded && !preview ? <ThreadHeaderTags conversation={conversation} enabled={!sessionIsGuest} /> : null}
-          </div>
+          </ThreadHeaderBlock>
         ) : null}
         {expanded && !preview && !compact ? <EngagementPill snapshot={engagement} interactive {...(onDismissFlame === undefined ? {} : { onHideFlame: onDismissFlame })} /> : null}
         {(besideIdentity || !expanded) && !compact ? (
@@ -498,7 +505,7 @@ export function ThreadHeader({
              qui part (`> header`), cette classe n'y ajoute rien de plus.
              En APERÇU (#8821), elle suit l'identité au lieu de la remplacer :
              c'est le titre qui prend la place, pas un espaceur. */
-          <div className={`thread-header-actions flex ${besideIdentity ? 'shrink-0' : 'flex-1'} items-center gap-2`} {...(returning ? { 'data-thread-header-returning': '' } : {})}>
+          <ThreadHeaderBlock stays={headerStays} className={`thread-header-actions flex ${besideIdentity ? 'shrink-0' : 'flex-1'} items-center gap-2`} {...(returning ? { 'data-thread-header-returning': '' } : {})}>
             {besideIdentity ? null : bandToggles ? (
               <button
                 type="button"
@@ -565,7 +572,7 @@ export function ThreadHeader({
                 </ChromeActionDisc>
               </button>
             )}
-          </div>
+          </ThreadHeaderBlock>
         ) : null}
 
         {/* EN APERÇU AUSSI (#9031, demande porteur 2026-10-01) : la pile des

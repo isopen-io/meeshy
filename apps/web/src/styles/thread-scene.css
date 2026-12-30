@@ -693,6 +693,10 @@ button.thread-scroll-to-bottom:active {
   animation: thread-header-drop var(--motion-rise-duration) var(--motion-rise) backwards;
 }
 
+[data-thread-expanded] ~ :is([data-engagement-pill], [data-active-members]) {
+  animation: thread-header-drop var(--motion-rise-duration) var(--motion-rise) backwards;
+}
+
 @keyframes thread-header-drop {
   from {
     opacity: 0;
@@ -727,6 +731,10 @@ button.thread-scroll-to-bottom:active {
 @media (prefers-reduced-motion: reduce) {
   [data-thread-bring],
   [data-thread-expanded] {
+    animation-name: thread-chrome-fade;
+  }
+
+  [data-thread-expanded] ~ :is([data-engagement-pill], [data-active-members]) {
     animation-name: thread-chrome-fade;
   }
 }
