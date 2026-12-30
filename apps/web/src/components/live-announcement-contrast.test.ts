@@ -3,7 +3,9 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { resolveColor, wcagContrastRatio } from '../../scripts/lib/glass-contrast.mjs';
+import { IOS_ALIAS_PATH, resolveColor, wcagContrastRatio } from '../../scripts/lib/glass-contrast.mjs';
+
+import { SYNC_PILL_TINTS } from './sync-pill';
 
 /**
  * **LE CONTRASTE DU TON `error`, REJOUÉ DEPUIS LES JETONS RÉELS** (revue-
@@ -91,4 +93,16 @@ describe('LiveAnnouncement — le ton `error` tient AA dans les DEUX schémas (i
     expect(wcagContrastRatio(scheme.light.onStatus, resolveColor(ERROR_ALIAS, lightVars))).toBeGreaterThanOrEqual(4.5);
     expect(wcagContrastRatio(scheme.dark.onStatus, resolveColor(ERROR_ALIAS, darkVars))).toBeGreaterThanOrEqual(4.5);
   });
+});
+
+/** La pastille de synchronisation dit la même chose en haut de l'écran : elle peignait une encre de texte sur l'ambre et du blanc sur le rouge clair. */
+describe('SyncPill — chaque état tient AA dans les DEUX schémas (#7859)', () => {
+  const aliases = Object.fromEntries([...(APP_CSS + readFileSync(IOS_ALIAS_PATH, 'utf8')).matchAll(/(--color-[\w-]+)\s*:\s*([^;]+);/g)].map((match) => [match[1] ?? '', (match[2] ?? '').trim()]));
+  for (const [name, vars] of [['clair', { ...aliases, ...lightVars }], ['sombre', { ...aliases, ...darkVars }]] as const) {
+    for (const [state, tint] of Object.entries(SYNC_PILL_TINTS)) {
+      test(`${state}, en ${name}`, () => {
+        expect(wcagContrastRatio(resolveColor(tint.encre, vars), resolveColor(tint.fond, vars))).toBeGreaterThanOrEqual(4.5);
+      });
+    }
+  }
 });
