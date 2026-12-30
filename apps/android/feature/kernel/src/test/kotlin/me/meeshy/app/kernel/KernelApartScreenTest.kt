@@ -155,7 +155,7 @@ class KernelApartScreenTest {
         val pages = mutableListOf<KernelSettingsPage?>()
         settings(emptySet(), pages)
 
-        compose.onNodeWithText("What you add afterwards joins its folder", substring = true).assertExists()
+        compose.onNodeWithText("New items move in when you open it", substring = true).assertExists()
         compose.onNodeWithText("Conversations").performScrollTo().performClick()
         compose.waitForIdle()
 

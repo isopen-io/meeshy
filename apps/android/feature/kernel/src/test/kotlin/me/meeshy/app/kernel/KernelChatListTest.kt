@@ -81,7 +81,7 @@ class KernelChatListTest {
         assertThat(opened).containsExactly("c1")
 
         val action = compose.onNodeWithTag(kernelChatTag("c1")).fetchSemanticsNode()
-            .config.getOrNull(SemanticsActions.CustomActions)?.single { it.label == "Take out of the Kernel" }
+            .config.getOrNull(SemanticsActions.CustomActions)?.single { it.label == "Remove from Kernel" }
         compose.runOnIdle { action?.action?.invoke() }
         assertThat(takenOut).containsExactly("c1")
     }
