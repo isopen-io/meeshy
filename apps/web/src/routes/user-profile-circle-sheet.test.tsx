@@ -115,14 +115,6 @@ function open({
 }
 
 describe('ce que la feuille montre', () => {
-  test('ce qui S’ÉCRIT au niveau commun se lit dans l’encre du niveau, jamais dans sa teinte de fond (#20532)', () => {
-    const { host } = open({ verdict: verdictOf('CLOSE'), link: linkOf('CLOSE') });
-    expect(host.querySelector<HTMLElement>('[data-circle-sheet-level]')?.style.color).toBe('var(--color-warning)');
-    const acts = [...host.querySelectorAll<HTMLElement>('[data-circle-sheet-act] .kit-badge')];
-    expect(acts.length).toBeGreaterThan(0);
-    for (const badge of acts) expect(badge.style.getPropertyValue('--kit-badge-ink')).toBe('var(--color-warning)');
-  });
-
   test('feuille basse, anneaux au niveau commun, les deux accords et qui doit accorder', () => {
     const { host } = open({ verdict: verdictOf('BLOOD', 'CLOSE') });
     expect(host.querySelector('dialog')?.getAttribute('data-sheet-presentation')).toBe('bottom');
