@@ -321,6 +321,22 @@ describe('le plancher des noms (#13825)', () => {
   });
 });
 
+describe('changer ce qui m’identifie (#6326)', () => {
+  test('chaque rangée ouvre son changement, et dit laquelle', () => {
+    const identity = renderToStaticMarkup(
+      <IdentitySection language="fr" profile={profileOf()} editing={false} draft={null} onDraft={noop} onChangeUsername={noop} />,
+    );
+    const contact = renderToStaticMarkup(<ContactSection language="fr" email={profileOf().email} phone={null} onChangeContact={noop} />);
+    expect(identity).toContain('aria-label="Modifier · Pseudo"');
+    expect(contact).toContain('aria-label="Modifier · Email"');
+    expect(contact).toContain('aria-label="Modifier · Téléphone"');
+  });
+
+  test('sans porte à ouvrir, aucun contrôle inerte', () => {
+    expect(renderToStaticMarkup(<ContactSection language="fr" email={null} phone={null} />)).not.toContain('<button');
+  });
+});
+
 describe('le contact', () => {
   test('masqué, avec l’état de vérification ; rien à montrer se dit « — »', () => {
     const html = renderToStaticMarkup(<ContactSection language="fr" email={profileOf().email} phone={profileOf().phone} />);

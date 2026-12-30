@@ -67,6 +67,7 @@ import {
 } from '@/routes/profile-sections';
 import { MeeshySegmentedPages } from '@/components/kit/meeshy-segmented';
 import { VitrineEntry } from '@/routes/profile-vitrine-entry';
+import type { CredentialsSheet as CredentialsSheetType, CredentialsTarget } from '@/routes/profile-credentials-sheets';
 import type { VitrinePreviewSheet as VitrinePreviewSheetType } from '@/routes/profile-vitrine-preview';
 import { preloadable } from '@/lib/view/preloadable';
 import { isWide, subscribeWide } from '@/lib/view/split-query';
@@ -208,6 +209,17 @@ export default function ProfileScreen() {
   const [decorSide, setDecorSide] = useState<DecorSide | null>(null);
   const [vitrineOpen, setVitrineOpen] = useState(false);
   const openVitrine = useCallback(() => setVitrineOpen(true), []);
+  /* PSEUDO, ADRESSE, NUMÉRO (#6326) — la feuille et ses textes viennent au premier toucher ; sans réseau pour les chercher, la page le dit. */
+  const [credentials, setCredentials] = useState<{ readonly target: CredentialsTarget; readonly Sheet: typeof CredentialsSheetType } | null>(null);
+  const openCredentials = async (target: CredentialsTarget) => {
+    try {
+      const sheets = await import('@/routes/profile-credentials-sheets');
+      await sheets.prepareCredentials(language);
+      setCredentials({ target, Sheet: sheets.CredentialsSheet });
+    } catch {
+      setNotice({ text: translate(language, 'profile.save.offline') });
+    }
+  };
   const closeVitrine = useCallback(() => setVitrineOpen(false), []);
   const [decorReady, setDecorReady] = useState(false);
   const [decorNames, setDecorNames] = useState<AppearanceNames | null>(null);
@@ -380,8 +392,8 @@ export default function ProfileScreen() {
                       )
                     ) : (
                       <>
-                        <IdentitySection language={language} profile={profile} editing={editing} draft={draft} onDraft={setDraft} />
-                        <ContactSection language={language} email={profile.email} phone={profile.phone} />
+                        <IdentitySection language={language} profile={profile} editing={editing} draft={draft} onDraft={setDraft} onChangeUsername={() => void openCredentials('username')} />
+                        <ContactSection language={language} email={profile.email} phone={profile.phone} onChangeContact={(channel) => void openCredentials(channel)} />
                         {decorServed && decorReady ? (
                           <DecorEntries
                             language={language}
@@ -482,6 +494,16 @@ export default function ProfileScreen() {
           <VITRINE_PREVIEW.Component language={language} profile={profile} onClose={closeVitrine} />
         </Suspense>
       ) : null}
+      {credentials === null ? null : (
+        <credentials.Sheet
+          target={credentials.target}
+          language={language}
+          deps={actionDeps()}
+          online={online}
+          onClose={() => setCredentials(null)}
+          onSaved={() => setNotice({ text: translate(language, 'profile.saved') })}
+        />
+      )}
       {decorSide === null || !decorReady ? null : (
         <Suspense fallback={null}>
           <DECOR_SHEET.Component

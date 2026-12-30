@@ -109,7 +109,10 @@ function Section({
   );
 }
 
-function InfoRow({ icon, label, children }: { readonly icon: IconSpec; readonly label: string; readonly children: ReactNode }) {
+/** Ce qui s'ouvre depuis une rangée en lecture (#6326) : le verbe se voit, la rangée visée s'entend avec lui. */
+type RowChange = { readonly text: string; readonly onOpen: () => void };
+
+function InfoRow({ icon, label, change, children }: { readonly icon: IconSpec; readonly label: string; readonly change?: RowChange | undefined; readonly children: ReactNode }) {
   return (
     <div className="flex items-center gap-3 px-3.5 py-2.5" style={{ minHeight: 52 }}>
       <FieldIcon spec={icon} />
@@ -119,6 +122,18 @@ function InfoRow({ icon, label, children }: { readonly icon: IconSpec; readonly 
         </span>
         {children}
       </div>
+      {change === undefined ? null : (
+        <button
+          type="button"
+          onClick={change.onOpen}
+          aria-label={`${change.text} · ${label}`}
+          aria-haspopup="dialog"
+          className="btn-press min-h-11 shrink-0 px-1 text-caption font-semibold focus-visible:outline-2"
+          style={{ color: 'var(--color-ios-brand)' }}
+        >
+          {change.text}
+        </button>
+      )}
     </div>
   );
 }
@@ -418,23 +433,28 @@ function issueText(language: InterfaceLanguage, issue: DraftIssue | undefined): 
   return issue === 'emoji' ? translate(language, 'profile.name.noEmoji') : translate(language, 'signup.username.tooShort', { min: String(NAME_MIN_LENGTH) });
 }
 
+const rowChange = (language: InterfaceLanguage, onOpen: (() => void) | undefined): RowChange | undefined =>
+  onOpen === undefined ? undefined : { text: translate(language, 'profile.edit'), onOpen };
+
 export function IdentitySection({
   language,
   profile,
   editing,
   draft,
   onDraft,
+  onChangeUsername,
 }: {
   readonly language: InterfaceLanguage;
   readonly profile: MyProfile;
   readonly editing: boolean;
   readonly draft: ProfileDraft | null;
   readonly onDraft: (next: ProfileDraft) => void;
+  readonly onChangeUsername?: (() => void) | undefined;
 }) {
   const [focused, setFocused] = useState<keyof ProfileDraft | null>(null);
   const issues = draft === null ? {} : draftIssues(profile, draft);
   const username = (
-    <InfoRow icon={{ set: 'ecran', name: 'at' }} label={translate(language, 'profile.username')}>
+    <InfoRow icon={{ set: 'ecran', name: 'at' }} label={translate(language, 'profile.username')} change={rowChange(language, onChangeUsername)}>
       <Value text={`@${profile.username}`} />
     </InfoRow>
   );
@@ -534,16 +554,18 @@ function ContactRow({
   icon,
   label,
   contact,
+  onChange,
 }: {
   readonly language: InterfaceLanguage;
   readonly icon: IconSpec;
   readonly label: string;
   readonly contact: MaskedContact | null;
+  readonly onChange: (() => void) | undefined;
 }) {
   return (
     <div className="flex items-center gap-3 pe-3.5">
       <div className="min-w-0 flex-1">
-        <InfoRow icon={icon} label={label}>
+        <InfoRow icon={icon} label={label} change={rowChange(language, onChange)}>
           <span dir="ltr" className="truncate text-body font-medium" style={{ color: contact === null ? INK_2 : INK }}>
             {contact?.masked ?? '—'}
           </span>
@@ -558,15 +580,17 @@ export function ContactSection({
   language,
   email,
   phone,
+  onChangeContact,
 }: {
   readonly language: InterfaceLanguage;
   readonly email: MaskedContact | null;
   readonly phone: MaskedContact | null;
+  readonly onChangeContact?: ((channel: 'email' | 'phone') => void) | undefined;
 }) {
   return (
     <Section id="profile-contact" title={translate(language, 'profile.section.contact')} glyph="envelopeSimple">
-      <ContactRow language={language} icon={{ set: 'ecran', name: 'envelopeSimple' }} label={translate(language, 'profile.email')} contact={email} />
-      <ContactRow language={language} icon={{ set: 'socle', name: 'phone' }} label={translate(language, 'profile.phone')} contact={phone} />
+      <ContactRow language={language} icon={{ set: 'ecran', name: 'envelopeSimple' }} label={translate(language, 'profile.email')} contact={email} onChange={onChangeContact && (() => onChangeContact('email'))} />
+      <ContactRow language={language} icon={{ set: 'socle', name: 'phone' }} label={translate(language, 'profile.phone')} contact={phone} onChange={onChangeContact && (() => onChangeContact('phone'))} />
     </Section>
   );
 }

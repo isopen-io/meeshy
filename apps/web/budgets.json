@@ -1455,6 +1455,15 @@
         "source": "Mesure du 2026-10-17 (`bun run build` puis `node scripts/measure-weight.mjs`) : 2,41 Ko. Les huit cles `revokeSessions.*` du lien « ce n etait pas moi » (/auth/revoke-sessions, #10859) pour les SEPT langues, sorties du coeur (209,45 Ko pour un plafond de 211) des catalogues d interface (plafonds `interface_catalogs` et `first_paint` inchanges) et chargees avec leur page (`routes/route-table.tsx`), jamais au demarrage."
       }
     },
+    "interface_catalogs_identity": {
+      "pattern": "^assets/catalog-identity-(fr|en|es|pt|de|it|ar)-[A-Za-z0-9_-]+\\.js$",
+      "dynamic_only": true,
+      "kb": {
+        "value": 6,
+        "status": "CIBLE -- ESTIMEE LE 2026-12-30, NON ARBITREE",
+        "source": "Estimation du 2026-12-30 sur les sources compressees : 5,64 Ko pour les SEPT langues, a remplacer par la mesure du prochain build. Les trente-deux cles `identity.*` des feuilles « changer de pseudo, d adresse, de numero » (#6326), hors du catalogue d interface (plafonds `interface_catalogs` et `first_paint` inchanges) et chargees au premier toucher de ces feuilles, jamais au demarrage."
+      }
+    },
     "interface_catalogs_profile_decor": {
       "pattern": "^assets/catalog-profile-decor-(fr|en|es|pt|de|it|ar)-[A-Za-z0-9_-]+\\.js$",
       "dynamic_only": true,
