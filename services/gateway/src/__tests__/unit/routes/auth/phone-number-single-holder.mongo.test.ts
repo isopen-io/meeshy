@@ -262,7 +262,8 @@ describeWithMongod('un numéro vérifié n’a qu’un titulaire, sur un MongoDB
     const without = await world.register('muet-sans');
 
     expect(withNumber.statusCode).toBe(503);
-    expect(withNumber.json()).toMatchObject({ success: false, code: 'PHONE_CHECK_UNAVAILABLE', field: 'phoneNumber', error: expect.stringContaining('Réessayez') });
+    expect(withNumber.json()).toMatchObject({ success: false, code: 'PHONE_CHECK_UNAVAILABLE', error: expect.stringMatching(/Réessayez.*sans numéro/) });
+    expect(withNumber.json()).not.toHaveProperty('field');
     expect(await world.row('muet-numero')).toBeNull();
     expect(without.statusCode).toBe(200);
     expect(without.json().data.token).toEqual(expect.any(String));
