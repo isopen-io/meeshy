@@ -5,7 +5,7 @@ Meeshy 1.3.3 – Das Netz bricht ab, deine Downloads gehen weiter.
 • Storys: Reagiere auf die Storys, die du siehst, mit jedem Emoji, das du möchtest.
 • Antworten: Die Antwort auf eine Sprachnachricht zeigt, was darin gesagt wird, wenn sie transkribiert ist, und die Antwort auf eine Datei zeigt deren Namen.
 • My Kernel: Wird das Hinzufügen unterbrochen, wartet das Element verschlüsselt auf deinem Gerät. Es geht weiter, sobald du den Kernel mit deinem Code wieder öffnest. Auch deine eigenen Storys kannst du dort aufbewahren.
-• Mit einem Code geschützte Unterhaltungen: Ihre Mitteilungen zeigen „Geschützte Unterhaltung“, ohne Namen und ohne Nachricht.
+• Mit einem Code geschützte Unterhaltungen: Eine neue Nachricht wird als „Geschützte Unterhaltung“ angezeigt, ohne Namen und ohne Text.
 • Töne: Eine veröffentlichte Audiodatei behält ihren Namen und erscheint nicht mehr als Sprachnachricht.
 • iCloud-Fotos: Ein Kreis zeigt, wie weit ein in iCloud gespeichertes Foto oder Video geladen ist.
 • Fehlerbehebungen: Weitere Fehler sind behoben.
