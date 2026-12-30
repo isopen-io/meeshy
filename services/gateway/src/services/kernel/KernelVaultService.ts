@@ -83,8 +83,8 @@ import {
   requireFolderReady,
   type SessionItemInput,
 } from './kernel-deposit-store';
-import { openedFolderKey } from './kernel-folder-access';
-import { moveKeptItems, readItemMove } from './kernel-item-move';
+import { openedFolderKey, recodableFolderKey } from './kernel-folder-access';
+import { moveKeptItems, readItemMove, type KernelItemMoveReply } from './kernel-item-move';
 import { requireCodeTrial, startCodeTrial, type KernelCodeProof, type KernelCodeTrial } from './kernel-code-trial';
 import { readCodeKind, readSetupKeys, servedCodeKind, type KernelCodeInput, type KernelCodeKind, type KernelSetupInput } from './kernel-setup-input';
 import { KernelServiceError, orAskAgain, refusalOrRetry, type KernelError } from './kernel-errors';
@@ -742,7 +742,8 @@ export class KernelVaultService {
   async startCodeChange(userId: string, sessionToken: string | null, target: KernelTarget, registrationRequest: string): Promise<{ registrationResponse: string }> {
     if (!isKernelTarget(target)) throw new KernelServiceError('INVALID_INPUT', { reason: 'target' });
     if (!hasOpaqueShape('registrationRequest', registrationRequest)) throw new KernelServiceError('INVALID_INPUT', { reason: 'registrationRequest' });
-    const session = target === 'VAULT' ? await this.requireSession(userId, sessionToken) : await this.requireCategoryAccess(userId, sessionToken, target);
+    const session = await this.requireSession(userId, sessionToken);
+    if (target !== 'VAULT') await recodableFolderKey(this.prisma, session, target);
     const registrationResponse = await this.registrationResponse(kernelCredentialId(session.vaultId, session.epoch, target), registrationRequest);
     return { registrationResponse };
   }
@@ -764,7 +765,8 @@ export class KernelVaultService {
   private async readCodeChange(userId: string, sessionToken: string | null, input: KernelCodeInput) {
     if (!isKernelTarget(input.target)) throw new KernelServiceError('INVALID_INPUT', { reason: 'target' });
     if (!isSealedKey(input.wrappedKey)) throw new KernelServiceError('INVALID_INPUT', { reason: 'wrappedKey' });
-    const session = input.target === 'VAULT' ? await this.requireSession(userId, sessionToken) : await this.requireCategoryAccess(userId, sessionToken, input.target);
+    const session = await this.requireSession(userId, sessionToken);
+    if (input.target !== 'VAULT') await recodableFolderKey(this.prisma, session, input.target);
     const credentialId = kernelCredentialId(session.vaultId, session.epoch, input.target);
     if (input.target !== 'VAULT' && input.mode !== 'OWN_CODE') return { session, proposal: { credentialId, registrationRecord: '', sealed: [input.wrappedKey] } };
     await this.requireReadableRecord(input.registrationRecord);
@@ -913,7 +915,7 @@ export class KernelVaultService {
   }
 
   /** Range des éléments gardés dans un autre dossier d'éléments gardés (#26896), les deux ouverts dans cette session. */
-  async moveItems(userId: string, sessionToken: string | null, input: Readonly<Record<string, unknown>>): Promise<{ moved: string[] }> {
+  async moveItems(userId: string, sessionToken: string | null, input: Readonly<Record<string, unknown>>): Promise<KernelItemMoveReply> {
     const move = readItemMove(input);
     return moveKeptItems(this.prisma, await this.requireSession(userId, sessionToken), move);
   }

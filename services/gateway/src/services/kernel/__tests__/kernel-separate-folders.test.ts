@@ -137,6 +137,12 @@ describe('un dossier à part', () => {
     expect((await h.apart(session, 'KEPT_POST', KEY_A)).body.data.wrappedKey).toBe(KEY_B);
   });
 
+  it('aucun code ne se prépare pour un dossier qui n’existe pas encore', async () => {
+    const h = await harness();
+    const session = await h.opened();
+    expect((await h.recode(session, 'KEPT_MESSAGE', 'lune77sable', KEY_A)).status).toBe(400);
+  });
+
   it('KEPT ne prend toujours pas de code propre', async () => {
     const h = await harness();
     const session = await h.opened();
@@ -150,18 +156,18 @@ describe('ranger à part', () => {
     const session = await h.opened();
     const { id } = await h.keep(session, 'kept-1');
     await h.apart(session, 'KEPT_MESSAGE');
-    expect((await h.move(session, 'KEPT', 'KEPT_MESSAGE', [id])).body.data).toEqual({ moved: [id] });
+    expect((await h.move(session, 'KEPT', 'KEPT_MESSAGE', [id])).body.data).toEqual({ moved: [id], already: [] });
     expect((await h.listed(session, 'KEPT')).body.data).toEqual([]);
     expect((await h.listed(session, 'KEPT_MESSAGE')).body.data).toMatchObject([{ id, clientItemId: 'kept-1', category: 'KEPT_MESSAGE', encryptedManifest: 'm', wrappedDek: sealedKey(`moved-${id}`) }]);
   });
 
-  it('un déplacement rejoué ne réécrit pas la clé d’un élément déjà rangé', async () => {
+  it('rejoué après une réponse perdue, il se dit déjà fait et ne réécrit pas la clé', async () => {
     const h = await harness();
     const session = await h.opened();
     const { id } = await h.keep(session, 'kept-1');
     await h.apart(session, 'KEPT_MESSAGE');
     await h.move(session, 'KEPT', 'KEPT_MESSAGE', [id]);
-    expect((await h.move(session, 'KEPT', 'KEPT_MESSAGE', [id])).body.data).toEqual({ moved: [] });
+    expect((await h.move(session, 'KEPT', 'KEPT_MESSAGE', [id])).body.data).toEqual({ moved: [], already: [id] });
   });
 
   it('un ajout en cours et un dépôt non converti restent où ils sont', async () => {
@@ -174,7 +180,7 @@ describe('ranger à part', () => {
       if (row.id === pending.id) row.state = 'PENDING';
       if (row.id === sealed.id) Object.assign(row, { state: 'DEPOSITED', depositKeyId: 'une-paire' });
     });
-    expect((await h.move(session, 'KEPT', 'KEPT_MESSAGE', [pending.id, sealed.id])).body.data).toEqual({ moved: [] });
+    expect((await h.move(session, 'KEPT', 'KEPT_MESSAGE', [pending.id, sealed.id])).body.data).toEqual({ moved: [], already: [] });
   });
 
   it.each([
@@ -182,7 +188,7 @@ describe('ranger à part', () => {
     ['ni un dossier vers lui-même', { from: 'KEPT', to: 'KEPT' }],
     ['ni une clé mal formée', { from: 'KEPT', to: 'KEPT_MESSAGE', items: [{ id: 'a'.repeat(24), wrappedDek: 'x' }] }],
     ['ni un identifiant deux fois', { from: 'KEPT', to: 'KEPT_MESSAGE', items: [1, 2].map(() => ({ id: 'a'.repeat(24), wrappedDek: KEY_A })) }],
-    ['ni une page trop longue', { from: 'KEPT', to: 'KEPT_MESSAGE', items: Array.from({ length: 101 }, (_, i) => ({ id: i.toString(16).padStart(24, '0'), wrappedDek: KEY_A })) }],
+    ['ni une page trop longue', { from: 'KEPT', to: 'KEPT_MESSAGE', items: Array.from({ length: 51 }, (_, i) => ({ id: i.toString(16).padStart(24, '0'), wrappedDek: KEY_A })) }],
   ])('%s', async (_, payload) => {
     const h = await harness();
     const session = await h.opened();
@@ -222,6 +228,13 @@ describe('le code d’un dossier à part', () => {
     expect((await h.keep(session, 'kept-2', 'KEPT_MESSAGE')).status).toBe(403);
     expect((await h.recode(session, 'KEPT_MESSAGE', null, KEY_B)).status).toBe(403);
     expect((await h.apart(session, 'KEPT_MESSAGE')).body.data.wrappedKey).toBeNull();
+  });
+
+  it('un client qui ignore ces dossiers et rejoue son ajout apprend qu’il est gardé, sans la clé', async () => {
+    const { h, id } = await separated();
+    const session = (await h.unlock()).body.data.sessionToken as string;
+    const again = await h.call('POST', '/kernel/items', { session, payload: { clientItemId: 'kept-1', category: 'KEPT', encryptedManifest: 'm', wrappedDek: sealedKey('neuve'), cipherSize: 4124, partCount: 1 } });
+    expect(again.body.data).toEqual({ id, state: 'COMMITTED', partCount: 1, wrappedDek: '' });
   });
 
   it('son code l’ouvre, dans `folders` seulement', async () => {

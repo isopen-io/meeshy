@@ -15,3 +15,10 @@ export async function openedFolderKey(prisma: KernelTx, { vaultId, openedCategor
   if (key?.mode === 'OWN_CODE' && !openedCategories.includes(folder)) throw new KernelServiceError('SESSION_REQUIRED', { category: folder });
   return key;
 }
+
+/** Un code ne se prépare que pour un dossier qui existe : sinon on ferait évaluer des codes d'avance contre celui qui viendra. */
+export async function recodableFolderKey(prisma: KernelTx, opening: Opening, folder: KernelFolder) {
+  const key = await openedFolderKey(prisma, opening, folder);
+  if (!key) throw new KernelServiceError('INVALID_INPUT', { reason: 'folder-not-ready' });
+  return key;
+}

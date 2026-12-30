@@ -7,7 +7,7 @@
  */
 import { ObjectId } from 'mongodb';
 import type { KernelDepositGrant, KernelDepositPair, KernelDepositSettingReply, KernelDepositStatus } from '@meeshy/shared/types/kernel-deposit';
-import { KERNEL_FOLDERS, KERNEL_LIMITS, isKernelFolder, isKernelKeptFolder, type KernelFolder } from '@meeshy/shared/types/kernel-kept';
+import { KERNEL_FOLDERS, KERNEL_KEPT_FOLDER, KERNEL_LIMITS, isKernelFolder, isKernelKeptFolder, isKernelSeparateFolder, type KernelFolder } from '@meeshy/shared/types/kernel-kept';
 import type { KernelCategoryKey, KernelItem, KernelVault, Prisma } from '@meeshy/shared/prisma/client';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { KernelServiceError, kernelRetryLater } from './kernel-errors';
@@ -156,7 +156,11 @@ export function createSessionItem(prisma: KernelPrisma, vault: VaultEpoch, input
   return untilSettled(async (again) => {
     const existing = await prisma.kernelItem.findFirst({ where: { vaultId, clientItemId: input.clientItemId } });
     // La réponse livre la clé de l'élément : elle ne sort que par le dossier où il est rangé.
-    if (existing && existing.category !== input.category) return refuse('clientItemId');
+    if (existing && existing.category !== input.category) {
+      // Rangé à part depuis (#26896), par un autre appareil : il est gardé, et sa clé ne sort pas.
+      const isKept = existing.epoch === epoch && input.category === KERNEL_KEPT_FOLDER && isKernelSeparateFolder(existing.category) && ['COMMITTED', 'DEPOSITED'].includes(existing.state);
+      return isKept ? { ...existing, wrappedDek: '' } : refuse('clientItemId');
+    }
     if (existing && !isPendingDeposit(existing)) {
       if (isAbandonedWait(existing)) return withdraw(existing).then(() => null);
       if (isAwaitingRoom(existing)) return admit(existing);

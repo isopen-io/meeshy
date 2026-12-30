@@ -101,6 +101,7 @@ public object ApiRoutesMe {
     public const val KERNEL_ITEMS_BY_ID: String = "me/kernel/items/{id}"
     public const val KERNEL_ITEMS_BY_ID_COMMIT: String = "me/kernel/items/{id}/commit"
     public const val KERNEL_ITEMS_BY_ID_PARTS_BY_N: String = "me/kernel/items/{id}/parts/{n}"
+    public const val KERNEL_ITEMS_MOVE: String = "me/kernel/items/move"
     public const val KERNEL_LOCK: String = "me/kernel/lock"
     public const val KERNEL_SETUP_FINISH: String = "me/kernel/setup/finish"
     public const val KERNEL_SETUP_START: String = "me/kernel/setup/start"
