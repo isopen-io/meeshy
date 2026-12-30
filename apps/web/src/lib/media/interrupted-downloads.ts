@@ -4,18 +4,21 @@ import { dropSavedRows, savedRowsTransaction } from '@/lib/gallery/saved-registr
 /**
  * LES TÉLÉCHARGEMENTS INTERROMPUS (#26838) — jumeau de `PartialDownloadShelf`
  * (iOS) et de `PartialDownloads` (Android). Les octets reçus avant une coupure,
- * une annulation ou la fermeture de l'onglet restent sur l'appareil, sans date
- * limite ; le téléchargement suivant ne demande que la suite.
+ * une annulation ou la fermeture de l'onglet restent sur l'appareil ; le
+ * téléchargement suivant, un jour ou un mois plus tard, ne demande que la suite.
  *
- * Rangés par COMPTE et par fichier : l'adresse signée change, pas son chemin.
- * Une déconnexion efface ceux du compte (`account-databases.ts`). Sans compte
- * (invité, visiteur), rien n'est lu ni écrit.
+ * Rangés par COMPTE et par fichier : l'adresse signée change, pas le fichier.
+ * Une déconnexion efface ceux du compte (`account-databases.ts`), une
+ * suppression celui de la pièce (`forget-interrupted.ts`). Un début que personne
+ * ne reprend part au bout de `INTERRUPTED_MAX_AGE_MS`. Sans compte (invité,
+ * visiteur), rien n'est lu ni écrit.
  *
  * Meilleur effort : une base refusée ou pleine rend la reprise impossible,
  * jamais le téléchargement.
  */
 export const INTERRUPTED_DB_NAME = 'meeshy-interrupted';
 export const INTERRUPTED_BUDGET_BYTES = 500 * 1024 * 1024;
+export const INTERRUPTED_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000;
 
 export type InterruptedDownload = {
   /** L'`ETag` fort de la version à laquelle ces octets appartiennent. */
@@ -31,17 +34,20 @@ export type InterruptedPart = {
   readonly index: number;
   readonly start: number;
   readonly blob: Blob;
+  /** L'identifiant de la pièce : une suppression ne nomme que lui. */
+  readonly mediaId: string;
 };
 
 export type InterruptedDownloads = {
   readonly read: (url: string) => Promise<InterruptedDownload | null>;
   readonly append: (url: string, part: InterruptedPart) => Promise<void>;
   readonly forget: (url: string) => Promise<void>;
-  /** Les plus anciens partent jusqu'à tenir dans le budget ; celui de `url`, qui vient de s'interrompre, reste. */
+  readonly forgetPieces: (mediaIds: readonly string[]) => Promise<void>;
+  /** Les abandonnés partent, puis les plus anciens jusqu'à tenir dans le budget ; celui de `url`, qu'on télécharge, ne cède pas sa place. */
   readonly trim: (url: string) => Promise<void>;
 };
 
-type Head = { readonly validator: string; readonly total: number; readonly bytes: number; readonly count: number; readonly at: number };
+type Head = { readonly validator: string; readonly total: number; readonly bytes: number; readonly count: number; readonly at: number; readonly mediaId: string };
 type StoredPart = { readonly validator: string; readonly start: number; readonly blob: Blob };
 
 type Place = {
@@ -55,13 +61,18 @@ const NOTHING: InterruptedDownloads = {
   read: async () => null,
   append: async () => undefined,
   forget: async () => undefined,
+  forgetPieces: async () => undefined,
   trim: async () => undefined,
 };
 
 const HEAD = '|head';
 const PART = '|part|';
 
-const pathOf = (url: string): string => url.split(/[?#]/, 1)[0] ?? url;
+/** `…/attachments/signed/<jeton>/<clé>` : le jeton change chaque heure, la clé dit le fichier (jumeau de `MediaCacheIdentity`, iOS). */
+const SIGNED_FOR_READER = /\/attachments\/signed\/[^/]+\//;
+
+/** L'identité du fichier qu'une adresse désigne, quelle que soit l'heure où elle a été signée. */
+export const fileOf = (url: string): string => (url.split(/[?#]/, 1)[0] ?? url).replace(SIGNED_FOR_READER, '/attachments/file/');
 
 /** Une suite qui ne se touche pas, ou de deux versions, ne vaut rien : deux onglets ont pu écrire le même fichier. */
 function assembled(head: Head | undefined, parts: readonly (StoredPart | undefined)[]): InterruptedDownload | null {
@@ -92,8 +103,26 @@ export function interruptedDownloads({
   if (owner === null || factory === undefined) return NOTHING;
 
   const place = { factory, database: INTERRUPTED_DB_NAME };
-  const keyOf = (url: string): string => `${owner}:${pathOf(url)}`;
+  const keyOf = (url: string): string => `${owner}:${fileOf(url)}`;
   const drop = (key: string): Promise<void> => dropSavedRows(place, (row) => row === `${key}${HEAD}` || row.startsWith(`${key}${PART}`));
+  const headsOf = async (): Promise<readonly { readonly key: string; readonly head: Head }[]> => {
+    const requests: { readonly key: string; readonly request: IDBRequest<Head | undefined> }[] = [];
+    return savedRowsTransaction<readonly { readonly key: string; readonly head: Head }[]>(
+      place,
+      'readonly',
+      (store) => {
+        const keys = store.getAllKeys();
+        keys.onsuccess = () =>
+          keys.result
+            .map(String)
+            .filter((key) => key.endsWith(HEAD))
+            .forEach((key) => requests.push({ key: key.slice(0, -HEAD.length), request: store.get(key) }));
+        return keys;
+      },
+      () => requests.flatMap(({ key, request }) => (request.result === undefined ? [] : [{ key, head: request.result }])),
+      [],
+    );
+  };
 
   return {
     read: (url) => {
@@ -111,10 +140,10 @@ export function interruptedDownloads({
         null,
       );
     },
-    append: async (url, { validator, total, index, start, blob }) => {
+    append: async (url, { validator, total, index, start, blob, mediaId }) => {
       if (accountOf() !== owner) return;
       const part: StoredPart = { validator, start, blob };
-      const head: Head = { validator, total, bytes: start + blob.size, count: index + 1, at: now() };
+      const head: Head = { validator, total, bytes: start + blob.size, count: index + 1, at: now(), mediaId };
       await savedRowsTransaction(
         place,
         'readwrite',
@@ -127,29 +156,20 @@ export function interruptedDownloads({
       );
     },
     forget: (url) => drop(keyOf(url)),
+    forgetPieces: async (mediaIds) => {
+      const gone = (await headsOf()).filter(({ head }) => mediaIds.includes(head.mediaId));
+      await Promise.all(gone.map(({ key }) => drop(key)));
+    },
     trim: async (url) => {
-      const heads: { readonly key: string; readonly request: IDBRequest<Head | undefined> }[] = [];
-      const kept = await savedRowsTransaction<readonly { readonly key: string; readonly bytes: number; readonly at: number }[]>(
-        place,
-        'readonly',
-        (store) => {
-          const keys = store.getAllKeys();
-          keys.onsuccess = () =>
-            keys.result
-              .map(String)
-              .filter((key) => key.endsWith(HEAD))
-              .forEach((key) => heads.push({ key: key.slice(0, -HEAD.length), request: store.get(key) }));
-          return keys;
-        },
-        () => heads.map(({ key, request }) => ({ key, bytes: request.result?.bytes ?? 0, at: request.result?.at ?? 0 })),
-        [],
+      const heads = await headsOf();
+      const isAbandoned = ({ head }: { readonly head: Head }): boolean => now() - head.at > INTERRUPTED_MAX_AGE_MS;
+      const alive = heads.filter((entry) => !isAbandoned(entry));
+      const oldestFirst = alive.filter(({ key }) => key !== keyOf(url)).toSorted((a, b) => a.head.at - b.head.at);
+      const { over } = oldestFirst.reduce<{ readonly over: readonly string[]; readonly total: number }>(
+        (acc, { key, head }) => (acc.total <= budgetBytes ? acc : { over: [...acc.over, key], total: acc.total - head.bytes }),
+        { over: [], total: alive.reduce((sum, { head }) => sum + head.bytes, 0) },
       );
-      const oldestFirst = kept.filter(({ key }) => key !== keyOf(url)).toSorted((a, b) => a.at - b.at);
-      const { gone } = oldestFirst.reduce<{ readonly gone: readonly string[]; readonly total: number }>(
-        (acc, { key, bytes }) => (acc.total <= budgetBytes ? acc : { gone: [...acc.gone, key], total: acc.total - bytes }),
-        { gone: [], total: kept.reduce((sum, { bytes }) => sum + bytes, 0) },
-      );
-      await Promise.all(gone.map(drop));
+      await Promise.all([...heads.filter(isAbandoned).map(({ key }) => key), ...over].map(drop));
     },
   };
 }

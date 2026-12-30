@@ -3,6 +3,8 @@ import * as z from 'zod/mini';
 import type { AttachmentDeletedEventData } from '@meeshy/shared/types/socketio-events/attachment';
 import type { LastMessageAttachmentSummary, PreviewAttachmentKind } from '@meeshy/shared/types/conversation-preview';
 
+import { forgetInterruptedPieces } from '@/lib/media/forget-interrupted';
+
 import { relistConversations, findCachedConversation, patchConversation } from './conversations';
 import { deleteLastMessage, isListProtected, type ListLastMessage } from './list-preview';
 import { patchMediaHubMessages } from './media-hub-cache';
@@ -158,6 +160,7 @@ export function applyAttachmentDeleted(queryClient: QueryClient, data: Attachmen
   const known = findCachedThreadMessage(queryClient, data.conversationId, data.messageId);
   if (known !== undefined && !belongsTo(known, data.conversationId)) return;
 
+  forgetInterruptedPieces([data.attachmentId]);
   stripFromHub(queryClient, data);
 
   if (known !== undefined && holds(known.attachments, data.attachmentId)) {

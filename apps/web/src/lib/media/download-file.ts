@@ -2,7 +2,8 @@ import { apiConfig } from '@/lib/api/config';
 import { credentialHeaders, type Credential } from '@/lib/api/http';
 
 import { EXPORT_EXTENSION_BY_MIME } from './export-extensions';
-import { interruptedDownloads, type InterruptedDownload, type InterruptedDownloads } from './interrupted-downloads';
+import { freshAddressOf } from './fresh-address';
+import { fileOf, interruptedDownloads, type InterruptedDownload, type InterruptedDownloads } from './interrupted-downloads';
 
 /**
  * **LE TÉLÉCHARGEMENT D'UN FICHIER PROTÉGÉ, AVEC PROGRESSION** (#7116) —
@@ -48,6 +49,7 @@ export type DownloadFileDeps = {
   readonly base?: string;
   /** Où attendent les octets d'un téléchargement coupé (#26838) ; ceux du compte par défaut. */
   readonly interrupted?: InterruptedDownloads;
+  readonly now?: () => number;
 };
 
 /** L'origine d'une page quand la passerelle est derrière son mandataire (`base` vide) : seule une adresse relative y est la nôtre. */
@@ -68,11 +70,14 @@ export function isOwnGateway(url: string, base: string): boolean {
 
 /** Les octets rangés d'un coup : assez pour ne pas écrire à chaque paquet, assez peu pour qu'une page fermée n'en perde guère. */
 export const KEPT_PART_BYTES = 1024 * 1024;
+/** En deçà, un téléchargement qui aboutit n'écrit rien : une page fermée n'en perd que ces deux secondes. */
+export const KEPT_AFTER_MS = 2000;
 
 const STRONG_ETAG = /^"[^"]+"$/;
 const NOT_KEPT = /(?:^|,)\s*no-(?:store|cache)\s*(?:[,=]|$)/i;
 /** Rappelé, expiré, ou plage sans objet : ce qu'on gardait du fichier ne sert plus. */
 const GONE = new Set([404, 410, 416]);
+const NOT_FOUND = new Set([404, 410]);
 
 const lengthOf = (response: Response): number | null => {
   const raw = response.headers.get('content-length');
@@ -136,8 +141,11 @@ function keeperOf(params: {
   readonly validator: string;
   readonly total: number;
   readonly kept: InterruptedDownload | null;
+  readonly mediaId: string;
+  readonly now: () => number;
 }) {
-  const { store, url, validator, total, kept } = params;
+  const { store, url, validator, total, kept, mediaId, now } = params;
+  const startedAt = now();
   let index = kept?.parts.length ?? 0;
   let start = kept?.bytes ?? 0;
   let pending: Uint8Array[] = [];
@@ -145,7 +153,7 @@ function keeperOf(params: {
   let writes: Promise<void> = Promise.resolve();
   const flush = (): void => {
     if (size === 0) return;
-    const part = { validator, total, index, start, blob: new Blob(pending as BlobPart[]) };
+    const part = { validator, total, index, start, blob: new Blob(pending as BlobPart[]), mediaId };
     writes = writes.then(() => store.append(url, part));
     index += 1;
     start += size;
@@ -156,7 +164,7 @@ function keeperOf(params: {
     take: (chunk: Uint8Array): void => {
       pending = [...pending, chunk];
       size += chunk.byteLength;
-      if (size >= KEPT_PART_BYTES) flush();
+      if (size >= KEPT_PART_BYTES && now() - startedAt >= KEPT_AFTER_MS) flush();
     },
     interrupted: async (): Promise<void> => {
       flush();
@@ -170,7 +178,7 @@ function keeperOf(params: {
   };
 }
 
-/** Les fichiers en cours : le second à demander le même descend sans rien garder, plutôt que d'écrire à deux. */
+/** Les fichiers en cours, leur ménage compris : le second à demander le même descend sans rien garder, plutôt que d'écrire à deux. */
 const keeping = new Set<string>();
 
 /**
@@ -185,18 +193,21 @@ const keeping = new Set<string>();
  * **UNE COUPURE NE PERD RIEN** (#26838) : les octets reçus attendent dans
  * `interrupted-downloads.ts`, et l'appel suivant ne demande que la suite, sous
  * l'`ETag` reçu au départ. Fichier changé : le serveur le rend entier, et l'on
- * repart de zéro. Seule notre passerelle en profite : `If-Range` demande un
+ * repart de zéro. Une adresse signée échue se renouvelle (`fresh-address.ts`) :
+ * le début ne part que si la pièce n'existe plus. Seule notre passerelle en profite : `If-Range` demande un
  * accord CORS qu'une autre origine peut refuser.
  */
 export async function downloadFile(params: DownloadFileParams): Promise<DownloadFileResult> {
   const isOwn = isOwnGateway(params.url, params.deps.base ?? apiConfig.base);
-  const store = !isOwn || params.cache === 'no-store' || keeping.has(params.url) ? null : (params.deps.interrupted ?? interruptedDownloads());
-  if (store === null) return transfer(params, isOwn, null);
-  keeping.add(params.url);
+  const store = !isOwn || params.cache === 'no-store' || keeping.has(fileOf(params.url)) ? null : (params.deps.interrupted ?? interruptedDownloads());
+  if (store === null) return transfer(params, isOwn, null, () => undefined);
+  keeping.add(fileOf(params.url));
+  let tidying: Promise<void> = Promise.resolve();
   try {
-    return await transfer(params, isOwn, store);
+    return await transfer(params, isOwn, store, (work) => (tidying = work));
   } finally {
-    keeping.delete(params.url);
+    const release = (): boolean => keeping.delete(fileOf(params.url));
+    void tidying.then(release, release);
   }
 }
 
@@ -208,12 +219,16 @@ type DownloadFileParams = {
   /** `no-store` : le navigateur ne garde aucune copie de ce qui descend. */
   readonly cache?: RequestCache;
   readonly onProgress: (ratio: number | null) => void;
+  /** L'adresse vient d'être renouvelée : un second refus fait foi. */
+  readonly isRenewed?: boolean;
 };
 
-async function transfer(params: DownloadFileParams, isOwn: boolean, store: InterruptedDownloads | null): Promise<DownloadFileResult> {
+/** `tidy` reçoit le ménage d'un fichier arrivé entier : la livraison ne l'attend pas. */
+async function transfer(params: DownloadFileParams, isOwn: boolean, store: InterruptedDownloads | null, tidy: (work: Promise<void>) => void): Promise<DownloadFileResult> {
   const credential = params.deps.credential();
   if (isOwn && credential === null) return { status: 'unavailable', reason: 'refused' };
 
+  await store?.trim(params.url);
   const kept = store === null ? null : await store.read(params.url);
   /* Un début déjà entier redemande son dernier octet : le serveur confirme que le fichier existe encore. */
   const offset = kept === null ? 0 : Math.min(kept.bytes, kept.total - 1);
@@ -234,6 +249,12 @@ async function transfer(params: DownloadFileParams, isOwn: boolean, store: Inter
   }
 
   if (!response.ok) {
+    const fresh =
+      isOwn && params.isRenewed !== true && NOT_FOUND.has(response.status)
+        ? await freshAddressOf({ url: params.url, base: params.deps.base ?? apiConfig.base, credential, fetchImpl: params.deps.fetchImpl, signal: params.signal })
+        : null;
+    if (fresh?.kind === 'fresh') return transfer({ ...params, url: fresh.url, isRenewed: true }, isOwn, store, tidy);
+    if (fresh?.kind === 'unknown') return { status: params.signal?.aborted === true ? 'cancelled' : 'offline' };
     if (kept !== null && GONE.has(response.status)) await store?.forget(params.url);
     if (response.status === 401 || response.status === 403) return { status: 'unavailable', reason: 'refused' };
     return { status: 'unavailable', reason: 'missing' };
@@ -255,7 +276,10 @@ async function transfer(params: DownloadFileParams, isOwn: boolean, store: Inter
     await response.body?.cancel().catch(() => undefined);
     return { status: 'unavailable', reason: 'missing' };
   }
-  const keeper = store === null || total === null || validator === null ? null : keeperOf({ store, url: params.url, validator, total, kept: resumed });
+  const keeper =
+    store === null || total === null || validator === null
+      ? null
+      : keeperOf({ store, url: params.url, validator, total, kept: resumed, mediaId: params.fallbackMediaId, now: params.deps.now ?? Date.now });
 
   if (response.body === null || total === null) {
     params.onProgress(null);
@@ -281,7 +305,7 @@ async function transfer(params: DownloadFileParams, isOwn: boolean, store: Inter
     return end === 'cancelled' ? { status: 'cancelled' } : { status: 'unavailable', reason: 'missing' };
   }
 
-  await keeper?.completed();
+  if (keeper !== null) tidy(keeper.completed());
   const parts = [...(head === null ? [] : [head]), ...(chunks as BlobPart[])];
   return { status: 'ready', blob: contentType === null ? new Blob(parts) : new Blob(parts, { type: contentType }), fileName };
 }
