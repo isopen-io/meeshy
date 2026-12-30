@@ -66,6 +66,7 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
+import { FACT_CEILING_MS } from './lib/await-fact.mjs';
 import { launchChromium } from './lib/browser.mjs';
 import { readChunkManifest } from './lib/chunk-manifest.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
@@ -94,9 +95,12 @@ const capture = async (page, name) => {
   if (CAPTURE_DIR !== null) await page.screenshot({ path: join(CAPTURE_DIR, `${name}.png`) });
 };
 
-const appears = (page, selector, timeout = 8000) => page.waitForSelector(selector, { timeout }).then(() => true, () => false);
-const gone = (page, selector, timeout = 4000) => page.waitForSelector(selector, { state: 'detached', timeout }).then(() => true, () => false);
-const until = (page, fn, arg, timeout = 8000) => page.waitForFunction(fn, arg, { timeout }).then(() => true, () => false);
+const appears = (page, selector, timeout = FACT_CEILING_MS) => page.waitForSelector(selector, { timeout }).then(() => true, () => false);
+const gone = (page, selector, timeout = FACT_CEILING_MS) => page.waitForSelector(selector, { state: 'detached', timeout }).then(() => true, () => false);
+const until = (page, fn, arg, timeout = FACT_CEILING_MS) => page.waitForFunction(fn, arg, { timeout }).then(() => true, () => false);
+
+/** Une ABSENCE ne s'attend pas : on la guette, plus longtemps que l'ancien effacement automatique (5 s). */
+const HIDING_WATCH_MS = 5200;
 
 const ARM_PEER = () => localStorage.setItem('meeshy.fixtures.callPeer', '1');
 
@@ -168,7 +172,6 @@ const replacesRows = (page, selector) =>
       return a.left >= b.left - 1 && a.right <= b.right + 1 && a.top >= b.top - 1 && a.bottom <= b.bottom + 1 && document.querySelector('[data-call-row], [data-call-rail]') === null;
     },
     selector,
-    3000,
   );
 
 /** Chaque rail : sa famille, son bord, ses boutons, sa place au milieu de l'écran (#17327). */
@@ -277,23 +280,22 @@ const fadedAll = async (page, selectors) => {
         return false;
       }),
     selectors,
-    2000,
   );
   return { done, seen: await visibility(page, selectors) };
 };
 
 /** Le focus rendu par une fermeture se pose après le rendu : on l'attend avant de toucher la scène. */
-const focusSettled = (page, selector) => until(page, (target) => document.activeElement?.matches(target) === true, selector, 2000);
+const focusSettled = (page, selector) => until(page, (target) => document.activeElement?.matches(target) === true, selector);
 
 const tapStage = async (page, shown) => {
   const { width, height } = page.viewportSize();
   await page.mouse.click(width * 0.3, height * 0.55);
-  return appears(page, `[data-call-chrome="${shown ? 'shown' : 'hidden'}"]`, 2000);
+  return appears(page, `[data-call-chrome="${shown ? 'shown' : 'hidden'}"]`);
 };
 
 /** #17949 : chaque vignette de la grille s'arrête au-dessus de la pilule, au repos comme agrandie — ses plaques de nom restent visibles. Mesuré une fois le mouvement fini (les boucles, halo et sonnerie, ne finissent jamais). */
 const gridClearOfPill = async (page) => {
-  await until(page, () => document.querySelector('[data-call-screen]')?.getAnimations({ subtree: true }).every((animation) => animation.playState !== 'running' || animation.effect?.getTiming().iterations === Infinity) ?? true, undefined, 3000);
+  await until(page, () => document.querySelector('[data-call-screen]')?.getAnimations({ subtree: true }).every((animation) => animation.playState !== 'running' || animation.effect?.getTiming().iterations === Infinity) ?? true);
   return page.evaluate(() => {
     const pill = document.querySelector('[data-call-control-pill]');
     const box = pill?.getBoundingClientRect();
@@ -362,7 +364,7 @@ const pinch = async (cdp, center, fromGap, toGap, steps = 12) => {
  * contrôle existe s'il a un effet — et le `try/catch` de la pose en fait une
  * ligne d'invariant rompu au lieu d'un toucher perdu en silence.
  */
-const OWNS_LIMIT = 3000;
+const OWNS_LIMIT = FACT_CEILING_MS;
 const centerOfSelector = async (page, selector) => {
   const posed = await page.evaluate(
     ([target, limit]) =>
@@ -422,7 +424,7 @@ const centerOfSelector = async (page, selector) => {
  * la montée. Le doigt visait alors 90 px sous la piste, à côté d'elle (5 rouges
  * sur 45). On attend donc que rien n'anime plus la piste ni ce qui la porte.
  */
-const POSE_LIMIT = 8000;
+const POSE_LIMIT = FACT_CEILING_MS;
 const poseTrack = async (page, selector, index, edge) => {
   const posed = await page.evaluate(
     ([target, at, inset, limit]) =>
@@ -474,7 +476,7 @@ const poseTrack = async (page, selector, index, edge) => {
 const EDGE = 12;
 const readDragged = (page, selector, token, floor = 4) =>
   page.evaluate(
-    ([target, mark, past]) =>
+    ([target, mark, past, limit]) =>
       new Promise((resolve) => {
         const element = document.querySelector(`[data-gate-dragged="${mark}"]`);
         if (element === null || !element.isConnected) {
@@ -482,10 +484,10 @@ const readDragged = (page, selector, token, floor = 4) =>
           return;
         }
         const started = performance.now();
-        const read = () => (element.scrollLeft > past || performance.now() - started > 1500 ? resolve({ moved: Math.round(element.scrollLeft) }) : requestAnimationFrame(read));
+        const read = () => (element.scrollLeft > past || performance.now() - started > limit ? resolve({ moved: Math.round(element.scrollLeft) }) : requestAnimationFrame(read));
         read();
       }),
-    [selector, token, floor],
+    [selector, token, floor, FACT_CEILING_MS],
   );
 const dragEach = async (page, cdp, selector) => {
   const count = await page.locator(selector).count();
@@ -606,7 +608,7 @@ try {
         check(nested.length === 0, `${label} : aucun verre posé dans un verre, palette ouverte${nested.length === 0 ? '' : ` — ${nested.join(' | ')}`}`);
       }
       await page.click('[data-call-react="🎉"]');
-      check(await appears(page, '[data-call-reaction="🎉"]', 1000), `${label} : ma réaction monte aussitôt`);
+      check(await appears(page, '[data-call-reaction="🎉"]'), `${label} : ma réaction monte aussitôt`);
       check(await until(page, () => (window.__meeshyFixtureCallPeer?.controls ?? []).some((control) => control.event === 'call:reaction' && control.payload?.emoji === '🎉')), `${label} : 🎉 part sur le fil (call:reaction)`);
       await page.evaluate(() => window.__meeshyFixtureCallPeer?.react('❤️'));
       check(await appears(page, '[data-call-reaction="❤️"]'), `${label} : la réaction du pair monte`);
@@ -665,7 +667,7 @@ try {
       check((await page.$$('[data-call-invitable]')).length === 1, `${label} : la recherche filtre`);
       await capture(page, `controles-ajouter-${slug}`);
       await page.click('[data-call-invite="u-bruno"]');
-      check(await appears(page, '[data-call-person="u-bruno"][data-call-person-ringing]', 1000), `${label} : Bruno sonne aussitôt`);
+      check(await appears(page, '[data-call-person="u-bruno"][data-call-person-ringing]'), `${label} : Bruno sonne aussitôt`);
       check(await until(page, () => (window.__meeshyFixtureCallPeer?.controls ?? []).some((control) => control.event === 'call:invite-participant' && control.payload?.userId === 'u-bruno')), `${label} : l'invitation part (call:invite-participant)`);
       await page.keyboard.press('Escape');
       check(await gone(page, '[data-call-people-sheet]'), `${label} : Échap ferme la liste`);
@@ -761,13 +763,13 @@ try {
       await capture(page, 'controles-rails-video-dark');
 
       check(await tapStage(page, false), 'vidéo : un toucher sur la scène range les commandes, menu ouvert');
-      check(await gone(page, '[data-call-rails]', 3000), 'vidéo : les rails glissent hors de l’écran avec le reste');
+      check(await gone(page, '[data-call-rails]'), 'vidéo : les rails glissent hors de l’écran avec le reste');
       check(await tapStage(page, true), 'vidéo : un second toucher rend tout');
       await openActions(page);
 
       await page.click('[data-call-control="react"]');
       await appears(page, '[data-call-react-panel]');
-      check(!(await appears(page, '[data-call-chrome="hidden"]', 5200)), 'vidéo : rien ne s’efface tout seul, pas même un panneau ouvert (#8988)');
+      check(!(await appears(page, '[data-call-chrome="hidden"]', HIDING_WATCH_MS)), 'vidéo : rien ne s’efface tout seul, pas même un panneau ouvert (#8988)');
       await page.click('[data-panel-close]');
       check(await gone(page, '[data-call-react-panel]'), 'vidéo : ✕ ferme le panneau');
 
@@ -780,7 +782,7 @@ try {
       check(await tapStage(page, false), 'vidéo : un clic sur la scène les range à nouveau');
       check(await until(page, () => !document.querySelector('[data-call-screen]')?.contains(document.activeElement)), 'vidéo : le clic sur la scène, qui n’est pas focalisable, emporte le focus HORS de l’écran d’appel');
       await page.keyboard.press('Shift');
-      check(await appears(page, '[data-call-chrome="shown"]', 2000), 'vidéo : rangées, une touche les rend — même pressée hors de l’écran d’appel (#8988)');
+      check(await appears(page, '[data-call-chrome="shown"]'), 'vidéo : rangées, une touche les rend — même pressée hors de l’écran d’appel (#8988)');
 
       await page.click('[data-call-corner]');
       check(await appears(page, '[data-call-zoom]'), 'plein écran : toucher ma vignette met mon image en plein écran, la capsule du zoom apparaît sur le bord');
@@ -790,7 +792,7 @@ try {
       const railFaded = await fadedAll(page, ['[data-call-zoom]', '[data-call-header]']);
       check(railFaded.done, `plein écran : la capsule s’efface avec le reste (${JSON.stringify(railFaded.seen)})`);
       check(
-        await until(page, () => document.querySelector('[data-call-self-column]') !== null && getComputedStyle(document.querySelector('[data-call-self-column]')).visibility === 'hidden', undefined, 2000),
+        await until(page, () => document.querySelector('[data-call-self-column]') !== null && getComputedStyle(document.querySelector('[data-call-self-column]')).visibility === 'hidden'),
         'plein écran : la capsule, d’un toucher, ne capte plus le toucher une fois son fondu fini (invisible, #8735)',
       );
       check(await tapStage(page, true), 'plein écran : un second toucher les rend');
@@ -823,7 +825,7 @@ try {
         return { center: box.left + box.width / 2, bottom: box.bottom };
       });
       check(Math.abs(carousel.center - 195) <= 2 && carousel.bottom > 844 * 0.6, `mode : le carrousel se centre en bas (${Math.round(carousel.center)}, ${Math.round(carousel.bottom)})`);
-      check(!(await appears(page, '[data-call-chrome="hidden"]', 5200)), 'mode : rien ne s’efface tout seul pendant qu’on choisit');
+      check(!(await appears(page, '[data-call-chrome="hidden"]', HIDING_WATCH_MS)), 'mode : rien ne s’efface tout seul pendant qu’on choisit');
       await page.click('[data-call-mode-quit]');
       check(await gone(page, '[data-call-mode]'), 'mode : ✕ en sort');
       check((await page.getAttribute('[data-call-screen]', 'data-call-layer')) === 'idle' && (await page.$('[data-call-control-pill]')) !== null, 'mode : l’écran revient au repos, la pilule revient');
@@ -856,17 +858,17 @@ try {
     };
     try {
       check(await startVideo(page), 'doigt : l’appel vidéo se connecte à 320 × 568');
-      check(!(await appears(page, '[data-call-chrome="hidden"]', 5200)), 'doigt : sans geste, rien ne s’efface — les commandes restent (#8988)');
+      check(!(await appears(page, '[data-call-chrome="hidden"]', HIDING_WATCH_MS)), 'doigt : sans geste, rien ne s’efface — les commandes restent (#8988)');
       await page.tap('[data-call-more]');
       check(await until(page, () => document.querySelector('[data-call-screen]')?.getAttribute('data-call-layer') === 'idle'), 'doigt : (…) replie les actions');
       const more = await page.locator('[data-call-more]').boundingBox();
       const { width: narrow, height: tall } = page.viewportSize();
       await page.touchscreen.tap(narrow * 0.3, tall * 0.45);
-      check(await appears(page, '[data-call-chrome="hidden"]', 2000), 'doigt : un toucher sur la scène range les commandes (#8988)');
-      check(await until(page, () => getComputedStyle(document.querySelector('[data-call-controls]')).visibility === 'hidden', undefined, 2000), 'doigt : rangées, les commandes ne captent plus le doigt une fois leur fondu fini (#8735)');
+      check(await appears(page, '[data-call-chrome="hidden"]'), 'doigt : un toucher sur la scène range les commandes (#8988)');
+      check(await until(page, () => getComputedStyle(document.querySelector('[data-call-controls]')).visibility === 'hidden'), 'doigt : rangées, les commandes ne captent plus le doigt une fois leur fondu fini (#8735)');
       await page.touchscreen.tap(more.x + more.width / 2, more.y + more.height / 2);
       const layerAfter = await page.getAttribute('[data-call-screen]', 'data-call-layer');
-      check((await appears(page, '[data-call-chrome="shown"]', 2000)) && layerAfter === 'idle', `doigt : le toucher suivant les rend — même posé là où était (…), qui, rangé, n’agit pas (#8988 — ${layerAfter})`);
+      check((await appears(page, '[data-call-chrome="shown"]')) && layerAfter === 'idle', `doigt : le toucher suivant les rend — même posé là où était (…), qui, rangé, n’agit pas (#8988 — ${layerAfter})`);
       await openActions(page);
       const portrait = await railsOf(page);
       check(portrait.length === 2 && portrait.every((rail) => rail.onScreen && rail.sizes.every((size) => size >= TAP_FLOOR)) && portrait.find((rail) => rail.family === 'mine')?.onStart === true && portrait.find((rail) => rail.family === 'call')?.onEnd === true, `doigt : à 320 × 568, deux rails à l’écran, un par bord, ${TAP_FLOOR} px chacun (${JSON.stringify(portrait.map((rail) => [rail.family, rail.box]))})`);
@@ -875,7 +877,7 @@ try {
       await page.setViewportSize({ width: 568, height: 320 });
       check(await until(page, () => document.querySelector('[data-call-rails="shown"]') !== null && [...document.querySelectorAll('[data-call-rail-scroll]')].some((rail) => rail.scrollHeight - rail.clientHeight > 1)), 'doigt : en paysage (568 × 320), un rail déborde et défile sur place');
       /* Ma vignette rejoint son coin de paysage en glissant (`useFlip`, une animation Web) : on la mesure posée. */
-      await until(page, () => (document.querySelector('[data-call-corner-frame]')?.getAnimations().length ?? 0) === 0, undefined, 2000);
+      await until(page, () => (document.querySelector('[data-call-corner-frame]')?.getAnimations().length ?? 0) === 0);
       /* Le glissé ne démarre qu'à l'image suivant le changement de taille : « aucune animation » peut être lu AVANT qu'elle parte. On attend donc aussi que le coin ne bouge plus pendant douze images de suite. */
       await until(page, () => new Promise((resolve) => {
         const corner = document.querySelector('[data-call-corner-frame]');
@@ -905,11 +907,11 @@ try {
         const start = rail.box.y + rail.box.height - 12;
         await drag(cdp, { x, y: start }, { x, y: start - span });
         const moved = await track
-          .evaluate((element) => new Promise((resolve) => {
+          .evaluate((element, limit) => new Promise((resolve) => {
             const started = performance.now();
-            const read = () => (element.scrollTop > 4 || performance.now() - started > 1500 ? resolve(Math.round(element.scrollTop)) : requestAnimationFrame(read));
+            const read = () => (element.scrollTop > 4 || performance.now() - started > limit ? resolve(Math.round(element.scrollTop)) : requestAnimationFrame(read));
             read();
-          }))
+          }), FACT_CEILING_MS)
           .catch(() => 0);
         sliding.push({ family: rail.family, room: rail.room, moved });
       }
@@ -1006,7 +1008,7 @@ try {
       };
     }, TAP_FLOOR);
   /* L'avatar glisse vers sa nouvelle place (morphisme, loi 17) : on le mesure posé. Une pulsation sans fin ne se termine jamais, elle n'est pas attendue. */
-  const stageSettled = (page) => until(page, () => document.querySelector('[data-call-audio-stage]') !== null && document.getAnimations().every((animation) => animation instanceof CSSTransition || animation.playState !== 'running' || animation.effect?.getComputedTiming().endTime === Infinity), undefined, 3000);
+  const stageSettled = (page) => until(page, () => document.querySelector('[data-call-audio-stage]') !== null && document.getAnimations().every((animation) => animation instanceof CSSTransition || animation.playState !== 'running' || animation.effect?.getComputedTiming().endTime === Infinity));
   const fits = (fit) => fit.pillInside && fit.buttons.length === 4 && fit.buttons.every((button) => button.inside && button.touchable && button.size >= TAP_FLOOR);
   for (const [width, height, avatar] of [
     [568, 320, 64],
