@@ -90,7 +90,7 @@ function makeCache(initialData: Record<string, string | null> = {}) {
 
 function makeSms(success = true) {
   return {
-    sendPasswordResetCode: jest.fn<any>().mockResolvedValue({ success }),
+    sendPhoneTransferCode: jest.fn<any>().mockResolvedValue({ success }),
   };
 }
 
@@ -164,6 +164,7 @@ describe('initiateTransfer', () => {
     phoneNumber: '+33612345678',
     phoneCountryCode: '+33',
     newUserId: 'new-user-1',
+    language: 'fr',
     ipAddress: '1.2.3.4',
     userAgent: 'jest',
   };
@@ -374,7 +375,7 @@ describe('resendCode', () => {
     const issues = await Promise.all(Array.from({ length: 10 }, () => sut.resendCode('xfer-burst', '1.2.3.4')));
 
     expect(issues.filter((issue) => issue.success)).toHaveLength(1);
-    expect(sms.sendPasswordResetCode).toHaveBeenCalledTimes(1);
+    expect(sms.sendPhoneTransferCode).toHaveBeenCalledTimes(1);
   });
 
   it('updates the code hash and sets the rate limit on success', async () => {
@@ -387,7 +388,7 @@ describe('resendCode', () => {
     const result = await sut.resendCode('xfer-ok', '1.2.3.4');
 
     expect(result.success).toBe(true);
-    expect(sms.sendPasswordResetCode).toHaveBeenCalled();
+    expect(sms.sendPhoneTransferCode).toHaveBeenCalled();
     expect(cache.setnx).toHaveBeenCalledWith(
       'ratelimit:phone-transfer:resend:xfer-ok',
       '1',
@@ -429,6 +430,7 @@ describe('initiateTransferForRegistration', () => {
     phoneCountryCode: '+33',
     pendingUsername: 'newuser',
     pendingEmail: 'new@example.com',
+    language: 'fr',
     ipAddress: '1.2.3.4',
     userAgent: 'jest',
   };

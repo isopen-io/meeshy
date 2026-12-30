@@ -254,6 +254,22 @@ describe('SmsService', () => {
     });
   });
 
+  describe('sendPhoneTransferCode', () => {
+    it('should send the transfer text in the language of the person who asks', async () => {
+      const { SmsService } = await getSmsServiceWithEnv({ BREVO_API_KEY: 'test-brevo-key' });
+      mockAxiosPost.mockResolvedValueOnce({ data: { messageId: 'sms-789' } });
+
+      const result = await new SmsService().sendPhoneTransferCode('+33612345678', '482913', 'en');
+
+      expect(result.success).toBe(true);
+      expect(mockAxiosPost).toHaveBeenCalledWith(
+        expect.any(String),
+        expect.objectContaining({ recipient: '+33612345678', content: expect.stringMatching(/482913.*another account/) }),
+        expect.any(Object)
+      );
+    });
+  });
+
   // ==============================================
   // LOGIN NOTIFICATION TESTS
   // ==============================================

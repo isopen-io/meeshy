@@ -29,7 +29,7 @@ const HOLDER_FIELDS = {
   profileCompletionRate: true,
 } as const;
 
-type SentCode = { readonly to: string; readonly code: string };
+type SentCode = { readonly to: string; readonly code: string; readonly language: string };
 export type SentMail = { readonly to: string; readonly alertType: string; readonly label?: string; readonly details: string; readonly language?: string };
 export type SentAlert = { readonly userId: string; readonly type: string; readonly priority?: string; readonly title?: string; readonly content: string; readonly lang?: string };
 /** D'où part la requête : l'adresse IP, et les en-têtes de l'appareil. */
@@ -52,8 +52,8 @@ export async function phoneRegistrationWorld() {
 
   const codes: SentCode[] = [];
   const smsService = {
-    sendPasswordResetCode: async (to: string, code: string) => {
-      codes.push({ to, code });
+    sendPhoneTransferCode: async (to: string, code: string, language: string) => {
+      codes.push({ to, code, language });
       return { success: true, provider: 'double' };
     },
   };

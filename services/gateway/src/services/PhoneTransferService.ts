@@ -13,7 +13,7 @@
  * Security Features:
  * - SMS verification required
  * - SHA-256 hashed codes
- * - Rate limiting (3 attempts per code)
+ * - Rate limiting (5 attempts per code)
  * - Atomic transfer with audit trail
  */
 
@@ -30,6 +30,7 @@ import { settleContactChange } from './auth/contact-change-activation';
 import { CONTACT_HOLDER_SELECT, hasVerifiedContact, recordContactReplacement, type ContactProof } from './auth/contact-replacement';
 import { informFormerHolder, type FormerHolderNotices } from './auth/phone-former-holder';
 import { PhoneNumberLockUnavailable, numberHeldElsewhere, withPhoneNumberLock } from './auth/phone-number-lock';
+import { PHONE_TRANSFER_CODE_MINUTES } from './auth/phone-transfer-sms';
 import { authUserCacheKey } from '../middleware/auth';
 import { getSharedNotificationService } from './notifications/notification-service-registry';
 import { compareFullNames, type NameSimilarity } from '../utils/name-similarity';
@@ -39,7 +40,7 @@ import { enhancedLogger } from '../utils/logger-enhanced';
 const logger = enhancedLogger.child({ module: 'PhoneTransferService' });
 
 
-const CODE_EXPIRY_MINUTES = 10;
+const CODE_EXPIRY_MINUTES = PHONE_TRANSFER_CODE_MINUTES;
 const MAX_CODE_RESENDS = 3;
 const MAX_CODE_ATTEMPTS = 5;
 const RESEND_COUNT_TTL_SECONDS = 3600;
@@ -55,6 +56,8 @@ export interface PhoneTransferInitRequest {
   phoneNumber: string;
   phoneCountryCode: string;
   newUserId: string;
+  /** La langue de ce compte, pour le SMS. */
+  language: string;
   ipAddress: string;
   userAgent: string;
 }
@@ -95,6 +98,8 @@ export interface PhoneTransferForRegistrationInitRequest {
   phoneCountryCode: string;
   pendingUsername: string;
   pendingEmail: string;
+  /** La langue de la personne qui s'inscrit, pour le SMS. */
+  language: string;
   ipAddress: string;
   userAgent: string;
 }
@@ -232,7 +237,7 @@ export class PhoneTransferService {
    * Initiate phone transfer - sends SMS code to existing owner's phone
    */
   async initiateTransfer(request: PhoneTransferInitRequest): Promise<PhoneTransferInitResult> {
-    const { phoneNumber, phoneCountryCode, newUserId, ipAddress, userAgent } = request;
+    const { phoneNumber, phoneCountryCode, newUserId, language, ipAddress, userAgent } = request;
 
     logger.info('[PhoneTransfer] 📱 transfert demandé', { phoneNumber, newUserId, ipAddress });
 
@@ -276,6 +281,7 @@ export class PhoneTransferService {
         phoneNumber,
         phoneCountryCode,
         codeHash,
+        language,
         createdAt: Date.now(),
         ipAddress,
         userAgent,
@@ -289,7 +295,7 @@ export class PhoneTransferService {
       );
 
       // 5. Send SMS
-      const smsResult = await this.smsService.sendPasswordResetCode(phoneNumber, code);
+      const smsResult = await this.smsService.sendPhoneTransferCode(phoneNumber, code, language);
 
       if (!smsResult.success) {
         logger.error('[PhoneTransfer] ❌ SMS send failed', smsResult.error);
@@ -433,10 +439,7 @@ export class PhoneTransferService {
       );
 
       // 5. Send SMS
-      const smsResult = await this.smsService.sendPasswordResetCode(
-        transferData.phoneNumber,
-        code
-      );
+      const smsResult = await this.smsService.sendPhoneTransferCode(transferData.phoneNumber, code, transferData.language ?? 'fr');
 
       if (!smsResult.success) {
         await this.cache.del(resendKey);
@@ -466,7 +469,7 @@ export class PhoneTransferService {
   async initiateTransferForRegistration(
     request: PhoneTransferForRegistrationInitRequest
   ): Promise<PhoneTransferForRegistrationInitResult> {
-    const { phoneNumber, phoneCountryCode, pendingUsername, pendingEmail, ipAddress, userAgent } = request;
+    const { phoneNumber, phoneCountryCode, pendingUsername, pendingEmail, language, ipAddress, userAgent } = request;
 
     logger.info('[PhoneTransfer] 📱 transfert demandé à l\'inscription', { phoneNumber, username: pendingUsername, ipAddress });
 
@@ -506,6 +509,7 @@ export class PhoneTransferService {
         pendingUsername,
         pendingEmail,
         codeHash,
+        language,
         verified: false,
         createdAt: Date.now(),
         ipAddress,
@@ -520,7 +524,7 @@ export class PhoneTransferService {
       );
 
       // 4. Send SMS
-      const smsResult = await this.smsService.sendPasswordResetCode(phoneNumber, code);
+      const smsResult = await this.smsService.sendPhoneTransferCode(phoneNumber, code, language);
 
       if (!smsResult.success) {
         logger.error('[PhoneTransfer] ❌ SMS send failed', smsResult.error);

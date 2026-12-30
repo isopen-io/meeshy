@@ -169,7 +169,7 @@ describeWithMongod('un numéro vérifié n’a qu’un titulaire, sur un MongoDB
     const old = await world.account('compte-ancien', '+33611000014');
     const receiver = await world.account('compte-receveur', null);
     const open = () => world.phoneTransferService.initiateTransfer({
-      phoneNumber: '+33611000014', phoneCountryCode: 'FR', newUserId: receiver.id, ipAddress: '127.0.0.1', userAgent: 'jest',
+      phoneNumber: '+33611000014', phoneCountryCode: 'FR', newUserId: receiver.id, language: 'fr', ipAddress: '127.0.0.1', userAgent: 'jest',
     });
     const { transferId } = await open();
     await world.prisma.user.update({ where: { id: old.id }, data: { phoneNumber: null, phoneVerifiedAt: null } });
@@ -288,6 +288,30 @@ describeWithMongod('un numéro vérifié n’a qu’un titulaire, sur un MongoDB
     expect(postponed.json()).toMatchObject({ success: false, code: 'PHONE_CHECK_UNAVAILABLE' });
     expect(retried.statusCode).toBe(200);
     expect(await world.holders(phoneNumber)).toEqual([`preuve-reprise-${rank}`]);
+  });
+
+  it('le code de reprise part dans la langue de la personne qui s’inscrit, au renvoi aussi', async () => {
+    await world.account('langue-ancien', '+33611009961', { systemLanguage: 'de' });
+
+    const opened = await world.post(
+      '/phone-transfer/initiate-registration',
+      { phoneNumber: '+33611009961', pendingUsername: 'langue-nouveau', pendingEmail: 'langue-nouveau@example.com' },
+      undefined,
+      { headers: { 'x-device-locale': 'en-GB' } },
+    );
+    const resent = await world.post('/phone-transfer/resend', { transferId: opened.json().data.transferId });
+
+    expect([opened.statusCode, resent.statusCode]).toEqual([200, 200]);
+    expect(world.codes.slice(-2)).toEqual(Array.from({ length: 2 }, () => ({ to: '+33611009961', code: expect.any(String), language: 'en' })));
+  });
+
+  it('il part dans la langue du compte qui le demande quand ce compte existe', async () => {
+    await world.account('langue-compte-1', '+33611009962', { systemLanguage: 'de' });
+    const receiver = await world.signedIn((await world.account('langue-compte-2', null, { systemLanguage: 'es' })).id, 48);
+
+    await world.post('/phone-transfer/initiate', { phoneNumber: '+33611009962', newUserId: receiver.userId }, receiver, { headers: { 'x-device-locale': 'en-GB' } });
+
+    expect(world.codes.at(-1)).toMatchObject({ to: '+33611009962', language: 'es' });
   });
 
   describe('un numéro saisi sans pays, depuis la Belgique', () => {
