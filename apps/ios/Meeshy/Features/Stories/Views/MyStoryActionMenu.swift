@@ -11,13 +11,15 @@ struct MyStoryMenuActions {
     let onEdit: () -> Void
     let onSelectVisibility: (PostVisibility) -> Void
     let onExport: () -> Void
+    /// Absent quand la story ne peut pas entrer dans le Kernel.
+    let keepInKernel: (() -> Void)?
     let onForward: () -> Void
     let onRepost: () -> Void
     let onDelete: () -> Void
 }
 
 /// Menu « ... » d'une story publiée : Ouvrir, Listing des vues, Modifier,
-/// Visibilité, Partager, Enregistrer, Transférer, Republier, Supprimer.
+/// Visibilité, Partager, Enregistrer, Ajouter au Kernel, Transférer, Republier, Supprimer.
 struct MyStoryActionMenu: View {
     let story: StoryItem
     let isReposting: Bool
@@ -63,6 +65,7 @@ struct MyStoryActionMenu: View {
         } label: {
             Label(String(localized: "story.mine.save", defaultValue: "Enregistrer"), systemImage: "square.and.arrow.down")
         }
+        KernelKeepMenuButton(action: actions.keepInKernel)
         Button {
             actions.onForward()
         } label: {

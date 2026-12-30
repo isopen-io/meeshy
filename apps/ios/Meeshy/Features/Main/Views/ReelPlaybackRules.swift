@@ -270,8 +270,18 @@ enum PostSaveAction {
                                    isRegistered: Bool = KernelEntryAvailability.accountIsRegistered,
                                    kernelAvailable: Bool = KernelEntryAvailability.isAvailable(),
                                    keepsLinks: Bool = KernelKeptAvailability.shared.verdict() == .served) -> (() -> Void)? {
+        keepInKernelAction(for: KernelPublicationMark(post), coordinator: coordinator, isRegistered: isRegistered,
+                           kernelAvailable: kernelAvailable, keepsLinks: keepsLinks)
+    }
+
+    /// La même règle pour une story, dont le signet se fabrique depuis son anneau.
+    static func keepInKernelAction(for mark: @autoclosure () -> KernelPublicationMark?,
+                                   coordinator: MediaSaveCoordinator,
+                                   isRegistered: Bool = KernelEntryAvailability.accountIsRegistered,
+                                   kernelAvailable: Bool = KernelEntryAvailability.isAvailable(),
+                                   keepsLinks: Bool = KernelKeptAvailability.shared.verdict() == .served) -> (() -> Void)? {
         guard keepsLinks, KernelEntryAvailability.offersKeep(kernelAvailable: kernelAvailable, isRegistered: isRegistered),
-              coordinator.mayLeave(nil), let mark = KernelPublicationMark(post) else { return nil }
+              coordinator.mayLeave(nil), let mark = mark() else { return nil }
         return {
             Task { await coordinator.keepInKernel(mark) }
         }
