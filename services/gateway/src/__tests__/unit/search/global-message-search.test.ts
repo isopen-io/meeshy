@@ -86,21 +86,25 @@ type World = {
   readonly clearHistoryBefore?: Record<string, Date>;
   readonly languages?: { systemLanguage: string };
   readonly orphanedSender?: boolean;
+  readonly goneConversations?: readonly string[];
   readonly translationDisplay?: 'original' | 'translated';
   readonly conversationDisplays?: Record<string, string>;
   readonly cards?: Record<string, Doc>;
   readonly spies?: { readonly cards: jest.Mock; readonly members: jest.Mock };
 };
 
+const GONE_CONVERSATION_ERROR = 'Inconsistent query result: Field conversation is required to return data, got `null` instead.';
 const ORPHANED_SENDER_ERROR = 'Inconsistent query result: Field sender is required to return data, got `null` instead.';
 
 function prismaFor(world: World) {
   const participants = world.participants ?? [participation(CONV_MINE)];
   const conversationOf = (id: string) => ({ isActive: true, encryptionMode: world.encryption?.[id] ?? null });
+  const isGone = (id: unknown) => world.goneConversations?.includes(String(id)) === true;
   return {
     participant: {
       findMany: async (args: { where: Doc; select?: Record<string, unknown>; take?: number }) => {
         if (args.where.userId !== READER) world.spies?.members(args);
+        if (args.select?.conversation && participants.some((p) => isGone(p.conversationId))) throw new Error(GONE_CONVERSATION_ERROR);
         return participants
           .map((p) => ({ ...p, conversation: conversationOf(String(p.conversationId)) }))
           .filter((p) => matchesWhere(p, { ...args.where }))
@@ -127,8 +131,11 @@ function prismaFor(world: World) {
     },
     conversation: {
       findMany: async (args: { where: { id: { in: string[] } }; select?: Record<string, unknown> }) => {
-        world.spies?.cards(args);
-        return args.where.id.in.map((id) => ({ id, identifier: `conv-${id}`, type: 'group', title: `Groupe ${id.slice(-2)}`, avatar: null, ...world.cards?.[id] }));
+        if (args.select?.title === true) world.spies?.cards(args);
+        return args.where.id.in
+          .filter((id) => !isGone(id))
+          .map((id) => ({ id, ...conversationOf(id), identifier: `conv-${id}`, type: 'group', title: `Groupe ${id.slice(-2)}`, avatar: null, ...world.cards?.[id] }))
+          .map((card) => projected(card, args.select));
       },
     },
     user: { findUnique: async () => world.languages ?? { systemLanguage: 'fr', regionalLanguage: null, customDestinationLanguage: null, deviceLocale: null } },
@@ -225,6 +232,17 @@ describe('GET /messages/search — portée du lecteur (#14619)', () => {
     expect(contents(body.data)).toEqual(['plage réparée']);
     expect(mockRepair).toHaveBeenCalledTimes(1);
     expect([...mockRepair.mock.calls[0][1].conversationIds].sort()).toEqual([CONV_MINE, CONV_OTHER].sort());
+  });
+
+  it("cherche dans toutes ses conversations quand l'une d'elles n'existe plus (#26888)", async () => {
+    const world: World = {
+      participants: [participation(CONV_OTHER), participation(CONV_MINE)],
+      goneConversations: [CONV_OTHER],
+      messages: [message(CONV_MINE, 'plage du matin')],
+    };
+    const { status, body } = await search(world, 'plage');
+    expect(status).toBe(200);
+    expect(contents(body.data)).toEqual(['plage du matin']);
   });
 
   it('refuse un invité de lien (401) et une requête trop courte (400)', async () => {

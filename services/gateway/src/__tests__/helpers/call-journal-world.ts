@@ -16,7 +16,7 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { findManyIn, matchesMongoWhere, MongoDoubleP2025Error, type MongoDocument } from './mongo-where';
 
-type Table = 'callSession' | 'participant' | 'callParticipant';
+type Table = 'callSession' | 'participant' | 'callParticipant' | 'conversation';
 type ReadArgs = {
   readonly where?: MongoDocument;
   readonly select?: MongoDocument;
@@ -97,6 +97,7 @@ const invitedWhere = ({ filter: { invitedUserIds, startedAt, ...rest }, options 
 export function callJournalWorld(calls: readonly MongoDocument[]) {
   const sessions = calls.map(sessionOf);
   const seats = [...new Map(sessions.flatMap(seatsOf).map((seat) => [`${seat.conversationId}:${seat.id}`, seat])).values()];
+  const conversations = [...new Map(sessions.map((session) => [session.conversationId, { ...(session.conversation as MongoDocument), id: session.conversationId }])).values()];
   const queries: JournalQuery[] = [];
 
   const reads = (table: Table, rows: readonly MongoDocument[]) => {
@@ -128,6 +129,7 @@ export function callJournalWorld(calls: readonly MongoDocument[]) {
     callSession: { ...sessionReads, findRaw, update, updateMany },
     participant: reads('participant', seats),
     callParticipant: reads('callParticipant', sessions.flatMap(linesOf)),
+    conversation: reads('conversation', conversations),
   } as unknown as PrismaClient;
 
   const asked = (table: Table): readonly JournalQuery[] => queries.filter((query) => query.table === table);
