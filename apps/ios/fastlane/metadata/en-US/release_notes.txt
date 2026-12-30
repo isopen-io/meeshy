@@ -1,9 +1,10 @@
-Meeshy 1.3.1 — avatars lead to stories and profiles, and comments are easier to read.
+Meeshy 1.3.2 — My Kernel responds better, and everything stays readable with large text.
 
-• Avatars: tap an avatar to see the story you haven't watched yet, or their profile otherwise. A long press, anywhere in the app, opens their photo, their stories (even ones you've seen), their profile or "Write", without offering what's already on screen. The avatar keeps its decoration, presence, mood and your circle.
-• Profiles: a profile opens instantly from what the app has kept, and updates live when the person changes their bio, photo or city. A meeshy.me/@username link opens the profile right in the app.
-• Comments: the text reads right under its author, reactions and "Reply" fit on a single line, and the translate icon lets you pick the comment's language.
-• Stories: the stories bar moves the ones you've seen to the end and shows every frame in full.
-• Conversations: a more compact thread; while you scroll, a wand next to the author's name offers "Picture it", "Reply" and "Forward".
-• Add panel: contacts, stickers, emoji, location and polls are all picked in one place. Expand it to search; a cross closes it.
-• Fixes: showing posts in the feed no longer crashes the app, and other bugs are fixed.
+• Media: a photo, video or file you pick shows up right away, with a circle showing how sending is going.
+• Stories: place a link, a mention or a post on a scene. Double-tap a link or a mention to change its shape.
+• My Kernel: a long press starts selecting several items, and your next tap responds right away. What you send from the Kernel arrives in the order you ticked it, and shows up immediately in the message bar.
+• Kept files: a zip file shows the list of what's inside, and voice messages in Ogg format now open.
+• Kernel code: before the last attempt, the app always warns you.
+• Large text: names, buttons and headers stay readable and in place, even at the largest size.
+• Conversations: a brand-new conversation opens straight on the thread, and a message kept in the Kernel takes you back to its place in the conversation.
+• Fixes: other bugs are fixed.
