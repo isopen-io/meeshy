@@ -78,7 +78,10 @@ export function ConversationSettingsSection({
   const inFlight = useImagesInFlight<'avatar'>();
   const sending = inFlight.images.avatar;
   const uploading = sending !== undefined;
-  const photo = sending?.preview ?? conversation.avatar;
+  /** Sans aperçu lisible (HEIC), l'ancienne photo tient la place jusqu'à la nouvelle, que la conversation porte avant qu'elle soit décodée. */
+  const replaced = useRef(conversation.avatar);
+  if (!uploading) replaced.current = conversation.avatar;
+  const photo = sending?.preview ?? replaced.current;
 
   const statusOf = (outcome: MemberActionOutcome, done?: ConversationManageCatalogKey): string => {
     if (outcome.ok) return done === undefined ? '' : t(done);

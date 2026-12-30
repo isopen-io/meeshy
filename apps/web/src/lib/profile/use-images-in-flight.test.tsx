@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { act } from 'react';
 
 import { createActMounter } from '@/test-support/act-mount';
+import { stubGlobal } from '@/test-support/global-patch';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { useImagesInFlight, type ImageFlight, type ImagesInFlight } from './use-images-in-flight';
@@ -12,7 +13,7 @@ import { useImagesInFlight, type ImageFlight, type ImagesInFlight } from './use-
  * part montée. Un aperçu impossible (HEIC) laisse l'image servie sous le voile.
  */
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-const { mount, unmountAll } = createActMounter();
+const { mount, settle, unmountAll } = createActMounter();
 const original = URL.revokeObjectURL;
 let revoked: string[] = [];
 
@@ -34,13 +35,13 @@ afterEach(() => {
 
 type Kind = 'avatar' | 'banner';
 
-async function bench() {
+async function bench({ isReal = false }: { readonly isReal?: boolean } = {}) {
   URL.revokeObjectURL = (url) => void revoked.push(url);
   const previews: ((url: string | null) => void)[] = [];
   const seen: { images: ImagesInFlight<Kind>; start: (kind: Kind, file: Blob) => ImageFlight } = { images: {}, start: () => ({ report: () => undefined, land: () => undefined }) };
   const preview = () => new Promise<string | null>((resolve) => previews.push(resolve));
   function Host() {
-    const { images, start } = useImagesInFlight<Kind>(preview);
+    const { images, start } = useImagesInFlight<Kind>(isReal ? undefined : preview);
     seen.images = images;
     seen.start = start;
     return null;
@@ -97,5 +98,24 @@ describe('une image en vol', () => {
     await resolvePreview(0, 'blob:a');
     unmountAll();
     expect(revoked).toEqual(['blob:a']);
+  });
+
+  test('#26814 — l’aperçu attend d’être décodé : l’image en place ne cède pas à une case blanche', async () => {
+    const decoding: { readonly src: string; readonly done: () => void }[] = [];
+    const rendre = stubGlobal(window.Image.prototype, 'decode', function (this: HTMLImageElement) {
+      return new Promise<void>((done) => decoding.push({ src: this.src, done }));
+    });
+    try {
+      const { seen, start } = await bench({ isReal: true });
+      start('avatar');
+      await settle();
+      expect(seen.images).toEqual({ avatar: { preview: null, progress: null } });
+      expect(decoding).toHaveLength(1);
+      await act(async () => decoding[0]?.done());
+      expect(seen.images.avatar?.preview).toBe(decoding[0]?.src ?? '');
+      expect(seen.images.avatar?.preview?.startsWith('blob:')).toBe(true);
+    } finally {
+      rendre();
+    }
   });
 });

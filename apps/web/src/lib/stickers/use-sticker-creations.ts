@@ -4,8 +4,10 @@ import type { StickerDefinition, StickerOrigin } from '@meeshy/shared/types/stic
 
 import { apiDeps } from '@/lib/api/deps';
 import type { ApiResult, HttpRequest, HttpTransport } from '@/lib/api/http';
+import { attachmentSrc } from '@/lib/api/media-url';
 import { createSticker } from '@/lib/api/stickers';
 import { eachBounded } from '@/lib/media/each-bounded';
+import { swapPreviewForServed } from '@/lib/media/served-image';
 
 import { prepareStickerSource } from './prepare';
 
@@ -32,7 +34,7 @@ const withProgress = (creations: readonly StickerCreation[], id: number, progres
 /**
  * LES STICKERS EN COURS DE CRÉATION (#26812) — chaque image choisie est là dès
  * le geste, la dernière en tête comme dans la bibliothèque, et s'efface quand
- * son sticker arrive ou est refusé. Fermer la feuille n'arrête pas l'envoi.
+ * l'image de son sticker est prête à la remplacer (#26814), ou qu'il est refusé. Fermer la feuille n'arrête pas l'envoi.
  */
 export function useStickerCreations({
   onCreated,
@@ -57,10 +59,21 @@ export function useStickerCreations({
     await eachBounded(started, CREATED_AT_ONCE, async ({ id, url, source }) => {
       const transport = reportingTransport(apiDeps.transport, (progress) => setCreations((current) => withProgress(current, id, progress)));
       const result = await createSticker({ ...apiDeps, transport }, { file: await prepareStickerSource(source), origin });
-      if (result.ok) onCreated(result.data);
-      else onRefused(result.code);
-      setCreations((current) => current.filter((creation) => creation.id !== id));
-      shown.current = new Set([...shown.current].filter((held) => held !== url));
+      const clear = () => {
+        setCreations((current) => current.filter((creation) => creation.id !== id));
+        shown.current = new Set([...shown.current].filter((held) => held !== url));
+      };
+      if (result.ok) {
+        const sticker = result.data;
+        const apply = () => {
+          onCreated(sticker);
+          clear();
+        };
+        void swapPreviewForServed({ src: attachmentSrc(sticker.fileUrl), preview: url, isPlain: true, apply });
+        return;
+      }
+      onRefused(result.code);
+      clear();
       URL.revokeObjectURL(url);
     });
   };

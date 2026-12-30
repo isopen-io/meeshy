@@ -1,6 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { act } from 'react';
 
+import { attachmentSrc } from '@/lib/api/media-url';
 import { loadOnboardingCatalog } from '@/lib/i18n-onboarding-catalog';
 import { loadOnboardingProfileCatalog } from '@/lib/i18n-onboarding-profile-catalog';
 import { createActMounter } from '@/test-support/act-mount';
@@ -54,7 +55,13 @@ function FakeRetouch({ file, format, onDone, onCancel }: EntityImageEditProps) {
   );
 }
 
-function bench({ preview = async () => 'blob:local' }: { readonly preview?: () => Promise<string | null> } = {}) {
+type Bench = {
+  readonly preview?: () => Promise<string | null>;
+  readonly decode?: (src: string) => Promise<void>;
+  readonly banner?: string | null;
+};
+
+function bench({ preview = async () => 'blob:local', decode, banner = null }: Bench = {}) {
   const calls: Call[] = [];
   const outcomes: ('done' | 'skipped')[] = [];
   const upload = (kind: ProfileImageKind, file: Blob, report: (fraction: number) => void) =>
@@ -68,9 +75,10 @@ function bench({ preview = async () => 'blob:local' }: { readonly preview?: () =
       name="Maya"
       handle="maya"
       avatar={null}
-      banner={null}
+      banner={banner}
       upload={upload}
       preview={preview}
+      {...(decode === undefined ? {} : { decode })}
       editor={FakeRetouch}
       undecodable={async () => false}
       onDone={() => outcomes.push('done')}
@@ -147,6 +155,46 @@ describe('« Montre-toi » — le téléversement optimiste', () => {
     expect(host.querySelector('[data-onb-profile-pending]')).toBeNull();
     await click(action(host, 'profile.continue'));
     expect(outcomes).toEqual(['done']);
+  });
+
+  test('#26814 — l’image choisie reste jusqu’au décodage de l’image servie : la carte ne clignote pas', async () => {
+    for (const kind of ['banner', 'avatar'] as const) {
+      const decoding: { readonly src: string; readonly done: () => void }[] = [];
+      const { element, calls } = bench({ decode: (src) => new Promise((done) => decoding.push({ src, done })) });
+      const host = await mount(element);
+      await choose(host, kind);
+      const served = `/api/v1/attachments/file/2026%2F12%2Fu-maya%2F${kind}.jpg`;
+      await act(async () => calls[0]?.resolve({ status: 'saved', url: served }));
+      await settle();
+      expect(decoding.map(({ src }) => src)).toEqual([attachmentSrc(served)]);
+      expect(shown(host, kind)).toBe('blob:local');
+      expect(action(host, 'profile.continue')?.textContent).toBe('Continuer');
+      await act(async () => decoding[0]?.done());
+      await settle();
+      expect(shown(host, kind)).toBe(attachmentSrc(served));
+      expect(host.querySelector('[data-onb-profile-pending]')).toBeNull();
+    }
+  });
+
+  test('#26814 — une seconde image choisie pendant le décodage de la première garde sa place', async () => {
+    const decoding: (() => void)[] = [];
+    const previews = ['blob:une', 'blob:deux'];
+    const { element, calls } = bench({ preview: async () => previews.shift() ?? null, decode: () => new Promise((done) => decoding.push(done)) });
+    const host = await mount(element);
+    await choose(host, 'avatar');
+    await act(async () => calls[0]?.resolve({ status: 'saved', url: 'https://cdn/une.jpg' }));
+    await settle();
+    await choose(host, 'avatar');
+    expect(shown(host, 'avatar')).toBe('blob:deux');
+    await act(async () => decoding[0]?.());
+    await settle();
+    expect(shown(host, 'avatar')).toBe('blob:deux');
+  });
+
+  test('#26814 — une bannière déjà posée s’affiche à l’adresse de la passerelle, pas à celle de la page', async () => {
+    const { element } = bench({ banner: '2026/12/u-maya/banner.jpg' });
+    const host = await mount(element);
+    expect(shown(host, 'banner')).toBe(attachmentSrc('2026/12/u-maya/banner.jpg'));
   });
 
   test('#26812 — le cercle du kit tourne pendant la préparation, puis suit la part montée', async () => {

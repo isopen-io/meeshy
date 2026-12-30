@@ -3,6 +3,7 @@ import type { StoreApi } from 'zustand/vanilla';
 
 import { isStaleAttachmentRefusal } from '@/lib/api/attachment-refusal';
 import type { PostMediaUploadDeps } from '@/lib/api/post-media-upload';
+import type { PendingUpload } from '@/lib/api/attachments';
 import type { ApiResult } from '@/lib/api/http';
 import type { TusCheckpointStore } from '@/lib/api/tus-checkpoint';
 import { E2EE_PLAINTEXT_WITHHELD } from '@/lib/end-to-end-regime-ledger';
@@ -21,10 +22,11 @@ import { confirmedMessageOf, localMessageOf, type LocalMessage } from './local-m
 import type { SharedPlace } from './shared-place';
 import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
 import { entriesOf, type OutboxState } from './outbox-store';
-import { trackPreparation, type SendProgressState } from './send-progress';
+import type { SendProgressState } from './send-progress';
 import type { MountedPieces } from './mounted-pieces';
 import { cancellableUpload, unlessAborted } from './send-cancel';
-import { UPLOAD_ABORTED, uploadPending } from './upload-pending';
+import { UPLOAD_ABORTED, uploadPending, type UploadOutcome } from './upload-pending';
+import { uploadPiecesAsReady } from './upload-pieces-as-ready';
 import type { UploadBatchLimits } from './upload-batches';
 import type { TextOrigin } from './paste-route';
 
@@ -217,6 +219,35 @@ async function dispatch(params: {
 }
 
 /**
+ * LES PIÈCES D'UN MESSAGE MONTENT DÈS QU'ELLES SONT PRÊTES (#26814,
+ * `upload-pieces-as-ready.ts`) : la première photo n'attend pas la compression
+ * des autres. Sans transfert déclaré, tout part en UNE requête, comme avant.
+ */
+async function uploadPieces(params: {
+  readonly deps: SendDeps;
+  readonly clientMessageId: string;
+  readonly files: readonly PendingAttachment[];
+  readonly signal: AbortSignal;
+}): Promise<UploadOutcome> {
+  const { deps, clientMessageId, files, signal } = params;
+  const { transfer } = deps;
+  const early = new Map<string, (piece: PendingUpload) => void>();
+  const each = files.map(({ localId }) => new Promise<PendingUpload>((resolve) => void early.set(localId, resolve)));
+  const all = (deps.prepare ?? browserImagePreparer).prepareUploads(files, (piece) => early.get(piece.localId ?? '')?.(piece));
+  if (transfer === undefined) {
+    const pending = await unlessAborted(all, signal);
+    return pending === null ? { ok: false, failure: UPLOAD_ABORTED } : uploadPending({ deps, pending, clientMessageId, signal });
+  }
+  const prepared = files.map((file, index) => Promise.race([each[index] ?? file, all.then((pieces) => pieces[index] ?? file)]));
+  const uploaded = await uploadPiecesAsReady({ deps, transfer, groupId: clientMessageId, pieces: files, prepared, signals: files.map(() => signal) });
+  if (!uploaded.ok) return uploaded;
+  const ids = uploaded.ids.flatMap((id) => (id === undefined ? [] : [id]));
+  if (ids.length < files.length) return { ok: false, failure: UPLOAD_ABORTED };
+  transfer.mounted?.forget(files.map(({ localId }) => localId));
+  return { ok: true, ids };
+}
+
+/**
  * LA TENTATIVE — appelle le port, puis arbitre l'issue. **Un seul geste pour
  * les deux issues d'échec** (permanent/transient) : la différence vit dans
  * `lastError.status` de l'entrée d'outbox, pour l'affichage et pour la
@@ -276,11 +307,7 @@ async function uploadPhase(params: {
     return [];
   }
   const { clientMessageId } = message;
-  const onPrepared = trackPreparation(deps.transfer?.progress, clientMessageId, upload.files);
-  const uploaded = await cancellableUpload(clientMessageId, async (signal) => {
-    const pending = await unlessAborted((deps.prepare ?? browserImagePreparer).prepareUploads(upload.files, onPrepared), signal);
-    return pending === null ? { ok: false, failure: UPLOAD_ABORTED } : uploadPending({ deps, pending, clientMessageId, signal });
-  });
+  const uploaded = await cancellableUpload(clientMessageId, (signal) => uploadPieces({ deps, clientMessageId, files: upload.files, signal }));
   deps.transfer?.progress.getState().clear(message.clientMessageId);
   if (!uploaded.ok) {
     deps.outbox.getState().markFailed(conversationId, message.clientMessageId, uploaded.failure);

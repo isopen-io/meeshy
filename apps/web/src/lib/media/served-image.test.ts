@@ -60,6 +60,13 @@ describe('l’aperçu cède la place à l’image servie une fois celle-ci déco
     expect(events).toEqual(['révoqué blob:a']);
   });
 
+  test('annuler n’attend pas une image servie qui tarde', async () => {
+    const controller = new AbortController();
+    const swapped = swapPreviewForServed({ src: '/media/a.jpg', signal: controller.signal, apply: () => undefined, decode: () => new Promise(() => undefined) });
+    controller.abort();
+    expect(await Promise.race([swapped, new Promise((resolve) => setTimeout(() => resolve('attend encore'), 50))])).toBe(false);
+  });
+
   test('une image servie qui n’arrive jamais ne retient pas l’aperçu', async () => {
     const events: string[] = [];
     await swapPreviewForServed({

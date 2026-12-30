@@ -142,7 +142,7 @@ export default function CommunitySettingsScreen() {
         setImages((current) => ({ ...current, [kind]: outcome.url }));
         setNotice({ key: UPLOADED[kind], tone: 'status', field: null });
       };
-      await swapPreviewForServed({ src: attachmentSrc(outcome.url), signal: controller.signal, apply });
+      await swapPreviewForServed({ src: attachmentSrc(outcome.url), signal: controller.signal, isPlain: true, apply });
       return;
     }
     flight.land();

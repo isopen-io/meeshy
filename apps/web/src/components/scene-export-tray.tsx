@@ -117,7 +117,7 @@ export function SceneExportTray() {
 
   if (!needed || !ready) return null;
   return (
-    <div className="pointer-events-none fixed inset-x-0 z-[140] flex flex-col items-center gap-2 px-4" style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 88px)' }} data-scene-export-tray>
+    <div className="pointer-events-none fixed inset-x-0 z-[140] flex flex-col items-center gap-2 px-4" style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 88px + var(--send-tray-space, 0px))' }} data-scene-export-tray>
       {state.jobs.map((job) =>
         job.ready ? (
           <ReadyRow key={job.key} job={job} language={language} />

@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useStore } from 'zustand/react';
 
 import { sessionStore } from '@/lib/api/session';
@@ -15,6 +15,10 @@ import { MeeshyProgressRing } from './kit/meeshy-progress-ring';
 export const SEND_TRAY_DELAY_MS = 300;
 
 const UNMEASURED = -1;
+
+/** La place prise en bas : ce qui s'y pose aussi (`scene-export-tray.tsx`, `call-feedback-card.tsx`) monte d'autant. */
+const SPACE = '--send-tray-space';
+const GAP = 8;
 
 function percentOf(send: QueuedSend): number {
   const fraction = send.run.sentPart(sendProgressStore.getState().pieces);
@@ -102,6 +106,36 @@ function useSettled(isWanted: boolean, language: InterfaceLanguage): boolean {
   return isSettled;
 }
 
+function Rows({ sends, language }: { readonly sends: readonly QueuedSend[]; readonly language: InterfaceLanguage }) {
+  const column = useRef<HTMLDivElement>(null);
+  const count = sends.length;
+  useLayoutEffect(() => {
+    const node = column.current;
+    if (node === null) return undefined;
+    const { style } = document.documentElement;
+    const measure = (): void => style.setProperty(SPACE, `${Math.ceil(node.getBoundingClientRect().height) + GAP}px`);
+    measure();
+    const resizes = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure);
+    resizes?.observe(node);
+    return () => {
+      resizes?.disconnect();
+      style.removeProperty(SPACE);
+    };
+  }, [count]);
+  return (
+    <div
+      ref={column}
+      data-send-tray=""
+      className="pointer-events-none fixed inset-x-0 z-[140] flex flex-col items-center gap-2 px-4"
+      style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 88px)' }}
+    >
+      {sends.map((send) => (
+        <SendRow key={send.id} send={send} language={language} />
+      ))}
+    </div>
+  );
+}
+
 /**
  * L'AVANCEMENT D'UN ENVOI, FEUILLE FERMÉE (#26814) — là où se posent déjà les
  * exports de publication en cours (`scene-export-tray.tsx`), sur tous les écrans :
@@ -119,15 +153,5 @@ export function SendProgressTray({ queue }: { readonly queue: SendQueue }) {
   const underway = queue.unattended();
   const isSettled = useSettled(underway.length > 0, language);
   if (underway.length === 0 || !isSettled) return null;
-  return (
-    <div
-      data-send-tray=""
-      className="pointer-events-none fixed inset-x-0 z-[140] flex flex-col items-center gap-2 px-4"
-      style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 88px)' }}
-    >
-      {underway.map((send) => (
-        <SendRow key={send.id} send={send} language={language} />
-      ))}
-    </div>
-  );
+  return <Rows sends={underway} language={language} />;
 }
