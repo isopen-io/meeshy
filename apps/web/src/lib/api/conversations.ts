@@ -465,6 +465,8 @@ export function createGroupConversation(
     readonly description?: string;
     readonly participantIds: readonly string[];
     readonly encryptionMode?: CreationEncryptionMode;
+    /** `X-Client-Mutation-Id` — la même à chaque reprise d'une création dont l'accusé s'est perdu (#8682). */
+    readonly mutationId?: string;
   },
 ): Promise<ApiResult<Conversation>> {
   if (__FIXTURES__ && deps.source === 'fixtures') {
@@ -480,6 +482,7 @@ export function createGroupConversation(
       participantIds: [...body.participantIds],
       ...(body.encryptionMode === undefined ? {} : { encryptionMode: body.encryptionMode }),
     },
+    ...(body.mutationId === undefined ? {} : { headers: { 'X-Client-Mutation-Id': body.mutationId } }),
   });
 }
 

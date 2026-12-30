@@ -70,12 +70,15 @@ export type SendRunSnapshot = {
   readonly media: Readonly<Record<string, ReadyMedia>>;
 };
 
+/** La clé d'une création (`X-Client-Mutation-Id`) : la même à chaque reprise, la passerelle ne crée qu'une fois (#8682). */
+type Keyed = { readonly mutationId?: string };
+
 export type SendSheetPorts = {
   /** Le compte pour qui ces ports parlent (#8682) : parti, ils sont morts pour toujours. Absent : un témoin sans compte. */
   readonly owner?: Pick<AccountHold, 'signal' | 'held'>;
   readonly online: () => boolean;
   readonly openDirect: (userId: string) => Promise<ApiResult<{ readonly id: string }>>;
-  readonly openGroup: (params: { readonly userIds: readonly string[]; readonly title: string }) => Promise<ApiResult<{ readonly id: string }>>;
+  readonly openGroup: (params: Keyed & { readonly userIds: readonly string[]; readonly title: string }) => Promise<ApiResult<{ readonly id: string }>>;
   readonly forward: (params: {
     readonly messages: readonly ForwardSource[];
     readonly sourceConversationId?: string;
@@ -87,10 +90,10 @@ export type SendSheetPorts = {
   readonly uploadFiles: (files: readonly File[]) => Promise<ApiResult<{ readonly attachmentIds: readonly string[] }>>;
   readonly fetchFile: (media: { readonly url: string; readonly mime: string; readonly name: string }) => Promise<File | null>;
   readonly uploadMedia: (file: File) => Promise<ApiResult<ReadyMedia>>;
-  readonly publishMedia: (params: { readonly format: PublishFormat; readonly media: ReadyMedia; readonly caption?: string }) => Promise<ApiResult<PublishedPost>>;
-  readonly publishFromAttachment: (params: { readonly attachmentId: string; readonly target: PublishFormat; readonly content?: string }) => Promise<ApiResult<PublishedPost>>;
-  readonly repost: (params: { readonly postId: string; readonly targetType: PublishFormat; readonly content?: string; readonly isQuote: boolean }) => Promise<ApiResult<PublishedPost>>;
-  readonly createTextPost: (params: { readonly type: PublishFormat; readonly content: string }) => Promise<ApiResult<PublishedPost>>;
+  readonly publishMedia: (params: Keyed & { readonly format: PublishFormat; readonly media: ReadyMedia; readonly caption?: string }) => Promise<ApiResult<PublishedPost>>;
+  readonly publishFromAttachment: (params: Keyed & { readonly attachmentId: string; readonly target: PublishFormat; readonly content?: string }) => Promise<ApiResult<PublishedPost>>;
+  readonly repost: (params: Keyed & { readonly postId: string; readonly targetType: PublishFormat; readonly content?: string; readonly isQuote: boolean }) => Promise<ApiResult<PublishedPost>>;
+  readonly createTextPost: (params: Keyed & { readonly type: PublishFormat; readonly content: string }) => Promise<ApiResult<PublishedPost>>;
   readonly newClientMessageId: () => string;
 };
 
@@ -143,7 +146,7 @@ const isTransportFailure = (failure: ApiFailure): boolean => failure.status === 
 const isPassing = (status: number): boolean => status === 401 || status === 408 || status === 429 || status >= 500;
 
 function refusalOf(status: number, message: string, code: string | undefined): SendFailure {
-  if (isPassing(status)) return { kind: 'unavailable', status };
+  if (isPassing(status) || code === MUTATION_IN_FLIGHT) return { kind: 'unavailable', status };
   return { kind: 'refused', status, message, ...(code === undefined ? {} : { code }) };
 }
 
@@ -151,6 +154,11 @@ function failureOf(failure: ApiFailure): SendFailure {
   if (isTransportFailure(failure)) return { kind: 'network' };
   return refusalOf(failure.status, failure.error, failure.code);
 }
+
+/** Une requête jumelle, à la même clé, publie en ce moment : elle finira, on redemandera. */
+const MUTATION_IN_FLIGHT = 'MUTATION_IN_FLIGHT';
+/** Déjà publiée sous cette clé, puis supprimée : il n'y a rien à refaire. */
+const MUTATION_RESULT_GONE = 'MUTATION_RESULT_GONE';
 
 const contentProp = (content: string | undefined): { readonly content?: string } => (content === undefined ? {} : { content });
 
@@ -219,6 +227,9 @@ export function createSendRun(params: {
     return fresh;
   };
 
+  /** La même clé, sous le préfixe que la passerelle valide pour une création. */
+  const mutationIdFor = (slot: string): string => clientIdFor(slot).replace(/^cid_/, 'cmid_');
+
   const ensureFiles = (): Promise<readonly File[] | null> => {
     if (payload.kind === 'files') return Promise.resolve(payload.files);
     if (payload.kind !== 'media') return Promise.resolve(null);
@@ -245,6 +256,12 @@ export function createSendRun(params: {
       throw new StepFailed(failure);
     }
     return settled.data;
+  };
+
+  const publish = async (result: Promise<ApiResult<PublishedPost>>): Promise<void> => {
+    const settled = await result;
+    if (!settled.ok && settled.code === MUTATION_RESULT_GONE) return;
+    await need(Promise.resolve(settled));
   };
 
   /* #12949 — toute étape vers une conversation (texte, fichiers, transfert)
@@ -279,14 +296,14 @@ export function createSendRun(params: {
     uploads.set(uploadKey, { attachmentIds, firstMessageId: sent.id });
   }
 
-  async function publishFile(step: Extract<SendStep, { kind: 'publish-file' }>): Promise<void> {
+  async function publishFile(slot: string, step: Extract<SendStep, { kind: 'publish-file' }>): Promise<void> {
     const files = await ensureFiles();
     const file = files?.[step.fileIndex];
     if (file === undefined) throw new StepFailed({ kind: 'download' });
     const mediaKey = String(step.fileIndex);
     const ready = media.get(mediaKey) ?? (await need(ports.uploadMedia(file)));
     media.set(mediaKey, ready);
-    await need(ports.publishMedia({ format: step.format, media: ready, ...(step.caption === undefined ? {} : { caption: step.caption }) }));
+    await publish(ports.publishMedia({ mutationId: mutationIdFor(slot), format: step.format, media: ready, ...(step.caption === undefined ? {} : { caption: step.caption }) }));
   }
 
   async function playStep(key: string, index: number, step: SendStep): Promise<void> {
@@ -298,7 +315,7 @@ export function createSendRun(params: {
         return;
       }
       case 'open-group': {
-        const opened = await need(ports.openGroup({ userIds: step.userIds, title: step.title }));
+        const opened = await need(ports.openGroup({ mutationId: mutationIdFor(slot), userIds: step.userIds, title: step.title }));
         conversations.set(key, opened.id);
         return;
       }
@@ -332,15 +349,15 @@ export function createSendRun(params: {
       case 'send-files':
         return sendFiles(key, slot, step);
       case 'publish-attachment':
-        await need(ports.publishFromAttachment({ attachmentId: step.attachmentId, target: step.format, ...contentProp(step.content) }));
+        await publish(ports.publishFromAttachment({ mutationId: mutationIdFor(slot), attachmentId: step.attachmentId, target: step.format, ...contentProp(step.content) }));
         return;
       case 'repost':
-        await need(ports.repost({ postId: step.postId, targetType: step.format, ...contentProp(step.content), isQuote: step.isQuote }));
+        await publish(ports.repost({ mutationId: mutationIdFor(slot), postId: step.postId, targetType: step.format, ...contentProp(step.content), isQuote: step.isQuote }));
         return;
       case 'publish-file':
-        return publishFile(step);
+        return publishFile(slot, step);
       case 'publish-text':
-        await need(ports.createTextPost({ type: step.format, content: step.content }));
+        await publish(ports.createTextPost({ mutationId: mutationIdFor(slot), type: step.format, content: step.content }));
         return;
     }
   }

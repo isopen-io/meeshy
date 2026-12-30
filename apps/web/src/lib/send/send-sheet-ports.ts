@@ -59,6 +59,8 @@ const learnServedRegime = (conversation: { readonly id: string; readonly encrypt
   return { id: conversation.id };
 };
 
+const keyed = (mutationId: string | undefined): { readonly mutationId?: string } => (mutationId === undefined ? {} : { mutationId });
+
 const browserOnline = (): boolean => typeof navigator === 'undefined' || navigator.onLine !== false;
 
 type UploadRoutes = {
@@ -170,8 +172,8 @@ export function createSendSheetPorts(params: SendSheetPortsParams): SendSheetPor
       const result = await createDirectConversation(deps, userId);
       return result.ok ? { ok: true, data: learnServedRegime(result.data) } : result;
     }),
-    openGroup: owned(async ({ userIds, title }: Parameters<SendSheetPorts['openGroup']>[0]) => {
-      const result = await createGroupConversation(deps, { title, participantIds: userIds });
+    openGroup: owned(async ({ userIds, title, mutationId }: Parameters<SendSheetPorts['openGroup']>[0]) => {
+      const result = await createGroupConversation(deps, { title, participantIds: userIds, ...keyed(mutationId) });
       return result.ok ? { ok: true, data: learnServedRegime(result.data) } : result;
     }),
     forward: owned((forward: Parameters<SendSheetPorts['forward']>[0]) => forwardMessages({ ...deps, ...forward })),
@@ -189,7 +191,7 @@ export function createSendSheetPorts(params: SendSheetPortsParams): SendSheetPor
       }, files),
     fetchFile: (media) => downloadFile(fetchImpl, media),
     uploadMedia: (file) => uploadMedia({ media: mediaDeps, prepare, progress, owner }, file),
-    publishMedia: owned(async ({ format, media, caption }: Parameters<SendSheetPorts['publishMedia']>[0]) => {
+    publishMedia: owned(async ({ format, media, caption, mutationId }: Parameters<SendSheetPorts['publishMedia']>[0]) => {
       const [{ buildStoryCanvasEffects, studioMediaKindOf }, { publishStory }, { storyMediaCaptionPayload }] = await Promise.all([
         import('@/lib/stories/story-document'),
         import('@/lib/api/stories-publish'),
@@ -214,17 +216,18 @@ export function createSendSheetPorts(params: SendSheetPortsParams): SendSheetPor
         type: format,
         storyEffects: canvas,
         mediaIds: [media.postMediaId],
+        ...(mutationId === undefined ? {} : { clientMutationId: mutationId }),
         ...(onBody ? { content: caption, originalLanguage: params.language } : {}),
         ...(mediaCaption === undefined ? {} : { mediaCaption, originalLanguage: params.language }),
       });
     }),
-    publishFromAttachment: owned(({ attachmentId, target, content }: Parameters<SendSheetPorts['publishFromAttachment']>[0]) =>
-      publishFromAttachment({ ...deps, attachmentId, target, ...(content === undefined ? {} : { content }) }),
+    publishFromAttachment: owned(({ attachmentId, target, content, mutationId }: Parameters<SendSheetPorts['publishFromAttachment']>[0]) =>
+      publishFromAttachment({ ...deps, attachmentId, target, ...keyed(mutationId), ...(content === undefined ? {} : { content }) }),
     ),
-    repost: owned(({ postId, targetType, content, isQuote }: Parameters<SendSheetPorts['repost']>[0]) =>
-      repostWithCaption({ ...deps, postId, targetType, ...(content === undefined ? {} : { content }), isQuote }),
+    repost: owned(({ postId, targetType, content, isQuote, mutationId }: Parameters<SendSheetPorts['repost']>[0]) =>
+      repostWithCaption({ ...deps, postId, targetType, ...(content === undefined ? {} : { content }), isQuote, ...keyed(mutationId) }),
     ),
-    createTextPost: owned(({ type, content }: Parameters<SendSheetPorts['createTextPost']>[0]) => createTextPost({ ...deps, type, content })),
+    createTextPost: owned(({ type, content, mutationId }: Parameters<SendSheetPorts['createTextPost']>[0]) => createTextPost({ ...deps, type, content, ...keyed(mutationId) })),
     newClientMessageId,
   };
 }

@@ -330,6 +330,18 @@ describe('un média déjà servi par la passerelle ne se ré-encode pas (#11310,
   });
 });
 
+test('chaque création porte la clé que le moteur lui donne, à toutes les routes (#8682)', async () => {
+  const { deps, requests } = scripted(() => ({ ok: true, data: { id: 'x' } }));
+  const ports = createSendSheetPorts({ language: 'fr', deps });
+  const mutationId = 'cmid_550e8400-e29b-41d4-a716-446655440000';
+  await ports.openGroup({ userIds: ['u3', 'u4'], title: 'g', mutationId });
+  await ports.publishMedia({ format: 'POST', media: { postMediaId: 'pm-1', fileUrl: 'https://cdn/pm-1.jpg', mimeType: 'image/jpeg' }, mutationId });
+  await ports.publishFromAttachment({ attachmentId: 'a1', target: 'POST', mutationId });
+  await ports.repost({ postId: 'p1', targetType: 'POST', isQuote: false, mutationId });
+  await ports.createTextPost({ type: 'POST', content: 'Un extrait', mutationId });
+  expect(requests.map((request) => request.headers?.['X-Client-Mutation-Id'])).toEqual(Array.from({ length: 5 }, () => mutationId));
+});
+
 describe('publishMedia', () => {
   const media = { postMediaId: 'pm-1', fileUrl: 'https://cdn/pm-1.jpg', mimeType: 'image/jpeg' };
 
