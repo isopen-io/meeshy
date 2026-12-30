@@ -169,7 +169,7 @@ export function monde(world: World = {}) {
         world.post && deletedAtMatches(world.post, args?.where?.deletedAt) ? world.post : null,
     },
     postComment: { findMany: async () => (world.previousCommenters ?? []).map((authorId) => ({ authorId })) },
-    postReaction: { findMany: async () => [] },
+    postReaction: { findFirst: async () => ({ id: 'reaction-1' }), findMany: async () => [] },
     relationFeatureSetting: {
       findMany: async (args: { where: Record<string, unknown>; take?: number }) => {
         if (world.newsNotifyDown) throw new Error('mongo down');
