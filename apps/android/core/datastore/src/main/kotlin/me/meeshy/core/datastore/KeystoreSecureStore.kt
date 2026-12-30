@@ -142,8 +142,9 @@ class KeystoreSecureStore(
 
     override fun keys(account: String?): Set<String> = listedKeys(account).orEmpty()
 
+    /** L'ouverture d'abord : c'est elle qui apprend qu'un coffre vient d'être recréé, donc vide sans l'avoir été. */
     override fun readableKeys(account: String?): Set<String>? =
-        if (isRecoveryPending(account)) null else listedKeys(account)
+        listedKeys(account)?.takeUnless { isRecoveryPending(account) }
 
     private fun listedKeys(account: String?): Set<String>? {
         val raw = prefs()?.let { prefs -> attempt { prefs.all.keys.toList() } } ?: return null
