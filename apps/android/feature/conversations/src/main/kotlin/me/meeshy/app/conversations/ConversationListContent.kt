@@ -1,5 +1,7 @@
 package me.meeshy.app.conversations
 
+import me.meeshy.sdk.model.conversationlist.ConversationShelf
+
 /**
  * Which region the conversation-list body renders. The single source of truth
  * for the empty-state decision (parity §B "Cold-start skeletons + error-with-
@@ -22,6 +24,9 @@ sealed interface ConversationListContent {
     /** A non-blank search matched nothing — "No results / Try other terms" (iOS `searchNoResults`). */
     data object SearchNoResults : ConversationListContent
 
+    /** « Archives » ou « Chats protégés » ouverts sur rien (#26785). */
+    data class EmptyShelf(val shelf: ConversationShelf) : ConversationListContent
+
     /** An empty account with no filter, no error — the true "no conversations" state. */
     data object ColdEmpty : ConversationListContent
 
@@ -40,7 +45,7 @@ sealed interface ConversationListContent {
 
         /**
          * Cache-first (ARCHITECTURE.md §4), precedence: Populated > Skeleton > Error >
-         * SearchNoResults / FilteredEmpty > ColdEmpty. A populated list always wins, so a
+         * SearchNoResults / EmptyShelf / FilteredEmpty > ColdEmpty. A populated list always wins, so a
          * stale skeleton flag or a background sync error never hides rows already on screen.
          * [sectionsAwaitCorpus] (the rule above) keeps the skeleton while the corpus is
          * there but its sections are not yet produced — never a fleeting "empty" frame.
@@ -58,6 +63,7 @@ sealed interface ConversationListContent {
             state.showSkeleton -> Skeleton
             state.errorMessage != null -> Error(state.errorMessage)
             state.isFilteredEmpty && state.searchText.isNotBlank() -> SearchNoResults
+            state.emptiedShelf != null -> EmptyShelf(state.emptiedShelf)
             state.isFilteredEmpty -> FilteredEmpty
             else -> ColdEmpty
         }

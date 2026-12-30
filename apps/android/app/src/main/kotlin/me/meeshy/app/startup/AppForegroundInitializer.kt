@@ -14,7 +14,7 @@ import me.meeshy.sdk.conversation.AppForegroundSignal
 import me.meeshy.sdk.post.ReaderEvents
 
 /**
- * Publie le retour au premier plan du processus sur [AppForegroundSignal], et vide à la mise en arrière-plan le lot des
+ * Publie l'entrée et la sortie du premier plan du processus sur [AppForegroundSignal], et vide à la mise en arrière-plan le lot des
  * événements de lecture, qui ne vit qu'en mémoire ([ReaderEvents], #26654).
  */
 class AppForegroundInitializer @Inject constructor(
@@ -26,7 +26,10 @@ class AppForegroundInitializer @Inject constructor(
             object : DefaultLifecycleObserver {
                 override fun onStart(owner: LifecycleOwner) = signal.notifyEntered()
 
-                override fun onStop(owner: LifecycleOwner) = readerEvents.get().flush()
+                override fun onStop(owner: LifecycleOwner) {
+                    signal.notifyLeft()
+                    readerEvents.get().flush()
+                }
             },
         )
     }

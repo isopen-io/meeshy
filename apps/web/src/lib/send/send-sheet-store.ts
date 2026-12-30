@@ -5,6 +5,7 @@ import type { Message } from '@/lib/api/types';
 import type { NoticeKey, SavableMedia } from '@/lib/media/save-piece';
 
 import type { ShownPayload } from './arriving-file';
+import type { QueuedSend } from './send-queue';
 import type { SendPayload } from './send-sheet-plan';
 
 /**
@@ -37,6 +38,8 @@ export type SheetKeep = { readonly label: string; readonly run: (leaving: SendPa
 export type SendSheetRequest = {
   readonly payload: ShownPayload;
   readonly intent: SendSheetIntent;
+  /** L'envoi déjà lancé que la feuille rouvre (#26814) : elle montre où il en est, sans rien redemander. */
+  readonly following?: QueuedSend;
   /** Les fichiers partagés qu'on n'a pas reçus, par leur nom (#26812). */
   readonly lost?: readonly string[];
   /** La légende déjà écrite — le texte qu'une autre app a joint à ses fichiers (D9). */

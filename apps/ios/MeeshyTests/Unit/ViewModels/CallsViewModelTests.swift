@@ -28,7 +28,7 @@ final class CallsViewModelTests: XCTestCase {
         service: MockCallHistoryService = MockCallHistoryService(),
         networkMonitor: TestNetworkMonitor = TestNetworkMonitor(isOnline: true)
     ) -> (sut: CallsViewModel, service: MockCallHistoryService) {
-        let sut = CallsViewModel(service: service, networkMonitor: networkMonitor)
+        let sut = CallsViewModel(service: service, networkMonitor: networkMonitor, kernel: DeclaredKernelChats())
         return (sut, service)
     }
 

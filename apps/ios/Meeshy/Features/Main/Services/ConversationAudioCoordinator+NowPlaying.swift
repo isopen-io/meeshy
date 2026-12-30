@@ -73,6 +73,15 @@ extension ConversationAudioCoordinator {
             }
             .store(in: &_nowPlayingCancellables)
 
+        // Un code posé pendant la lecture, même en pause : la carte, le mini-lecteur et l'activité en direct se relisent.
+        NotificationCenter.default.conversationNamesDidChange
+            .sink { [weak self] in
+                guard let self, self.activeContext != nil else { return }
+                self.objectWillChange.send()
+                self.pushNowPlayingInfo()
+            }
+            .store(in: &_nowPlayingCancellables)
+
         $activeContext
             .compactMap { $0 }
             .first()
@@ -96,7 +105,7 @@ extension ConversationAudioCoordinator {
         // `currentTime = 0` / `isPlaying = false`), et republieraient la carte
         // que `suspendForSystemCall()` vient d'effacer.
         guard !_isSuspendedBySystemCall else { return }
-        guard let context = activeContext else {
+        guard let context = activeContext?.onLockScreen(conversationLocks) else {
             clearNowPlaying()
             return
         }
@@ -122,10 +131,7 @@ extension ConversationAudioCoordinator {
         // Le mémo évite de recomposer à chaque tick 4Hz : quand la clé n'a pas
         // changé, l'artwork repart SYNCHRONE dans le même dictionnaire (la
         // carte ne clignote jamais entre deux pushes).
-        let artworkKey = NowPlayingArtwork.preferredAvatarURL(
-            senderAvatarURL: context.senderAvatarURL,
-            conversationArtworkURL: context.conversationArtworkURL
-        ) ?? ""
+        let artworkKey = Self.artworkKey(of: context)
         if _nowPlayingArtworkKey == artworkKey, let composed = _nowPlayingArtwork {
             // `NowPlayingArtwork.makeArtwork` — jamais construire un
             // `MPMediaItemArtwork` inline ici : son `requestHandler` doit
@@ -155,9 +161,12 @@ extension ConversationAudioCoordinator {
             )
             guard let composed else { return }
             await MainActor.run {
+                // Un code posé pendant que la photo se chargeait : elle ne rejoint plus la carte.
+                guard let current = self.activeContext?.onLockScreen(self.conversationLocks),
+                      Self.artworkKey(of: current) == artworkKey else { return }
                 self._nowPlayingArtworkKey = artworkKey
                 self._nowPlayingArtwork = composed
-                guard self.activeContext?.attachmentId == pinnedAttachmentId,
+                guard current.attachmentId == pinnedAttachmentId,
                       var currentInfo = MPNowPlayingInfoCenter.default().nowPlayingInfo
                 else { return }
                 // Idem : passer par la fabrique nonisolated, pas un closure
@@ -167,6 +176,13 @@ extension ConversationAudioCoordinator {
                 MPNowPlayingInfoCenter.default().nowPlayingInfo = currentInfo
             }
         }
+    }
+
+    private static func artworkKey(of context: ActiveAudioContext) -> String {
+        NowPlayingArtwork.preferredAvatarURL(
+            senderAvatarURL: context.senderAvatarURL,
+            conversationArtworkURL: context.conversationArtworkURL
+        ) ?? ""
     }
 
     private func clearNowPlaying() {

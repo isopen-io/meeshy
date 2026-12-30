@@ -107,13 +107,19 @@ public nonisolated struct PickedImageData: Transferable, Sendable {
 
 public nonisolated enum PickedMedia {
 
+    /// La part reçue d'un média qu'iCloud télécharge, entre 0 et 1, dite sur le fil principal. Un média déjà sur
+    /// l'appareil n'en dit aucune.
+    public typealias Received = @MainActor @Sendable (Double) -> Void
+
     /// Le fichier de la vidéo choisie, copié dans le `tmp` de l'app — l'appelant
     /// en devient propriétaire et le supprime quand il n'en a plus besoin.
     /// `stem` nomme le fichier `{stem}.<ext>` quand l'appelant doit l'aligner sur
     /// un identifiant. Hors du fil principal : la copie se fait dans la
     /// fermeture d'import du système.
-    public static func loadVideoFile(_ item: PhotosPickerItem, stem: String? = nil) async throws -> URL? {
-        guard let picked = try await item.loadTransferable(type: PickedMediaFile.self) else { return nil }
+    public static func loadVideoFile(_ item: PhotosPickerItem, stem: String? = nil,
+                                     received: Received? = nil) async throws -> URL? {
+        guard let picked = try await load(item, as: PickedMediaFile.self, received: received,
+                                          discardLate: { PickedMediaStaging.discard($0.url) }) else { return nil }
         guard let stem else { return picked.url }
         do {
             return try PickedMediaStaging.rename(picked.url, toStem: stem)
@@ -124,7 +130,19 @@ public nonisolated enum PickedMedia {
     }
 
     /// Les octets de l'image choisie.
-    public static func loadImageData(_ item: PhotosPickerItem) async throws -> Data? {
-        try await item.loadTransferable(type: PickedImageData.self)?.data
+    public static func loadImageData(_ item: PhotosPickerItem, received: Received? = nil) async throws -> Data? {
+        try await load(item, as: PickedImageData.self, received: received)?.data
+    }
+
+    /// Sans personne pour lire la part, le chargement du système suffit.
+    private static func load<Value: Transferable & Sendable>(
+        _ item: PhotosPickerItem, as type: Value.Type, received: Received?,
+        discardLate: @escaping @Sendable (Value) -> Void = { _ in }
+    ) async throws -> Value? {
+        guard let received else { return try await item.loadTransferable(type: type) }
+        return try await PickedMediaTransfer.run(
+            onReceived: { part in Task { @MainActor in received(part) } },
+            discardLate: discardLate,
+            start: { completion in item.loadTransferable(type: type, completionHandler: completion) })
     }
 }

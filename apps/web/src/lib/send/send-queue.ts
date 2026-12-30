@@ -1,4 +1,4 @@
-import { idbDeviceRecords } from './device-records';
+import { changeDeviceRecords, idbDeviceRecords } from './device-records';
 import type { SendPayload, SendPlanEntry } from './send-sheet-plan';
 import { createSendRun, pendingKeysOf, type SendRun, type SendRunSnapshot, type SendSheetPorts } from './send-sheet-run';
 
@@ -39,12 +39,7 @@ export type SendQueueStorage = {
   readonly save: (jobs: readonly StoredSendJob[]) => Promise<void>;
 };
 
-export type QueuedSend = {
-  readonly id: string;
-  readonly viewerId: string;
-  readonly run: SendRun;
-  readonly labels: Readonly<Record<string, string>>;
-};
+export type QueuedSend = Pick<StoredSendJob, 'id' | 'viewerId' | 'entries' | 'payload' | 'labels'> & { readonly run: SendRun };
 
 export type SendQueue = {
   /** Écrit l'envoi, puis le joue à son tour. */
@@ -57,6 +52,10 @@ export type SendQueue = {
   readonly forget: (viewerId: string) => Promise<void>;
   /** Les envois du compte ACTIF — jamais ceux d'un autre. */
   readonly jobs: () => readonly QueuedSend[];
+  /** Ceux qui partent en ce moment sans qu'une feuille les montre (#26814) — jamais ceux qui attendent le réseau. */
+  readonly unattended: () => readonly QueuedSend[];
+  /** Une feuille montre cet envoi ; à sa fermeture, appeler ce que ceci rend. */
+  readonly attend: (id: string) => () => void;
   readonly subscribe: (listener: () => void) => () => void;
 };
 
@@ -143,6 +142,9 @@ export function createSendQueue(params: {
   const mine = (queued: QueuedSend): boolean => queued.viewerId === params.activeViewer();
   const activeJobs = (): readonly QueuedSend[] => [...live.values()].filter(mine);
 
+  let attended: string | null = null;
+  const isUnderway = ({ run }: QueuedSend): boolean => run.getState().phase !== 'done' && pendingKeysOf(run.getState()).length > 0;
+
   const settle = (id: string, run: SendRun, snapshot: SendRunSnapshot): void => {
     const job = stored.get(id);
     if (job === undefined) return;
@@ -176,7 +178,7 @@ export function createSendQueue(params: {
       ...(job.snapshot === undefined ? {} : { resume: job.snapshot }),
       onProgress: (snapshot) => settle(job.id, run, snapshot),
     });
-    const queued: QueuedSend = { id: job.id, viewerId: job.viewerId, run, labels: job.labels };
+    const queued: QueuedSend = { id: job.id, viewerId: job.viewerId, entries: job.entries, payload: job.payload, labels: job.labels, run };
     live.set(job.id, queued);
     return queued;
   };
@@ -242,6 +244,16 @@ export function createSendQueue(params: {
       await writing;
     },
     jobs: activeJobs,
+    unattended: () => activeJobs().filter((queued) => queued.id !== attended && isUnderway(queued)),
+    attend: (id) => {
+      attended = id;
+      notify();
+      return () => {
+        if (attended !== id) return;
+        attended = null;
+        notify();
+      };
+    },
     subscribe: (listener) => {
       listeners.add(listener);
       return () => void listeners.delete(listener);
@@ -249,7 +261,11 @@ export function createSendQueue(params: {
   };
 }
 
-const SEND_QUEUE_KEY = 'all';
+/** La liste des envois et leur avancement ; leur contenu est à côté, un enregistrement chacun. */
+const STATES_KEY = 'send-queue';
+const JOB_PREFIX = 'send-job:';
+/** Avant #26826 : la liste entière, fichiers compris, en un seul enregistrement. */
+const WHOLE_LIST_KEY = 'all';
 
 export { SEND_QUEUE_DB_NAME, idbDeviceRecords, memoryDeviceRecords, type DeviceRecords } from './device-records';
 
@@ -259,15 +275,41 @@ const isStoredJob = (value: unknown): value is StoredSendJob => {
   return typeof row['id'] === 'string' && typeof row['createdAt'] === 'number' && Array.isArray(row['entries']) && typeof row['payload'] === 'object' && typeof row['language'] === 'string';
 };
 
-/** IndexedDB, un seul enregistrement : la liste des envois. Indisponible ⇒ rejet, que la file avale. */
+type JobState = Pick<StoredSendJob, 'id' | 'snapshot'>;
+
+const isJobState = (value: unknown): value is JobState => typeof value === 'object' && value !== null && typeof (value as { readonly id?: unknown }).id === 'string';
+
+const rowsOf = async <T,>(value: Promise<unknown>, isRow: (row: unknown) => row is T): Promise<readonly T[]> => {
+  const rows = await value;
+  return Array.isArray(rows) ? rows.filter(isRow) : [];
+};
+
+/**
+ * IndexedDB. Le contenu d'un envoi — ses fichiers — ne change jamais : il
+ * s'écrit une fois, et un progrès n'écrit que l'avancement (#26826). Ce qui est
+ * présent se lit dans la base et non en mémoire : un autre onglet peut l'avoir
+ * effacé, et rien d'un envoi terminé ne doit y rester. Indisponible ⇒ rejet, que
+ * la file avale.
+ */
 export function idbSendQueueStorage(factory: IDBFactory | undefined = typeof indexedDB === 'undefined' ? undefined : indexedDB): SendQueueStorage {
   if (factory === undefined) return memorySendQueueStorage();
   const records = idbDeviceRecords(factory);
   return {
     load: async () => {
-      const value = await records.load(SEND_QUEUE_KEY);
-      return Array.isArray(value) ? value.filter(isStoredJob) : [];
+      const states = await rowsOf(records.load(STATES_KEY), isJobState);
+      const jobs = await Promise.all(states.map(async ({ id, snapshot }) => ({ ...((await records.load(`${JOB_PREFIX}${id}`)) as object | undefined), ...(snapshot === undefined ? {} : { snapshot }) })));
+      const whole = await rowsOf(records.load(WHOLE_LIST_KEY), isStoredJob);
+      return [...jobs.filter(isStoredJob), ...whole.filter(({ id }) => !states.some((state) => state.id === id))];
     },
-    save: (jobs) => records.save(SEND_QUEUE_KEY, jobs.length === 0 ? undefined : [...jobs]),
+    save: (jobs) =>
+      changeDeviceRecords(factory, (present) => {
+        const kept = new Set(jobs.map(({ id }) => `${JOB_PREFIX}${id}`));
+        return [
+          ...present.filter((key) => key.startsWith(JOB_PREFIX) && !kept.has(key)).map((key) => [key, undefined] as const),
+          ...jobs.map(({ snapshot: _state, ...content }) => [`${JOB_PREFIX}${content.id}`, content] as const).filter(([key]) => !present.includes(key)),
+          [STATES_KEY, jobs.length === 0 ? undefined : jobs.map(({ id, snapshot }) => ({ id, ...(snapshot === undefined ? {} : { snapshot }) }))],
+          [WHOLE_LIST_KEY, undefined],
+        ];
+      }),
   };
 }

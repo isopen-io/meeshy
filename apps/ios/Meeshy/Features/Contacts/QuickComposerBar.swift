@@ -119,12 +119,12 @@ extension ProfileQuickChoice {
         return ProfileQuickChoice(
             type: isVideo ? .video : .image, name: MediaKindLabel.name(isVideo ? .video : .photo),
             preview: { await ComposerSceneIntakePreview.tile(of: item) },
-            read: {
+            read: { received in
                 guard isVideo else {
-                    guard let data = try? await PickedMedia.loadImageData(item) else { return nil }
+                    guard let data = try? await PickedMedia.loadImageData(item, received: received) else { return nil }
                     return await ProfileQuickPieceImport.written(data, type: type)
                 }
-                guard let staged = try? await PickedMedia.loadVideoFile(item) else { return nil }
+                guard let staged = try? await PickedMedia.loadVideoFile(item, received: received) else { return nil }
                 return await ProfileQuickPieceImport.moved(staged)
             })
     }
@@ -149,7 +149,7 @@ extension ProfileQuickSlot {
     /// La pièce telle que la barre la montre : son identifiant reste le sien, pour ne rien redessiner à chaque rendu.
     var composerAttachment: ComposerAttachment {
         ComposerAttachment(id: id, type: type, name: name, url: piece?.fileURL, size: piece?.bytes, preview: preview,
-                           preparation: piece == nil ? ComposerPiecePreparation() : nil)
+                           preparation: piece == nil ? ComposerPiecePreparation(fraction: received) : nil)
     }
 }
 

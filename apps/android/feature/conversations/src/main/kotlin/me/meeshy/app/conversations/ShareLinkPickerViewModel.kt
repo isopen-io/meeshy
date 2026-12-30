@@ -11,6 +11,9 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.cache.valueOrNull
 import me.meeshy.sdk.conversation.ConversationRepository
+import me.meeshy.sdk.lock.ConversationLockStore
+import me.meeshy.sdk.lock.InMemoryConversationLockStore
+import me.meeshy.sdk.lock.nameableUnder
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.ShareLinkEligibility
 import me.meeshy.sdk.model.ShareLinkPickerGroup
@@ -36,6 +39,7 @@ import javax.inject.Inject
 class ShareLinkPickerViewModel @Inject constructor(
     private val repository: ConversationRepository,
     private val sessionRepository: SessionRepository,
+    private val locks: ConversationLockStore = InMemoryConversationLockStore(),
 ) : ViewModel() {
 
     private val syncErrorMessage = MutableStateFlow<String?>(null)
@@ -43,7 +47,7 @@ class ShareLinkPickerViewModel @Inject constructor(
 
     val state: StateFlow<ShareLinkPickerUiState> =
         combine(
-            repository.conversationsStream(onSyncError = { syncErrorMessage.value = it.message }),
+            repository.conversationsStream(onSyncError = { syncErrorMessage.value = it.message }).nameableUnder(locks),
             sessionRepository.currentUser,
             syncErrorMessage,
             query,

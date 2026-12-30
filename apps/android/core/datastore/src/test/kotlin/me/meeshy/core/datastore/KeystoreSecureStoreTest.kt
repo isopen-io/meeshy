@@ -7,6 +7,7 @@ import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.model.security.SecureRead
+import me.meeshy.sdk.model.security.VaultCondition
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -183,5 +184,117 @@ class KeystoreSecureStoreTest {
             override fun getString(key: String?, defValue: String?): String? = throw GeneralSecurityException("tag")
         }
         assertThat(KeystoreSecureStore(open = { throwing }).read("k", "A")).isEqualTo(SecureRead.Unreadable)
+    }
+
+    @Test
+    fun `une entree abimee rend la liste inconnue, jamais vide`() {
+        val throwing = object : SharedPreferences by prefs("vault_unlistable") {
+            override fun getAll(): MutableMap<String, *> = throw SecurityException("tag")
+        }
+        val store = KeystoreSecureStore(open = { throwing })
+
+        assertThat(store.readableKeys()).isNull()
+        assertThat(store.keys()).isEmpty()
+    }
+
+    @Test
+    fun `une liste lisible se rend, et un coffre recree l'ignore jusqu'a la reconnaissance`() {
+        val store = store("vault_listed").apply { put("k", "v") }
+        assertThat(store.readableKeys()).containsExactly("k")
+
+        var calls = 0
+        val healthy = prefs("vault_relisted")
+        val recreated = KeystoreSecureStore(open = { if (calls++ == 0) throw GeneralSecurityException("bad tag") else healthy })
+        assertThat(recreated.readableKeys()).isNull()
+        recreated.acknowledgeRecovery(null)
+        assertThat(recreated.readableKeys()).isEmpty()
+    }
+
+    // L'état du coffre entier
+
+    private fun recreatedOnce(name: String, heldNothing: () -> Boolean = { false }): KeystoreSecureStore {
+        var calls = 0
+        val healthy = prefs(name)
+        val ledger = prefs("$name.recovery")
+        return KeystoreSecureStore(
+            open = { if (calls++ == 0) throw GeneralSecurityException("bad tag") else healthy },
+            recoveryLedger = { ledger },
+            heldNothing = heldNothing,
+        )
+    }
+
+    @Test
+    fun `un coffre recree est perdu jusqu'a ce que ce soit reconnu`() {
+        val store = recreatedOnce("vault_lost")
+
+        assertThat(store.condition()).isEqualTo(VaultCondition.LOST)
+        store.acknowledgeRecovery(null)
+        assertThat(store.condition()).isEqualTo(VaultCondition.READABLE)
+    }
+
+    @Test
+    fun `un coffre qui ne s'ouvre pas n'est pas perdu`() {
+        val store = KeystoreSecureStore(open = { throw GeneralSecurityException("keystore") }, recreation = { false })
+
+        assertThat(store.condition()).isEqualTo(VaultCondition.SHUT)
+    }
+
+    @Test
+    fun `un registre illisible laisse un doute, jamais une perte`() {
+        val healthy = prefs("vault_doubt")
+        val store = KeystoreSecureStore(open = { healthy }, recoveryLedger = { throw IllegalStateException("disk") })
+
+        assertThat(store.condition()).isEqualTo(VaultCondition.DOUBTFUL)
+    }
+
+    @Test
+    fun `recreer un coffre qui ne portait rien n'est pas une perte`() {
+        val store = recreatedOnce("vault_nothing", heldNothing = { true })
+
+        assertThat(store.condition()).isEqualTo(VaultCondition.READABLE)
+        assertThat(store.read("k")).isEqualTo(SecureRead.Absent)
+    }
+
+    @Test
+    fun `un fichier ne portait rien quand il ne contient que ses cles de chiffrement`() {
+        val keysets = setOf(
+            "__androidx_security_crypto_encrypted_prefs_key_keyset__",
+            "__androidx_security_crypto_encrypted_prefs_value_keyset__",
+        )
+
+        assertThat(KeystoreSecureStore.holdsOnlyItsKeysets(keysets)).isTrue()
+        assertThat(KeystoreSecureStore.holdsOnlyItsKeysets(keysets + "AX3k9f")).isFalse()
+        assertThat(KeystoreSecureStore.holdsOnlyItsKeysets(emptySet())).isFalse()
+    }
+
+    @Test
+    fun `tout effacer supprime le fichier d'un coffre qui ne s'ouvre pas`() {
+        var resets = 0
+        val store = KeystoreSecureStore(
+            open = { throw GeneralSecurityException("keystore") },
+            reset = { resets++ },
+            recreation = { false },
+        )
+
+        store.clearAll()
+
+        assertThat(resets).isEqualTo(1)
+    }
+
+    /**
+     * I2 — le coffre des codes, tel que l'app le construit. Robolectric n'a pas de Keystore : l'ouverture échoue comme un
+     * Keystore pas encore prêt. Le fichier des codes doit rester en place.
+     */
+    @Test
+    fun `un Keystore indisponible ne detruit pas les codes des chats proteges`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val file = context.getSharedPreferences("meeshy_conversation_locks", Context.MODE_PRIVATE)
+        file.edit().clear().putString("entree-chiffree", "x").commit()
+
+        val vault = SecureStoreModule.providesConversationLockVault(context)
+
+        assertThat(vault.read("master_pin")).isEqualTo(SecureRead.Unreadable)
+        assertThat(vault.condition()).isEqualTo(VaultCondition.SHUT)
+        assertThat(context.getSharedPreferences("meeshy_conversation_locks", Context.MODE_PRIVATE).contains("entree-chiffree")).isTrue()
     }
 }

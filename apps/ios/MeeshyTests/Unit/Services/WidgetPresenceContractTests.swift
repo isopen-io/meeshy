@@ -33,7 +33,8 @@ final class WidgetPresenceContractTests: XCTestCase {
             suiteName: suite,
             stagingDirectories: [],
             preferredContentLanguages: { _ in [] },
-            presenceState: presence
+            presenceState: presence,
+            contentLocks: { [] }
         )
         return (sut, defaults)
     }

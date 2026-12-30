@@ -76,6 +76,8 @@ import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.ui.theme.hexColor
 import me.meeshy.ui.component.avatar.avatarCutout
+import me.meeshy.ui.component.kit.MeeshyGlassTone
+import me.meeshy.ui.component.kit.MeeshyProgressRing
 
 /** L'empreinte de l'avatar de la communauté, qui mord sur sa bannière de la morsure de la loi. */
 private val SettingsAvatar = 80.dp
@@ -325,7 +327,7 @@ private fun DangerButton(action: CommunityDangerAction, label: String, busy: Boo
 @Composable
 private fun UploadScrim() {
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.4f)), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = Color.White)
+        MeeshyProgressRing(progress = null, label = stringResource(me.meeshy.ui.R.string.media_sending), diameter = 24.dp, tone = MeeshyGlassTone.Plain)
     }
 }
 

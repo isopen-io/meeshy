@@ -97,6 +97,24 @@ class AttachmentDownloadCenter(
     }
 
     /**
+     * Lance ou rejoint le téléchargement de [url], et rend sa fin. L'attente s'inscrit AVANT le départ : un transfert qui
+     * échoue aussitôt rend son échec, là où [start] puis [awaitEnd] ne trouverait plus rien en cours. `null` : aucune clé.
+     */
+    suspend fun startToEnd(
+        url: String,
+        expectedSize: Long,
+        category: MediaCacheCategory,
+        origin: DownloadOrigin,
+        profile: MediaTransferProfile = MediaTransferProfile.STANDARD,
+    ): AttachmentDownloadEvent? {
+        val key = key(url)
+        if (key.isEmpty()) return null
+        val waiter = CompletableDeferred<AttachmentDownloadEvent?>()
+        launch(key, expectedSize, category, profile, origin, waiter)
+        return awaited(key, waiter)
+    }
+
+    /**
      * Précharge [url] en SILENCE : même registre, même clé, même dédoublonnage que [start], aucun retour haptique.
      * [profile] choisit la session réseau : un préchargement lointain est différable, hors réseau facturé si le réglage
      * le demande. Une lecture ou un tap qui le rejoint le relève (escalade).
@@ -132,6 +150,10 @@ class AttachmentDownloadCenter(
             if (!tasks.containsKey(key)) return null
             endWaiters.getOrPut(key) { mutableListOf() } += waiter
         }
+        return awaited(key, waiter)
+    }
+
+    private suspend fun awaited(key: String, waiter: CompletableDeferred<AttachmentDownloadEvent?>): AttachmentDownloadEvent? {
         try {
             return waiter.await()
         } finally {
@@ -157,11 +179,13 @@ class AttachmentDownloadCenter(
         category: MediaCacheCategory,
         profile: MediaTransferProfile,
         origin: DownloadOrigin,
+        waiter: CompletableDeferred<AttachmentDownloadEvent?>? = null,
     ) {
         if (key.isEmpty()) return
         val job: Job
         val gen: Long
         synchronized(lock) {
+            if (waiter != null) endWaiters.getOrPut(key) { mutableListOf() } += waiter
             if (tasks.containsKey(key)) {
                 requestedProfiles[key] = requestedProfiles[key]?.merged(profile) ?: profile
                 if (origin == DownloadOrigin.MANUAL) origins[key] = DownloadOrigin.MANUAL

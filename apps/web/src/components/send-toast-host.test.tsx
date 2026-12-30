@@ -34,13 +34,15 @@ afterAll(async () => {
 const settled = async (): Promise<void> => undefined;
 
 const doneRun = (status: TargetStatus): SendRun => {
-  const state: SendRunState = { phase: 'done', order: ['a'], statuses: { a: status } };
+  const state: SendRunState = { phase: 'done', order: ['a'], statuses: { a: status }, withdrawn: [], arrived: [] };
   return {
     getState: () => state,
     subscribe: () => () => undefined,
     start: settled,
     retry: settled,
     retryFailed: settled,
+    withdraw: () => false,
+    sentPart: () => null,
     snapshot: () => ({ statuses: state.statuses, completed: {}, clientIds: {}, conversations: {}, uploads: {}, media: {} }),
   };
 };
@@ -49,6 +51,8 @@ const failedJob = (id: string): QueuedSend => ({
   id,
   viewerId: 'me',
   labels: { a: 'Ana' },
+  entries: [],
+  payload: { kind: 'text', text: '' },
   run: doneRun({ state: 'failed', failure: { kind: 'network' } }),
 });
 
@@ -56,6 +60,8 @@ const sentJob = (id: string): QueuedSend => ({
   id,
   viewerId: 'me',
   labels: { a: 'Ana' },
+  entries: [],
+  payload: { kind: 'text', text: '' },
   run: doneRun({ state: 'sent', conversationId: 'c1' }),
 });
 
@@ -64,6 +70,8 @@ function fakeQueue(initial: readonly QueuedSend[]): SendQueue & { readonly add: 
   const listeners = new Set<() => void>();
   return {
     jobs: () => jobs,
+    unattended: () => [],
+    attend: () => () => undefined,
     subscribe: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);

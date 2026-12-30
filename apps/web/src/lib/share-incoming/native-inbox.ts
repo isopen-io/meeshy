@@ -13,9 +13,9 @@ import type { IncomingShare } from './incoming-share';
  * fichiers par l'adresse locale de la WebView (la même que `@capacitor/camera`
  * remet en `webPath`), les rend en `File`, puis relâche les temporaires.
  *
- * Les moitiés du pont — `consume` (prend le partage en attente, une seule
- * fois) et `release` (efface les temporaires) — sont séparées : les `File` sont
- * en mémoire avant que le natif ne supprime quoi que ce soit.
+ * Les moitiés du pont — `consume` (prend un partage, une seule fois) et
+ * `release` (efface SES temporaires, jamais ceux d'un autre) — sont séparées :
+ * les `File` sont en mémoire avant que le natif ne supprime quoi que ce soit.
  *
  * **LES TUILES D'ABORD (#26812).** `announce` nomme les fichiers AVANT leur
  * copie, et `sharePiece` dit chacun dès qu'il est copié : la feuille s'ouvre sur
@@ -166,8 +166,9 @@ export async function readNativeShare(params: {
   const early = announced === null ? null : open(announced);
   const batch = asRecord(description)?.['batch'];
   const unfollow = early === null ? undefined : followPieces(coque, batch, early.take);
-  /* Le lot ANNONCÉ, pas un autre : un partage arrivé entre-temps garde les siens pour son propre réveil. */
-  const native = parseNativeShare(await consume(batch === undefined ? {} : { batch }).catch(() => undefined));
+  /* Le lot ANNONCÉ, pas un autre : un partage arrivé entre-temps garde ses fichiers pour son propre réveil (#26814). */
+  const named = batch === undefined ? {} : { batch };
+  const native = parseNativeShare(await consume(named).catch(() => undefined));
   unfollow?.();
   const received = announced ?? native;
   if (received === null) return null;
@@ -175,7 +176,7 @@ export async function readNativeShare(params: {
   const intake = early ?? open(received);
   native?.files.forEach((file, index) => intake.take(file, file.rank ?? index));
   const taken = await intake.end();
-  if (received.files.length > 0) void release?.({}).catch(() => undefined);
+  if (received.files.length > 0) void release?.(named).catch(() => undefined);
   if (announced === null && taken.files.length === 0 && received.text === '' && received.subject === '') return null;
   return shareOf(received, taken);
 }

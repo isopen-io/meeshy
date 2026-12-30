@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import MeeshySDK
 
@@ -51,6 +52,8 @@ final class CallsViewModel: ObservableObject {
 
     private let service: CallHistoryServiceProviding
     private let networkMonitor: any NetworkMonitorProviding
+    private let kernel: any KernelConversationProbing
+    private var namesWatch: AnyCancellable?
     private var revalidationTask: Task<Void, Never>?
     private var pendingHides: Set<String> = []
     private var requestedSearch = ""
@@ -89,18 +92,32 @@ final class CallsViewModel: ObservableObject {
 
     /// The journal as shown: the gateway's answer for the current query, or —
     /// while it is still on its way — the loaded rows matching the typed name.
+    ///
+    /// #26800 — l'appel d'un chat rangé dans le Kernel paraît sans son nom, et jamais dans une recherche : le trouver en
+    /// tapant « Famille » dirait de quel chat il s'agit. Champ vidé, `calls` tient encore la réponse à cette recherche.
     var visibleCalls: [APICallRecord] {
-        guard isSearching, shownQuery?.search != typedSearch else { return calls }
+        guard isSearching || shownQuery?.search.isEmpty == false else { return calls.map(shown) }
+        let named = calls.filter { !kernel.mayBeInKernel($0.conversationId) }
+        guard isSearching, shownQuery?.search != typedSearch else { return named }
         let fallback = unknownName
-        return calls.filter { $0.matches(query: typedSearch, fallback: fallback) }
+        return named.filter { $0.matches(query: typedSearch, fallback: fallback) }
+    }
+
+    /// Un appel tel que le journal et sa fiche ont le droit de le montrer.
+    func shown(_ record: APICallRecord) -> APICallRecord {
+        kernel.mayBeInKernel(record.conversationId) ? record.unnamed(as: ProtectedConversationName.neutral) : record
     }
 
     init(
         service: CallHistoryServiceProviding = CallHistoryService.shared,
-        networkMonitor: any NetworkMonitorProviding = NetworkMonitor.shared
+        networkMonitor: any NetworkMonitorProviding = NetworkMonitor.shared,
+        kernel: any KernelConversationProbing,
+        notificationCenter: NotificationCenter = .default
     ) {
         self.service = service
         self.networkMonitor = networkMonitor
+        self.kernel = kernel
+        namesWatch = notificationCenter.conversationNamesDidChange.sink { [weak self] in self?.objectWillChange.send() }
     }
 
     nonisolated deinit {

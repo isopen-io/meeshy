@@ -331,4 +331,18 @@ class CallRecordTest {
         const val MINIMAL_JSON =
             """{"callId":"c1","conversationId":"conv1","conversationType":"group","mode":"sfu","status":"ended","direction":"incoming","isVideo":false,"startedAt":"2026-06-20T10:00:00Z","durationSec":0}"""
     }
+
+    @Test
+    fun `an unnamed record keeps when and how long, and loses everyone and the conversation`() {
+        val named = record(conversationTitle = "Famille", conversationAvatar = "https://meeshy.me/a.jpg", peer = peer(displayName = "Alice"))
+            .copy(participants = listOf(CallHistoryParticipant(displayName = "Bob")))
+        val silent = named.unnamed("Conversation protégée")
+        assertThat(silent.displayName).isEqualTo("Conversation protégée")
+        assertThat(silent.avatarUrl).isNull()
+        assertThat(silent.participantsLabel).isNull()
+        assertThat(silent.peer).isNull()
+        assertThat(silent.copy(conversationTitle = null)).isEqualTo(
+            named.copy(conversationTitle = null, conversationAvatar = null, peer = null, participants = emptyList()),
+        )
+    }
 }

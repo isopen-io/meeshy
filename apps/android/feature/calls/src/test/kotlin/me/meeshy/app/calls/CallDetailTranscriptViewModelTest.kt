@@ -63,6 +63,34 @@ class CallDetailTranscriptViewModelTest {
         participantLabel = "Participant",
     )
 
+    @Test
+    fun `dans le journal, ce qui s est dit dans un chat a code ne se lit pas, meme si le code vient d etre pose`() = runTest {
+        coEvery { records.fullTranscript("call-1") } returns NetworkResult.Success(page(peerSegment()))
+        val locks = kernelLocks()
+        val viewModel = CallDetailTranscriptViewModel(records, session, cache, CallConversationRegime { sealed }, callNames(locks))
+
+        listOf("coded", "ranged").forEach { id ->
+            viewModel.load(request().copy(conversationId = id, outsideConversation = true))
+            assertThat(viewModel.state.value.stateFor("call-1")).isEqualTo(CallTranscriptState.Absent)
+        }
+        coVerify(exactly = 0) { records.fullTranscript(any()) }
+
+        viewModel.load(request().copy(outsideConversation = true))
+        assertThat(viewModel.state.value.stateFor("call-1")).isInstanceOf(CallTranscriptState.Ready::class.java)
+        locks.setLock("conv-1", "2222")
+        assertThat(viewModel.state.value.stateFor("call-1")).isEqualTo(CallTranscriptState.Absent)
+        locks.removeLock("conv-1")
+        assertThat(viewModel.state.value.stateFor("call-1")).isInstanceOf(CallTranscriptState.Ready::class.java)
+    }
+
+    @Test
+    fun `sous sa bulle, derriere son code, le journal d un chat a code se lit`() = runTest {
+        coEvery { records.fullTranscript("call-1") } returns NetworkResult.Success(page(peerSegment()))
+        val viewModel = CallDetailTranscriptViewModel(records, session, cache, CallConversationRegime { sealed }, callNames(kernelLocks()))
+        viewModel.load(request().copy(conversationId = "coded"))
+        assertThat(viewModel.state.value.stateFor("call-1")).isInstanceOf(CallTranscriptState.Ready::class.java)
+    }
+
     private fun page(vararg segments: PersistedTranscriptSegment) = CallTranscriptPage(
         callId = "call-1",
         conversationId = "conv-1",

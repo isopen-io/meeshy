@@ -6,12 +6,6 @@
       "entries": [
         {
           "catalog": "app",
-          "iosKey": "common.edit",
-          "androidName": "common_edit",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
           "iosKey": "settings.security.configure",
           "androidName": "security_lock_configure",
           "status": "adopted"
@@ -27,10 +21,6 @@
           "iosKey": "settings.security.locked_conversations",
           "androidName": "security_lock_section",
           "status": "adopted"
-        },
-        {
-          "androidName": "security_lock_locks",
-          "status": "android-only"
         },
         {
           "catalog": "app",

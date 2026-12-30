@@ -38,7 +38,7 @@ extension CallView {
         } indicator: {
             durationChip
         }
-        .task(id: callManager.conversationId) { await refreshHeaderNames() }
+        .modifier(CallNamesRefresh(conversationId: callManager.conversationId) { await refreshHeaderNames() })
     }
 
     /// Réduire · Image dans l'image · Conversation, en verres voisins (#17323).

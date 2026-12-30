@@ -74,7 +74,7 @@ internal class FavoriteContactsWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val entryPoint = EntryPointAccessors.fromApplication(context, WidgetEntryPoint::class.java)
-        val conversations = entryPoint.conversationRepository().recentCachedConversations()
+        val conversations = entryPoint.visibleConversations()
         val currentUserId = entryPoint.tokenStore().userId
         val presentation = FavoriteContactsWidgetPresentation.from(
             conversations = conversations,

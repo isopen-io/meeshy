@@ -553,8 +553,9 @@ class AuthRepository @Inject constructor(
     /**
      * « Changer de compte » (#21245, iOS `suspendActiveSession`) : le compte actif est quitté SANS que sa session ne se
      * ferme — ses jetons s'endorment dans son espace du coffre et se reprendront sans mot de passe
-     * ([activateKeptSession]). Les caches sont purgés comme à la déconnexion : le compte suivant n'hérite de rien. Un
-     * compte qui ne garde pas sa session ([keepsSession] faux) la perd en partant, comme une déconnexion.
+     * ([activateKeptSession]). Les caches sont purgés comme à la déconnexion : le compte suivant n'hérite de rien. Seuls les
+     * codes des chats restent, tant qu'un compte de l'appareil se rouvre sans mot de passe (#20761). Un compte qui ne garde
+     * pas sa session ([keepsSession] faux) la perd en partant, comme une déconnexion.
      */
     suspend fun suspendActiveSession(keepsSession: Boolean) {
         if (!keepsSession) return logout()
@@ -572,13 +573,15 @@ class AuthRepository @Inject constructor(
     /**
      * Ferme la session GARDÉE d'un compte qui n'est pas actif (sept sessions de production au plus, #21245) : ses jetons
      * quittent le coffre ; la passerelle n'est prévenue que si [reachesItsServer] — un jeton ne part jamais vers un autre
-     * environnement que celui qui l'a émis. Le compte reste enregistré.
+     * environnement que celui qui l'a émis. Le compte reste enregistré. Si personne n'est connecté et que c'était la
+     * dernière session gardée, les codes des chats partent avec elle ([SessionTeardown.keptSessionClosed], #20761).
      */
     fun closeKeptSession(userId: String, reachesItsServer: Boolean) {
         if (userId == tokenStore.userId) return
         kernelPins?.forget(userId)
         val tokens = tokenStore.tokensOf(userId) ?: return
         tokenStore.forgetDormant(userId)
+        if (!tokenStore.isAuthenticated) sessionTeardown.keptSessionClosed()
         if (reachesItsServer) serverLogout?.closeInBackground(tokens.jwt, tokens.sessionToken)
     }
 

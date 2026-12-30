@@ -23,6 +23,8 @@ import me.meeshy.sdk.conversation.MessageRepository
 import me.meeshy.sdk.friend.BlockCache
 import me.meeshy.sdk.friend.BlockedListRepository
 import me.meeshy.sdk.friend.FriendListRepository
+import me.meeshy.sdk.lock.ConversationLockStore
+import me.meeshy.sdk.lock.InMemoryConversationLockStore
 import me.meeshy.sdk.media.MediaUploadItem
 import me.meeshy.sdk.media.PendingMediaPreview
 import me.meeshy.sdk.media.PendingMediaPreviewing
@@ -106,6 +108,7 @@ class ShareSheetViewModelTest {
         trackedLink: String? = null,
         previews: PendingMediaPreviewing = PendingMediaPreviewing.None,
         durable: ShareDurableSending = ShareDurableSending.None,
+        locks: ConversationLockStore = InMemoryConversationLockStore(),
     ): Harness {
         val links = mockk<PostShareLinkService>()
         coEvery { links.resolve(any(), any()) } returns
@@ -127,7 +130,7 @@ class ShareSheetViewModelTest {
         val online = MutableStateFlow(true)
         val network = mockk<NetworkMonitor>(relaxed = true)
         every { network.isOnline } returns online
-        val vm = ShareSheetViewModel(conversationRepo, messages, session, mockk<WorkManager>(relaxed = true), mediaQueue, friendRepo, blockedRepo, blocks, network, outOfThread, links, previews, durable)
+        val vm = ShareSheetViewModel(conversationRepo, messages, session, mockk<WorkManager>(relaxed = true), mediaQueue, friendRepo, blockedRepo, blocks, network, outOfThread, links, previews, durable, locks = locks)
         return Harness(vm, messages, conversationRepo, mediaQueue, blocks, online, links)
     }
 
@@ -142,6 +145,25 @@ class ShareSheetViewModelTest {
         val sections = h.model().sections
         assertThat(sections.recents.map { it.id }).containsExactly("conv:c1", "conv:d1").inOrder()
         assertThat(sections.people.map { it.id }).containsExactly("user:u9")
+    }
+
+    @Test
+    fun a_chat_the_kernel_takes_while_the_sheet_is_open_leaves_it_at_once() = runTest(dispatcher) {
+        val locks = InMemoryConversationLockStore(MutableStateFlow(true)).apply {
+            setMasterPin("123456")
+            setLock("c1", "1111")
+        }
+        val h = harness(locks = locks)
+        h.vm.bind(storyCard)
+        advanceUntilIdle()
+        assertThat(h.model().sections.recents.map { it.id }).containsExactly("conv:c1", "conv:d1").inOrder()
+
+        check(locks.moveToKernel("c1"))
+        advanceUntilIdle()
+
+        val sections = h.model().sections
+        assertThat((sections.recents + sections.conversations + sections.people).map { it.id }).doesNotContain("conv:c1")
+        assertThat(sections.recents.map { it.id }).containsExactly("conv:d1")
     }
 
     @Test

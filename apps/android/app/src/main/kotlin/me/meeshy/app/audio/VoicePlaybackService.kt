@@ -19,6 +19,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import me.meeshy.sdk.lock.ConversationLockStore
 import me.meeshy.sdk.model.playback.NowPlayingArtworkPlan
 import me.meeshy.sdk.playback.NowPlayingArtworkRenderer
 import timber.log.Timber
@@ -27,6 +28,8 @@ import timber.log.Timber
 @InstallIn(SingletonComponent::class)
 internal interface VoicePlaybackEntryPoint {
     fun voicePlaybackBridge(): VoicePlaybackSessionBridge
+
+    fun conversationLocks(): ConversationLockStore
 }
 
 /**
@@ -42,13 +45,14 @@ internal class VoicePlaybackService : Service(), VoicePlaybackForeground {
 
     override fun onCreate() {
         super.onCreate()
-        val bridge = EntryPointAccessors.fromApplication(this, VoicePlaybackEntryPoint::class.java).voicePlaybackBridge()
+        val app = EntryPointAccessors.fromApplication(this, VoicePlaybackEntryPoint::class.java)
         controller = VoicePlaybackSessionController(
             context = this,
-            bridge = bridge,
+            bridge = app.voicePlaybackBridge(),
             foreground = this,
             scope = scope,
             loadArtwork = { url -> artwork(applicationContext, url) },
+            locks = app.conversationLocks(),
         )
         controller.start()
     }

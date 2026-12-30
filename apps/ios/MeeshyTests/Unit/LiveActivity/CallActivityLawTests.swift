@@ -172,4 +172,47 @@ final class CallActivityLawTests: XCTestCase {
     func test_initials_parenthesizedNickname_keepsOnlyLetters() {
         XCTAssertEqual(CallActivityLaw.initials(of: "Théo (foot)"), "TF")
     }
+
+    // MARK: - L'appel d'une conversation protégée (#26800)
+
+    /// L'écran verrouillé se lit sans code : un appel rangé dans le Kernel n'y dit ni avec qui, ni ce qui s'y dit.
+    func test_sheltered_aKernelCall_showsNoNameNoInitialsNoColourNoCaption() throws {
+        let whole = input(captionsActive: true, caption: caption())
+        let opened = try XCTUnwrap(CallActivityLaw.snapshot(for: whole, wording: wording))
+        let sheltered = try XCTUnwrap(CallActivityLaw.snapshot(
+            for: whole.sheltered(isProtected: true, neutralTitle: "Conversation protégée"), wording: wording
+        ))
+
+        XCTAssertEqual(sheltered.title, "Conversation protégée")
+        XCTAssertNotEqual(sheltered.initials, opened.initials)
+        XCTAssertNotEqual(sheltered.accentHex, opened.accentHex)
+        XCTAssertNil(sheltered.caption)
+        XCTAssertEqual(sheltered.phase, opened.phase)
+        XCTAssertEqual(sheltered.connectedSince, opened.connectedSince, "l'appel reste là, avec sa durée")
+    }
+
+    /// Un simple chat à code garde son nom, comme dans la liste ; ce qui s'y dit ne sort pas.
+    func test_sheltered_aCodeOnlyCall_keepsItsName_andLosesItsCaption() {
+        let sheltered = input(captionsActive: true, caption: caption()).sheltered(isProtected: true, neutralTitle: nil)
+
+        XCTAssertEqual(sheltered.title, "Alice Martin")
+        XCTAssertEqual(sheltered.accentHex, "6366F1")
+        XCTAssertNil(CallActivityLaw.servedCaption(sheltered))
+    }
+
+    func test_sheltered_anOrdinaryCall_changesNothing() {
+        let whole = input(captionsActive: true, caption: caption())
+
+        XCTAssertEqual(whole.sheltered(isProtected: false, neutralTitle: nil), whole)
+    }
+
+    func test_coordinator_sheltersTheActivity_itsAvatarToo_andFollowsTheLock() throws {
+        let coordinator = try AppSourceGuard.unit("Meeshy/Features/LiveActivity/CallLiveActivityCoordinator.swift")
+
+        XCTAssertTrue(coordinator.contains("ConversationLockManager.shared.mayBeLocked($0)"))
+        XCTAssertTrue(coordinator.contains("neutralTitle: isInKernel(manager) ? ProtectedConversationName.neutral : nil"))
+        XCTAssertTrue(coordinator.contains("!manager.isGroupMeshCall, !isInKernel(manager)"))
+        XCTAssertTrue(coordinator.contains("if publishedAvatarActivityID != nil, isInKernel(manager) { withdrawAvatar(host: host) }"))
+        XCTAssertTrue(coordinator.contains("Publishers.Merge4(manager.objectWillChange.map { _ in () }, transcription, foreground, names)"))
+    }
 }

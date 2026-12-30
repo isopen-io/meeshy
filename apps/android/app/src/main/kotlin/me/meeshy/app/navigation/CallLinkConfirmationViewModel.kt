@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.friend.BlockCache
+import me.meeshy.sdk.lock.ConversationLockStore
+import me.meeshy.sdk.lock.sealsContentOf
 import me.meeshy.sdk.model.call.CallLinkRequest
 import me.meeshy.sdk.model.call.CallLinkRule
 import me.meeshy.sdk.model.call.CallLinkTarget
@@ -28,6 +30,9 @@ sealed interface CallLinkEvent {
 
     /** Le SEUL événement qui fait composer : émis par le geste « Appeler », avec la cible exacte que la feuille montrait. */
     data class Dial(val target: CallLinkTarget) : CallLinkEvent
+
+    /** Un chat à code (#26800) : ni nom, ni photo, ni appel. Son fil s'ouvre derrière son code ([ChatLockGate]), et l'on appelle de là. */
+    data class OpenChat(val conversationId: String) : CallLinkEvent
 }
 
 /**
@@ -45,6 +50,7 @@ class CallLinkConfirmationViewModel @Inject constructor(
     private val conversations: ConversationRepository,
     private val blocks: BlockCache,
     private val sessions: SessionRepository,
+    private val locks: ConversationLockStore,
 ) : ViewModel() {
 
     private val _pending = MutableStateFlow<CallLinkTarget?>(null)
@@ -57,6 +63,7 @@ class CallLinkConfirmationViewModel @Inject constructor(
 
     fun request(request: CallLinkRequest) {
         val account = sessions.currentUserId ?: return
+        if (sendsToItsCode(request.conversationId)) return
         viewModelScope.launch {
             val conversation = conversations.cachedById(request.conversationId)
                 ?: (conversations.getById(request.conversationId) as? NetworkResult.Success)?.data
@@ -73,9 +80,15 @@ class CallLinkConfirmationViewModel @Inject constructor(
     fun confirm(shown: CallLinkTarget) {
         if (_pending.value != shown) return
         _pending.value = null
-        if (CallLinkRule.mayDial(shown, sessions.currentUserId, blocks.isBlocked(shown.userId))) {
-            _events.tryEmit(CallLinkEvent.Dial(shown))
-        }
+        if (!CallLinkRule.mayDial(shown, sessions.currentUserId, blocks.isBlocked(shown.userId))) return
+        if (!sendsToItsCode(shown.conversationId)) _events.tryEmit(CallLinkEvent.Dial(shown))
+    }
+
+    private fun sendsToItsCode(conversationId: String): Boolean {
+        if (!locks.sealsContentOf(conversationId)) return false
+        _pending.value = null
+        _events.tryEmit(CallLinkEvent.OpenChat(conversationId))
+        return true
     }
 
     /** La feuille qui montrait [shown] s'est fermée (Annuler, glissé vers le bas). Une feuille remplacée ne referme pas sa remplaçante. */

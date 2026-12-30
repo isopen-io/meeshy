@@ -48,7 +48,8 @@ final class CallLiveActivityCoordinator {
         let foreground = NotificationCenter.default
             .publisher(for: UIApplication.didBecomeActiveNotification)
             .map { _ in () }
-        Publishers.Merge3(manager.objectWillChange.map { _ in () }, transcription, foreground)
+        let names = NotificationCenter.default.conversationNamesDidChange
+        Publishers.Merge4(manager.objectWillChange.map { _ in () }, transcription, foreground, names)
             .debounce(for: .milliseconds(250), scheduler: DispatchQueue.main)
             .sink { [weak self] in self?.apply() }
             .store(in: &cancellables)
@@ -83,6 +84,7 @@ final class CallLiveActivityCoordinator {
 
     private func apply() {
         guard let manager, let host else { return }
+        if publishedAvatarActivityID != nil, isInKernel(manager) { withdrawAvatar(host: host) }
         let step = CallActivityLaw.step(running: running, input: input(from: manager), wording: Self.wording)
         running = step.running
         switch step.action {
@@ -106,7 +108,7 @@ final class CallLiveActivityCoordinator {
     /// L'ouverture se fait hors du fil principal : l'id n'existe qu'une fois
     /// l'activité ouverte (`onStarted`), jamais juste après `start`.
     private func publishAvatarIfNeeded() {
-        guard let manager, let host, !manager.isGroupMeshCall,
+        guard let manager, let host, !manager.isGroupMeshCall, !isInKernel(manager),
               let remoteUserId = manager.remoteUserId, !remoteUserId.isEmpty,
               let activityID = host.activityID,
               publishedAvatarActivityID != activityID else { return }
@@ -137,7 +139,14 @@ final class CallLiveActivityCoordinator {
             isEndToEndEncrypted: isEncrypted(manager.conversationId),
             captionsActive: manager.transcriptionService.isShowingOverlay,
             caption: latestCaption(of: manager)
+        ).sheltered(
+            isProtected: manager.conversationId.map { ConversationLockManager.shared.mayBeLocked($0) } ?? false,
+            neutralTitle: isInKernel(manager) ? ProtectedConversationName.neutral : nil
         )
+    }
+
+    private func isInKernel(_ manager: CallManager) -> Bool {
+        manager.conversationId.map { ConversationLockManager.shared.mayBeInKernel($0) } ?? false
     }
 
     private func title(of manager: CallManager) -> String {

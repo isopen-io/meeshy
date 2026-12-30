@@ -35,6 +35,10 @@
     <string name="kernel_category_empty">Nothing here yet</string>
     <string name="kernel_category_image">Images</string>
     <string name="kernel_category_video">Videos</string>
+    <string name="kernel_chats_empty">In Protected chats, swipe a chat right to put it here</string>
+    <string name="kernel_chats_folder">Chats</string>
+    <string name="kernel_chats_takeOut">Take out of the Kernel</string>
+    <string name="kernel_chats_unread">This chat couldn\'t be read</string>
     <string name="kernel_close">Close</string>
     <string name="kernel_code_date">A date, such as a birth date, is too easy to guess.</string>
     <string name="kernel_code_repeated">A code made of a single character is guessed too quickly.</string>

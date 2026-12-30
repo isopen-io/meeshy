@@ -103,8 +103,7 @@ class AttachmentDownloadCenterTest {
     @Test
     fun `404 vaut media disparu sans nouvel essai`() = blocking {
         server.enqueue(MockResponse().setResponseCode(404))
-        center.start(url, 10, category, DownloadOrigin.AUTOMATIC)
-        val end = center.awaitEnd(center.key(url))
+        val end = center.startToEnd(url, 10, category, DownloadOrigin.AUTOMATIC)
         assertThat(end).isEqualTo(AttachmentDownloadEvent.Failed(gone = true))
         assertThat(server.requestCount).isEqualTo(1)
         assertThat(cache.contains(category, url)).isFalse()
@@ -113,8 +112,7 @@ class AttachmentDownloadCenterTest {
     @Test
     fun `no-store ne persiste rien mais le telechargement se termine`() = blocking {
         server.enqueue(MockResponse().setBody(okio.Buffer().write(body)).setHeader("Cache-Control", "private, no-store"))
-        center.start(url, body.size.toLong(), category, DownloadOrigin.AUTOMATIC)
-        val end = center.awaitEnd(center.key(url))
+        val end = center.startToEnd(url, body.size.toLong(), category, DownloadOrigin.AUTOMATIC)
         assertThat(end).isEqualTo(AttachmentDownloadEvent.Finished(body.size.toLong()))
         assertThat(cache.contains(category, url)).isFalse()
         assertThat(cache.stagingDir(category).listFiles().orEmpty()).isEmpty()
@@ -123,16 +121,14 @@ class AttachmentDownloadCenterTest {
     @Test
     fun `un tap vibre au depart et a la fin, une origine automatique reste muette`() = blocking {
         server.enqueue(MockResponse().setBody(okio.Buffer().write(body)))
-        center.start(url, body.size.toLong(), category, DownloadOrigin.MANUAL)
-        center.awaitEnd(center.key(url))
+        center.startToEnd(url, body.size.toLong(), category, DownloadOrigin.MANUAL)
         eventually { haptics.size == 2 }
         assertThat(haptics).containsExactly(DownloadHaptic.LIGHT, DownloadHaptic.SUCCESS).inOrder()
 
         haptics.clear()
         val other = server.url("/u/other.jpg").toString()
         server.enqueue(MockResponse().setBody(okio.Buffer().write(body)))
-        center.start(other, body.size.toLong(), category, DownloadOrigin.AUTOMATIC)
-        center.awaitEnd(center.key(other))
+        center.startToEnd(other, body.size.toLong(), category, DownloadOrigin.AUTOMATIC)
         assertThat(haptics).isEmpty()
     }
 
@@ -156,8 +152,7 @@ class AttachmentDownloadCenterTest {
     @Test
     fun `un echec reseau d'un tap vibre en erreur`() = blocking {
         server.enqueue(MockResponse().setResponseCode(500))
-        center.start(url, 10, category, DownloadOrigin.MANUAL)
-        val end = center.awaitEnd(center.key(url))
+        val end = center.startToEnd(url, 10, category, DownloadOrigin.MANUAL)
         assertThat(end).isEqualTo(AttachmentDownloadEvent.Failed(gone = false))
         eventually { haptics.size == 2 }
         assertThat(haptics).containsExactly(DownloadHaptic.LIGHT, DownloadHaptic.ERROR).inOrder()

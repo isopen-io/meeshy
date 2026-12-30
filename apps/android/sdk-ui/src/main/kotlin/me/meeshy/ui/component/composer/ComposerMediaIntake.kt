@@ -14,7 +14,7 @@ import kotlinx.coroutines.withContext
 import me.meeshy.sdk.media.MediaIntake
 import me.meeshy.sdk.media.MediaUploadItem
 import me.meeshy.sdk.media.displayNameOf
-import me.meeshy.sdk.media.readMediaUploadItem
+import me.meeshy.sdk.media.takeMediaUploadItem
 
 /**
  * Une pièce choisie, AVANT sa copie (#26812) : l'hôte la montre aussitôt à [address] — l'adresse où sa vignette se lit,
@@ -40,13 +40,13 @@ public class ComposerPickedMedia(
                     Description(fileName = resolver.displayNameOf(uri).orEmpty(), mimeType = runCatching { resolver.getType(uri) }.getOrNull().orEmpty())
                 }
             },
-            read = { withContext(Dispatchers.IO) { context.readMediaUploadItem(uri) } },
+            read = { context.takeMediaUploadItem(uri) },
         )
 
         internal fun produced(context: Context, file: File, fileName: String, mimeType: String): ComposerPickedMedia = ComposerPickedMedia(
             described = Description(fileName, mimeType),
             discard = { file.delete() },
-            read = { withContext(Dispatchers.IO) { MediaIntake.adopt(file, context.cacheDir, fileName, mimeType) } },
+            read = { MediaIntake.whileWanted(MediaIntake::release) { MediaIntake.adopt(file, context.cacheDir, fileName, mimeType) } },
         )
     }
 }

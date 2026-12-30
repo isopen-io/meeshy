@@ -8,11 +8,15 @@ import java.security.GeneralSecurityException
 import java.security.KeyStoreException
 import javax.crypto.AEADBadTagException
 import me.meeshy.sdk.model.security.SecureRead
+import me.meeshy.sdk.model.security.VaultCondition
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
-/** Le coffre de la clé de base : un échec passager ne supprime jamais le fichier, seul un échec durable prouvé le fait. */
+/**
+ * Les coffres dont la perte ne se rattrape pas (clé de base, codes des chats protégés) : un échec passager ne supprime
+ * jamais le fichier, seul un échec durable prouvé le fait.
+ */
 @RunWith(RobolectricTestRunner::class)
 class DurableVaultRecreationTest {
 
@@ -94,6 +98,66 @@ class DurableVaultRecreationTest {
 
         assertThat(store.read("k", "A")).isEqualTo(SecureRead.Unreadable)
         assertThat(resets).isEqualTo(0)
+    }
+
+    /** Un coffre qui se rouvre pendant le même lancement : [failures] ouvertures échouent, puis il s'ouvre. */
+    private class Reopening(private val healthy: SharedPreferences, private val ledger: SharedPreferences, private val failure: Exception) {
+        var now = 0L
+        var opens = 0
+        var resets = 0
+        var failures = 1
+
+        fun vault(reopens: Boolean) = KeystoreSecureStore(
+            open = { if (opens++ < failures) throw failure else healthy },
+            reset = { resets++ },
+            recreation = DurableFailureGate(ledger = { ledger }, reopens = reopens),
+            elapsedMillis = { now },
+        )
+    }
+
+    @Test
+    fun `un coffre qui se rouvre relit ses codes dans le meme lancement, sans marteler le Keystore`() {
+        val healthy = prefs("lock_vault_reopen").also { it.edit().putString("lock_c1", "code").commit() }
+        val launch = Reopening(healthy, prefs("lock_vault_reopen.failures"), KeyStoreException("keystore not ready"))
+        val vault = launch.vault(reopens = true)
+
+        assertThat(vault.read("lock_c1")).isEqualTo(SecureRead.Unreadable)
+        launch.now = KeystoreSecureStore.REOPEN_AFTER_MILLIS - 1
+        assertThat(vault.read("lock_c1")).isEqualTo(SecureRead.Unreadable)
+        assertThat(launch.opens).isEqualTo(1)
+
+        launch.now = KeystoreSecureStore.REOPEN_AFTER_MILLIS
+
+        assertThat(vault.read("lock_c1")).isEqualTo(SecureRead.Present("code"))
+        assertThat(vault.condition()).isEqualTo(VaultCondition.READABLE)
+        assertThat(launch.resets).isEqualTo(0)
+    }
+
+    @Test
+    fun `la cle de base ne change pas d'avis en cours de lancement`() {
+        val launch = Reopening(prefs("db_vault_still"), prefs("db_vault_still.failures"), KeyStoreException("keystore not ready"))
+        val vault = launch.vault(reopens = false)
+
+        vault.read("k")
+        launch.now = Long.MAX_VALUE / 2
+
+        assertThat(vault.read("k")).isEqualTo(SecureRead.Unreadable)
+        assertThat(launch.opens).isEqualTo(1)
+    }
+
+    @Test
+    fun `une perte durable ne se compte qu'une fois par lancement`() {
+        val ledger = prefs("lock_vault_once.failures")
+        val launch = Reopening(prefs("lock_vault_once"), ledger, AEADBadTagException("tag mismatch")).apply { failures = Int.MAX_VALUE }
+        val vault = launch.vault(reopens = true)
+
+        repeat(DurableFailureGate.DEFAULT_LAUNCHES + 2) {
+            vault.read("lock_c1")
+            launch.now += KeystoreSecureStore.REOPEN_AFTER_MILLIS
+        }
+
+        assertThat(launch.opens).isEqualTo(1)
+        assertThat(launch.resets).isEqualTo(0)
     }
 
     @Test

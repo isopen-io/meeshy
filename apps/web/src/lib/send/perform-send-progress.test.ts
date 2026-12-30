@@ -90,25 +90,31 @@ describe('performSend — la compression se voit, sans attendre le réseau (#268
   const photosDraft = { content: '', originalLanguage: 'fr', attachments: [pendingAttachmentOf(file('a.pdf', 10)), pendingAttachmentOf(file('b.pdf', 20))] };
   const tick = () => new Promise((r) => setTimeout(r, 10));
 
-  test('chaque pièce porte son cercle avant la première requête ; la première prête passe à zéro', async () => {
+  test('chaque pièce porte son cercle dès l’envoi ; la première prête passe à zéro et part seule (#26814)', async () => {
     const progress = createSendProgressStore();
     const outbox = createOutboxStore();
     const { prepare, release } = heldPreparer();
-    let requests = 0;
+    const requests: string[] = [];
+    const answers: Array<() => void> = [];
     const resumable: ResumableUploader = async (p) => {
-      requests += 1;
+      requests.push(p.file.name);
+      await new Promise<void>((answer) => answers.push(answer));
       return { ok: true, data: { attachmentId: `att-${p.file.name}` } };
     };
     const deps = { ...depsOf(outbox, { progress, media, limits: { maxFiles: 30, maxBytes: 2 }, resumable }), prepare };
     const sending = performSend({ conversationId: 'c-a', draft: photosDraft, viewerId: 'u', deps });
     await tick();
     const [a, b] = photosDraft.attachments.map((piece) => progress.getState().pieces[piece.localId]);
-    expect(requests).toBe(0);
+    expect(requests).toEqual(['a.pdf']);
     expect(a).toMatchObject({ sent: 0, total: 10 });
     expect(a?.isPreparing).toBeUndefined();
     expect(b).toMatchObject({ sent: 0, total: 20, isPreparing: true });
     expect(progress.getState().fractions).toEqual({});
     release();
+    answers[0]?.();
+    await tick();
+    expect(requests).toEqual(['a.pdf', 'b.pdf']);
+    answers[1]?.();
     await sending;
     expect(progress.getState().pieces).toEqual({});
   });
@@ -117,7 +123,9 @@ describe('performSend — la compression se voit, sans attendre le réseau (#268
     const progress = createSendProgressStore();
     const outbox = createOutboxStore();
     const { prepare } = heldPreparer();
-    const deps = { ...depsOf(outbox, { progress, media, limits: { maxFiles: 30, maxBytes: 2 } }), prepare };
+    const resumable: ResumableUploader = ({ signal }) =>
+      new Promise((resolve) => signal?.addEventListener('abort', () => resolve({ ok: false, status: 0, error: 'annulé', code: 'ABORTED' })));
+    const deps = { ...depsOf(outbox, { progress, media, limits: { maxFiles: 30, maxBytes: 2 }, resumable }), prepare };
     const sending = performSend({ conversationId: 'c-a', draft: photosDraft, viewerId: 'u', deps });
     await tick();
     const id = entriesOf(outbox.getState(), 'c-a')[0]?.message.clientMessageId ?? '';

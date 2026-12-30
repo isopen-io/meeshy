@@ -4,17 +4,21 @@ import androidx.lifecycle.SavedStateHandle
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import me.meeshy.sdk.lock.ConversationLockStore
+import me.meeshy.sdk.lock.InMemoryConversationLockStore
 import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.CreateShareLinkRequest
 import me.meeshy.sdk.model.CreateShareLinkResponse
 import me.meeshy.sdk.model.ExtendShareLinkRequest
 import me.meeshy.sdk.model.MyShareLink
 import me.meeshy.sdk.model.MyShareLinkStats
+import me.meeshy.sdk.model.ShareLinkConversationSummary
 import me.meeshy.sdk.model.ShareLinkDetailFeedback
 import me.meeshy.sdk.model.ShareLinkDetailPhase
 import me.meeshy.sdk.model.ToggleShareLinkRequest
@@ -102,10 +106,12 @@ class ShareLinkDetailViewModelTest {
         linkId: String = "link-1",
         config: MeeshyConfig = MeeshyConfig(),
         repository: ShareLinkRepository = ShareLinkRepository(api),
+        locks: ConversationLockStore = InMemoryConversationLockStore(),
     ): ShareLinkDetailViewModel = ShareLinkDetailViewModel(
         repository = repository,
         config = config,
         savedStateHandle = SavedStateHandle(mapOf(ShareLinkDetailViewModel.LINK_ID_ARG to linkId)),
+        locks = locks,
     )
 
     @Before
@@ -368,5 +374,27 @@ class ShareLinkDetailViewModelTest {
 
         assertThat(vm.state.value.link?.isActive).isTrue()
         assertThat(vm.state.value.draft.name).isEqualTo("Renamed")
+    }
+
+    @Test
+    fun theOpenPage_dropsTheTitleAndPictureOfAChatTheKernelTakes() = runTest {
+        val named = link("link-1", name = "Launch").copy(
+            conversation = ShareLinkConversationSummary(id = "c1", title = "Famille", avatar = "https://a/b.jpg"),
+            conversationTitle = "Famille",
+        )
+        val locks = InMemoryConversationLockStore(MutableStateFlow(true)).apply {
+            setMasterPin("123456")
+            setLock("c1", "1111")
+        }
+        val vm = viewModel(FakeLinkApi(listResponse = ApiResponse(success = true, data = listOf(named))), locks = locks)
+        advanceUntilIdle()
+        assertThat(vm.shown.value.presentation?.groupName).isEqualTo("Famille")
+
+        check(locks.moveToKernel("c1"))
+        advanceUntilIdle()
+
+        assertThat(vm.shown.value.presentation?.groupName).isEqualTo("Launch")
+        assertThat(vm.shown.value.presentation?.groupAvatarUrl).isNull()
+        assertThat(vm.state.value.link).isEqualTo(named)
     }
 }

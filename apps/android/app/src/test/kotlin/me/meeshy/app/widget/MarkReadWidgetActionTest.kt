@@ -2,6 +2,8 @@ package me.meeshy.app.widget
 
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.test.runTest
+import me.meeshy.sdk.lock.InMemoryConversationLockStore
+import me.meeshy.sdk.lock.sealsContentOf
 import me.meeshy.sdk.model.ApiConversation
 import org.junit.Test
 
@@ -23,7 +25,23 @@ class MarkReadWidgetActionTest {
 
     private fun unread(count: Int = 3) = ApiConversation(id = "c1", type = "direct", unreadCount = count)
 
-    private fun action(port: WidgetReadPort, signedIn: Boolean = true) = MarkReadWidgetAction(port) { signedIn }
+    private val locks = InMemoryConversationLockStore()
+
+    private fun action(port: WidgetReadPort, signedIn: Boolean = true) =
+        MarkReadWidgetAction(port, isSignedIn = { signedIn }, isProtected = locks::sealsContentOf)
+
+    /** La ligne dessinée avant le code reste sur l'écran d'accueil jusqu'à la prochaine repeinte. */
+    @Test
+    fun `a chat protected since the widget was drawn is left as it is`() = runTest {
+        val port = FakePort(unread())
+        val action = action(port)
+        locks.setLock("c1", "1234")
+
+        assertThat(action.run("c1")).isEqualTo(MarkReadWidgetAction.Outcome.PROTECTED)
+
+        assertThat(port.queued).isEqualTo(0)
+        assertThat(port.stored?.unreadCount).isEqualTo(3)
+    }
 
     @Test
     fun `an unread row is read at once and the receipt joins the outbox`() = runTest {

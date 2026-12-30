@@ -447,6 +447,23 @@ final class ConversationLockManagerTests: XCTestCase {
         XCTAssertEqual(sut.contentLockedConversationIds, ["coffre"])
     }
 
+    /// Avant le premier déverrouillage, ni la liste ni le trousseau ne répondent : « je ne sais pas », jamais « aucun verrou ».
+    func test_beforeTheFirstUnlock_whatLeavesTheApp_isToldTheLocksAreUnknown() throws {
+        let fixture = try makeLaunchFixture()
+        let vault = InMemoryConversationLockVault(items: ["meeshy_lock_coffre": "code"])
+        vault.sealed = true
+        let protectedData = ProtectedData(available: false)
+        let sut = makeLaunchedManager(fixture, protectedData: protectedData, vault: vault)
+        XCTAssertNil(sut.readContentLockedIds)
+
+        vault.sealed = false
+        protectedData.available = true
+        fixture.center.post(name: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil)
+        drainMainQueue()
+
+        XCTAssertEqual(sut.readContentLockedIds, ["coffre"])
+    }
+
     func test_onceTheListIsRead_theContentLockSet_isTheList() throws {
         let fixture = try makeLaunchFixture()
         fixture.standard.set(["coffre"], forKey: lockedIdsKey)
@@ -461,12 +478,12 @@ final class ConversationLockManagerTests: XCTestCase {
     /// Le widget et le préchargement lisent ce jeu-là par défaut, pas la
     /// liste nue : garde de SOURCE, leur défaut de production est le singleton.
     func test_theWidgetAndThePrefetcher_readTheContentLockSet() throws {
-        for path in [
-            "Meeshy/Features/Main/Services/WidgetDataManager.swift",
-            "Meeshy/Features/Main/ViewModels/ConversationListMessagePrefetcher.swift",
+        for (path, set) in [
+            ("Meeshy/Features/Main/Services/WidgetDataManager.swift", "readContentLockedIds"),
+            ("Meeshy/Features/Main/ViewModels/ConversationListMessagePrefetcher.swift", "contentLockedConversationIds"),
         ] {
             let code = AppSourceGuard.stripComments(try AppSourceGuard.unit(path))
-            XCTAssertTrue(code.contains("ConversationLockManager.shared.contentLockedConversationIds"), path)
+            XCTAssertTrue(code.contains("ConversationLockManager.shared.\(set)"), path)
             XCTAssertFalse(code.contains("ConversationLockManager.shared.lockedConversationIds"), path)
         }
     }

@@ -151,10 +151,11 @@ class NotificationService: UNNotificationServiceExtension {
             // de retirer les bannières dont l'échéance est passée.
             Self.sweepExpiredDeliveredBanners()
         case .replaceBodyWithLockLabel:
-            content.body = NSLocalizedString(
-                NSEAttachmentPolicy.lockedConversationLocKey,
-                bundle: InterfaceLanguageResolver.bundle(),
-                comment: ""
+            let bundle = InterfaceLanguageResolver.bundle()
+            content.body = NSLocalizedString(NSEAttachmentPolicy.lockedConversationLocKey, bundle: bundle, comment: "")
+            NSEAttachmentPolicy.leaveUnnamed(
+                content,
+                neutralTitle: NSLocalizedString(NSEAttachmentPolicy.protectedConversationTitleLocKey, bundle: bundle, comment: "")
             )
         }
     }
@@ -309,7 +310,8 @@ class NotificationService: UNNotificationServiceExtension {
            ) {
             content.attachments = [attachment]
         }
-        guard isCommunicationType else { return content }
+        // #26800 — ce cadrage réécrit la bannière autour de l'expéditeur (nom, visage, groupe) et donne l'échange à Siri.
+        guard isCommunicationType, !NSEAttachmentPolicy.isSealedForLockedConversation(content.userInfo) else { return content }
         return applyCommunicationIntent(to: content, avatarData: result.avatarData)
     }
 
@@ -588,6 +590,14 @@ class NotificationService: UNNotificationServiceExtension {
         "game_duo_invited", "game_duo_accepted"
     ]
 
+    /// Siri retient l'échange SOUS sa conversation : l'app l'oublie quand la conversation reçoit un code (#26800).
+    private static func donateToSiri(_ intent: INSendMessageIntent, conversationKey: String) {
+        let interaction = INInteraction(intent: intent, response: nil)
+        interaction.direction = INInteractionDirection.incoming
+        interaction.groupIdentifier = conversationKey
+        interaction.donate { _ in }
+    }
+
     /// Creates an `INSendMessageIntent` and returns updated notification content
     /// that iOS renders with circular avatar + sender name + group name.
     private static func applyCommunicationIntent(
@@ -696,9 +706,7 @@ class NotificationService: UNNotificationServiceExtension {
             intent.setImage(senderImage, forParameterNamed: \INSendMessageIntent.speakableGroupName)
         }
 
-        let interaction = INInteraction(intent: intent, response: nil)
-        interaction.direction = INInteractionDirection.incoming
-        interaction.donate { _ in }
+        donateToSiri(intent, conversationKey: intentKey)
 
         do {
             let updatedContent = try content.updating(from: intent)

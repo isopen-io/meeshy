@@ -40,6 +40,7 @@ class OffMainWarmUpInitializer internal constructor(
     override fun initialize() {
         CoroutineScope(SupervisorJob() + io).launch {
             runCatching { lockStore.lockedConversationIdsFlow }.onFailure { Timber.w(it, "coffre des verrous illisible") }
+            runCatching { lockStore.shelter to lockStore.asksProtectedCode }.onFailure { Timber.w(it, "coffre des verrous illisible") }
             runCatching { ZoneId.systemDefault().rules }
             runCatching(warmPluralRules).onFailure { Timber.w(it, "règles de pluriel illisibles") }
         }

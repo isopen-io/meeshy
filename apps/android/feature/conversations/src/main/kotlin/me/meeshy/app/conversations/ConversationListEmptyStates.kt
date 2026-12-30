@@ -21,6 +21,7 @@ import me.meeshy.feature.conversations.R
 import me.meeshy.ui.component.kit.MeeshyStateBlock
 import me.meeshy.ui.component.kit.MeeshyStateBlockAction
 import me.meeshy.ui.component.kit.MeeshyStateBlockSize
+import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.motion.bounceOnAppear
 import me.meeshy.ui.theme.MeeshySpacing
 
@@ -103,6 +104,8 @@ private fun EmptyStateGlyph.icon() = when (this) {
     EmptyStateGlyph.Error -> Icons.Filled.CloudOff
     EmptyStateGlyph.NoResults, EmptyStateGlyph.SearchNoResults -> Icons.Filled.SearchOff
     EmptyStateGlyph.NoConversations -> Icons.AutoMirrored.Filled.Chat
+    EmptyStateGlyph.NoArchive -> MeeshyIcons.Archive
+    EmptyStateGlyph.NoProtected -> MeeshyIcons.Lock
 }
 
 private fun EmptyStateCopy.resId(): Int = when (this) {
@@ -112,4 +115,6 @@ private fun EmptyStateCopy.resId(): Int = when (this) {
     EmptyStateCopy.ColdTitle -> R.string.conversations_empty
     EmptyStateCopy.NewConversation -> R.string.empty_states_new_conversation
     EmptyStateCopy.SearchNoResultsTitle -> R.string.empty_states_search_no_results
+    EmptyStateCopy.NoArchiveTitle -> R.string.conversations_shelf_archives_empty
+    EmptyStateCopy.NoProtectedTitle -> R.string.conversations_shelf_protected_none
 }

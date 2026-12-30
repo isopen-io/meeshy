@@ -16,6 +16,9 @@ import kotlinx.coroutines.launch
 import me.meeshy.sdk.community.CommunityCacheRepository
 import me.meeshy.sdk.community.CommunityRepository
 import me.meeshy.sdk.conversation.ConversationRepository
+import me.meeshy.sdk.lock.ConversationLockStore
+import me.meeshy.sdk.lock.InMemoryConversationLockStore
+import me.meeshy.sdk.lock.nameable
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.CommunityAdditionBudget
 import me.meeshy.sdk.model.CommunityChannelPicker
@@ -56,7 +59,8 @@ sealed interface CommunityAddChannelEffect {
  * Le choix d'une conversation à rattacher (iOS `CommunityAddChannelViewModel`). Le cache local des
  * conversations s'affiche à l'instant (hors ligne compris), puis la passerelle complète la liste page par
  * page, comme iOS : un cache froid ne laisse donc plus la feuille vide. Une ligne servie fait foi sur celle
- * du cache. Les candidates se limitent à celles que la passerelle accepterait ([CommunityChannelPicker]).
+ * du cache. Les candidates se limitent à celles que la passerelle accepterait ([CommunityChannelPicker]) ; un chat rangé
+ * dans le Kernel ne s'y nomme pas (#26785).
  * Une conversation d'une autre communauté demande confirmation.
  */
 @HiltViewModel
@@ -65,6 +69,7 @@ class CommunityAddChannelViewModel @Inject constructor(
     private val repository: CommunityRepository,
     private val cache: CommunityCacheRepository,
     private val session: SessionRepository,
+    private val locks: ConversationLockStore = InMemoryConversationLockStore(),
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(CommunityAddChannelUiState())
@@ -82,7 +87,7 @@ class CommunityAddChannelViewModel @Inject constructor(
         if (communityId == id) return
         communityId = id
         viewModelScope.launch {
-            val cached = CommunityChannelPicker.candidates(conversations.cachedConversations().first(), id)
+            val cached = CommunityChannelPicker.candidates(locks.nameable(conversations.cachedConversations().first()), id)
             byId = cached.associateBy { it.id }
             _state.update { it.copy(candidates = cached.map(::candidateOf), isLoading = cached.isEmpty(), serverHasMore = true) }
             fetchServerPage(reveal = false)
@@ -163,7 +168,7 @@ class CommunityAddChannelViewModel @Inject constructor(
     }
 
     private fun absorb(page: List<ApiConversation>): Boolean {
-        val accepted = CommunityChannelPicker.candidates(page, communityId).associateBy { it.id }
+        val accepted = CommunityChannelPicker.candidates(locks.nameable(page), communityId).associateBy { it.id }
         val refused = page.mapTo(HashSet()) { it.id } - accepted.keys
         val known = _state.value.candidates.mapTo(HashSet()) { it.id }
         val fresh = accepted.values.filter { it.id !in known }

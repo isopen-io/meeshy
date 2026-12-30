@@ -26,7 +26,7 @@ extension MeeshyComposerHost {
             guard sceneIntakeIsCurrent(ajout) else { return }
             defer { advanceSceneIntake(ajout, done: rang + 1) }
             let declaredType = item.supportedContentTypes.first
-            guard let url = await ComposerPhotoLibraryStaging.file(for: item, declaredType: declaredType) else { continue }
+            guard let url = await ComposerPhotoLibraryStaging.file(for: item, declaredType: declaredType, rang: rang, of: ajout, into: $sceneIntake) else { continue }
             if rang == 0 { ComposerSceneIntakePreview.request(staged: url, for: ajout, into: $sceneIntake) }
             let mime = ComposerMediaProbe.mime(forURL: url, declaredType: declaredType)
             let duration = await ComposerMediaProbe.durationMs(forURL: url, mime: mime)
@@ -244,9 +244,14 @@ enum ComposerPhotoLibraryStaging {
         item.supportedContentTypes.contains { $0.conforms(to: .movie) }
     }
 
-    static func file(for item: PhotosPickerItem, declaredType: UTType?) async -> URL? {
-        if isVideo(item) { return try? await PickedMedia.loadVideoFile(item) }
-        guard let data = try? await PickedMedia.loadImageData(item) else { return nil }
+    /// Ce qu'iCloud remet du média de rang `rang` se lit sur l'anneau de l'ajout (#26814).
+    static func file(for item: PhotosPickerItem, declaredType: UTType?, rang: Int, of ajout: UUID,
+                     into intake: Binding<ComposerSceneIntake?>) async -> URL? {
+        let received: PickedMedia.Received = {
+            intake.wrappedValue = intake.wrappedValue?.receiving($0, for: ajout, rang: rang)
+        }
+        if isVideo(item) { return try? await PickedMedia.loadVideoFile(item, received: received) }
+        guard let data = try? await PickedMedia.loadImageData(item, received: received) else { return nil }
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(
             "composer_photo_\(UUID().uuidString).\(declaredType?.preferredFilenameExtension ?? "dat")"
         )

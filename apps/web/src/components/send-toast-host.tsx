@@ -9,6 +9,7 @@ import { showFeedbackPill, type FeedbackPill } from '@/lib/view/feedback-pill';
 import { href, navigate } from '@/routes/route-table';
 
 import { FeedbackPillHost } from './feedback-pill-host';
+import { SendProgressTray } from './send-progress-tray';
 
 export { startSendQueue } from '@/lib/send/send-queue-instance';
 export { startOutboxDurability } from '@/lib/send/outbox-durability-instance';
@@ -33,7 +34,8 @@ const pillOf = (id: string, toast: SendToast, queue: SendQueue): FeedbackPill =>
 };
 
 /**
- * CE QUE DIT UN ENVOI TERMINÉ (D5, #10949) — « Envoyé à Ana · Ouvrir », AUCUNE navigation imposée, par la
+ * CE QUE DIT UN ENVOI HORS DE SA FEUILLE — en cours, son avancement (`send-progress-tray.tsx`, #26814) ;
+ * TERMINÉ (D5, #10949), « Envoyé à Ana · Ouvrir », AUCUNE navigation imposée, par la
  * pilule des retours (#26117), dont ce chunk, chargé après la première peinture, porte aussi l'hôte. Il vit
  * hors de la feuille : un envoi parti feuille fermée, ou repris au lancement suivant, se dit aussi. Un envoi
  * ne se dit qu'une fois.
@@ -67,5 +69,10 @@ export function SendToastHost({ queue = sendQueue }: { readonly queue?: SendQueu
     };
   }, [queue]);
 
-  return <FeedbackPillHost />;
+  return (
+    <>
+      <SendProgressTray queue={queue} />
+      <FeedbackPillHost />
+    </>
+  );
 }

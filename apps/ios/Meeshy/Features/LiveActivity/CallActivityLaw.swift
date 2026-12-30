@@ -53,6 +53,18 @@ enum CallActivityLaw {
         var isEndToEndEncrypted: Bool?
         var captionsActive: Bool
         var caption: Caption?
+
+        /// L'écran verrouillé se lit sans code (#26800) : rien de ce qui se dit dans une conversation protégée n'y
+        /// paraît, et un chat rangé dans le Kernel n'y a ni nom ni couleur. `neutralTitle` nil : il garde les siens.
+        func sheltered(isProtected: Bool, neutralTitle: String?) -> Input {
+            var input = self
+            if isProtected { input.caption = nil }
+            if let neutralTitle {
+                input.title = neutralTitle
+                input.accentHex = CallSpeakerColor.hex(for: neutralTitle)
+            }
+            return input
+        }
     }
 
     struct Wording {

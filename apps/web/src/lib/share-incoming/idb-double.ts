@@ -5,7 +5,7 @@
  * (qui écrit) et `web-inbox.ts` (qui lit puis efface) sont des jumeaux : un seul
  * double servi aux deux est le témoin qui rougirait si leurs littéraux
  * (base, magasin, clé) divergeaient. Sous-ensemble strict : `open`,
- * `onupgradeneeded`, une transaction, `put` / `get` / `delete`, `oncomplete`, `deleteDatabase`.
+ * `onupgradeneeded`, une transaction, `put` / `get` / `getAllKeys` / `delete`, `oncomplete`, `deleteDatabase`.
  * `put` du double pose une ligne telle qu'une version ANTÉRIEURE l'aurait écrite.
  */
 type Handler = ((event: { readonly target: unknown }) => void) | null;
@@ -26,12 +26,14 @@ class Transaction {
   constructor(
     private readonly rows: Map<string, unknown>,
     private readonly refusesWrites: () => boolean,
+    private readonly wrote: (value: unknown) => void,
   ) {}
 
-  objectStore(): { put(value: unknown, key: string): Request; get(key: string): Request; delete(key: string): Request } {
+  objectStore(): { put(value: unknown, key: string): Request; get(key: string): Request; getAllKeys(): Request; delete(key: string): Request } {
     return {
-      put: (value, key) => (this.refusesWrites() ? this.abort() : this.run(() => (this.rows.set(key, value), key))),
+      put: (value, key) => (this.refusesWrites() ? this.abort() : this.run(() => (this.rows.set(key, value), this.wrote(value), key))),
       get: (key) => this.run(() => this.rows.get(key)),
+      getAllKeys: () => this.run(() => [...this.rows.keys()].sort()),
       delete: (key) => this.run(() => (this.rows.delete(key), undefined)),
     };
   }
@@ -56,6 +58,7 @@ class Transaction {
 
 class Database {
   readonly stores = new Map<string, Map<string, unknown>>();
+  readonly written: unknown[] = [];
   readonly objectStoreNames = { contains: (name: string): boolean => this.stores.has(name) };
 
   constructor(private readonly refusesWrites: () => boolean) {}
@@ -67,7 +70,7 @@ class Database {
   transaction(name: string): Transaction {
     const rows = this.stores.get(name);
     if (rows === undefined) throw new Error(`magasin absent : ${name}`);
-    return new Transaction(rows, this.refusesWrites);
+    return new Transaction(rows, this.refusesWrites, (value) => void this.written.push(value));
   }
 
   close(): void {}
@@ -80,6 +83,8 @@ class OpenRequest extends Request {
 export type FakeIndexedDb = {
   readonly factory: IDBFactory;
   readonly rowsOf: (database: string, store: string) => ReadonlyMap<string, unknown>;
+  /** Chaque valeur écrite, dans l'ordre : ce que l'appareil a dû recopier. */
+  readonly writtenTo: (database: string) => readonly unknown[];
   readonly failOpen: () => void;
   /** Chaque écriture abandonne sa transaction, comme un quota épuisé. */
   readonly failWrites: () => void;
@@ -121,6 +126,7 @@ export function fakeIndexedDb(): FakeIndexedDb {
   return {
     factory,
     rowsOf: (database, store) => databases.get(database)?.stores.get(store) ?? new Map(),
+    writtenTo: (database) => databases.get(database)?.written ?? [],
     failOpen: () => {
       failing = true;
     },

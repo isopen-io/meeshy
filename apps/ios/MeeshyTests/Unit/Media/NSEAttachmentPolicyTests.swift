@@ -264,11 +264,11 @@ final class NSEAttachmentPolicyTests: XCTestCase {
     /// lui-même. `test_theSealedKeys_areExactlyTheRoutingOracle` tient les deux
     /// listes égales, et rougit d'un écart dans un sens comme dans l'autre.
     private static let routingKeys: Set<String> = [
-        "type", "notificationId", "conversationId", "conversationTitle", "conversationType", "messageId",
+        "type", "notificationId", "conversationId", "conversationType", "messageId",
         "postId", "postType", "commentId", "parentCommentId", "friendRequestId", "route",
         "communityId",
         "contentId", "contentType",
-        "senderId", "senderUsername", "senderDisplayName", "senderAvatar", "imageURL",
+        "senderId", "senderUsername", "senderDisplayName", "senderAvatar",
         "unreadCount", "badge", "createdAt", "ephemeralDuration", "effectFlags", "replacesActorSubject",
         "callType", "isVideo", "isGroup", "callBackLabel", "callId", "callerUserId", "callerName", "callerAvatar",
         "iceServers",
@@ -301,8 +301,10 @@ final class NSEAttachmentPolicyTests: XCTestCase {
     /// qu'aux actions Oui / Non de cette notification, qui ne vise aucune
     /// conversation — le scellé, qui ne touche qu'une conversation sous PIN,
     /// ne la rencontre jamais, et rien de ce qui route une conversation n'en
-    /// dépend.
+    /// dépend. Et le titre du groupe et l'image de la bannière (#26800) : ils
+    /// disent de quelle conversation protégée il s'agit, et ne routent rien.
     private static let contentKeys: Set<String> = [
+        "conversationTitle", "imageURL",
         "content", "originalLanguage", "translatedContent", "translatedLanguage", "encryptedContent",
         "conversationUnread",
         "reactionEmoji", "messageType", "reason", "contentActionLabel", "replyActionLabel",
@@ -434,6 +436,95 @@ final class NSEAttachmentPolicyTests: XCTestCase {
         XCTAssertNil(served["notificationLocKey"])
     }
 
+    // MARK: - #26800 — une bannière scellée ne dit ni qui écrit, ni dans quel groupe
+
+    private func makeSealedBanner(type: String) -> UNMutableNotificationContent {
+        let content = UNMutableNotificationContent()
+        content.title = "Awa Ndiaye"
+        content.subtitle = "👥 Famille"
+        content.body = "On se voit dimanche"
+        content.userInfo = NSEAttachmentPolicy.sealingLockedConversation([
+            "type": type, "conversationId": "c1", "conversationTitle": "Famille", "conversationType": "group",
+            "imageURL": "https://gate.meeshy.me/awa.jpg",
+        ], isLocked: true)
+        return content
+    }
+
+    func test_aSealedBanner_wearsTheNeutralTitle_andNoSubtitle() {
+        for type in ["new_message", "message_reply", "user_mentioned", "message_reaction", "voicemail", "missed_call", "member_joined", ""] {
+            let content = makeSealedBanner(type: type)
+
+            NSEAttachmentPolicy.leaveUnnamed(content, neutralTitle: "Conversation protégée")
+
+            XCTAssertEqual(content.title, "Conversation protégée", type)
+            XCTAssertEqual(content.subtitle, "", type)
+            XCTAssertNil(content.userInfo["conversationTitle"], type)
+            XCTAssertNil(content.userInfo["imageURL"], type)
+        }
+    }
+
+    /// « Un appel qui sonne n'est pas visé » (#26802) : la bannière dit qui appelle, jamais dans quel groupe.
+    func test_aRingingCall_keepsItsCaller_andLosesItsGroup() {
+        for type in ["call", "incoming_call", "incoming_call_alert"] {
+            let content = makeSealedBanner(type: type)
+
+            NSEAttachmentPolicy.leaveUnnamed(content, neutralTitle: "Conversation protégée")
+
+            XCTAssertEqual(content.title, "Awa Ndiaye", type)
+            XCTAssertEqual(content.subtitle, "", type)
+        }
+    }
+
+    /// Sans hôte de test, ce câblage se lit à la source. Le nom part au même pas que le texte, le dernier ; et le cadrage
+    /// d'iOS qui remet le nom, le visage et le groupe, puis donne l'échange à Siri, ne touche pas une charge scellée.
+    func test_extension_leavesTheSealedBannerUnnamed_andNeverReframesIt() throws {
+        let code = AppSourceGuard.stripComments(try nseSource())
+        let last = try XCTUnwrap(code.range(of: "case .replaceBodyWithLockLabel:"))
+        let end = try XCTUnwrap(code.range(of: "private static func conversationLock(", range: last.upperBound..<code.endIndex))
+        let step = code[last.upperBound..<end.lowerBound]
+        XCTAssertTrue(step.contains("NSEAttachmentPolicy.leaveUnnamed("))
+        XCTAssertTrue(step.contains("NSEAttachmentPolicy.protectedConversationTitleLocKey"))
+
+        let final = try XCTUnwrap(code.range(of: "private static func finalContent("))
+        let reframe = try XCTUnwrap(code.range(of: "return applyCommunicationIntent(", range: final.upperBound..<code.endIndex))
+        XCTAssertTrue(code[final.upperBound..<reframe.lowerBound]
+            .contains("!NSEAttachmentPolicy.isSealedForLockedConversation(content.userInfo) else { return content }"))
+    }
+
+    /// Ce que Siri a retenu AVANT le code porte le nom du groupe et le visage de l'expéditeur. L'extension le range sous
+    /// la conversation, l'app l'oublie au moment où la conversation est protégée.
+    func test_whatSiriRemembers_isFiledUnderTheConversation_andForgottenWhenItGetsACode() throws {
+        XCTAssertTrue(try nseSource().contains("interaction.groupIdentifier = conversationKey"))
+
+        let manager = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Meeshy/Features/Main/Services/ConversationLockManager.swift")
+        let code = AppSourceGuard.stripComments(try String(contentsOf: manager, encoding: .utf8))
+        let purge = try XCTUnwrap(code.range(of: "purgeDeliveredBanners: { conversationId in"))
+        XCTAssertTrue(code[purge.upperBound...].prefix(400).contains("INInteraction.delete(with: conversationId, completion: nil)"))
+    }
+
+    /// Le même nom neutre partout : la bannière, dans son catalogue, et les écrans de l'app, dans le leur.
+    func test_theNeutralName_isTheSameInBothCatalogs_inEveryLanguage() throws {
+        let ios = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        func values(_ key: String, in catalog: String) throws -> [String: String] {
+            let data = try Data(contentsOf: ios.appendingPathComponent(catalog))
+            let root = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            let entry = try XCTUnwrap((root["strings"] as? [String: Any])?[key] as? [String: Any], key)
+            let localizations = try XCTUnwrap(entry["localizations"] as? [String: [String: [String: String]]], key)
+            return Dictionary(uniqueKeysWithValues: localizations.map { ($0.key == "pt-BR" ? "pt" : $0.key, $0.value["stringUnit"]?["value"] ?? "") })
+        }
+
+        let banner = try values(NSEAttachmentPolicy.protectedConversationTitleLocKey, in: "MeeshyNotificationExtension/Localizable.xcstrings")
+        let app = try values("conversation.protected.name", in: "Meeshy/Localizable.xcstrings")
+
+        XCTAssertEqual(Set(app.keys), ["ar", "de", "en", "es", "fr", "it", "pt"])
+        XCTAssertEqual(banner.filter { $0.key != "zh-Hans" }, app)
+        XCTAssertEqual(app["fr"], "Conversation protégée")
+        XCTAssertFalse(app.values.contains(""))
+    }
+
     // MARK: - #11387 — l'ordre de préparation d'une bannière
 
     /// Scellée AVANT toute décision (catégorie, préférences, média) : sinon la
@@ -563,10 +654,19 @@ final class NSEAttachmentPolicyTests: XCTestCase {
         )
     }
 
-    func test_callsAndUncategorizedBanners_areLeftAsTheyAre() {
-        for chosen in ["MEESHY_CALL_INCOMING", "MEESHY_CALL_MISSED", "MEESHY_CALL", ""] {
+    func test_ringingCallsAndUncategorizedBanners_areLeftAsTheyAre() {
+        for chosen in ["MEESHY_CALL_INCOMING", "MEESHY_CALL", ""] {
             XCTAssertEqual(NSEAttachmentPolicy.category(chosen, under: .locked, userInfo: [:]), chosen)
         }
+    }
+
+    /// #26800 — la bannière d'un appel manqué tait le nom ; « Rappeler » le dirait sans code, en faisant sonner la personne.
+    func test_aMissedCall_offersNoCallBack_onAProtectedConversation() {
+        for lock in [NSEConversationLock.locked, .unknown] {
+            XCTAssertEqual(NSEAttachmentPolicy.category("MEESHY_CALL_MISSED", under: lock, userInfo: [:]),
+                           NSEAttachmentPolicy.lockedConversationCategory)
+        }
+        XCTAssertEqual(NSEAttachmentPolicy.category("MEESHY_CALL_MISSED", under: .open, userInfo: [:]), "MEESHY_CALL_MISSED")
     }
 
     /// L'extension applique la loi à la catégorie qu'elle VIENT de choisir, avec

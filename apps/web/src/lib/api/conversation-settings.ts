@@ -95,7 +95,7 @@ export async function updateConversationSettings(params: {
 export type GroupPhotoOutcome =
   | { readonly status: 'cancelled' }
   | { readonly status: 'upload-failed' }
-  | { readonly status: 'applied'; readonly outcome: MemberActionOutcome };
+  | { readonly status: 'applied'; readonly url: string; readonly outcome: MemberActionOutcome };
 
 /**
  * **CHANGER LA PHOTO DU GROUPE** — recompresser et téléverser par le chemin du
@@ -122,5 +122,6 @@ export async function performGroupPhotoUpdate(params: {
   });
   if (upload.status === 'cancelled' || !transport.held()) return { status: 'cancelled' };
   if (upload.status !== 'uploaded') return { status: 'upload-failed' };
-  return { status: 'applied', outcome: await updateConversationSettings({ deps, conversationId: params.conversationId, patch: { avatar: upload.url } }) };
+  const { url } = upload;
+  return { status: 'applied', url, outcome: await updateConversationSettings({ deps, conversationId: params.conversationId, patch: { avatar: url } }) };
 }

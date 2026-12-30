@@ -64,6 +64,8 @@ function useObjectUrls(files: readonly ShownFile[]): ReadonlyMap<ShownFile, stri
   return urls;
 }
 
+const always = (): boolean => true;
+
 /** Ce qu'une pièce traverse : ses octets arrivent, puis se compressent, puis partent (#26812). */
 const PieceProgressMark = ({ file }: { readonly file: ShownFile }) =>
   isArriving(file) ? (
@@ -75,7 +77,8 @@ const PieceProgressMark = ({ file }: { readonly file: ShownFile }) =>
   );
 
 /**
- * LES PIÈCES, DANS L'ORDRE D'ENVOI — la croix retire, « Avancer » / « Reculer »
+ * LES PIÈCES, DANS L'ORDRE D'ENVOI — la croix retire, et pendant l'envoi annule
+ * CE fichier ; « Avancer » / « Reculer »
  * réordonnent sans glisser (accessibilité). En RTL, la rangée se lit de droite
  * à gauche d'elle-même. Les pièces au-delà des plafonds sont MARQUÉES (V9).
  */
@@ -85,6 +88,7 @@ export function PieceStrip({
   overflowFrom,
   labels,
   disabled,
+  isRemovable = always,
   onRemove,
   onMove,
 }: {
@@ -95,6 +99,8 @@ export function PieceStrip({
   readonly overflowFrom: number;
   readonly labels: PieceLabels;
   readonly disabled: boolean;
+  /** La croix disparaît quand elle ne peut plus rien : le fichier est arrivé (#26814). */
+  readonly isRemovable?: (file: ShownFile) => boolean;
   readonly onRemove: (index: number) => void;
   readonly onMove: (index: number, by: -1 | 1) => void;
 }) {
@@ -119,18 +125,19 @@ export function PieceStrip({
               {over ? sizeLabel(file.size) : index + 1}
             </span>
             <PieceProgressMark file={file} />
-            <button
-              type="button"
-              disabled={disabled}
-              aria-label={labels.remove(name)}
-              data-send-piece-remove={index}
-              onClick={() => onRemove(index)}
-              className="absolute -end-2 -top-2 grid size-11 place-items-center"
-            >
-              <span className="grid size-6 place-items-center rounded-full" style={{ backgroundColor: 'var(--color-ios-ink)', color: 'var(--color-ios-card)' }}>
-                <Glyph name="x" size={GLYPH_SIZE.xs} />
-              </span>
-            </button>
+            {isRemovable(file) ? (
+              <button
+                type="button"
+                aria-label={labels.remove(name)}
+                data-send-piece-remove={index}
+                onClick={() => onRemove(index)}
+                className="absolute -end-2 -top-2 grid size-11 place-items-center"
+              >
+                <span className="grid size-6 place-items-center rounded-full" style={{ backgroundColor: 'var(--color-ios-ink)', color: 'var(--color-ios-card)' }}>
+                  <Glyph name="x" size={GLYPH_SIZE.xs} />
+                </span>
+              </button>
+            ) : null}
             {files.length > 1 ? (
               <span className="send-sheet-piece-moves">
                 <button type="button" disabled={disabled || index === 0} aria-label={`${labels.earlier} — ${name}`} onClick={() => onMove(index, -1)} className="sr-only focus:not-sr-only">

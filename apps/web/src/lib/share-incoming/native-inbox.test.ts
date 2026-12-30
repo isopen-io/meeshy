@@ -197,7 +197,7 @@ describe('readNativeShare — l’annonce, puis chaque fichier à sa place', () 
     const coque: CoqueNative & { convertFileSrc: (path: string) => string } = {
       PluginHeaders: [{ name: PONT_PARTAGE, methods: ['announce', 'consume', 'release'].map((name) => ({ name })) }],
       nativePromise: async (_plugin, method, options) => {
-        calls.push(method === 'consume' ? `consume ${JSON.stringify(options)}` : method);
+        calls.push(method === 'announce' ? method : `${method} ${JSON.stringify(options)}`);
         if (method === 'announce') return announcement(names);
         return method === 'consume' ? copy : undefined;
       },
@@ -230,7 +230,7 @@ describe('readNativeShare — l’annonce, puis chaque fichier à sa place', () 
     expect((await b!.arriving)?.name).toBe('b.jpg');
     expect(share?.files.map((file) => file.name)).toEqual(names);
     expect(share?.lost).toBeUndefined();
-    expect(calls.at(-1)).toBe('release');
+    expect(calls.at(-1)).toBe('release {"batch":"lot-1"}');
     expect(removed()).toBe(1);
   });
 

@@ -63,6 +63,20 @@ class RefusalToastTest {
     }
 
     @Test
+    fun `trop d'essais, la duree de l'attente reste sur le pave en plus du toast rouge`() {
+        compose.setContent {
+            CompositionLocalProvider(LocalFeedbackToastCenter provides center) {
+                MeeshyTheme { LockPinSheet(LockPinSheetTexts("Code", "", null, "0 / 4", "Effacer", retryInSeconds = 90), 0, 4, true, {}, {}, {}) }
+            }
+        }
+        compose.waitForIdle()
+        val wait = "Too many attempts. Try again in 1 minute, 30 seconds"
+        assertThat(center.current.value?.message).isEqualTo(wait)
+        assertThat(center.current.value?.kind).isEqualTo(FeedbackToastKind.ERROR)
+        compose.onNodeWithText(wait).assertIsDisplayed()
+    }
+
+    @Test
     fun `sans pile de toasts, le refus s'ecrit sur le pave`() {
         compose.setContent {
             MeeshyTheme { LockPinSheet(LockPinSheetTexts("Code", "", "Code incorrect", "0 / 4", "Effacer"), 0, 4, true, {}, {}, {}) }

@@ -170,9 +170,9 @@ struct FloatingCallPillView: View {
             bandFace
                 .environment(\.colorScheme, .dark)
                 .allowsHitTesting(false)
-                .task(id: callManager.conversationId) {
+                .modifier(CallNamesRefresh(conversationId: callManager.conversationId) {
                     names = await CallReducedCaption.names(conversationId: callManager.conversationId)
-                }
+                })
         } else if Self.isShowingPill(
             displayMode: callManager.displayMode,
             callState: callManager.callState,
@@ -230,9 +230,9 @@ struct FloatingCallPillView: View {
                 }
             }
         }
-        .task(id: callManager.conversationId) {
+        .modifier(CallNamesRefresh(conversationId: callManager.conversationId) {
             names = await CallReducedCaption.names(conversationId: callManager.conversationId)
-        }
+        })
     }
 
     private var bandFace: some View {

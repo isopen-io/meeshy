@@ -28,6 +28,7 @@ import me.meeshy.app.audio.MiniPlayerDisplay
 import me.meeshy.app.audio.MiniPlayerViewModel
 import me.meeshy.app.chat.ChatViewModel
 import me.meeshy.sdk.chat.ChatRouterBus
+import me.meeshy.sdk.lock.InMemoryConversationLockStore
 import me.meeshy.sdk.model.MeeshyMediaConsumption
 import me.meeshy.sdk.model.QueuedAudio
 import me.meeshy.sdk.model.media.PlaybackSpeed
@@ -90,7 +91,8 @@ class MediaOverlayHostTest {
 
     // Construits au premier usage, APRES le setMain du @Before : le viewModelScope se lie au dispatcher principal courant.
     private val coordinator by lazy { ConversationAudioCoordinator(FakeEngine(), UnconfinedTestDispatcher()) }
-    private val viewModel by lazy { MiniPlayerViewModel(coordinator, MiniPlayerDisplay()) }
+    private val locks = InMemoryConversationLockStore(MutableStateFlow(true)).apply { setMasterPin("123456") }
+    private val viewModel by lazy { MiniPlayerViewModel(coordinator, MiniPlayerDisplay(), locks) }
     private lateinit var controller: NavHostController
 
     private fun str(id: Int, vararg args: Any) =
@@ -142,6 +144,24 @@ class MediaOverlayHostTest {
         compose.runOnUiThread { coordinator.stop() }
         compose.waitForIdle()
         compose.onAllNodesWithContentDescription(barLabel()).assertCountEquals(0)
+    }
+
+    @Test
+    fun `la barre d'un chat range dans le Kernel dit Message vocal et Conversation protegee, sans la personne ni le chat`() {
+        locks.setLock("c1", "1111")
+        check(locks.moveToKernel("c1"))
+        show()
+
+        play()
+
+        compose.onAllNodesWithContentDescription(barLabel()).assertCountEquals(0)
+        compose.onNodeWithContentDescription(
+            str(
+                R.string.mini_player_a11y_now_playing,
+                str(me.meeshy.app.R.string.voice_playback_voice_message),
+                str(R.string.conversation_protected_name),
+            ),
+        ).assertExists()
     }
 
     @Test

@@ -14,6 +14,9 @@ fun interface VaultRecreationGate {
     /** Le coffre s'est ouvert : ce que la porte comptait des lancements précédents ne vaut plus. */
     fun opened() {}
 
+    /** `true` si l'ouverture peut se retenter pendant CE lancement après [failure] ; sinon le coffre reste fermé jusqu'au suivant. */
+    fun mayReopen(failure: Throwable): Boolean = false
+
     companion object {
         /** Le comportement historique : le premier échec recrée le coffre (secrets qui se redemandent, jetons de session). */
         val Always: VaultRecreationGate = VaultRecreationGate { true }
@@ -21,16 +24,18 @@ fun interface VaultRecreationGate {
 }
 
 /**
- * La porte d'un coffre dont la perte coûte une base entière (la clé de `meeshy.db`) : le fichier n'est recréé que sur
- * un échec DURABLE prouvé, c'est-à-dire une signature de clé définitivement perdue (`AEADBadTagException`,
+ * La porte d'un coffre dont la perte ne se rattrape pas (la clé de `meeshy.db`, les codes des chats protégés) : le fichier
+ * n'est recréé que sur un échec DURABLE prouvé, c'est-à-dire une signature de clé définitivement perdue (`AEADBadTagException`,
  * `KeyPermanentlyInvalidatedException`, blob de clé refusé, clé maîtresse inutilisable, keyset Tink illisible)
  * constatée sur [launches] lancements consécutifs. Un échec passager (`KeyStoreException` au démarrage, disque) ne
- * compte pas et ne supprime rien : le lancement suit sans le coffre, le suivant réessaie. Le décompte vit dans [ledger], un fichier en clair qui ne porte qu'un entier ; s'il ne s'écrit
- * pas, rien n'est prouvé et rien n'est supprimé.
+ * compte pas et ne supprime rien : le lancement suit sans le coffre, le suivant réessaie. [reopens] : le même lancement
+ * réessaie aussi, pour un coffre qu'on relit toute la journée. Le décompte vit dans [ledger], un fichier en clair qui ne
+ * porte qu'un entier ; s'il ne s'écrit pas, rien n'est prouvé et rien n'est supprimé.
  */
 class DurableFailureGate(
     private val ledger: () -> SharedPreferences?,
     private val launches: Int = DEFAULT_LAUNCHES,
+    private val reopens: Boolean = false,
 ) : VaultRecreationGate {
 
     override fun mayRecreate(failure: Throwable): Boolean {
@@ -47,6 +52,8 @@ class DurableFailureGate(
             attempt { prefs.edit().remove(FAILED_LAUNCHES).commit() }
         }
     }
+
+    override fun mayReopen(failure: Throwable): Boolean = reopens && !isPermanent(failure)
 
     private fun <T> attempt(block: () -> T): T? = try {
         block()
