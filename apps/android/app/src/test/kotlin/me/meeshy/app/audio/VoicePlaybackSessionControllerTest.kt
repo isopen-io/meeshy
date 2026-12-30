@@ -3,17 +3,23 @@ package me.meeshy.app.audio
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
+import android.graphics.Bitmap
 import androidx.test.core.app.ApplicationProvider
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import me.meeshy.sdk.lock.ConversationLockStore
+import me.meeshy.sdk.lock.InMemoryConversationLockStore
 import me.meeshy.sdk.model.playback.VoicePlaybackCard
 import me.meeshy.sdk.model.playback.VoicePlaybackCommand
 import me.meeshy.sdk.model.playback.VoicePlaybackQueueControls
 import me.meeshy.sdk.model.playback.VoicePlaybackTransportState
+import me.meeshy.sdk.model.security.InMemorySecureStore
+import me.meeshy.ui.R as UiR
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -62,16 +68,19 @@ class VoicePlaybackSessionControllerTest {
         appInForeground: () -> Boolean = { true },
         sdkInt: Int = 35,
         targetSdk: Int = 36,
+        locks: ConversationLockStore = InMemoryConversationLockStore(),
+        loadArtwork: suspend (String) -> Bitmap? = { null },
     ): VoicePlaybackSessionController =
         VoicePlaybackSessionController(
             context = context,
             bridge = bridge,
             foreground = foreground,
             scope = CoroutineScope(Dispatchers.Unconfined),
-            loadArtwork = { null },
+            loadArtwork = loadArtwork,
             appInForeground = appInForeground,
             sdkInt = sdkInt,
             targetSdk = targetSdk,
+            locks = locks,
         ).also { it.start() }
 
     /** Une carte parquée (pause de plus de 3 s), l'application hors de l'écran : ce que « Lecture » trouve sur l'écran verrouillé. */
@@ -326,6 +335,59 @@ class VoicePlaybackSessionControllerTest {
         bridge.publish(card, VoicePlaybackTransportState(positionMs = 7_000, isPlaying = false))
 
         assertThat(foreground.events).containsExactly("park")
+    }
+
+    private val inFamily = card.copy(conversationId = "c1", messageId = "m1", artworkUrl = "https://cdn.meeshy.me/nour.jpg")
+
+    private fun assertUnnamed(notification: Notification) {
+        assertThat(notification.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
+            .isEqualTo(context.getString(UiR.string.conversation_protected_name))
+        assertThat(notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+            .isEqualTo(context.getString(me.meeshy.app.R.string.voice_playback_voice_message))
+        assertThat(notification.getLargeIcon()).isNull()
+    }
+
+    @Test
+    fun `#26800 the voice of a chat with a code names neither who speaks nor the chat, and loads no photo`() {
+        val locks = InMemoryConversationLockStore().apply { setMasterPin("123456"); setLock("c1", "1234") }
+        val bridge = VoicePlaybackSessionBridge(clock = { 0L })
+        val foreground = RecordingForeground()
+        val loaded = mutableListOf<String>()
+        started(bridge, foreground, locks = locks, loadArtwork = { loaded += it; null })
+
+        bridge.publish(inFamily, VoicePlaybackTransportState(positionMs = 0, isPlaying = true))
+
+        assertUnnamed(foreground.entered.single())
+        assertThat(loaded).isEmpty()
+        assertThat(shadowOf(foreground.entered.single().contentIntent).savedIntent.getStringExtra("conversationId")).isEqualTo("c1")
+    }
+
+    @Test
+    fun `#26800 a code that cannot be read hides the names too`() {
+        val bridge = VoicePlaybackSessionBridge(clock = { 0L })
+        val foreground = RecordingForeground()
+        started(bridge, foreground, locks = InMemoryConversationLockStore(vault = InMemorySecureStore(allUnreadable = true)))
+
+        bridge.publish(inFamily, VoicePlaybackTransportState(positionMs = 0, isPlaying = true))
+
+        assertUnnamed(foreground.entered.single())
+    }
+
+    @Test
+    fun `#26800 a code set while the voice plays renames the card at once, and a photo on its way never joins it`() {
+        val locks = InMemoryConversationLockStore().apply { setMasterPin("123456") }
+        val bridge = VoicePlaybackSessionBridge(clock = { 0L })
+        val foreground = RecordingForeground()
+        val photo = CompletableDeferred<Bitmap?>()
+        started(bridge, foreground, locks = locks, loadArtwork = { photo.await() })
+        bridge.publish(inFamily, VoicePlaybackTransportState(positionMs = 0, isPlaying = true))
+        assertThat(foreground.entered.last().extras.getCharSequence(Notification.EXTRA_TEXT).toString()).isEqualTo("Nour")
+
+        locks.setLock("c1", "1234")
+        assertUnnamed(foreground.entered.last())
+        photo.complete(Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888))
+
+        assertUnnamed(foreground.entered.last())
     }
 
     private val queueControls = VoicePlaybackQueueControls(hasNext = true, hasPrevious = false)

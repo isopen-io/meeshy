@@ -151,6 +151,7 @@ internal fun ChatComposer(
     /** Les familles que le lien d'un invité ouvre ; restreintes, la porte « Fichier » ouvre la feuille de l'invité (#10006). */
     guestAllowance: GuestAttachmentAllowance = GuestAttachmentAllowance.UNRESTRICTED,
     conversationTitle: String = "",
+    conversationId: String? = null,
     /** Le réglage du composeur universel (#14265) : une porte qu'il ferme ne s'affiche pas ; la conversation les ouvre toutes. */
     configuration: ComposerConfiguration = ComposerConfiguration.CONVERSATION,
     /** Le texte indicatif du champ ; `null` = celui d'un message. */
@@ -194,7 +195,7 @@ internal fun ChatComposer(
     )
     val openPhotos: () -> Unit = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
     PasteContentReceiverEffect(onPickPastedUris ?: { uris, _ -> receivePicked(uris) }, onTextPasted)
-    val voice = rememberComposerVoice(onStageVoiceFile, onPickFile, conversationTitle = conversationTitle)
+    val voice = rememberComposerVoice(onStageVoiceFile, onPickFile, conversationTitle = conversationTitle, conversationId = conversationId)
     val hold = rememberComposerHold(voice.isRecording)
     val reportVoiceAutoStarted by rememberUpdatedState(onVoiceAutoStarted)
     // Un composeur FERMÉ (conversation terminée, E2EE, lecture seule) montre l'avis à la place de la rangée.

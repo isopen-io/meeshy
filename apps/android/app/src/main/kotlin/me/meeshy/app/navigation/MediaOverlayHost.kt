@@ -5,15 +5,18 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
+import me.meeshy.app.R
 import me.meeshy.app.audio.MiniPlayerUiEffect
 import me.meeshy.app.audio.MiniPlayerUiEvent
 import me.meeshy.app.audio.MiniPlayerViewModel
 import me.meeshy.app.chat.ChatViewModel
 import me.meeshy.sdk.model.playback.MiniPlayerVisibility
+import me.meeshy.ui.R as UiR
 import me.meeshy.ui.component.audio.MiniAudioPlayerBar
 import me.meeshy.ui.component.audio.MiniAudioPlayerBarModel
 import me.meeshy.ui.theme.hexColor
@@ -57,8 +60,17 @@ internal fun MediaTopBarSlot(
     }
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val progress by viewModel.progress.collectAsStateWithLifecycle()
-    val bar = remember(state.bar) {
-        state.bar?.let { MiniAudioPlayerBarModel(it.senderName, it.senderAvatarUrl, it.conversationName, hexColor(it.avatarAccentHex)) }
+    val voiceMessage = stringResource(R.string.voice_playback_voice_message)
+    val protectedName = stringResource(UiR.string.conversation_protected_name)
+    val bar = remember(state.bar, voiceMessage, protectedName) {
+        state.bar?.let {
+            MiniAudioPlayerBarModel(
+                senderName = if (it.isUnnamed) voiceMessage else it.senderName,
+                senderAvatarUrl = it.senderAvatarUrl,
+                conversationName = if (it.isUnnamed) protectedName else it.conversationName,
+                avatarColor = hexColor(it.avatarAccentHex),
+            )
+        }
     }
     MiniAudioPlayerBar(
         model = bar,

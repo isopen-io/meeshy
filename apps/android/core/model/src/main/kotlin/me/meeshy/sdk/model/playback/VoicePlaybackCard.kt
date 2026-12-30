@@ -94,6 +94,13 @@ public object VoicePlaybackCardRules {
         if (card.isProtected) card.copy(sender = null, conversation = null, sentAtLabel = null, artworkUrl = null) else card
 
     /**
+     * La carte d'un vocal dont le chat a un code (#26800) : ni qui parle, ni où, ni quand, ni photo. Les identifiants restent
+     * pour le toucher, qui mène au fil derrière son code.
+     */
+    public fun unnamed(card: VoicePlaybackCard, voiceMessage: String, protectedConversation: String): VoicePlaybackCard =
+        card.copy(sender = voiceMessage, conversation = protectedConversation, sentAtLabel = null, artworkUrl = null)
+
+    /**
      * « Suivant » et « précédent » de la carte. Un lecteur sans file (écran du fil, audio d'un post) n'en offre
      * aucun ; une carte de file offre TOUJOURS « précédent » (iOS : sans historique il relance le vocal) et
      * « suivant » seulement s'il reste un vocal après.
