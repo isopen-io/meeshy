@@ -36,7 +36,7 @@ export function LinksCodeSheet({
       <div className="grid justify-items-center px-4 pb-4 pt-1">
         <MeeshyCodeCard payload={url} label={title} caption={addressHost(url)} size={220} />
         {visitsToday === undefined ? null : (
-          <p data-links-code-today="" className="pt-2 text-subhead" style={{ color: 'var(--color-ios-ink-2)' }}>
+          <p data-links-code-today="" className="pt-2 text-title" style={{ color: 'var(--color-ios-ink-2)' }}>
             {`${new Intl.NumberFormat(language).format(visitsToday)} ${new Intl.RelativeTimeFormat(language, { numeric: 'auto' }).format(0, 'day')}`}
           </p>
         )}
