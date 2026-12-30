@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
+import { encodeGif, quantize } from './gif-encoder';
 import type { MessageCardInput } from './message-card-layout';
 import { playCardClip, recordCardGif, recordCardVideo } from './message-card-motion';
 
@@ -323,6 +324,158 @@ describe('un GIF s’annule en route', () => {
     });
     expect(blob).toBeNull();
     expect(progress).toHaveLength(3);
+  });
+});
+
+describe('le GIF réussi annonce sa progression image par image (#8706)', () => {
+  test('onProgress croît jusqu’à 1, et un GIF est livré', async () => {
+    const progress: number[] = [];
+    const blob = await recordCardGif({
+      input,
+      sources: [null],
+      track: { url: 'blob:v', kind: 'video', index: 0 },
+      durationMs: 400,
+      onProgress: (value) => progress.push(value),
+      env: { doc: recordingDocument([]) },
+      yieldFrame: () => Promise.resolve(),
+    });
+    expect(blob).not.toBeNull();
+    expect(blob?.type).toBe('image/gif');
+    expect(progress).toEqual([0.25, 0.5, 0.75, 1]);
+    expect(progress.every((value, i) => value >= (progress[i - 1] ?? 0))).toBe(true);
+  });
+});
+
+/**
+ * LA PORTE WORKER DU GIF (#8706) — `gifWorker` est la fabrique du Worker
+ * injectable : `() => { post, listen, terminate }`. Protocole, image par
+ * image : `{ kind: 'begin', width, height }`, puis `{ kind: 'frame', index,
+ * rgba, delayMs }` (RVBA transféré), puis `{ kind: 'finish' }` ; réponses :
+ * `{ kind: 'progress', index }` par accusé, `{ kind: 'done', bytes }` à la
+ * fin. Sans cette porte, `recordCardGif` encode sur le fil principal.
+ */
+type GifWorkerMessage = {
+  readonly kind: string;
+  readonly index?: number;
+  readonly rgba?: Uint8Array;
+  readonly delayMs?: number;
+  readonly width?: number;
+  readonly height?: number;
+};
+
+type GifWorkerReply = { readonly kind: string; readonly index?: number; readonly bytes?: Uint8Array<ArrayBuffer> };
+
+type FakeGifWorker = {
+  readonly posts: GifWorkerMessage[];
+  readonly transfers: Array<readonly Transferable[]>;
+  readonly frames: { readonly rgba: Uint8Array; readonly delayMs: number }[];
+  terminated: number;
+  readonly port: {
+    readonly post: (message: GifWorkerMessage, transfer: readonly Transferable[]) => void;
+    readonly listen: (handler: (reply: GifWorkerReply) => void) => void;
+    readonly terminate: () => void;
+  };
+};
+
+/** Un Worker simulé : il accuse chaque image, et n’assemble le GIF qu’à `finish`. */
+const fakeGifWorker = (): FakeGifWorker => {
+  let handler: (reply: GifWorkerReply) => void = () => undefined;
+  const state: FakeGifWorker = {
+    posts: [],
+    transfers: [],
+    frames: [],
+    terminated: 0,
+    port: {
+      post: (message, transfer) => {
+        state.posts.push(message);
+        state.transfers.push(transfer);
+        if (message.kind === 'frame' && message.rgba !== undefined) {
+          state.frames.push({ rgba: message.rgba, delayMs: message.delayMs ?? 100 });
+          const index = message.index ?? 0;
+          queueMicrotask(() => handler({ kind: 'progress', index }));
+        }
+        if (message.kind === 'finish') {
+          const width = state.posts[0]?.width ?? 0;
+          const height = state.posts[0]?.height ?? 0;
+          void encodeGif(
+            width,
+            height,
+            state.frames.map((frame) => ({ indices: quantize(frame.rgba, width, height), delayMs: frame.delayMs })),
+            { pause: () => Promise.resolve() },
+          ).then((bytes) => handler({ kind: 'done', bytes }));
+        }
+      },
+      listen: (next) => void (handler = next),
+      terminate: () => void (state.terminated += 1),
+    },
+  };
+  return state;
+};
+
+const watchingDocument = () => {
+  const videos: FakeVideo[] = [];
+  const base = recordingDocument([]);
+  const create = base.createElement.bind(base);
+  const doc = {
+    createElement: (tag: string) => {
+      const element = create(tag);
+      if (element instanceof FakeVideo) videos.push(element);
+      return element;
+    },
+  } as unknown as Document;
+  return { doc, videos };
+};
+
+describe('le GIF via la porte Worker (#8706)', () => {
+  test('les images partent une à une, transférées, et le GIF livré annonce sa progression', async () => {
+    const worker = fakeGifWorker();
+    const progress: number[] = [];
+    const blob = await recordCardGif({
+      input,
+      sources: [null],
+      track: { url: 'blob:v', kind: 'video', index: 0 },
+      durationMs: 400,
+      onProgress: (value) => progress.push(value),
+      env: { doc: watchingDocument().doc },
+      yieldFrame: () => Promise.resolve(),
+      gifWorker: () => worker.port,
+    });
+    expect(blob).not.toBeNull();
+    expect(blob?.type).toBe('image/gif');
+    expect(progress).toEqual([0.25, 0.5, 0.75, 1]);
+    expect(worker.posts.map((message) => message.kind)).toEqual(['begin', 'frame', 'frame', 'frame', 'frame', 'finish']);
+    expect(worker.posts.filter((message) => message.kind === 'frame').map((message) => message.index)).toEqual([0, 1, 2, 3]);
+    /* Chaque image est TRANSFÉRÉE, jamais copiée : son tampon part avec elle. */
+    for (const transfer of worker.transfers.filter((_, i) => i > 0 && i < worker.transfers.length - 1)) {
+      expect(transfer.some((value) => value instanceof ArrayBuffer)).toBe(true);
+    }
+  });
+
+  test('annulé via la porte Worker : terminate() appelé, aucun seek de plus, rien livré', async () => {
+    const worker = fakeGifWorker();
+    const controller = new AbortController();
+    const { doc, videos } = watchingDocument();
+    const progress: number[] = [];
+    const blob = await recordCardGif({
+      input,
+      sources: [null],
+      track: { url: 'blob:v', kind: 'video', index: 0 },
+      durationMs: 600,
+      onProgress: (value) => {
+        progress.push(value);
+        if (progress.length === 3) controller.abort();
+      },
+      signal: controller.signal,
+      env: { doc },
+      yieldFrame: () => Promise.resolve(),
+      gifWorker: () => worker.port,
+    });
+    expect(blob).toBeNull();
+    expect(progress).toHaveLength(3);
+    expect(worker.terminated).toBe(1);
+    expect(worker.posts.map((message) => message.kind)).toEqual(['begin', 'frame', 'frame', 'frame']);
+    /* Un seek initial, puis un par image accusée — jamais le quatrième. */
+    expect(videos[0]?.seeks).toEqual([0, 0, 0.1, 0.2]);
   });
 });
 
