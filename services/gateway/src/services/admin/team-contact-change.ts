@@ -23,12 +23,25 @@ import { numberHeldElsewhere, withPhoneNumberLock } from '../auth/phone-number-l
  */
 export type TeamContactChanges = Readonly<Partial<Record<ContactChannel, { readonly wasVerified: boolean }>>>;
 
+type TypedNumber = { readonly phoneNumber?: string | null; readonly phoneCountryCode?: string | null };
+
 /**
- * Le numéro tel que l'équipe le tape, écrit comme partout (`+33…`). Une saisie qui
- * n'est pas un numéro reste telle quelle, et `writeTeamContacts` ne la vérifie jamais.
+ * Le numéro tel que l'équipe le tape, écrit comme partout (`+33…`), avec son pays.
+ * Sans indicatif, il se lit avec le pays saisi, puis celui du compte. Aucun pays ne
+ * se suppose : le numéro reste alors tel quel, et `writeTeamContacts` ne le vérifie
+ * pas, comme toute saisie qui n'est pas un numéro.
  */
-export const typedByTeam = (phoneNumber: string, phoneCountryCode?: string | null): string =>
-  readDeclaredPhone({ phoneNumber, phoneCountryCode })?.phoneNumber ?? phoneNumber.trim();
+export async function numberTypedByTeam(store: Pick<PrismaClient, 'user'>, userId: string, typed: TypedNumber): Promise<TypedNumber> {
+  if (typed.phoneNumber === undefined) return {};
+  const phoneNumber = typed.phoneNumber?.trim();
+  if (!phoneNumber) return { phoneNumber: typed.phoneNumber };
+  const phoneCountryCode = typed.phoneCountryCode
+    ?? (await store.user.findUnique({ where: { id: userId }, select: { phoneCountryCode: true } }))?.phoneCountryCode;
+  const readable = phoneNumber.startsWith('+') || Boolean(phoneCountryCode);
+  return (readable && readDeclaredPhone({ phoneNumber, phoneCountryCode })) || { phoneNumber };
+}
+
+const isInternational = (phoneNumber: string): boolean => readDeclaredPhone({ phoneNumber })?.phoneNumber === phoneNumber;
 
 export async function teamContactChanges(
   store: Pick<PrismaClient, 'user'>,
@@ -71,6 +84,6 @@ export async function writeTeamContacts<T>(
     return written;
   }));
 
-  if (!phone?.wasVerified || !phoneNumber || !readDeclaredPhone({ phoneNumber })) return commit(false);
+  if (!phone?.wasVerified || !phoneNumber || !isInternational(phoneNumber)) return commit(false);
   return withPhoneNumberLock(phoneNumber, async () => commit(!(await numberHeldElsewhere(prisma, phoneNumber, userId))));
 }

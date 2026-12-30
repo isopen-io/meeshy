@@ -223,7 +223,7 @@ describeWithMongod('remplacer un contact vérifié, sur un MongoDB réel', () =>
     const { tokenId = '' } = await service.lookupByPhone({ phoneNumber, countryCode: 'FR', ...REQUEST });
     await service.verifyIdentity({ tokenId, fullUsername: account.username, fullEmail: email, ...REQUEST });
     const code = mockTexts.at(-1)?.code ?? '';
-    return { prove: () => service.verifyCode({ tokenId, code, ...REQUEST }) };
+    return { tokenId, code, prove: () => service.verifyCode({ tokenId, code, ...REQUEST }) };
   };
   const resetByEmailService = () => new PasswordResetService(prisma, mockCache as never, mockMailer as never, { lookup: async () => null } as never, '');
   const openByCode = async (email: string): Promise<boolean> => {
@@ -692,7 +692,7 @@ describeWithMongod('remplacer un contact vérifié, sur un MongoDB réel', () =>
     });
 
     it('un numéro tapé sans indicatif est le même numéro : il s’écrit comme les autres et n’a qu’un titulaire', async () => {
-      const account = await signedIn(500);
+      const account = await signedIn(500, { phoneCountryCode: 'FR' });
       const typed = (international: string) => `0${international.slice(3)}`.replace(/(\d{2})(?=\d)/gu, '$1 ');
       await change(account.id, { phoneNumber: typed(OLD_PHONE) });
       expect(await contacts(account.id)).toMatchObject({ phoneNumber: OLD_PHONE });
@@ -704,6 +704,34 @@ describeWithMongod('remplacer un contact vérifié, sur un MongoDB réel', () =>
       await change(account.id, { phoneNumber: typed(NEW_PHONE) });
       expect(await contacts(account.id)).toMatchObject({ phoneNumber: NEW_PHONE });
       expect((await verified(account.id)).phoneVerifiedAt).toBeNull();
+    });
+
+    it('un code validé pendant que le numéro change n’ouvre rien', async () => {
+      const account = await signedIn(500);
+      const { tokenId, code } = await codeSentTo(account, OLD_EMAIL, OLD_PHONE);
+      let changed: Promise<unknown> = Promise.resolve();
+      const slowed = prisma.$extends({
+        query: { passwordResetToken: { create: async ({ args, query }) => {
+          changed = change(account.id, { phoneNumber: NEW_PHONE });
+          await Promise.race([changed, new Promise((resolve) => setTimeout(resolve, 300))]);
+          return query(args);
+        } } },
+      });
+      const proven = await new PhonePasswordResetService(slowed as never, mockCache as never, mockSms as never, { lookup: async () => null } as never)
+        .verifyCode({ tokenId, code, ...REQUEST });
+      await changed;
+      expect(await contacts(account.id)).toMatchObject({ phoneNumber: NEW_PHONE });
+      expect(await completeReset(resetByEmailService(), account, proven.resetToken ?? '')).toBe(false);
+    });
+
+    it.each([
+      ['le pays du compte', { phoneCountryCode: 'BE' }, '+32470123456', true],
+      ['aucun pays connu', { phoneCountryCode: null }, '0470 12 34 56', false],
+    ] as const)('un numéro tapé sans indicatif se lit avec %s, jamais avec un pays supposé', async (_country, stored, written, isVerified) => {
+      const account = await signedIn(500, stored);
+      await change(account.id, { phoneNumber: '0470 12 34 56' });
+      expect(await contacts(account.id)).toMatchObject({ phoneNumber: written });
+      expect(Boolean((await verified(account.id)).phoneVerifiedAt)).toBe(isVerified);
     });
 
     it('une saisie qui n’est pas un numéro ne devient jamais un contact vérifié', async () => {

@@ -154,7 +154,8 @@ function makeToken(overrides: Record<string, any> = {}) {
 }
 
 function makePrisma(overrides: Record<string, any> = {}) {
-  return {
+  const prisma: Record<string, any> = {
+    $transaction: jest.fn<any>((write: any) => write(prisma)),
     user: {
       findFirst: jest.fn<any>().mockResolvedValue(makeUser()),
     },
@@ -179,7 +180,8 @@ function makePrisma(overrides: Record<string, any> = {}) {
       findFirst: jest.fn<any>().mockResolvedValue(null),
     },
     ...overrides,
-  } as unknown as PrismaClient;
+  };
+  return prisma as unknown as PrismaClient;
 }
 
 function makeCache() {
