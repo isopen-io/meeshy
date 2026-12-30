@@ -69,7 +69,7 @@ export function useStickerCreations({
           onCreated(sticker);
           clear();
         };
-        void swapPreviewForServed({ src: attachmentSrc(sticker.fileUrl), preview: url, apply });
+        void swapPreviewForServed({ src: attachmentSrc(sticker.fileUrl), preview: url, isPlain: true, apply });
         return;
       }
       onRefused(result.code);

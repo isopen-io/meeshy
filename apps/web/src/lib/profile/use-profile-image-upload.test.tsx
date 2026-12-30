@@ -5,6 +5,7 @@ import { attachmentSrc } from '@/lib/api/media-url';
 import type { ProfileImageKind } from '@/lib/api/profile';
 import type { ImageUpdateOutcome } from '@/lib/api/profile-actions';
 import { createActMounter } from '@/test-support/act-mount';
+import { stubGlobal } from '@/test-support/global-patch';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { useProfileImageUpload, type ProfileImageUpdate, type ProfileImageUploads } from './use-profile-image-upload';
@@ -30,7 +31,7 @@ const NEW = '/api/v1/attachments/file/2026%2F12%2Fu-ada%2Fapres.jpg';
 const SAVED: ImageUpdateOutcome = { status: 'saved', url: NEW, bytesSent: 4 };
 const photo = new File(['jpeg'], 'plage.jpg', { type: 'image/jpeg' });
 
-async function bench({ preview = 'blob:plage' }: { readonly preview?: string | null } = {}) {
+async function bench({ preview = 'blob:plage', isReal = false }: { readonly preview?: string | null; readonly isReal?: boolean } = {}) {
   const updates: { readonly signal: AbortSignal; readonly answer: (outcome: ImageUpdateOutcome) => void }[] = [];
   const decoding: { readonly src: string; readonly done: () => void }[] = [];
   const said: string[] = [];
@@ -41,7 +42,7 @@ async function bench({ preview = 'blob:plage' }: { readonly preview?: string | n
       update,
       onOutcome: (kind, { status }) => said.push(`${kind} ${status}`),
       preview: async () => preview,
-      decode: (src) => new Promise((done) => decoding.push({ src, done })),
+      ...(isReal ? {} : { decode: (src: string) => new Promise<void>((done) => decoding.push({ src, done })) }),
     });
     return null;
   }
@@ -113,5 +114,22 @@ describe('changer ma photo ou ma bannière', () => {
     await choose();
     await decoded(0);
     expect(screen().pending).toEqual({ avatar: 'blob:plage' });
+  });
+
+  test('l’image servie se décode dans le mode où elle se peindra : un autre la redemanderait au réseau', async () => {
+    const modes: (string | null)[] = [];
+    const rendre = stubGlobal(window.Image.prototype, 'decode', async function (this: HTMLImageElement) {
+      modes.push(this.getAttribute('crossorigin'));
+    });
+    try {
+      const { choose, answer } = await bench({ isReal: true });
+      await choose('avatar');
+      await answer(0, SAVED);
+      await choose('banner');
+      await answer(1, SAVED);
+    } finally {
+      rendre();
+    }
+    expect(modes).toEqual(['anonymous', null]);
   });
 });

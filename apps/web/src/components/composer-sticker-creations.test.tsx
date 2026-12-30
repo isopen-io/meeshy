@@ -121,7 +121,12 @@ describe('créer des stickers depuis des images', () => {
 
   test('#26814 — l’image choisie reste jusqu’au décodage de son sticker, et la suivante n’attend pas pour partir', async () => {
     const decoding: (() => void)[] = [];
-    restores.push(stubGlobal(window.Image.prototype, 'decode', () => new Promise<void>((done) => decoding.push(done))));
+    const modes: (string | null)[] = [];
+    const decode = function (this: HTMLImageElement) {
+      modes.push(this.getAttribute('crossorigin'));
+      return new Promise<void>((done) => decoding.push(done));
+    };
+    restores.push(stubGlobal(window.Image.prototype, 'decode', decode));
     const { host, choose, answer, creations } = await bench();
     await choose('a.png', 'b.png', 'c.png', 'd.png');
     expect(creations).toHaveLength(3);
@@ -129,6 +134,7 @@ describe('créer des stickers depuis des images', () => {
     expect(pending(host)).toHaveLength(4);
     expect(made(host)).toEqual(['ancien']);
     expect(creations).toHaveLength(4);
+    expect(modes).toEqual([null]);
     await act(async () => decoding[0]?.());
     await mounter.settle();
     expect(pending(host)).toHaveLength(3);

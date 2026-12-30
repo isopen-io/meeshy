@@ -51,7 +51,7 @@ export function useProfileImageUpload(params: {
     const outcome = await update({ kind, file, signal: controller.signal, onProgress: flight.report });
     onOutcome(kind, outcome);
     if (outcome.status === 'saved') {
-      await swapPreviewForServed({ src: attachmentSrc(outcome.url), signal: controller.signal, apply: flight.land, ...(decode === undefined ? {} : { decode }) });
+      await swapPreviewForServed({ src: attachmentSrc(outcome.url), signal: controller.signal, isPlain: kind === 'banner', apply: flight.land, ...(decode === undefined ? {} : { decode }) });
     }
     flight.land();
   };

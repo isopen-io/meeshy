@@ -136,7 +136,7 @@ export function ProfileCard({
       const { url } = outcome;
       const chosen = local ?? PREVIEW_PENDING;
       const apply = () => patch(kind, (slot) => (slot.pending === chosen ? idle(url) : { ...slot, url }));
-      await swapPreviewForServed({ src: attachmentSrc(url), ...(local === null ? {} : { preview: local }), apply, ...(decode === undefined ? {} : { decode }) });
+      await swapPreviewForServed({ src: attachmentSrc(url), ...(local === null ? {} : { preview: local }), isPlain: kind === 'banner', apply, ...(decode === undefined ? {} : { decode }) });
       return;
     }
     releaseLocalPreview(local);

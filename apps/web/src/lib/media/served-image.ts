@@ -7,6 +7,8 @@ export type ServedImageSwap = {
   /** Absente : l'adresse locale est tenue ailleurs (`useImagesInFlight`), rien à rendre ici. */
   readonly preview?: string;
   readonly signal?: AbortSignal;
+  /** Une bannière ou un sticker : son `<img>` ne demande pas le mode `cors` d'un visage. */
+  readonly isPlain?: boolean;
   readonly apply: () => void;
   readonly decode?: ServedImageDecode;
   readonly revoke?: (url: string) => void;
@@ -16,10 +18,10 @@ export type ServedImageSwap = {
 /** Une image servie qui n'arrive pas ne retient pas l'aperçu au-delà : il céderait la place à une image qui se charge, comme avant. */
 const SERVED_IMAGE_PATIENCE_MS = 10_000;
 
-/** Le mode CORS de l'`<img>` d'un visage (`avatar-face.tsx`) : dans un autre mode, le navigateur redemanderait l'image déjà décodée. */
-const decodeImage: ServedImageDecode = async (src) => {
+/** Le mode de l'`<img>` qui la peindra (`avatar-face.tsx` pour un visage) : dans un autre, le navigateur redemanderait l'image déjà décodée. */
+const decoderFor = (isPlain: boolean): ServedImageDecode => async (src) => {
   const image = new Image();
-  const crossOrigin = mediaImageCrossOrigin(src);
+  const crossOrigin = isPlain ? undefined : mediaImageCrossOrigin(src);
   if (crossOrigin !== undefined) image.crossOrigin = crossOrigin;
   image.src = src;
   await image.decode();
@@ -39,8 +41,9 @@ export async function swapPreviewForServed({
   src,
   preview,
   signal,
+  isPlain = false,
   apply,
-  decode = decodeImage,
+  decode = decoderFor(isPlain),
   revoke = (url) => URL.revokeObjectURL(url),
   patienceMs = SERVED_IMAGE_PATIENCE_MS,
 }: ServedImageSwap): Promise<boolean> {

@@ -83,7 +83,7 @@ export function AdminMemberImagesSection({
     const apply = () => {
       if (choix.current[kind] === pose) oublierApercu(kind);
     };
-    void swapPreviewForServed({ src: attachmentSrc(servie), apply, ...(decode === undefined ? {} : { decode }) });
+    void swapPreviewForServed({ src: attachmentSrc(servie), isPlain: kind === 'banner', apply, ...(decode === undefined ? {} : { decode }) });
   };
 
   return (
