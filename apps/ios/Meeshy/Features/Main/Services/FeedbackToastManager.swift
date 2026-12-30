@@ -55,6 +55,11 @@ final class FeedbackToastManager: ObservableObject {
         present(FeedbackToast(message: message, type: type, isTappable: true), tapAction: tapAction)
     }
 
+    func show(_ toast: FeedbackToast, tapAction: (() -> Void)?) {
+        if toast.type == .error { HapticFeedback.error() } else if toast.type == .success { HapticFeedback.success() }
+        present(toast, tapAction: tapAction)
+    }
+
     func showError(_ message: String) {
         HapticFeedback.error()
         present(FeedbackToast(message: message, type: .error))

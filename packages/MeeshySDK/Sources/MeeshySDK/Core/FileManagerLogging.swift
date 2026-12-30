@@ -51,4 +51,19 @@ public extension FileManager {
             )
         }
     }
+
+    /// Keeps `url`, and everything under it, out of the device backup: for bytes
+    /// that can be downloaded again, such as received media.
+    func excludeFromBackupLogging(_ url: URL, context: String, logger: Logger = .cache) {
+        var url = url
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        do {
+            try url.setResourceValues(values)
+        } catch {
+            logger.error(
+                "\(context, privacy: .public): still part of the backup: \(error.localizedDescription, privacy: .public)"
+            )
+        }
+    }
 }

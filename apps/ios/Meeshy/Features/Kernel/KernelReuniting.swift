@@ -22,7 +22,7 @@ final class KernelReuniting {
     private let isAdding: @MainActor () -> Bool
 
     init(meteredLimit: @escaping @Sendable () -> Int? = KernelReuniting.networkLimit,
-         isAdding: @escaping @MainActor () -> Bool = { KernelBackgroundKeep.shared.isAtWork }) {
+         isAdding: @escaping @MainActor () -> Bool = { KernelBackgroundKeep.shared.isAtWork || KernelQueueRunner.shared.isSending }) {
         self.meteredLimit = meteredLimit
         self.isAdding = isAdding
     }

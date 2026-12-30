@@ -15,14 +15,21 @@ nonisolated struct KernelItemTransfer: Sendable {
 
     /// Chaque part, scellée puis envoyée à son tour. Un nouvel essai sur un élément en attente renvoie toutes ses parts : la
     /// passerelle les remplace, scellées sous la même DEK. `goOn` est consulté avant chaque part, avant son envoi et à la fin.
-    @MainActor func send(_ data: Data, goOn: @MainActor () throws -> Void) async throws {
-        for index in 0..<partCount {
+    @MainActor func send(_ data: Data, remembering parts: KernelSentParts = .forgotten, goOn: @MainActor () throws -> Void) async throws {
+        try await send(remembering: parts, part: { try await sealed(data, part: $0) }, goOn: goOn)
+    }
+
+    /// `part` rend une part déjà scellée ; `parts` dit combien la passerelle en tient, et retient chaque envoi (#22949).
+    @MainActor func send(remembering parts: KernelSentParts, part sealedPart: @MainActor (Int) async throws -> Data,
+                         goOn: @MainActor () throws -> Void) async throws {
+        for index in min(await parts.already(itemId), partCount)..<partCount {
             try goOn()
-            let part = try await sealed(data, part: index)
+            let part = try await sealedPart(index)
             try goOn()
             let upload = KernelSignpost.begin(.upload)
             defer { KernelSignpost.end(upload) }
             try await service.uploadPart(itemId: itemId, index: index, bytes: part, session: session)
+            await parts.note(itemId, index + 1)
         }
         try goOn()
     }

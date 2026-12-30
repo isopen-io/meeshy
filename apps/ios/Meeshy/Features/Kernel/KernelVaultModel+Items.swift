@@ -283,8 +283,8 @@ extension KernelVaultModel {
 
     /// Chiffre sur l'appareil, envoie les parts, valide. Le serveur ne reçoit
     /// que des octets scellés et une taille arrondie. L'élément paraît aussitôt ; `relists: false` laisse à l'appelant
-    /// d'un lot UNE relecture à la fin (`relist`), au lieu d'une par élément (#24641).
-    func add(_ incoming: KernelIncoming, relists: Bool = true) async -> Bool {
+    /// d'un lot UNE relecture à la fin (`relist`), au lieu d'une par élément (#24641). `sent` : ce qu'un essai coupé a déjà envoyé (#22949).
+    func add(_ incoming: KernelIncoming, relists: Bool = true, remembering sent: KernelSentParts = .forgotten) async -> Bool {
         isWorking = true
         let interval = KernelSignpost.begin(.add)
         defer {
@@ -313,7 +313,7 @@ extension KernelVaultModel {
             commits.settle(incoming.id)
             if !created.isCommitted {
                 let transfer = KernelItemTransfer(itemId: created.id, partCount: partCount, dek: dek, service: service, session: token)
-                try await transfer.send(incoming.data) { try stillInside(since: startedAt) }
+                try await transfer.send(incoming.data, remembering: sent) { try stillInside(since: startedAt) }
                 try await commits.commit(incoming, as: created.id, by: service, token: token)
             }
             guard epoch == startedAt else { return true }
