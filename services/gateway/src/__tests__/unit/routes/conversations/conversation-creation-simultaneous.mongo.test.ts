@@ -30,20 +30,32 @@ describeWithMongod('POST /conversations, une clé envoyée plusieurs fois au mê
     })).id;
   const open = (by: string, payload: Record<string, unknown>, key: string | null = CMID) =>
     app.inject({ method: 'POST', url: '/conversations', headers: { 'x-user': by, ...(key ? { 'x-client-mutation-id': key } : {}) }, payload });
+  const INDEX = 'mutation_logs_userId_clientMutationId_key';
+  const holdKeysUnique = () => prisma.$runCommandRaw({ createIndexes: 'mutation_logs', indexes: [{ key: { userId: 1, clientMutationId: 1 }, name: INDEX, unique: true }] });
+  /** La base, moins l'entrée en communauté tant que `communityDown` est vrai. */
+  let communityDown = false;
+  const refusingCommunity = () => new Proxy(prisma, {
+    get: (target, name) => name !== 'communityMember' ? Reflect.get(target, name) : new Proxy(target.communityMember, {
+      get: (members, verb) => communityDown && ['create', 'createMany', 'updateMany'].includes(String(verb))
+        ? async () => { throw new Error('base coupée'); }
+        : Reflect.get(members, verb),
+    }),
+  });
+  const clubOf = async (createdBy: string) =>
+    (await prisma.community.create({ data: { identifier: `mshy_${Math.random()}`, name: 'club', isPrivate: true, createdBy, members: { create: { userId: createdBy, role: 'admin' } } } })).id;
+  const membersOf = async (communityId: string) =>
+    (await prisma.communityMember.findMany({ where: { communityId, isActive: true }, select: { userId: true } })).map(({ userId }) => userId).sort();
   const together = <T>(count: number, run: () => Promise<T>) => Promise.all(Array.from({ length: count }, run));
 
   beforeAll(async () => {
     replicaSet = await startReplicaSet();
     prisma = realPrisma(replicaSet.url('conversation_creation'));
     people = { ada: await person('ada'), bob: await person('bob'), eve: await person('eve') };
-    await prisma.$runCommandRaw({
-      createIndexes: 'mutation_logs',
-      indexes: [{ key: { userId: 1, clientMutationId: 1 }, name: 'mutation_logs_userId_clientMutationId_key', unique: true }],
-    });
+    await holdKeysUnique();
     app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
     app.decorate('mutationLogService', new MutationLogService(prisma as never) as never);
     registerClientMutationIdHook(app);
-    registerCreateConversationRoute(app, prisma as never, async (request: FastifyRequest) => {
+    registerCreateConversationRoute(app, refusingCommunity() as never, async (request: FastifyRequest) => {
       const userId = String(request.headers['x-user']);
       Object.assign(request, { authContext: { type: 'registered', isAuthenticated: true, isAnonymous: false, hasFullAccess: true, userId, registeredUser: { id: userId, role: 'USER' } } });
     });
@@ -60,6 +72,7 @@ describeWithMongod('POST /conversations, une clé envoyée plusieurs fois au mê
     await prisma.participant.deleteMany({});
     await prisma.conversation.deleteMany({});
     await prisma.mutationLog.deleteMany({});
+    communityDown = false;
   });
 
   it.each(['group', 'direct'])('dix envois ensemble (%s) : une création, neuf « en cours », et le rejeu rend la même', async (type) => {
@@ -101,6 +114,77 @@ describeWithMongod('POST /conversations, une clé envoyée plusieurs fois au mê
     expect(withoutBob.json().data.participants.map((member: { readonly userId: string }) => member.userId)).toEqual([people.ada]);
     expect([refused.statusCode, refused.json().code]).toEqual([410, 'MUTATION_RESULT_GONE']);
     expect(await prisma.conversation.count()).toBe(1);
+  });
+
+  it('le processus meurt entre la conversation et sa clé : la reprise retrouve la même', async () => {
+    const group = { type: 'group', title: 'Équipe', participantIds: [people.bob] };
+    const first = await open(people.ada, group);
+    await prisma.mutationLog.updateMany({ data: { resultId: null, createdAt: new Date(Date.now() - 10 * 60_000) } });
+
+    const again = await open(people.ada, group);
+
+    expect(again.statusCode).toBe(201);
+    expect(again.json().data.id).toBe(first.json().data.id);
+    expect(await prisma.conversation.count()).toBe(1);
+  });
+
+  it('même sans l’index unique du journal, dix envois ensemble ne créent qu’une conversation', async () => {
+    await prisma.$runCommandRaw({ dropIndexes: 'mutation_logs', index: INDEX });
+    try {
+      const answers = await together(10, () => open(people.ada, { type: 'group', title: 'Équipe', participantIds: [people.bob] }));
+
+      expect(answers.filter(({ statusCode }) => ![201, 409].includes(statusCode)).map((answer) => answer.body)).toEqual([]);
+      expect(await prisma.conversation.count()).toBe(1);
+    } finally {
+      await prisma.mutationLog.deleteMany({});
+      await holdKeysUnique();
+    }
+  });
+
+  it('l’entrée dans la communauté a échoué : le rejeu la rejoue, et la personne y est', async () => {
+    const communityId = await clubOf(people.ada);
+    const salon = { type: 'group', title: 'Salon', communityId, participantIds: [people.bob] };
+    communityDown = true;
+    const first = await open(people.ada, salon);
+    communityDown = false;
+
+    const replay = await open(people.ada, salon);
+
+    expect([first.statusCode, replay.statusCode]).toEqual([500, 201]);
+    expect(await membersOf(communityId)).toEqual([people.ada, people.bob].sort());
+    expect(await prisma.conversation.count()).toBe(1);
+  });
+
+  it('le rejeu échoue tant que l’entrée échoue : jamais 201 pour quelqu’un qui n’y est pas', async () => {
+    const communityId = await clubOf(people.ada);
+    const salon = { type: 'group', title: 'Salon', communityId, participantIds: [people.bob] };
+    communityDown = true;
+
+    expect([(await open(people.ada, salon)).statusCode, (await open(people.ada, salon)).statusCode]).toEqual([500, 500]);
+  });
+
+  it('un rejeu tardif ne fait pas revenir quelqu’un qui a quitté la communauté, ou en a été retiré, depuis', async () => {
+    const communityId = await clubOf(people.ada);
+    const salon = { type: 'group', title: 'Salon', communityId, participantIds: [people.bob, people.eve] };
+    await open(people.ada, salon);
+    await prisma.communityMember.updateMany({ where: { communityId, userId: people.bob }, data: { isActive: false, leftAt: new Date() } });
+    await prisma.communityMember.updateMany({ where: { communityId, userId: people.eve }, data: { isActive: false, leftAt: null } });
+
+    expect((await open(people.ada, salon)).statusCode).toBe(201);
+    expect(await membersOf(communityId)).toEqual([people.ada]);
+  });
+
+  it('qui n’a plus le droit de faire entrer ne fait entrer personne par un rejeu', async () => {
+    const communityId = await clubOf(people.eve);
+    await prisma.communityMember.create({ data: { communityId, userId: people.ada, role: 'moderator' } });
+    const salon = { type: 'group', title: 'Salon', communityId, participantIds: [people.bob] };
+    communityDown = true;
+    await open(people.ada, salon);
+    communityDown = false;
+    await prisma.communityMember.updateMany({ where: { communityId, userId: people.ada }, data: { role: 'member' } });
+
+    expect((await open(people.ada, salon)).statusCode).toBe(201);
+    expect(await membersOf(communityId)).toEqual([people.ada, people.eve].sort());
   });
 
   it('sans clé, rien ne change : deux groupes demandés font deux groupes', async () => {

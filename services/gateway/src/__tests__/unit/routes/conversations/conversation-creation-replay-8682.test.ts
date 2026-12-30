@@ -45,7 +45,7 @@ jest.mock('../../../../services/conversations/communitySalonAdmissionBudget', ()
 const mockAdmit = jest.fn<any>();
 jest.mock('../../../../services/conversations/communityMembershipSync', () => ({
   ...jest.requireActual<object>('../../../../services/conversations/communityMembershipSync'),
-  planCommunityAdmission: jest.fn(async () => ({ kind: 'admitted', invited: [] })),
+  planCommunityAdmission: jest.fn(async () => ({ kind: 'admitted', creations: [], reactivations: [] })),
   applyCommunityAdmission: (...args: any[]) => mockAdmit(...args),
 }));
 
@@ -110,6 +110,7 @@ async function build() {
   const prisma = {
     conversation,
     community: { findFirst: jest.fn<any>().mockResolvedValue({ createdBy: ADA, isPrivate: false, members: [] }) },
+    communityMember: { findMany: jest.fn<any>().mockResolvedValue([ADA, BOB].map((userId) => ({ userId, isActive: true, leftAt: null }))) },
     participant: { findFirst: jest.fn<any>().mockResolvedValue(null), findMany: jest.fn<any>().mockResolvedValue([]), groupBy: jest.fn<any>().mockResolvedValue([]) },
     user: {
       findFirst: jest.fn<any>().mockResolvedValue(null),

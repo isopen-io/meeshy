@@ -1,8 +1,19 @@
+import { createHash } from 'node:crypto';
+import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { generateDefaultConversationTitle } from '@meeshy/shared/utils/conversation-helpers';
 
 import { withoutRequestColumns } from '../../services/messaging/messageRequests';
+import { applyCommunityAdmission } from '../../services/conversations/communityMembershipSync';
+import { givenBackOnFailure, spendCommunitySalonAdmissionUndoable } from '../../services/conversations/communitySalonAdmissionBudget';
+import { planResumedAdmission } from '../../services/conversations/resumedCommunityAdmission';
+import { communityMemberAnnouncerFrom } from '../../services/community-member-broadcast';
+import { refuseCommunityAddition } from '../../utils/community-addition-budget';
+import { answered } from '../../utils/mutation-refusal';
+import { MutationResultGone } from '../../utils/withMutationLog';
 import { PARTICIPATION_VIVANTE } from './utils/access-control';
+
+export const CREATE_CONVERSATION = 'createConversation';
 
 /**
  * L'issue d'une ouverture de conversation, telle que le journal la retient
@@ -40,6 +51,34 @@ export function createdConversationTitle(conversation: TitledConversation, userI
 }
 
 /**
+ * L'identifiant de la conversation qu'une clé ouvre, DÉRIVÉ d'elle : si le processus meurt entre l'écriture et le
+ * journal, ou si l'index du journal manque, la seconde création se heurte à la première au lieu de la doubler.
+ */
+export const conversationIdOfKey = (userId: string, clientMutationId: string): string =>
+  createHash('sha256').update(`conversation:${userId}:${clientMutationId}`).digest('hex').slice(0, 24);
+
+type Replay = {
+  readonly fastify: FastifyInstance;
+  readonly prisma: PrismaClient;
+  readonly reply: FastifyReply;
+  readonly userId: string;
+  /** Ceux que la requête nomme : seuls eux peuvent encore devoir entrer dans la communauté. */
+  readonly participantIds: readonly string[];
+};
+
+/** Fait entrer dans la communauté ceux qu'une première réponse en échec a laissés dehors, au prix et sous la loi de l'entrée. */
+async function resumeAdmission(
+  { fastify, prisma, reply, userId }: Replay,
+  salon: { readonly communityId: string; readonly participantIds: readonly string[]; readonly openedAt: Date },
+): Promise<void> {
+  const admission = await planResumedAdmission(prisma, { ...salon, actorId: userId });
+  if (!admission) return;
+  const spend = await spendCommunitySalonAdmissionUndoable(fastify, userId, admission);
+  if (!spend.verdict.allowed) return answered(refuseCommunityAddition(reply, spend.verdict));
+  await givenBackOnFailure(spend, applyCommunityAdmission(prisma, salon.communityId, admission, communityMemberAnnouncerFrom(fastify)));
+}
+
+/**
  * La conversation qu'une clé a déjà ouverte, relue pour son créateur — `null`
  * (donc 410) si elle est supprimée ou s'il n'en est plus membre.
  *
@@ -47,10 +86,8 @@ export function createdConversationTitle(conversation: TitledConversation, userI
  * figurent plus, et la présence des autres est tue — la première réponse n'en
  * portait aucune, ses lignes venaient de naître.
  */
-export async function replayedConversation(
-  prisma: PrismaClient,
-  { conversationId, userId }: { readonly conversationId: string; readonly userId: string },
-): Promise<OpenedConversation | null> {
+export async function replayedConversation(replay: Replay, conversationId: string): Promise<OpenedConversation | null> {
+  const { prisma, userId } = replay;
   const conversation = await prisma.conversation.findFirst({
     where: { id: conversationId, isActive: true, participants: { some: { userId, ...PARTICIPATION_VIVANTE } } },
     include: {
@@ -61,13 +98,27 @@ export async function replayedConversation(
     },
   });
   if (!conversation) return null;
+  const { communityId, createdAt: openedAt } = conversation;
   return {
     id: conversation.id,
     statusCode: 201,
-    finish: async () => ({
-      ...conversation,
-      participants: withoutRequestColumns(conversation.participants).map((participant) => ({ ...participant, isOnline: false, lastActiveAt: null })),
-      title: createdConversationTitle(conversation, userId),
-    }),
+    finish: async () => {
+      const present = new Set(conversation.participants.map((participant) => participant.userId));
+      if (communityId) await resumeAdmission(replay, { communityId, openedAt, participantIds: replay.participantIds.filter((id) => present.has(id)) });
+      return {
+        ...conversation,
+        participants: withoutRequestColumns(conversation.participants).map((participant) => ({ ...participant, isOnline: false, lastActiveAt: null })),
+        title: createdConversationTitle(conversation, userId),
+      };
+    },
   };
+}
+
+/** La création s'est heurtée à une conversation que la MÊME clé avait déjà ouverte : on la resert. Tout autre refus remonte. */
+export async function openedByAnEarlierTry(replay: Replay, conversationId: string | undefined, error: unknown): Promise<OpenedConversation> {
+  if (conversationId === undefined || (error as { readonly code?: unknown } | null)?.code !== 'P2002') throw error;
+  const earlier = await replayedConversation(replay, conversationId);
+  if (earlier) return earlier;
+  const written = await replay.prisma.conversation.findUnique({ where: { id: conversationId }, select: { id: true } });
+  throw written ? new MutationResultGone(conversationId, CREATE_CONVERSATION) : error;
 }

@@ -79,7 +79,8 @@ import {
 import { withMutationVerdict } from '../../utils/withMutationLog';
 import { answered, mutationRefusal } from '../../utils/mutation-refusal';
 import { reopenDirect } from './reopen-direct';
-import { createdConversationTitle, replayedConversation, type OpenedConversation } from './creation-replay';
+import { CREATE_CONVERSATION, conversationIdOfKey, createdConversationTitle, openedByAnEarlierTry, replayedConversation, type OpenedConversation } from './creation-replay';
+import { withRetry } from '../../utils/write-conflict-retry';
 import { openCommunities } from '../../services/community-activity-reads';
 
 const logger = enhancedLogger.child({ module: 'conversations/core' });
@@ -159,6 +160,7 @@ export function registerCreateConversationRoute(
       // resert la conversation déjà ouverte sans rejuger ni repayer, et un refus
       // libère la clé (`answered`). Ce qui suit l'écriture attend dans `finish`,
       // hors de l'op : une panne à ce stade ne doit pas faire recréer.
+      const keyedId = request.clientMutationId ? conversationIdOfKey(userId, request.clientMutationId) : undefined;
       const openConversation = async (): Promise<OpenedConversation> => {
         // Validate community access if communityId is provided.
         // #8876 — une communauté désactivée n'accueille plus aucun geste (404).
@@ -293,9 +295,9 @@ export function registerCreateConversationRoute(
 
           const silentUntilFirstMessage = type === 'direct' || type === 'group';
 
-          const nascent = await nascentRegime(nascentRegimeDeps(prisma), { mode: regime.mode, enabledBy: userId });
+          const nascent = await nascentRegime(nascentRegimeDeps(prisma), { mode: regime.mode, enabledBy: userId, conversationId: keyedId });
 
-          const conversation = await givenBackOnFailure(spend, prisma.conversation.create({
+          const conversation = await givenBackOnFailure(spend, withRetry(() => prisma.conversation.create({
             data: {
               id: nascent.conversationId,
               ...nascent.data,
@@ -356,13 +358,14 @@ export function registerCreateConversationRoute(
                 }
               }
             }
-          }));
+          })));
           written = true;
 
           return { id: conversation.id, statusCode: 201, finish };
 
           async function finish() {
             let admissionWritten = false;
+            const failures: unknown[] = [];
             try {
               if (type === 'direct' && uniqueParticipantIds.length === 1) await nommerDepuisLeCarnet(fastify, { conversationId: conversation.id, userA: userId, userB: uniqueParticipantIds[0], notYetVisibleTo: [uniqueParticipantIds[0]] });
               // #14490 — un tête-à-tête né `e2ee` fait passer la PAIRE en bout en bout pour la
@@ -389,8 +392,9 @@ export function registerCreateConversationRoute(
               // Si la conversation est créée dans une communauté, ses participants y
               // entrent selon le plan admis plus haut (#16639, `planCommunityAdmission`).
               if (communityId && communityAdmission?.kind === 'admitted') {
-                await applyCommunityAdmission(prisma, communityId, communityAdmission, communityMemberAnnouncerFrom(fastify));
-                admissionWritten = true;
+                // Un échec se dit À LA FIN : la conversation existe, son annonce part, et le rejeu refait l'entrée.
+                await applyCommunityAdmission(prisma, communityId, communityAdmission, communityMemberAnnouncerFrom(fastify))
+                  .then(() => { admissionWritten = true; }, (error: unknown) => { failures.push(error); });
               }
 
               const displayTitle = createdConversationTitle({ ...conversation, type }, userId);
@@ -486,6 +490,7 @@ export function registerCreateConversationRoute(
                 }
               }
 
+              if (failures.length > 0) throw failures[0];
               return {
                 ...conversation,
                 participants: withoutRequestColumns(conversation.participants),
@@ -496,14 +501,15 @@ export function registerCreateConversationRoute(
         } finally { if (!written) await giveBack(); }
       };
 
+      const replay = { fastify, prisma, reply, userId, participantIds };
       const { result: opened } = await withMutationVerdict<OpenedConversation>({
         request,
         fastify,
         userId,
-        kind: 'createConversation',
+        kind: CREATE_CONVERSATION,
         replayCost: 'diverges',
-        op: openConversation,
-        onDuplicate: (conversationId) => replayedConversation(prisma, { conversationId, userId }),
+        op: () => openConversation().catch((error: unknown) => openedByAnEarlierTry(replay, keyedId, error)),
+        onDuplicate: (conversationId) => replayedConversation(replay, conversationId),
       });
       return sendSuccess(reply, await opened.finish(), { statusCode: opened.statusCode });
     } catch (error) {
