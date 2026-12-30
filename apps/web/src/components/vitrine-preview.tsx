@@ -47,14 +47,10 @@ function LockedRow({ language, row }: Row) {
 export function VitrineCapabilities({
   language,
   view,
-  lockedOnly = false,
-  lockedTitleKey = 'userProfile.vitrine.locked.title',
   heading: Heading = 'h2',
 }: {
   readonly language: InterfaceLanguage;
   readonly view: ProfileCircleView;
-  readonly lockedOnly?: boolean;
-  readonly lockedTitleKey?: 'userProfile.vitrine.locked.title' | 'userProfile.vitrine.visitor.locked';
   /** `h2` sur une page ; `h3` dans une feuille, dont le titre est déjà un `h2`. */
   readonly heading?: 'h2' | 'h3';
 }) {
@@ -63,7 +59,7 @@ export function VitrineCapabilities({
   const lockedId = useId();
   return (
     <>
-      {lockedOnly || opened.length === 0 ? null : (
+      {opened.length === 0 ? null : (
         <section data-vitrine-opened="" aria-labelledby={openedId} className="grid gap-2">
           <Heading id={openedId} className="text-caption font-bold uppercase tracking-wide" style={{ color: 'var(--color-ios-ink-secondary, inherit)' }}>
             {translate(language, 'userProfile.vitrine.opened.title')}
@@ -80,7 +76,7 @@ export function VitrineCapabilities({
       {locked.length === 0 ? null : (
         <section data-vitrine-locked="" aria-labelledby={lockedId} className="grid gap-2">
           <Heading id={lockedId} className="text-caption font-bold uppercase tracking-wide" style={{ color: 'var(--color-ios-ink-secondary, inherit)' }}>
-            {translate(language, lockedTitleKey)}
+            {translate(language, 'userProfile.vitrine.locked.title')}
           </Heading>
           <div className="grid gap-2">
             {locked.map((row) => (
@@ -96,22 +92,15 @@ export function VitrineCapabilities({
 }
 
 /**
- * **LA PAGE D'UN VISITEUR SANS COMPTE EST LE NIVEAU PUBLIC** — le même verdict que l'onglet « Public »
- * de « Voir comme », calculé par la même loi : la personne voit exactement ce que son propriétaire
- * a vu en s'aperçevant « comme un inconnu ». Il n'a que ce qui est fermé à lui à montrer, en
- * rangées verrouillées qui disent le cercle qui les ouvre — et aucune action : un visiteur n'a pas de lien.
+ * **LA PAGE D'UN VISITEUR SANS COMPTE EST LE NIVEAU PUBLIC** — elle le dit, et rien de plus : ce qui est fermé à un
+ * visiteur est ABSENT, jamais annoncé comme réservé (loi 4 de la planche, #19169). « Voir comme » seul, chez le
+ * propriétaire, liste ce que chaque cercle ouvre.
  */
-export function VisitorVitrine({ language, targetId }: { readonly language: InterfaceLanguage; readonly targetId: string }) {
+export function VisitorVitrine({ language }: { readonly language: InterfaceLanguage }) {
   return (
-    <div data-vitrine-visitor="" className="grid gap-4">
-      <p className="text-caption font-semibold">{translate(language, 'userProfile.vitrine.visitor.badge')}</p>
-      <VitrineCapabilities
-        language={language}
-        view={localVitrineView({ level: 'PUBLIC', targetId })}
-        lockedOnly
-        lockedTitleKey="userProfile.vitrine.visitor.locked"
-      />
-    </div>
+    <p data-vitrine-visitor="" className="text-caption font-semibold">
+      {translate(language, 'userProfile.vitrine.visitor.badge')}
+    </p>
   );
 }
 

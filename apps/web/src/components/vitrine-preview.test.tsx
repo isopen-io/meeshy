@@ -139,23 +139,11 @@ describe('le contour équipé se rejoue dans l’aperçu (#19169)', () => {
   });
 });
 
-describe('VisitorVitrine — la page publique est exactement le niveau Public', () => {
-  test('dit que le profil est public, puis ne montre QUE ce qui est réservé aux cercles', () => {
-    const root = mount(<VisitorVitrine language="fr" targetId="owner-1" />);
-    expect(text(root.querySelector('[data-vitrine-visitor]'))).toContain('Profil public');
-    expect(root.querySelector('[data-vitrine-opened]')).toBeNull();
-    expect(text(root.querySelector('[data-vitrine-locked] h2'))).toBe('Réservé à ses cercles');
-  });
-
-  test('les rangées sont celles de la vue Public de « Voir comme », rangée pour rangée', () => {
-    const visitor = lockedRows(mount(<VisitorVitrine language="fr" targetId="owner-1" />)).map((row) => text(row));
-    const owner = lockedRows(mount(preview('PUBLIC'))).map((row) => text(row));
-    expect(visitor).toEqual(owner);
-    expect(visitor.length).toBeGreaterThan(0);
-  });
-
-  test('aucune action d’écriture pour un visiteur : ni geste, ni lien, ni bouton dans les rangées fermées', () => {
-    const root = mount(<VisitorVitrine language="fr" targetId="owner-1" />);
-    expect(root.querySelectorAll('[data-vitrine-locked] button, [data-vitrine-locked] a')).toHaveLength(0);
+describe('VisitorVitrine — la page publique dit qu’elle est publique, et tait ce qui est fermé (#19169)', () => {
+  test('ni rangée réservée, ni cadenas, ni geste : le badge seul', () => {
+    const root = mount(<VisitorVitrine language="fr" />);
+    expect(text(root)).toBe('Profil public');
+    expect(lockedRows(root)).toHaveLength(0);
+    expect(root.querySelector('[data-vitrine-locked], button, a')).toBeNull();
   });
 });

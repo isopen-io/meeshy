@@ -94,7 +94,6 @@ const enUserProfile = {
   'userProfile.vitrine.entry.hint': 'My showcase as each circle sees it',
   'userProfile.vitrine.sheet.title': 'Preview of my showcase',
   'userProfile.vitrine.visitor.badge': 'Public profile',
-  'userProfile.vitrine.visitor.locked': 'Reserved for their circles',
   'userProfile.relation.faces.label': 'Profile faces',
   'userProfile.relation.face.vitrine': 'Showcase',
   'userProfile.relation.face.actions': 'Actions',

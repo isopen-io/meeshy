@@ -371,7 +371,7 @@ export function UserProfileView({ username }: { readonly username: string }) {
                       <div data-profile-columns={isPublicPage ? 'public' : 'one'} className={isPublicPage ? PUBLIC_COLUMNS : 'contents'}>
                       <div className={isPublicPage ? PUBLIC_RAIL : 'contents'}>
                       {/* LA VITRINE D'UN VISITEUR SANS COMPTE (#18878) : la page publique EST la Vitrine au cercle Public (loi 2), là où il arrive. */}
-                      {isSelf || signedIn ? null : <VisitorVitrine language={language} targetId={person.id} />}
+                      {isSelf || signedIn ? null : <VisitorVitrine language={language} />}
                       {/* SA PROPRE FICHE MÈNE À SON ÉDITION dès la face où l'on arrive (revue #18879). */}
                       {isSelf ? <ProfileSelfSection language={language} /> : null}
                       {isSelf && signedIn ? <ProfileCardSection language={language} username={person.username} name={name} own onSend={onSendProfile} onCopied={announce} /> : null}

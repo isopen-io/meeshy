@@ -94,7 +94,6 @@ const esUserProfile = {
   'userProfile.vitrine.entry.hint': 'Mi escaparate tal como lo ve cada círculo',
   'userProfile.vitrine.sheet.title': 'Vista previa de mi escaparate',
   'userProfile.vitrine.visitor.badge': 'Perfil público',
-  'userProfile.vitrine.visitor.locked': 'Reservado a sus círculos',
   'userProfile.relation.faces.label': 'Caras del perfil',
   'userProfile.relation.face.vitrine': 'Escaparate',
   'userProfile.relation.face.actions': 'Acciones',

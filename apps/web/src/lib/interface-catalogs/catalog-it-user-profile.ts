@@ -94,7 +94,6 @@ const itUserProfile = {
   'userProfile.vitrine.entry.hint': 'La mia vetrina come la vede ogni cerchia',
   'userProfile.vitrine.sheet.title': 'Anteprima della mia vetrina',
   'userProfile.vitrine.visitor.badge': 'Profilo pubblico',
-  'userProfile.vitrine.visitor.locked': 'Riservato alle sue cerchie',
   'userProfile.relation.faces.label': 'Facce del profilo',
   'userProfile.relation.face.vitrine': 'Vetrina',
   'userProfile.relation.face.actions': 'Azioni',

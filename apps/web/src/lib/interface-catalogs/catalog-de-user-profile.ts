@@ -94,7 +94,6 @@ const deUserProfile = {
   'userProfile.vitrine.entry.hint': 'Meine Vitrine, wie jeder Kreis sie sieht',
   'userProfile.vitrine.sheet.title': 'Vorschau meiner Vitrine',
   'userProfile.vitrine.visitor.badge': 'Öffentliches Profil',
-  'userProfile.vitrine.visitor.locked': 'Seinen Kreisen vorbehalten',
   'userProfile.relation.faces.label': 'Profilseiten',
   'userProfile.relation.face.vitrine': 'Vitrine',
   'userProfile.relation.face.actions': 'Aktionen',

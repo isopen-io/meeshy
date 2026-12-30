@@ -100,7 +100,6 @@ const frUserProfile = {
   'userProfile.vitrine.entry.hint': 'Ma vitrine telle que la voit chaque cercle',
   'userProfile.vitrine.sheet.title': 'Aperçu de ma vitrine',
   'userProfile.vitrine.visitor.badge': 'Profil public',
-  'userProfile.vitrine.visitor.locked': 'Réservé à ses cercles',
   'userProfile.relation.faces.label': 'Faces du profil',
   'userProfile.relation.face.vitrine': 'Vitrine',
   'userProfile.relation.face.actions': 'Actions',

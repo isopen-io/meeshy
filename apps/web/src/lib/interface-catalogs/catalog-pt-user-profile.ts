@@ -94,7 +94,6 @@ const ptUserProfile = {
   'userProfile.vitrine.entry.hint': 'A minha vitrine como cada círculo a vê',
   'userProfile.vitrine.sheet.title': 'Pré-visualização da minha vitrine',
   'userProfile.vitrine.visitor.badge': 'Perfil público',
-  'userProfile.vitrine.visitor.locked': 'Reservado aos seus círculos',
   'userProfile.relation.faces.label': 'Faces do perfil',
   'userProfile.relation.face.vitrine': 'Vitrine',
   'userProfile.relation.face.actions': 'Ações',

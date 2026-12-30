@@ -94,7 +94,6 @@ const arUserProfile = {
   'userProfile.vitrine.entry.hint': 'واجهتي كما تراها كل دائرة',
   'userProfile.vitrine.sheet.title': 'معاينة واجهتي',
   'userProfile.vitrine.visitor.badge': 'ملف عام',
-  'userProfile.vitrine.visitor.locked': 'محجوز لدوائره',
   'userProfile.relation.faces.label': 'وجوه الملف',
   'userProfile.relation.face.vitrine': 'الواجهة',
   'userProfile.relation.face.actions': 'الإجراءات',
