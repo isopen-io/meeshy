@@ -27,6 +27,21 @@ final class KernelItemMenuTests: XCTestCase {
         XCTAssertTrue(actions.contains(.savePhotos))
     }
 
+    /// Comme dans la galerie : trois ou quatre actions en rangée, puis le menu, et rien deux fois.
+    func test_theMainActions_leadTheMenu_andNothingIsLost() {
+        for picking in [true, false] {
+            for type in ["image/jpeg", "image/gif", "video/mp4", "audio/m4a", "application/pdf"] {
+                let (head, items) = KernelItemMenuLaw.arranged(picking: picking, mimeType: type)
+                XCTAssertTrue((3...4).contains(head.count), "\(type) \(head)")
+                XCTAssertEqual(Set(head + items), Set(KernelItemMenuLaw.actions(picking: picking, mimeType: type)))
+                XCTAssertEqual(Set(head + items).count, head.count + items.count)
+                XCTAssertEqual(items.last, .delete, "ce qui détruit reste en bas")
+            }
+        }
+        XCTAssertEqual(KernelItemMenuLaw.arranged(picking: false, mimeType: "image/jpeg").head, [.edit, .send, .scene, .select])
+        XCTAssertEqual(KernelItemMenuLaw.arranged(picking: true, mimeType: "image/jpeg").head, [.place, .edit, .select])
+    }
+
     func test_place_saysWhereItGoes() {
         let said = [ComposerAddPanelSeed.Destination.conversation, .comment, .scene, .publication].map { KernelItemCopy.label(.place, place: $0) }
         XCTAssertEqual(Set(said).count, 4)

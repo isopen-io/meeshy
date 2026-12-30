@@ -24,6 +24,14 @@ nonisolated enum KernelItemMenuLaw {
         }
     }
 
+    /// En tête, la rangée compacte de la galerie : quatre actions au plus. Une pièce qui en a moins de trois y gagne « Exporter ».
+    static func arranged(picking: Bool, mimeType: String) -> (head: [KernelItemAction], items: [KernelItemAction]) {
+        let actions = actions(picking: picking, mimeType: mimeType)
+        let main = actions.filter { [.place, .edit, .send, .scene, .select].contains($0) }
+        let head = main.count < 3 ? main + [.export] : main
+        return (head, actions.filter { !head.contains($0) })
+    }
+
     private static func isPhotoOrVideo(_ mimeType: String) -> Bool {
         mimeType.hasPrefix("image/") || mimeType.hasPrefix("video/")
     }
@@ -82,21 +90,47 @@ struct KernelItemTouch: ViewModifier {
     func body(content: Content) -> some View {
         content
             .modifier(OpensCard(onHold: menu == nil || isSelecting ? onHold : nil, onOpen: onTouch))
-            .contextMenu { if !isSelecting { buttons } }
+            .contextMenu { if !isSelecting { menuItems } }
             .accessibilityAddTraits(.isButton)
             .accessibilityActions {
                 if menu == nil || isSelecting { Button(KernelHomeCopy.select, action: onHold) } else { buttons }
             }
     }
 
-    @ViewBuilder private var buttons: some View {
+    /// Comme dans la galerie : les actions principales en rangée, le reste dessous.
+    @ViewBuilder private var menuItems: some View {
         if let menu {
-            ForEach(KernelItemMenuLaw.actions(picking: menu.picking, mimeType: entry.manifest.mimeType), id: \.self) { action in
-                Button(role: action == .delete ? .destructive : nil) { menu.onAction(action, entry) } label: {
-                    Label(KernelItemCopy.label(action, place: place), systemImage: KernelItemCopy.symbol(action))
-                }
+            let menuLayout = KernelItemMenuLaw.arranged(picking: menu.picking, mimeType: entry.manifest.mimeType)
+            if #available(iOS 16.4, *) {
+                ControlGroup { headButtons(menuLayout.head, of: menu) }
+                    .controlGroupStyle(.compactMenu)
+            } else {
+                ControlGroup { headButtons(menuLayout.head, of: menu) }
+            }
+            list(menuLayout.items, of: menu)
+        }
+    }
+
+    /// Un mot sous chaque symbole ; VoiceOver dit l'action entière.
+    private func headButtons(_ actions: [KernelItemAction], of menu: KernelItemMenu) -> some View {
+        ForEach(actions, id: \.self) { action in
+            Button { menu.onAction(action, entry) } label: {
+                Label(KernelItemCopy.short(action), systemImage: KernelItemCopy.symbol(action))
+            }
+            .accessibilityLabel(KernelItemCopy.label(action, place: place))
+        }
+    }
+
+    private func list(_ actions: [KernelItemAction], of menu: KernelItemMenu) -> some View {
+        ForEach(actions, id: \.self) { action in
+            Button(role: action == .delete ? .destructive : nil) { menu.onAction(action, entry) } label: {
+                Label(KernelItemCopy.label(action, place: place), systemImage: KernelItemCopy.symbol(action))
             }
         }
+    }
+
+    @ViewBuilder private var buttons: some View {
+        if let menu { list(KernelItemMenuLaw.actions(picking: menu.picking, mimeType: entry.manifest.mimeType), of: menu) }
     }
 }
 
@@ -134,6 +168,17 @@ enum KernelItemCopy {
         }
     }
 
+    /// Le mot de la rangée compacte.
+    static func short(_ action: KernelItemAction) -> String {
+        switch action {
+        case .place: String(localized: "composer.recent.add", defaultValue: "Ajouter", bundle: .main)
+        case .edit: String(localized: "composer.recent.edit", defaultValue: "Éditer", bundle: .main)
+        case .send: String(localized: "kernel.send", defaultValue: "Envoyer")
+        case .scene: String(localized: "kernel.item.scene.short", defaultValue: "Scène")
+        case .select, .savePhotos, .export, .delete: label(action, place: .conversation)
+        }
+    }
+
     private static func place(_ place: ComposerAddPanelSeed.Destination) -> String {
         switch place {
         case .conversation: String(localized: "kernel.item.place.message", defaultValue: "Ajouter au message")
@@ -146,7 +191,7 @@ enum KernelItemCopy {
     static func symbol(_ action: KernelItemAction) -> String {
         switch action {
         case .place: "plus.circle"
-        case .edit: "slider.horizontal.3"
+        case .edit: "pencil"
         case .send: "paperplane"
         case .scene: "rectangle.portrait.badge.plus"
         case .select: "checkmark.circle"
