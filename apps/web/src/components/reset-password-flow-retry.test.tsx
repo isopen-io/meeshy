@@ -34,7 +34,6 @@ afterEach(() => {
     root.unmount();
   });
   container.remove();
-  Object.defineProperty(window.navigator, 'onLine', { value: true, configurable: true });
   document.documentElement.lang = 'fr';
 });
 
