@@ -115,7 +115,7 @@ describe('ses gestes', () => {
     const host = await openPage();
     await press(host, 'copy');
     expect(copied).toEqual([FIXTURE_CODE]);
-    expect(announced(host)?.textContent).toContain('Code copié');
+    expect(announced(host)?.textContent).toContain('Copié');
   });
 
   test('un presse-papiers refusé se dit', async () => {

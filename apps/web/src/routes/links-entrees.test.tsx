@@ -370,7 +370,7 @@ describe('les sept langues portent les mots courts, traduits', () => {
     for (const language of SUPPORTED_INTERFACE_LANGUAGES) {
       await Promise.all([loadInterfaceCatalog(language), loadLinkFamiliesCatalog(language), loadInviteCatalog(language)]);
       if (language !== 'fr') {
-        expect(translateLinkFamilies(language, 'linkFamilies.more')).not.toBe(translateLinkFamilies('fr', 'linkFamilies.more'));
+        expect(translate(language, 'action.more')).not.toBe(translate('fr', 'action.more'));
         expect(translate(language, 'links.status.expired')).not.toBe(translate('fr', 'links.status.expired'));
         expect(translateInvite(language, 'linkDetail.stats.unavailable')).not.toBe(translateInvite('fr', 'linkDetail.stats.unavailable'));
       }

@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { SECTION_CARD_STYLE } from '@/components/grouped-section';
 import { Sheet } from '@/components/sheet';
 import { TRACKING_NAME_MAX, TRACKING_UTM_MAX, todayDay, trackingLinkEditDraft, trackingLinkPatch, type MyTrackingLink, type TrackingLinkEditDraft, type TrackingLinkPatch } from '@/lib/api/my-tracking-links';
+import { translate } from '@/lib/i18n-catalog';
 import { translateLinkFamilies } from '@/lib/i18n-link-families-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { Field, SubmitButton } from '@/routes/link-family-form';
@@ -40,7 +41,7 @@ export function TrackingLinkEditSheet({
       title={translateLinkFamilies(language, 'linkFamilies.tracking.edit.title')}
       presentation="centered"
       bodyAs="div"
-      closeLabel={translateLinkFamilies(language, 'linkFamilies.cancel')}
+      closeLabel={translate(language, 'common.cancel')}
       dialogData={{ 'data-tracking-edit-sheet': '' }}
       onClose={onClose}
     >

@@ -19,8 +19,6 @@ const fr = {
   'links.hub.affiliate.create': 'Créer un lien de parrainage',
 
   'linkFamilies.delete': 'Supprimer',
-  'linkFamilies.more': 'Plus',
-  'linkFamilies.cancel': 'Annuler',
   'linkFamilies.measures.error': 'Impossible de charger les mesures',
   'linkFamilies.announce.createdCopied': 'Lien créé et copié',
   'linkFamilies.noData': 'Aucune donnée',
@@ -122,8 +120,6 @@ const fr = {
   'linkFamilies.community.stats.members': 'Membres',
   'linkFamilies.community.role.admin': 'Administrateur',
   'linkFamilies.community.role.moderator': 'Modérateur',
-  'linkFamilies.community.private': 'Privée',
-  'linkFamilies.community.public': 'Publique',
   'linkFamilies.community.members.one': '{count} membre',
   'linkFamilies.community.members.other': '{count} membres',
   'linkFamilies.community.empty.title': 'Aucune communauté administrée',
@@ -219,11 +215,9 @@ const fr = {
   'linkFamilies.affiliate.invite': 'Inviter quelqu’un',
   'linkFamilies.affiliate.code.title': 'Mon code de parrainage',
   'linkFamilies.affiliate.code.copy': 'Copier mon code',
-  'linkFamilies.affiliate.code.copied': 'Code copié',
   'linkFamilies.affiliate.code.copyFailed': 'Impossible de copier le code',
   'linkFamilies.affiliate.code.error': 'Impossible de charger votre code',
   'linkFamilies.affiliate.code.qr': 'QR de mon parrainage',
-  'linkFamilies.affiliate.code.qrOpen': 'Agrandir le QR de mon parrainage',
 } as const;
 
 export default fr;

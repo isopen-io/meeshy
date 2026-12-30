@@ -181,7 +181,7 @@ export default function ShareLinkScreen() {
   const now = new Date();
   const title = translateLinkFamilies(language, 'linkFamilies.share.detailTitle');
   const name = link === undefined ? title : displayNameOf(link);
-  const moreLabel = translateLinkFamilies(language, 'linkFamilies.more');
+  const moreLabel = translate(language, 'action.more');
   const more = link === undefined ? undefined : <LinksMoreButton label={moreLabel} onPress={() => setShowingMore(true)} />;
 
   return (

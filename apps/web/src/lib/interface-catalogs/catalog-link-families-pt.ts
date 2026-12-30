@@ -11,8 +11,6 @@ const pt = {
   'links.hub.affiliate.create': 'Criar um link de indicação',
 
   'linkFamilies.delete': 'Excluir',
-  'linkFamilies.more': 'Mais',
-  'linkFamilies.cancel': 'Cancelar',
   'linkFamilies.measures.error': 'Não foi possível carregar as medições',
   'linkFamilies.announce.createdCopied': 'Link criado e copiado',
   'linkFamilies.noData': 'Nenhum dado',
@@ -114,8 +112,6 @@ const pt = {
   'linkFamilies.community.stats.members': 'Membros',
   'linkFamilies.community.role.admin': 'Administrador',
   'linkFamilies.community.role.moderator': 'Moderador',
-  'linkFamilies.community.private': 'Privada',
-  'linkFamilies.community.public': 'Pública',
   'linkFamilies.community.members.one': '{count} membro',
   'linkFamilies.community.members.other': '{count} membros',
   'linkFamilies.community.empty.title': 'Nenhuma comunidade administrada',
@@ -211,11 +207,9 @@ const pt = {
   'linkFamilies.affiliate.invite': 'Convidar alguém',
   'linkFamilies.affiliate.code.title': 'Meu código de indicação',
   'linkFamilies.affiliate.code.copy': 'Copiar meu código',
-  'linkFamilies.affiliate.code.copied': 'Código copiado',
   'linkFamilies.affiliate.code.copyFailed': 'Não foi possível copiar o código',
   'linkFamilies.affiliate.code.error': 'Não foi possível carregar seu código',
   'linkFamilies.affiliate.code.qr': 'Meu QR de indicação',
-  'linkFamilies.affiliate.code.qrOpen': 'Ampliar meu QR de indicação',
 } satisfies LinkFamiliesCatalog;
 
 export default pt;

@@ -109,7 +109,7 @@ export function AffiliateTokenRow({
         <span className="flex shrink-0 items-center">
           <CopyRowAction language={language} label={translateLinkFamilies(language, 'linkFamilies.affiliate.copy')} tint={AFFILIATE_TINT} copied={copied} onCopy={onCopy} />
           <RowMore
-            label={translateLinkFamilies(language, 'linkFamilies.more')}
+            label={translate(language, 'action.more')}
             items={[
               { name: 'share', label: translateLinkFamilies(language, 'linkFamilies.affiliate.share'), glyph: <LinksGlyph name="export" size={18} />, tint: AFFILIATE_TINT, onSelect: onShare },
               { name: 'delete', label: translateLinkFamilies(language, 'linkFamilies.affiliate.delete'), glyph: <LinksGlyph name="trash" size={18} />, tint: 'var(--color-error)', onSelect: onDelete },
@@ -384,7 +384,7 @@ export default function AffiliateLinksScreen() {
           name="deleteAffiliateToken"
           title={translateLinkFamilies(language, 'linkFamilies.affiliate.delete.title')}
           body={translateLinkFamilies(language, 'linkFamilies.affiliate.delete.body')}
-          cancelLabel={translateLinkFamilies(language, 'linkFamilies.cancel')}
+          cancelLabel={translate(language, 'common.cancel')}
           confirmLabel={translateLinkFamilies(language, 'linkFamilies.delete')}
           tone="destructive"
           onConfirm={() => remove(confirming)}

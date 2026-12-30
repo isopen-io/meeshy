@@ -11,8 +11,6 @@ const ar = {
   'links.hub.affiliate.create': 'إنشاء رابط إحالة',
 
   'linkFamilies.delete': 'حذف',
-  'linkFamilies.more': 'المزيد',
-  'linkFamilies.cancel': 'إلغاء',
   'linkFamilies.measures.error': 'تعذّر تحميل القياسات',
   'linkFamilies.announce.createdCopied': 'تم إنشاء الرابط ونسخه',
   'linkFamilies.noData': 'لا توجد بيانات',
@@ -114,8 +112,6 @@ const ar = {
   'linkFamilies.community.stats.members': 'الأعضاء',
   'linkFamilies.community.role.admin': 'مسؤول',
   'linkFamilies.community.role.moderator': 'مشرف',
-  'linkFamilies.community.private': 'خاص',
-  'linkFamilies.community.public': 'عام',
   'linkFamilies.community.members.one': '{count} عضو',
   'linkFamilies.community.members.other': '{count} أعضاء',
   'linkFamilies.community.empty.title': 'لا يوجد مجتمع تديره',
@@ -211,11 +207,9 @@ const ar = {
   'linkFamilies.affiliate.invite': 'ادعُ شخصًا',
   'linkFamilies.affiliate.code.title': 'رمز الإحالة الخاص بي',
   'linkFamilies.affiliate.code.copy': 'نسخ رمزي',
-  'linkFamilies.affiliate.code.copied': 'تم نسخ الرمز',
   'linkFamilies.affiliate.code.copyFailed': 'تعذّر نسخ الرمز',
   'linkFamilies.affiliate.code.error': 'تعذّر تحميل رمزك',
   'linkFamilies.affiliate.code.qr': 'رمز QR للإحالة الخاص بي',
-  'linkFamilies.affiliate.code.qrOpen': 'تكبير رمز QR للإحالة',
 } satisfies LinkFamiliesCatalog;
 
 export default ar;

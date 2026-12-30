@@ -236,7 +236,7 @@ export default function MyTrackingLinkScreen() {
                   name="deleteTrackingLink"
                   title={translateLinkFamilies(language, 'linkFamilies.tracking.delete.title')}
                   body={translateLinkFamilies(language, 'linkFamilies.tracking.delete.body')}
-                  cancelLabel={translateLinkFamilies(language, 'linkFamilies.cancel')}
+                  cancelLabel={translate(language, 'common.cancel')}
                   confirmLabel={translateLinkFamilies(language, 'linkFamilies.delete')}
                   tone="destructive"
                   busy={deleting}

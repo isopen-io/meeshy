@@ -11,8 +11,6 @@ const es = {
   'links.hub.affiliate.create': 'Crear un enlace de referidos',
 
   'linkFamilies.delete': 'Eliminar',
-  'linkFamilies.more': 'Más',
-  'linkFamilies.cancel': 'Cancelar',
   'linkFamilies.measures.error': 'No se pudieron cargar las mediciones',
   'linkFamilies.announce.createdCopied': 'Enlace creado y copiado',
   'linkFamilies.noData': 'Sin datos',
@@ -114,8 +112,6 @@ const es = {
   'linkFamilies.community.stats.members': 'Miembros',
   'linkFamilies.community.role.admin': 'Administrador',
   'linkFamilies.community.role.moderator': 'Moderador',
-  'linkFamilies.community.private': 'Privada',
-  'linkFamilies.community.public': 'Pública',
   'linkFamilies.community.members.one': '{count} miembro',
   'linkFamilies.community.members.other': '{count} miembros',
   'linkFamilies.community.empty.title': 'Ninguna comunidad administrada',
@@ -211,11 +207,9 @@ const es = {
   'linkFamilies.affiliate.invite': 'Invitar a alguien',
   'linkFamilies.affiliate.code.title': 'Mi código de referidos',
   'linkFamilies.affiliate.code.copy': 'Copiar mi código',
-  'linkFamilies.affiliate.code.copied': 'Código copiado',
   'linkFamilies.affiliate.code.copyFailed': 'No se pudo copiar el código',
   'linkFamilies.affiliate.code.error': 'No se pudo cargar tu código',
   'linkFamilies.affiliate.code.qr': 'Mi QR de referidos',
-  'linkFamilies.affiliate.code.qrOpen': 'Ampliar mi QR de referidos',
 } satisfies LinkFamiliesCatalog;
 
 export default es;

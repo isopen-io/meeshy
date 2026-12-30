@@ -34,7 +34,7 @@ export const roleLabel = (language: InterfaceLanguage, link: CommunityLink): str
   translateLinkFamilies(language, link.role === 'admin' ? 'linkFamilies.community.role.admin' : 'linkFamilies.community.role.moderator');
 
 export const visibilityLabel = (language: InterfaceLanguage, link: CommunityLink): string =>
-  translateLinkFamilies(language, link.isPrivate ? 'linkFamilies.community.private' : 'linkFamilies.community.public');
+  translate(language, link.isPrivate ? 'community.privacy.private' : 'community.privacy.public');
 
 export function CommunityLinkRow({ language, link, copied, onCopy }: { readonly language: InterfaceLanguage; readonly link: CommunityLink; readonly copied: boolean; readonly onCopy: () => void }) {
   const facts = [...(link.memberCount === null ? [] : [membersLabel(language, link.memberCount)]), roleLabel(language, link)];

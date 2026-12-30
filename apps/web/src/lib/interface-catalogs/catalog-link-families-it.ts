@@ -11,8 +11,6 @@ const it = {
   'links.hub.affiliate.create': 'Crea un link di invito amici',
 
   'linkFamilies.delete': 'Elimina',
-  'linkFamilies.more': 'Altro',
-  'linkFamilies.cancel': 'Annulla',
   'linkFamilies.measures.error': 'Impossibile caricare le misure',
   'linkFamilies.announce.createdCopied': 'Link creato e copiato',
   'linkFamilies.noData': 'Nessun dato',
@@ -114,8 +112,6 @@ const it = {
   'linkFamilies.community.stats.members': 'Membri',
   'linkFamilies.community.role.admin': 'Amministratore',
   'linkFamilies.community.role.moderator': 'Moderatore',
-  'linkFamilies.community.private': 'Privata',
-  'linkFamilies.community.public': 'Pubblica',
   'linkFamilies.community.members.one': '{count} membro',
   'linkFamilies.community.members.other': '{count} membri',
   'linkFamilies.community.empty.title': 'Nessuna community amministrata',
@@ -211,11 +207,9 @@ const it = {
   'linkFamilies.affiliate.invite': 'Invita qualcuno',
   'linkFamilies.affiliate.code.title': 'Il mio codice invito',
   'linkFamilies.affiliate.code.copy': 'Copia il mio codice',
-  'linkFamilies.affiliate.code.copied': 'Codice copiato',
   'linkFamilies.affiliate.code.copyFailed': 'Impossibile copiare il codice',
   'linkFamilies.affiliate.code.error': 'Impossibile caricare il tuo codice',
   'linkFamilies.affiliate.code.qr': 'Il mio QR di invito',
-  'linkFamilies.affiliate.code.qrOpen': 'Ingrandisci il mio QR di invito',
 } satisfies LinkFamiliesCatalog;
 
 export default it;

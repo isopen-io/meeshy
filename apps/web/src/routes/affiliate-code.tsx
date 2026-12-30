@@ -43,7 +43,7 @@ export function AffiliateCode({
     (code: string) => {
       void copyLinkText(code, portailDuNavigateur()).then((outcome) =>
         outcome === 'copied'
-          ? announce(translateLinkFamilies(language, 'linkFamilies.affiliate.code.copied'))
+          ? announce(translate(language, 'links.detail.copied'))
           : announce(translateLinkFamilies(language, 'linkFamilies.affiliate.code.copyFailed'), 'error'),
       );
     },
@@ -85,7 +85,7 @@ export function AffiliateCode({
         stub={
           <div style={{ display: 'flex', gap: 4, justifyContent: 'space-around' }}>
             {action('copy', <MeeshyLabeledAction tone="theme" title={translate(language, 'links.detail.copy')} label={t('linkFamilies.affiliate.code.copy')} glyph={<LinksGlyph name="copy" size={20} />} onPress={() => copy(code)} />)}
-            {action('code', <MeeshyLabeledAction tone="theme" title={t('links.face.profile.code')} label={t('linkFamilies.affiliate.code.qrOpen')} glyph={QR_GLYPH} onPress={() => setEnlarged(true)} />)}
+            {action('code', <MeeshyLabeledAction tone="theme" title={t('links.face.profile.code')} label={t('linkFamilies.affiliate.code.qr')} glyph={QR_GLYPH} onPress={() => setEnlarged(true)} />)}
             {action('share', <MeeshyLabeledAction tone="theme" title={translate(language, 'links.detail.share')} label={t('linkFamilies.affiliate.share')} glyph={<LinksGlyph name="export" size={20} />} onPress={() => sharing.share('Meeshy', url)} />)}
           </div>
         }

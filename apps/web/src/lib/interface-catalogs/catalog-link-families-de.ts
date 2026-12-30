@@ -11,8 +11,6 @@ const de = {
   'links.hub.affiliate.create': 'Empfehlungslink erstellen',
 
   'linkFamilies.delete': 'Löschen',
-  'linkFamilies.more': 'Mehr',
-  'linkFamilies.cancel': 'Abbrechen',
   'linkFamilies.measures.error': 'Die Messwerte konnten nicht geladen werden',
   'linkFamilies.announce.createdCopied': 'Link erstellt und kopiert',
   'linkFamilies.noData': 'Keine Daten',
@@ -114,8 +112,6 @@ const de = {
   'linkFamilies.community.stats.members': 'Mitglieder',
   'linkFamilies.community.role.admin': 'Administrator',
   'linkFamilies.community.role.moderator': 'Moderator',
-  'linkFamilies.community.private': 'Privat',
-  'linkFamilies.community.public': 'Öffentlich',
   'linkFamilies.community.members.one': '{count} Mitglied',
   'linkFamilies.community.members.other': '{count} Mitglieder',
   'linkFamilies.community.empty.title': 'Keine verwaltete Community',
@@ -211,11 +207,9 @@ const de = {
   'linkFamilies.affiliate.invite': 'Jemanden einladen',
   'linkFamilies.affiliate.code.title': 'Mein Empfehlungscode',
   'linkFamilies.affiliate.code.copy': 'Meinen Code kopieren',
-  'linkFamilies.affiliate.code.copied': 'Code kopiert',
   'linkFamilies.affiliate.code.copyFailed': 'Der Code konnte nicht kopiert werden',
   'linkFamilies.affiliate.code.error': 'Dein Code konnte nicht geladen werden',
   'linkFamilies.affiliate.code.qr': 'Mein Empfehlungs-QR-Code',
-  'linkFamilies.affiliate.code.qrOpen': 'Meinen Empfehlungs-QR-Code vergrößern',
 } satisfies LinkFamiliesCatalog;
 
 export default de;
