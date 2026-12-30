@@ -108,6 +108,7 @@ class EpureListeLot3Test {
         }
         listOf(
             LockPinCopy.ENTER_CODE, LockPinCopy.CONFIRM_CODE, LockPinCopy.OPEN, LockPinCopy.UNLOCK,
+            LockPinCopy.MOVE_TO_KERNEL,
             LockPinCopy.CREATE_MASTER_PIN, LockPinCopy.NEW_MASTER_PIN, LockPinCopy.UNLOCK_ALL,
         ).forEach { assertWithMessage(it.name).that(it.subtitleRes()).isNotNull() }
         assertThat(all("values-fr")["conversations_lock_title_unlock_all"]).isEqualTo("Tout déverrouiller")

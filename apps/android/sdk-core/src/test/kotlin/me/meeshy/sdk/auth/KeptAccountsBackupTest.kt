@@ -2,6 +2,7 @@ package me.meeshy.sdk.auth
 
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.test.runTest
+import me.meeshy.sdk.lock.InMemoryConversationLockStore
 import me.meeshy.sdk.model.auth.SavedAccount
 import me.meeshy.sdk.net.AccountShelf
 import me.meeshy.sdk.net.AccountTokens
@@ -43,8 +44,9 @@ class KeptAccountsBackupTest {
         val shelf: FakeShelf = FakeShelf(),
         val accounts: InMemorySavedAccountsStore = InMemorySavedAccountsStore(),
         backup: SessionBackup = FakeBackup(),
+        val locks: InMemoryConversationLockStore = InMemoryConversationLockStore(),
     ) {
-        val kept = KeptAccountsBackup(shelf, tokens, accounts, backup)
+        val kept = KeptAccountsBackup(shelf, tokens, accounts, backup, locks)
 
         fun signedIn(id: String) {
             tokens.keepDormant(id, AccountTokens("jwt-$id", "sess-$id"))
@@ -86,6 +88,38 @@ class KeptAccountsBackupTest {
 
         assertThat(d.shelf.held.keys).containsExactly("b")
         assertThat(d.shelf.erased).containsExactly("a")
+    }
+
+    @Test
+    fun `while the phone holds a chat code no account leaves the app, and they come back once it is gone`() {
+        val d = Device()
+        d.signedIn("a")
+        d.signedIn("b")
+        val accounts = listOf(account("a"), account("b"))
+        d.kept.sync(accounts)
+
+        d.locks.setLock("chat", "1234")
+        d.kept.sync(accounts)
+        assertThat(d.shelf.held).isEmpty()
+        assertThat(d.shelf.erased).containsExactly("a", "b")
+
+        d.locks.removeLock("chat")
+        d.kept.sync(accounts)
+        assertThat(d.shelf.held.keys).containsExactly("a", "b")
+    }
+
+    @Test
+    fun `after an update, what an older version had kept leaves at the first launch when the phone holds codes`() = runTest {
+        val d = Device(shelf = FakeShelf(listOf(shelved("a"))))
+        d.signedIn("a")
+        d.accounts.upsert(account("a"))
+        d.locks.setMasterPin("123456")
+
+        d.kept.restoreDormant()
+        d.kept.sync(d.accounts.accounts.value)
+
+        assertThat(d.shelf.held).isEmpty()
+        assertThat(d.tokens.tokensOf("a")).isNotNull()
     }
 
     @Test
@@ -179,7 +213,7 @@ class KeptAccountsBackupTest {
             override fun erase(userId: String) { order += "erase:$userId" }
         }
         val tokens = InMemoryTokenStore()
-        val kept = KeptAccountsBackup(shelf, tokens, InMemorySavedAccountsStore(), FakeBackup())
+        val kept = KeptAccountsBackup(shelf, tokens, InMemorySavedAccountsStore(), FakeBackup(), InMemoryConversationLockStore())
         listOf("a", "b").forEach { tokens.keepDormant(it, AccountTokens("jwt-$it", "sess-$it")) }
         kept.sync(listOf(account("a")))
         order.clear()

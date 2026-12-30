@@ -7,6 +7,8 @@ import os
 extension MeeshyApp {
     func runLaunchSequence() async {
         prepareProcess()
+        // De nouveau : un réveil avant le premier déverrouillage n'a pas pu lire les codes.
+        ReinstalledSessionGate().settle()
         await wireNotificationToasts()
         await bootCaches()
         let bootSession = dependencies.storeRouter.current

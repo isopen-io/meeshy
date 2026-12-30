@@ -30,6 +30,8 @@ internal class ConversationListLockCoordinator(
     private val openInfo: (String) -> Unit = {},
     /** Le chat vient d'être verrouillé : il quitte la liste (#26785). */
     private val onLocked: (String) -> Unit = {},
+    /** Le code du chat vient d'être accepté pour le ranger dans le Kernel (#26897). */
+    private val onKernelCodeAccepted: (String) -> Unit = {},
     /** Les codes de cet appareil sont perdus pour de bon : la liste le dit, une fois. */
     private val onLocksLost: () -> Unit = {},
     private val openConversation: (String) -> Unit,
@@ -84,6 +86,14 @@ internal class ConversationListLockCoordinator(
         if (!lockStore.isLocked(id)) return openInfo(id)
         pendingInfoAfterUnlock = id
         state.update { it.copy(lockPrompt = LockPinState(LockPinMode.OPEN_CONVERSATION, id)) }
+    }
+
+    /** « Kernel » : le code du chat, avant de l'y ranger. */
+    fun askKernelCode(id: String) {
+        if (!lockStore.isLocked(id) || state.value.lockPrompt != null) return
+        pendingLockConversationId = null
+        pendingInfoAfterUnlock = null
+        state.update { it.copy(lockPrompt = LockPinState(LockPinMode.MOVE_TO_KERNEL, id)) }
     }
 
     /** Verrouiller / deverrouiller [id], avec configuration du code maitre si absent. */
@@ -165,6 +175,7 @@ internal class ConversationListLockCoordinator(
                     pendingInfoAfterUnlock = null
                     if (wantsInfo) openInfo(effect.conversationId) else openConversation(effect.conversationId)
                 }
+                is LockPinEffect.MoveToKernel -> onKernelCodeAccepted(effect.conversationId)
                 LockPinEffect.Completed -> {
                     val pending = pendingLockConversationId
                     pendingLockConversationId = null
