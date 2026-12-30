@@ -1,3 +1,4 @@
+import '@/styles/conversation-look.css';
 import { useCallback, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { SETTINGS_GLYPHS } from '@/components/glyphs-settings';
 import { InfoAlone } from '@/components/info-hint';
@@ -19,6 +20,7 @@ import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { loadMoreRootMargin, paginationStateOf, showsAllLoadedHint } from '@/lib/lens/pagination';
 import { useOnline } from '@/lib/net/online';
+import { accentInkStyle } from '@/lib/view/author-ink';
 import { starredRowModel, type StarredRowModel } from '@/lib/view/starred-row';
 import { THREAD_ANCHOR_PARAM } from '@/lib/view/thread-anchor';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
@@ -122,6 +124,7 @@ export function StarredMessageRow({ model, onRemove }: { readonly model: Starred
   const language = currentInterfaceLanguage();
   const hintId = useId();
   const author = model.author ?? translate(language, 'common.unknown_user');
+  const ink = accentInkStyle(model.accent);
   return (
     <li
       data-starred-row={model.messageId}
@@ -143,7 +146,7 @@ export function StarredMessageRow({ model, onRemove }: { readonly model: Starred
         <span aria-hidden="true" data-starred-accent className="w-[3px] shrink-0 self-stretch rounded-full" style={{ backgroundColor: model.accent }} />
         <span className="flex min-w-0 flex-1 flex-col gap-1.5">
           <span className="flex items-baseline gap-2">
-            <span data-starred-author className="min-w-0 flex-1 truncate text-caption font-semibold" style={{ color: model.accent }}>
+            <span data-starred-author className="min-w-0 flex-1 truncate text-caption font-semibold author-ink" style={ink}>
               {author}
             </span>
             <time dateTime={model.sentAt} className="shrink-0 text-mini" style={{ color: 'var(--color-ios-ink-2)' }}>
@@ -151,7 +154,7 @@ export function StarredMessageRow({ model, onRemove }: { readonly model: Starred
             </time>
           </span>
           <MessageExcerpt excerpt={model.excerpt} marker="data-starred-excerpt" lines={4} />
-          <span data-starred-conversation-line className="flex min-w-0 items-center gap-1 text-mini font-medium" style={{ color: model.accent, opacity: 0.8 }}>
+          <span data-starred-conversation-line className="flex min-w-0 items-center gap-1 text-mini font-medium author-ink" style={ink}>
             <span aria-hidden="true">
               <GlyphSvg glyph={STARRED_GLYPHS.chatsCircle} size={12} />
             </span>

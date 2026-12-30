@@ -4,7 +4,7 @@ import { describe, expect, test } from 'bun:test';
 
 import { authorAccentColor, VIBRANT_PALETTE } from '@meeshy/shared/utils/conversation-colors';
 
-import { AUTHOR_INK_BACKGROUNDS, AUTHOR_INK_SURFACES, authorInk, authorInkStyle, legibleTint } from './author-ink';
+import { AUTHOR_INK_BACKGROUNDS, AUTHOR_INK_SURFACES, accentInkStyle, authorInk, authorInkStyle, legibleTint } from './author-ink';
 import {
   BACKDROP_DARK_END,
   BACKDROP_DARK_START,
@@ -175,5 +175,20 @@ describe('le nom d’auteur teinté (#10004)', () => {
       for (const bg of darkStops) expect(contrast(dark, bg)).toBeGreaterThanOrEqual(4.5);
       for (const bg of lightStops) expect(contrast(light, bg)).toBeGreaterThanOrEqual(4.5);
     }
+  });
+});
+
+describe('un accent quelconque devient une encre lisible', () => {
+  test('chaque schéma reçoit la sienne, à 4,5:1 sur la surface et la carte', () => {
+    for (const accent of ['#46BDCA', '#7b9fb0', '#FFFF00', '#000000', '#ffffff']) {
+      const style = accentInkStyle(accent) as Record<string, string>;
+      for (const scheme of ['dark', 'light'] as const) {
+        for (const ground of AUTHOR_INK_BACKGROUNDS[scheme]) expect(contrast(style[`--author-ink-${scheme}`] ?? '', ground)).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  test('la teinte d’un auteur passe par la même encre', () => {
+    expect(authorInkStyle({ authorId: 'u-1', name: 'Amina' })).toEqual(accentInkStyle(authorAccentColor('u-1', 'Amina')));
   });
 });

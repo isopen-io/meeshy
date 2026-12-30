@@ -462,10 +462,10 @@ emit({
 
 /**
  * LE JEU DE LA BARRE SUR UNE LIGNE (#24424) — les portes du champ que la ligne montre au repos : la baguette, le (@),
- * la photo et le sticker de droite. Charge avec le composeur, jamais dans le socle. Les icones des EFFETS vivent dans
- * le jeu de la baguette ci-dessous, charge avec son menu.
+ * la photo et le sticker de droite, et la bulle pleine qui rouvre la barre reduite. Charge avec le composeur, jamais
+ * dans le socle. Les icones des EFFETS vivent dans le jeu de la baguette ci-dessous, charge avec son menu.
  */
-const COMPOSER_LINE = ['magic-wand', 'at', 'camera', 'sticker'];
+const COMPOSER_LINE = ['magic-wand', 'at', 'camera', 'sticker', 'chat-circle-fill'];
 
 emit({
   ids: COMPOSER_LINE,

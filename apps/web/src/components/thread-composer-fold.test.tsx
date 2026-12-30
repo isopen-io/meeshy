@@ -11,6 +11,7 @@ import { composerFoldMemory, type ComposerFoldMemory } from '@/lib/view/composer
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { Composer } from './composer';
+import { COMPOSER_LINE_GLYPHS } from './glyphs-composer-line';
 import { ThreadComposerChrome } from './thread-composer-chrome';
 
 /**
@@ -327,6 +328,7 @@ describe('la bulle de réouverture est un verre du kit qui rebondit, et le repli
     expect(bubble?.getAttribute('aria-controls')).toBe(view.container.querySelector('[data-composer-fold-body]')?.id ?? null);
     expect(bubble?.style.getPropertyValue('--kit-btn-ink')).toBe('var(--color-ios-ink)');
     expect(bubble?.closest('[data-composer-unfold-pop]')).not.toBeNull();
+    expect(bubble?.querySelector('svg path')?.getAttribute('d')).toBe(/ d="([^"]+)"/u.exec(COMPOSER_LINE_GLYPHS.chatCircleFill.body)?.[1] ?? 'absent');
     view.close();
   });
 
