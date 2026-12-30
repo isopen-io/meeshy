@@ -62,10 +62,13 @@
 
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { applyPersonalHistoryHiding } from '../../services/personalHistoryFilter';
-import { GENRES_DE_MEDIA, lireGenres, predicatDeMedia } from './messages-media-kinds';
-import { appearsInSearch, SEARCH_EXIT_LAW_SELECT } from '../../services/messaging/searchExitLaw';
+import { GENRES_DE_MEDIA, lireGenres, ouvertureDeMedia, predicatDeMedia, type OuvertureDeMedia } from './messages-media-kinds';
+import { onlyDiscoverable, SEARCH_EXIT_LAW_SELECT } from '../../services/messaging/searchExitLaw';
+import { readVisibleRows } from '../../services/messaging/searchVisibleRows';
 import { withSearchTerm } from '../../services/messaging/searchTermMatch';
 import { messagesWithTranslatedTerm, type EnsembleDeRechercheParams, type LigneTrouvee } from './messages-list-translated-term';
+import { messagesAtRestWithTerm } from './messages-list-at-rest-term';
+import { isAtOrNewerThan, keysetBeforeClause, type CursorData } from '../../utils/keyset-cursor';
 
 /** Les cinq sous-collections que `?view=` sait désigner. */
 export type CollectionView = 'timeline' | 'thread' | 'pinned' | 'search' | 'media';
@@ -98,6 +101,8 @@ export type VueResolue = {
   readonly allowsAround: boolean;
   /** Présent pour `view=search` seulement : le terme, normalisé en minuscules. */
   readonly searchTerm?: string;
+  /** Présent pour `view=media` quand la demande porte sur le TEXTE : de quoi répondre aussi pour un message chiffré au repos. */
+  readonly ouverture?: OuvertureDeMedia;
 };
 
 /** Un refus de VALIDATION, que la route traduit en 400 en nommant le paramètre manquant. */
@@ -140,6 +145,7 @@ function vueDesMedias(params: ParametresDeVue): ResolutionDeVue {
     genre: 'ok',
     view: 'media',
     predicate: predicatDeMedia(genres, terme),
+    ouverture: ouvertureDeMedia(genres, terme),
     orderBy: { createdAt: 'desc' },
     // Même raison que `pinned` : la fenêtre remplirait ses deux moitiés de
     // messages hors de l'index, puis les perdrait au filtrage.
@@ -286,10 +292,15 @@ export const MESSAGES_VIEW_QUERY_PROPERTIES = {
  * Résout l'ensemble cherché en identifiants — le prédicat que Prisma ne sait
  * pas écrire.
  *
- * Deux moitiés : le terme dans le CONTENU (et le nom d'une pièce), puis dans une
- * TRADUCTION (`messages-list-translated-term.ts`, tout le fil, #26457).
+ * Trois moitiés : le terme dans le CONTENU (et le nom d'une pièce), dans une
+ * TRADUCTION (`messages-list-translated-term.ts`, tout le fil, #26457), et dans
+ * un message CHIFFRÉ AU REPOS (`messages-list-at-rest-term.ts`, #14367).
  *
- * Les DEUX reçoivent la base complète de la route (plancher et masquage
+ * La troisième ouvre un nombre borné de messages : arrêtée avant la fin, elle
+ * rend `stoppedAt`, l'ensemble ne contient rien de plus ancien, et la page
+ * suivante reprend là.
+ *
+ * Les TROIS reçoivent la base complète de la route (plancher et masquage
  * personnel compris) : c'est ici que se joue la garde, pas dans le `findMany`
  * final. Une recherche est la surface la plus révélatrice d'un historique
  * effacé — elle rend un message par son CONTENU, donc en connaître un mot
@@ -299,24 +310,29 @@ export const MESSAGES_VIEW_QUERY_PROPERTIES = {
  * n'entre pas dans l'ensemble : même loi que la route dédiée.
  */
 export async function resolveSearchMessageIds(
-  prisma: Pick<PrismaClient, 'message'>,
-  params: EnsembleDeRechercheParams
-): Promise<string[]> {
+  prisma: PrismaClient,
+  demande: EnsembleDeRechercheParams
+): Promise<{ readonly ids: string[]; readonly stoppedAt: CursorData | null }> {
+  const params = { ...demande, base: onlyDiscoverable(demande.base) };
   const { base, hiding, term, wanted } = params;
-  const [parContenu, parTraduction] = await Promise.all([
-    prisma.message.findMany({
-      // Le terme NU : le client Prisma l'échappe (`utils/prisma-literal-text.ts`), l'échapper ici le ferait deux fois.
-      where: applyPersonalHistoryHiding(withSearchTerm(base, term), hiding),
-      orderBy: { createdAt: 'desc' },
-      take: wanted,
+  // Le terme NU : le client Prisma l'échappe (`utils/prisma-literal-text.ts`), l'échapper ici le ferait deux fois.
+  const portantLeTerme = applyPersonalHistoryHiding(withSearchTerm(base, term), hiding);
+  const enClair = Promise.all([
+    readVisibleRows<LigneTrouvee>(wanted, async (after, take) => (await prisma.message.findMany({
+      where: after ? { AND: [portantLeTerme, keysetBeforeClause(after)] } : portantLeTerme,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take,
       select: { id: true, createdAt: true, ...SEARCH_EXIT_LAW_SELECT },
-    }) as unknown as Promise<ReadonlyArray<LigneTrouvee>>,
+    })) as unknown as LigneTrouvee[]),
     messagesWithTranslatedTerm(prisma, params),
-  ]);
+  ]).then(([parContenu, parTraduction]) => [...parContenu.rows, ...parTraduction]);
+  const [trouvesEnClair, auRepos] = await Promise.all([enClair, messagesAtRestWithTerm(prisma, params, enClair)]);
+  const { stoppedAt } = auRepos;
 
-  const ordinaires = parContenu.filter(appearsInSearch);
-  const vus = new Set(ordinaires.map((m) => m.id));
-  return [...ordinaires, ...parTraduction.filter((m) => !vus.has(m.id))]
+  const uniques = new Map([...trouvesEnClair, ...auRepos.found].map((m) => [m.id, m]));
+  const ids = [...uniques.values()]
+    .filter((m) => stoppedAt === null || isAtOrNewerThan(m, stoppedAt))
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime() || (a.id < b.id ? 1 : -1))
     .map((m) => m.id);
+  return { ids, stoppedAt };
 }

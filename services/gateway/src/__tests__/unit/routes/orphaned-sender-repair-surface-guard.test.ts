@@ -149,6 +149,7 @@ const ROUTE_SURFACES: Record<string, Classification> = {
   'conversations/messages-after-read.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'conversations/messages-list-views.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'conversations/messages-list-translated-term.ts': { kind: 'exempt', reads: 2, why: DOES_NOT_SELECT_SENDER },
+  'conversations/messages-list-at-rest-term.ts': { kind: 'exempt', reads: 4, why: DOES_NOT_SELECT_SENDER },
   'conversations/messages-read-status.ts': { kind: 'exempt', reads: 3, why: DOES_NOT_SELECT_SENDER },
   'conversations/messages-view-once.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'conversations/polls.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
@@ -276,7 +277,8 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   // est-elle enveloppée ? ». Elle l'est : les trois partagent le même
   // `Promise.all` sous l'unique `withOrphanedSenderRepair`, donc une seule
   // application pour trois lectures.
-  'search/globalMessageSearch.ts': { kind: 'applies', reads: 3, applications: 1 },
+  // Une QUATRIÈME depuis #14367, la relecture des messages chiffrés au repos, sous la même réparation.
+  'search/globalMessageSearch.ts': { kind: 'applies', reads: 4, applications: 1 },
   // #19200 — « En commun », rubrique Liens : le curseur (`createdAt` seul) puis la fenêtre de compte
   // et la page, toutes deux sous `LINK_MESSAGE_SELECT` (id, conversation, contenu, date, colonnes de
   // protection). Jamais la relation `sender` : un lien partagé ne nomme pas son auteur.
@@ -358,6 +360,7 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   // nominal) passe, elle, par `messageDedupProjection.ts`, qui répare.
   'messaging/clientMessageIdOwnership.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   // #11381 — le texte à retraduire (colonnes au repos seules, jamais `sender`).
+  'messaging/atRestSearch.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'messaging/atRestTranslationSource.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'translation-requests/requestedContent.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'messaging/translationReadGate.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },

@@ -1,5 +1,6 @@
 package me.meeshy.sdk.outbox.senders
 
+import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -10,6 +11,9 @@ import me.meeshy.sdk.net.api.StoryLikeRequest
 import me.meeshy.sdk.outbox.OutboxKind
 import me.meeshy.sdk.outbox.SendResult
 import me.meeshy.sdk.outbox.StoryReactionPayload
+import me.meeshy.sdk.story.StoryReactionDelivery
+import me.meeshy.sdk.story.StoryReactionRefusal
+import me.meeshy.sdk.story.StoryReactionRefusals
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Test
 import retrofit2.HttpException
@@ -19,7 +23,8 @@ import java.io.IOException
 class StoryReactionSenderTest {
 
     private val storyApi = mockk<StoryApi>()
-    private val handler = ReactStoryHandler(storyApi, senderJson)
+    private val refusals = StoryReactionRefusals()
+    private val handler = ReactStoryHandler(storyApi, senderJson, refusals)
 
     private fun row() = outboxRow(OutboxKind.REACT_STORY, targetId = "s1", payload = encodedPayload(StoryReactionPayload("🔥")))
 
@@ -55,6 +60,25 @@ class StoryReactionSenderTest {
         coEvery { storyApi.react(any(), any()) } throws refusal(404, "POST_NOT_FOUND")
 
         assertThat(handler.send(row())).isInstanceOf(SendResult.PermanentFailure::class.java)
+    }
+
+    @Test
+    fun `a reaction the queue gives up is handed back with what the server said (#26885)`() = runTest {
+        val said = mapOf(
+            "Refused: HTTP 404 POST_NOT_FOUND" to StoryReactionDelivery.Refused(404, limitReached = false),
+            "Refused: HTTP 409 REACTION_LIMIT_REACHED" to StoryReactionDelivery.Refused(409, limitReached = true),
+            "Refused: HTTP 429 DAILY_REACTION_LIMIT" to StoryReactionDelivery.Refused(429, limitReached = false, dailyLimit = true),
+            null to StoryReactionDelivery.Refused(null, limitReached = false),
+        )
+
+        refusals.events.test {
+            said.forEach { (reason, refusal) ->
+                handler.onExhausted(row().copy(lastError = reason))
+                assertThat(awaitItem()).isEqualTo(StoryReactionRefusal("s1", "🔥", refusal))
+            }
+            handler.onExhausted(row().copy(payload = "nope"))
+            expectNoEvents()
+        }
     }
 
     @Test

@@ -12,6 +12,7 @@
  * (`registerMessagesRoutes`), qui appelle `registerMessagesListRoute`.
  */
 import { FastifyInstance } from 'fastify';
+import { longScanAllowance } from '../../utils/at-rest-search-allowance';
 import { servedPeopleForSurface } from '../identity-ref-surfaces';
 import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import type { MentionedUser } from '@meeshy/shared/types';
@@ -61,6 +62,7 @@ import {
   resolveCollectionView,
   resolveSearchMessageIds
 } from './messages-list-views';
+import { mediaAtRest, withMediaAtRest } from './messages-list-at-rest-term';
 import { MESSAGES_LIST_PAGINATION, messagesListQuerystringSchema } from './messages-querystring';
 import {
   buildAfterWatermarkClause,
@@ -370,7 +372,7 @@ export function registerMessagesListRoute(
       }
 
       // Construire la requête avec pagination
-      const whereClause: Prisma.MessageWhereInput = {
+      let whereClause: Prisma.MessageWhereInput = {
         conversationId: conversationId, // Utiliser l'ID résolu
         deletedAt: null,
         // Le prédicat de la vue s'AJOUTE, il ne remplace rien — et il est posé
@@ -394,6 +396,7 @@ export function registerMessagesListRoute(
         whereClause.createdAt = { ...priorCreatedAt, ...afterClause.createdAt };
       }
 
+      let cursorWindow: ReturnType<typeof messageKeysetWindow> = null;
       if (before) {
         // Pagination par curseur (pour défilement historique).
         //
@@ -421,12 +424,13 @@ export function registerMessagesListRoute(
 
         if (beforeMessage && cursorOrder !== null) {
           const cursorValue = (beforeMessage as Record<string, unknown>)[cursorOrder.field];
-          whereClause.AND = withKeysetWindow(whereClause, messageKeysetWindow({
+          cursorWindow = messageKeysetWindow({
             field: cursorOrder.field,
             side: nextPageSide(cursorOrder.direction),
             value: cursorValue instanceof Date ? cursorValue : null,
             id: String(beforeMessage.id)
-          })).AND;
+          });
+          whereClause.AND = withKeysetWindow(whereClause, cursorWindow).AND;
         }
       }
 
@@ -465,11 +469,14 @@ export function registerMessagesListRoute(
       // qu'on n'a pas le droit de lire.
       const searchTerm = vue.searchTerm;
       const searchMode = searchTerm !== undefined;
+      // #14367 — le dernier message ouvert quand la recherche s'arrête avant la fin : la page suivante reprend là.
+      let stoppedReadingAt: string | null = null;
       if (searchTerm !== undefined) {
-        const found = await resolveSearchMessageIds(prisma, { conversationId, base: whereClause, hiding: personalHiding, term: searchTerm, wanted: offset + limit + 1 });
+        const { ids: found, stoppedAt } = await resolveSearchMessageIds(prisma, { conversationId, base: whereClause, hiding: personalHiding, term: searchTerm, wanted: offset + limit + 1, mayGoLong: longScanAllowance(fastify, userId) });
         // Seule la page part vers la base : une liste `in` coûte comme son carré. `after` sert les plus anciens.
         const first = before ? 0 : offset;
         whereClause.id = idAmong(afterMode ? found.slice(-(limit + 1)) : found.slice(first, first + limit + 1));
+        if (stoppedAt && found.length <= first + limit) stoppedReadingAt = stoppedAt.id;
       }
 
       const messageSelect: Prisma.MessageSelect = buildMessageListSelect({ includeTranslations, includeReplies });
@@ -483,9 +490,24 @@ export function registerMessagesListRoute(
       const uncounted = cursorRead || totalStr === 'false';
 
       t0 = performance.now();
+      // #14367 — l'index des médias, quand sa demande porte sur le texte, compte aussi les messages chiffrés au repos.
+      let openedMediaCount = 0;
+      if (vue.ouverture) {
+        const scope = withKeysetWindow(
+          { conversationId, deletedAt: null, ...(whereClause.createdAt ? { createdAt: whereClause.createdAt } : {}) }, cursorWindow
+        );
+        const { ids: opened, stoppedAt } = await mediaAtRest(prisma, {
+          conversationId, scope, hiding: personalHiding, predicate: vue.predicate, ouverture: vue.ouverture, mayGoLong: longScanAllowance(fastify, userId),
+          ...(uncounted && !afterMode ? { wanted: limit + offset + 1 } : {})
+        });
+        openedMediaCount = opened.length;
+        if (stoppedAt && opened.length <= limit + offset) stoppedReadingAt = stoppedAt.id;
+        const page = afterMode ? opened.slice(-(limit + 1)) : opened.slice(0, limit + offset + 1);
+        if (opened.length > 0 || stoppedAt) whereClause = { AND: [scope, withMediaAtRest(vue.predicate, page, stoppedAt)] };
+      }
       const personalWhereClause = applyPersonalHistoryHiding(whereClause, personalHiding);
 
-      const [totalCount, rawMessages, userPrefs] = await Promise.all([
+      const [readInClear, rawMessages, userPrefs] = await Promise.all([
         // 1. Compter le total des messages (pour pagination)
         uncounted
           ? Promise.resolve(0)
@@ -544,6 +566,7 @@ export function registerMessagesListRoute(
             })
           : Promise.resolve(null)
       ]);
+      const totalCount = readInClear + openedMediaCount;
       timings.mainQuery = performance.now() - t0;
 
       // Le `select` de cette route est composé DYNAMIQUEMENT
@@ -813,6 +836,9 @@ export function registerMessagesListRoute(
         // déplacer.
         cursorHasMore = offset + messages.length < totalCount;
       }
+      const pageIsFull = rawWindow.rawRowCount >= (uncounted ? limit + 1 : limit);
+      const resumeAt = pageIsFull ? null : stoppedReadingAt;
+      if (stoppedReadingAt) cursorHasMore = true;
       // `nextCursor` is a message id the client passes back as `before` — a
       // BACKWARD cursor. A forward-watermark page is ASCENDING, so its last row
       // is the NEWEST one: handing it over under that contract pointed the
@@ -826,7 +852,7 @@ export function registerMessagesListRoute(
       const cursorPaginationMeta = {
         limit,
         hasMore: cursorHasMore,
-        nextCursor: afterMode ? null : (isProbedRead ? rawWindow.windowLastId : lastMessageId)
+        nextCursor: afterMode ? null : (resumeAt ?? (isProbedRead ? rawWindow.windowLastId : lastMessageId))
       };
 
       // Format optimisé: data directement = Message[], meta pour userLanguage
@@ -865,7 +891,7 @@ export function registerMessagesListRoute(
       if (!cursorRead) {
         responsePayload.pagination = uncounted
           ? { offset, limit, hasMore: cursorHasMore }
-          : buildPaginationMeta(totalCount, offset, limit, messages.length);
+          : { ...buildPaginationMeta(totalCount, offset, limit, messages.length), ...(stoppedReadingAt ? { hasMore: true } : {}) };
       }
 
       // Mode `around` — « y a-t-il encore ? » lit UNE ligne de chaque côté, jamais un décompte du fil (#26651).

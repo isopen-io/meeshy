@@ -18,8 +18,11 @@ internal sealed interface StoryReactionRecovery {
     /** La réaction a tenu (posée, ou en file pour le retour du réseau). */
     data object Keep : StoryReactionRecovery
 
-    /** Restaurer l'état d'avant le tap sur la story d'origine, puis dire [messageRes]. */
-    data class Rollback(@StringRes val messageRes: Int) : StoryReactionRecovery
+    /**
+     * Restaurer l'état d'avant le tap sur la story d'origine, puis dire [messageRes] ; `null` pour la limite du jour, que la
+     * bannière commune de l'app dit déjà avec l'heure du retour (#26885).
+     */
+    data class Rollback(@StringRes val messageRes: Int?) : StoryReactionRecovery
 
     companion object {
         fun decide(delivery: StoryReactionDelivery): StoryReactionRecovery = when (delivery) {
@@ -27,7 +30,8 @@ internal sealed interface StoryReactionRecovery {
             is StoryReactionDelivery.Refused -> Rollback(messageFor(delivery))
         }
 
-        private fun messageFor(refusal: StoryReactionDelivery.Refused): Int = when {
+        private fun messageFor(refusal: StoryReactionDelivery.Refused): Int? = when {
+            refusal.dailyLimit -> null
             refusal.limitReached -> R.string.story_reaction_limit_reached
             refusal.httpStatus in UNAVAILABLE_STATUSES -> R.string.story_reaction_unavailable
             else -> R.string.story_reaction_failed

@@ -13,6 +13,7 @@ import { getCacheStore } from '../../services/CacheStore';
 import { searchMessagesForReader } from '../../services/search/globalMessageSearch';
 import { searchPostsForViewer } from '../../services/search/globalPostSearch';
 import { wireReaderFromRequest } from '../../services/posts/storyEffectsV3';
+import { longScanAllowance } from '../../utils/at-rest-search-allowance';
 import { RECIPIENT_LANG_SELECT, recipientLanguages } from '../../utils/recipient-language';
 import { sendBadRequest, sendInternalError, sendSuccess, sendUnauthorized } from '../../utils/response';
 import { enhancedLogger } from '../../utils/logger-enhanced';
@@ -110,6 +111,7 @@ export function registerGlobalMessageSearchRoute(fastify: FastifyInstance, prism
         limit: parsed.data.limit,
         cursor: parsed.data.cursor,
         protectionCaps: declaresProtectionCaps(request),
+        mayGoLong: longScanAllowance(fastify, viewerId),
       });
       return sendSuccess(reply, page.data, { pagination: page.pagination });
     } catch (error) {

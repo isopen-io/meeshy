@@ -54,6 +54,7 @@ import me.meeshy.sdk.story.InMemoryStoryViewedLedger
 import me.meeshy.sdk.story.StoryDirectRepostOutcome
 import me.meeshy.sdk.story.StoryReactionDelivery
 import me.meeshy.sdk.story.StoryReactionPublisher
+import me.meeshy.sdk.story.StoryReactionRefusals
 import me.meeshy.sdk.story.StoryRepository
 import me.meeshy.sdk.story.StoryRepostPublisher
 import me.meeshy.sdk.story.StorySlideImpressions
@@ -86,6 +87,7 @@ class StoryViewerViewModel @Inject constructor(
     private val commentSettings: PostCommentSettingsRepository? = null,
     translations: SocialTranslations? = null,
     private val screenWidth: StoryScreenWidth = StoryScreenWidth.Unknown,
+    private val reactionRefusals: StoryReactionRefusals = StoryReactionRefusals(),
 ) : ViewModel() {
 
     private val userId: String = savedStateHandle.get<String>(USER_ID_ARG).orEmpty()
@@ -194,12 +196,20 @@ class StoryViewerViewModel @Inject constructor(
     init {
         load()
         observeReactionDeltas()
+        observeReactionRefusals()
         observeTranslationUpdates()
         observeTranslationChoice()
         observeStoryDeletions()
         observeStoryUpdates()
         observeGameMoment()
         bookmarks.follow(socialSocket.postBookmarked)
+    }
+
+    /** Une réaction posée hors ligne, refusée au retour du réseau (#26885) : éteinte et dite comme un refus reçu au toucher. */
+    private fun observeReactionRefusals() {
+        viewModelScope.launch {
+            reactionRefusals.events.collect { settle(it.storyId, it.emoji, it.refusal) }
+        }
     }
 
     private fun observeGameMoment() {
@@ -611,11 +621,16 @@ class StoryViewerViewModel @Inject constructor(
             } catch (_: Exception) {
                 StoryReactionDelivery.Refused(httpStatus = null, limitReached = false)
             }
-            val recovery = StoryReactionRecovery.decide(delivery) as? StoryReactionRecovery.Rollback ?: return@launch
-            if (reactionStates.withdraw(slideId, emoji)) emit()
-            if (playback.currentSlide?.id == slideId) {
-                toastChannel.trySend(FeedbackToastRequest(recovery.messageRes, FeedbackKind.Error))
-            }
+            settle(slideId, emoji, delivery)
+        }
+    }
+
+    /** Un refus reprend CE toucher sur SA story, et se dit si elle est encore à l'écran ; tout le reste garde l'emoji allumé. */
+    private fun settle(storyId: String, emoji: String, delivery: StoryReactionDelivery) {
+        val recovery = StoryReactionRecovery.decide(delivery) as? StoryReactionRecovery.Rollback ?: return
+        if (reactionStates.withdraw(storyId, emoji)) emit()
+        if (recovery.messageRes != null && playback.currentSlide?.id == storyId) {
+            toastChannel.trySend(FeedbackToastRequest(recovery.messageRes, FeedbackKind.Error))
         }
     }
 

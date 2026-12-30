@@ -62,7 +62,7 @@ describeWithMongod('la recherche dans les traductions', () => {
   const search = async (conversationId: string, term: string, more: { readonly base?: Record<string, unknown>; readonly hiding?: PersonalHistoryHiding; readonly wanted?: number } = {}) =>
     (await resolveSearchMessageIds(prisma, {
       conversationId, base: { conversationId, deletedAt: null, ...more.base }, hiding: more.hiding ?? NO_PERSONAL_HIDING, term, wanted: more.wanted ?? 21,
-    })).map(rank);
+    })).ids.map(rank);
   const fr = (text: string) => ({ translations: { fr: { text } } });
 
   it('trouve le mot où qu’il soit dans le fil, le plus récent d’abord', async () => {
