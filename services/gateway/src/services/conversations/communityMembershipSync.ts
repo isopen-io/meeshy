@@ -5,6 +5,7 @@ import { ADDABLE_ACCOUNT_WHERE } from '../relations/usableAccount';
 import { closePendingJoinRequests } from '../community-join-request-lifecycle';
 import { memberReturn } from '../community-activity-pair';
 import { createMemberRows } from '../community-member-entry';
+import { activeMembers, departedMembers } from '../community-activity-reads';
 
 export type CommunityMembershipSyncPrisma = Pick<PrismaClient, 'communityMember' | 'user'>;
 
@@ -162,7 +163,7 @@ export async function applyCommunityAdmission(
     const batch = admission.reactivations.filter((r) => r.role === role);
     if (batch.length === 0) continue;
     const { count } = await prisma.communityMember.updateMany({
-      where: { id: { in: batch.map((r) => r.id) }, isActive: false },
+      where: { id: { in: batch.map((r) => r.id) }, ...departedMembers },
       data: { ...memberReturn(), role },
     });
     if (count === batch.length) reactivated.push(...batch.map(({ userId, via }) => ({ userId, role, via })));
@@ -205,7 +206,7 @@ export async function loadSalonCommunity(
   if (!salon.communityId) return null;
   const community = await prisma.community.findFirst({
     where: { id: salon.communityId },
-    select: { createdBy: true, isPrivate: true, isActive: true, members: { where: { userId: salon.actorId, isActive: true }, select: { role: true }, take: 1 } },
+    select: { createdBy: true, isPrivate: true, isActive: true, members: { where: { userId: salon.actorId, ...activeMembers }, select: { role: true }, take: 1 } },
   });
   if (!community) return null;
   if (!community.isPrivate && community.isActive) return null;

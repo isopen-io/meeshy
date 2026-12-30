@@ -81,6 +81,7 @@ import {
   broadcastConversationUpdated,
   type ConversationMetadataBody,
 } from '../../services/conversations/conversation-metadata-update';
+import { openCommunities } from '../../services/community-activity-reads';
 
 const logger = enhancedLogger.child({ module: 'conversations/core' });
 
@@ -157,7 +158,7 @@ export function registerCreateConversationRoute(
       // #8876 — une communauté désactivée n'accueille plus aucun geste (404).
       const hostCommunity = communityId
         ? await prisma.community.findFirst({
-            where: { id: communityId, isActive: true },
+            where: { id: communityId, ...openCommunities },
             select: { createdBy: true, isPrivate: true, members: { where: activeMembershipOf(userId), select: { userId: true, role: true }, take: 1 } }
           })
         : null;

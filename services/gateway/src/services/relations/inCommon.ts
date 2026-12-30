@@ -21,6 +21,7 @@ import { accordsDonnesParmi, accordsEntre, amisAcceptes, amisAcceptesParmi, plus
 import { loadPrivacyPreferencesCached } from '../preferences/privacy-cache';
 import { coMembersAmong, peopleOf, type PairAccessDb } from './pairAccess';
 import { ACCOUNT_STATE_SELECT, isUsableAccount } from './usableAccount';
+import { activeMembers, openCommunities } from '../community-activity-reads';
 
 export type InCommonDb = PrismaClient;
 
@@ -91,19 +92,19 @@ export async function commonCommunities(
   params: { readonly viewerId: string; readonly targetId: string; readonly limit: number },
 ): Promise<InCommonList<CommonCommunity>> {
   const own = await prisma.communityMember.findMany({
-    where: { userId: params.viewerId, isActive: true },
+    where: { userId: params.viewerId, ...activeMembers },
     select: { communityId: true },
     take: IN_COMMON_SCAN_LIMIT,
   });
   if (own.length === 0) return { total: 0, items: [] };
   const shared = await prisma.communityMember.findMany({
-    where: { userId: params.targetId, isActive: true, communityId: { in: own.map((m) => m.communityId) } },
+    where: { userId: params.targetId, ...activeMembers, communityId: { in: own.map((m) => m.communityId) } },
     select: { communityId: true },
     take: IN_COMMON_SCAN_LIMIT,
   });
   if (shared.length === 0) return { total: 0, items: [] };
   const rows = await prisma.community.findMany({
-    where: { id: { in: [...new Set(shared.map((m) => m.communityId))] }, isActive: true },
+    where: { id: { in: [...new Set(shared.map((m) => m.communityId))] }, ...openCommunities },
     select: { id: true, identifier: true, name: true, avatar: true, isPrivate: true, deletedAt: true },
     orderBy: { name: 'asc' },
     take: IN_COMMON_SCAN_LIMIT,
@@ -134,7 +135,7 @@ async function activeMemberCounts(prisma: InCommonDb, communityIds: readonly str
   if (communityIds.length === 0) return new Map();
   const groups = await prisma.communityMember.groupBy({
     by: ['communityId'],
-    where: { communityId: { in: [...communityIds] }, isActive: true },
+    where: { communityId: { in: [...communityIds] }, ...activeMembers },
     _count: { _all: true },
   });
   return new Map(groups.map((group) => [group.communityId, group._count._all] as const));

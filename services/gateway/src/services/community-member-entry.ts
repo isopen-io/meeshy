@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto';
 import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import { withRetry } from '../utils/write-conflict-retry';
 import { memberReturn } from './community-activity-pair';
+import { activeMembersFirst, departedMembers } from './community-activity-reads';
 
 export type MemberPair = { readonly communityId: string; readonly userId: string };
 
@@ -51,7 +52,7 @@ const isMemberAlreadyBack = (error: unknown): boolean => errorCode(error) === 'P
 export function readMemberRow(prisma: MemberPrisma, { communityId, userId }: MemberPair): Promise<MemberRow | null> {
   return prisma.communityMember.findFirst({
     where: { communityId, userId },
-    orderBy: [{ isActive: 'desc' }, { id: 'asc' }],
+    orderBy: [activeMembersFirst, { id: 'asc' }],
     include: MEMBER_WITH_USER
   });
 }
@@ -61,7 +62,7 @@ async function reactivate(prisma: MemberPrisma, pair: MemberPair, id: string, en
   try {
     const member = await withRetry(() =>
       prisma.communityMember.update({
-        where: { id, isActive: false },
+        where: { id, ...departedMembers },
         data: { ...entry, ...memberReturn(), joinedAt: new Date() },
         include: MEMBER_WITH_USER
       })

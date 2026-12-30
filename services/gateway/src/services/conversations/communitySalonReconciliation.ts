@@ -1,6 +1,7 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { exitCommunitySalonsOf, type SalonExit, type SalonExitDeps } from './communitySalonExit';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
+import { activeMembers, departedMembers } from '../community-activity-reads';
 
 const logger = enhancedLogger.child({ module: 'CommunitySalonReconciliation' });
 
@@ -22,7 +23,7 @@ async function departedMembersOf(
   let after: string | null = null;
   for (;;) {
     const page: ReadonlyArray<{ id: string; userId: string }> = await prisma.communityMember.findMany({
-      where: { communityId: community.id, isActive: false, ...(after ? { id: { gt: after } } : {}) },
+      where: { communityId: community.id, ...departedMembers, ...(after ? { id: { gt: after } } : {}) },
       select: { id: true, userId: true },
       orderBy: { id: 'asc' },
       take: SALON_RECONCILIATION_PAGE,
@@ -32,7 +33,7 @@ async function departedMembersOf(
       // Aucun index unique ne tient la paire (#16696) : une ligne ACTIVE à côté
       // d'une inactive fait foi, la personne est membre.
       const stillMembers = await prisma.communityMember.findMany({
-        where: { communityId: community.id, isActive: true, userId: { in: candidates } },
+        where: { communityId: community.id, ...activeMembers, userId: { in: candidates } },
         select: { userId: true },
       });
       const members = new Set(stillMembers.map((row) => row.userId));
@@ -72,7 +73,7 @@ async function stillDepartedOf(
   const candidates = userIds.filter((userId) => userId !== community.createdBy);
   if (candidates.length === 0) return new Set();
   const active = await prisma.communityMember.findMany({
-    where: { communityId: community.id, isActive: true, userId: { in: candidates } },
+    where: { communityId: community.id, ...activeMembers, userId: { in: candidates } },
     select: { userId: true },
   });
   const members = new Set(active.map((row) => row.userId));

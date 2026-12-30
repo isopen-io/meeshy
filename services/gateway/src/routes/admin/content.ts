@@ -29,6 +29,7 @@ import {
   type MessageProtectionContext
 } from './media-protection';
 import { withOrphanedSenderRepair } from '../../services/messaging/withOrphanedSenderRepair';
+import { activeMembers, communitiesByActivity } from '../../services/community-activity-reads';
 
 /**
  * Plafond de SCAN de `GET /admin/translations` (#4165).
@@ -565,7 +566,7 @@ export async function registerContentRoutes(fastify: FastifyInstance) {
       }
 
       if (isActive !== undefined) {
-        where.isActive = isActive === 'true';
+        where.AND = [communitiesByActivity(isActive === 'true')];
       }
 
       const direction = order === 'asc' ? 'asc' : 'desc';
@@ -597,7 +598,7 @@ export async function registerContentRoutes(fastify: FastifyInstance) {
               select: {
                 // Les membres ACTIFS seulement : `members` comptait aussi les
                 // départs (#8876).
-                members: { where: { isActive: true } },
+                members: { where: activeMembers },
                 Conversation: true
               }
             }

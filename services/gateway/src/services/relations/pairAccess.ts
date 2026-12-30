@@ -24,6 +24,7 @@ import type { RelationFeature } from '@meeshy/shared/utils/relation-levels';
 import type { RelationLevel } from '@meeshy/shared/types/relation';
 import { getBlockedUserIdsAmong } from '../../utils/blocking';
 import { niveauxParmi } from '../friendship';
+import { activeMembers } from '../community-activity-reads';
 
 export type PairAccessDb = Pick<PrismaClient, 'friendRequest' | 'userRelation' | 'user' | 'communityMember'>;
 
@@ -83,10 +84,10 @@ export async function peopleOf(prisma: PairAccessDb, ids: readonly string[], now
 }
 
 export async function coMembersAmong(prisma: PairAccessDb, subjectId: string, ids: readonly string[]): Promise<ReadonlySet<string>> {
-  const own = await prisma.communityMember.findMany({ where: { userId: subjectId, isActive: true }, select: { communityId: true } });
+  const own = await prisma.communityMember.findMany({ where: { userId: subjectId, ...activeMembers }, select: { communityId: true } });
   if (own.length === 0) return new Set();
   const shared = await prisma.communityMember.findMany({
-    where: { userId: { in: [...ids] }, isActive: true, communityId: { in: own.map((m) => m.communityId) } },
+    where: { userId: { in: [...ids] }, ...activeMembers, communityId: { in: own.map((m) => m.communityId) } },
     select: { userId: true },
   });
   return new Set(shared.map((m) => m.userId));

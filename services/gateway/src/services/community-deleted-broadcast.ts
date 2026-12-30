@@ -30,6 +30,7 @@ import { enhancedLogger } from '../utils/logger-enhanced.js';
 import { deferAfterResponse, type AfterResponse } from '../utils/after-response.js';
 import { broadcastToUser } from '../utils/socket-broadcast';
 import { evictFormerCommunity, rejudgePostRoomsInProcess } from '../socketio/postRoomAccess';
+import { activeMembers, openCommunities } from './community-activity-reads';
 
 const logger = enhancedLogger.child({ module: 'CommunityDeletedBroadcast' });
 
@@ -72,12 +73,12 @@ export async function readCommunityDeletedAudience(
 ): Promise<CommunityDeletedAudience> {
   try {
     const community = await prisma.community.findFirst({
-      where: { id: communityId, isActive: true },
+      where: { id: communityId, ...openCommunities },
       select: { createdBy: true },
     });
     if (!community) return { kind: 'read', audience: [] };
     const members = await prisma.communityMember.findMany({
-      where: { communityId, isActive: true },
+      where: { communityId, ...activeMembers },
       select: { userId: true },
     });
     return { kind: 'read', audience: [...new Set([...members.map((m) => m.userId), community.createdBy])] };

@@ -600,7 +600,8 @@ describe('GET /admin/communities — la liste étendue', () => {
     const prisma = makePrisma();
     const app = await buildApp(prisma);
     await app.inject({ method: 'GET', url: '/communities?isActive=false' });
-    expect(prisma.community.findMany.mock.calls[0][0].where.isActive).toBe(false);
+    expect(prisma.community.findMany.mock.calls[0][0].where).toEqual({ AND: [{ isActive: false }] });
+    expect(prisma.community.count.mock.calls[0][0].where).toEqual({ AND: [{ isActive: false }] });
     await app.close();
   });
 

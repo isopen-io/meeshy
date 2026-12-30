@@ -13,6 +13,7 @@
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { activeMembershipOf } from '../../routes/communities/serialization';
+import { activeMembers, openCommunities } from '../community-activity-reads';
 
 /** Plafond de la face : la fiche montre une rangée, pas l'annuaire. */
 export const OPEN_COMMUNITIES_MAX = 12;
@@ -50,8 +51,8 @@ export async function readOpenCommunities(
   const listed = memberships.filter((id) => !hidden.has(id));
   if (listed.length === 0) return [];
   const rows = await prisma.community.findMany({
-    where: { id: { in: listed }, isPrivate: false, isActive: true },
-    select: { id: true, identifier: true, name: true, avatar: true, deletedAt: true, _count: { select: { members: { where: { isActive: true } } } } },
+    where: { id: { in: listed }, isPrivate: false, ...openCommunities },
+    select: { id: true, identifier: true, name: true, avatar: true, deletedAt: true, _count: { select: { members: { where: activeMembers } } } },
     take: SCAN_LIMIT,
   });
   const open = rows

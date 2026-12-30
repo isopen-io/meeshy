@@ -38,6 +38,7 @@ import { newMemberRefusal } from '../../services/conversations/newMemberAdmissio
 import { givenBackOnFailure, spendCommunitySalonAdmissionUndoable } from '../../services/conversations/communitySalonAdmissionBudget';
 import { communityAdditionTooManySchema, refuseCommunityAddition } from '../../utils/community-addition-budget';
 import { COMMUNITY_CREATION_RATE, COMMUNITY_IDENTIFIER_PROBE_RATE, communityIdentifierRateLimit } from './identifier-rate-limit';
+import { openCommunities } from '../../services/community-activity-reads';
 
 const logger = enhancedLogger.child({ module: 'CommunitiesCoreRoutes' });
 
@@ -202,7 +203,7 @@ export async function registerCoreRoutes(
           { createdBy: userId },
           { id: { in: await activeCommunityIdsOf(fastify.prisma, userId) } }
         ],
-        AND: [{ isActive: true }]
+        AND: [openCommunities]
       };
 
       // Add search filter if provided (search by name or identifier)
@@ -297,8 +298,8 @@ export async function registerCoreRoutes(
 
       // #8876 — une communauté désactivée n'existe plus pour un lecteur public.
       const community =
-        (await fastify.prisma.community.findFirst({ where: { id, isActive: true }, include })) ??
-        (await fastify.prisma.community.findFirst({ where: { identifier: id, isActive: true }, include }));
+        (await fastify.prisma.community.findFirst({ where: { id, ...openCommunities }, include })) ??
+        (await fastify.prisma.community.findFirst({ where: { identifier: id, ...openCommunities }, include }));
 
       if (!community) {
         return sendNotFound(reply, 'Community not found');
@@ -566,7 +567,7 @@ export async function registerCoreRoutes(
       // Verifier l'acces a la communaute
       // #8876 — communauté désactivée par l'administration : 404, comme pour les lecteurs publics.
 const community = await fastify.prisma.community.findFirst({
-        where: { id, isActive: true },
+        where: { id, ...openCommunities },
         select: {
           createdBy: true,
           isPrivate: true,
@@ -733,7 +734,7 @@ const community = await fastify.prisma.community.findFirst({
       // Verify community exists and user is admin/creator
       // #8876 — communauté désactivée par l'administration : 404, comme pour les lecteurs publics.
 const community = await fastify.prisma.community.findFirst({
-        where: { id, isActive: true },
+        where: { id, ...openCommunities },
         select: {
           id: true,
           createdBy: true,

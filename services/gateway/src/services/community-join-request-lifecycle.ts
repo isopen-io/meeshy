@@ -22,6 +22,7 @@
 
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { enhancedLogger } from '../utils/logger-enhanced.js';
+import { activeMembers } from './community-activity-reads';
 
 const logger = enhancedLogger.child({ module: 'CommunityJoinRequestLifecycle' });
 
@@ -241,7 +242,7 @@ export async function reopenOrphanedAcceptances(
     });
     // Entrée par une autre porte PENDANT la réparation : la demande rouverte se reclôt.
     const enteredMeanwhile = await prisma.communityMember.findMany({
-      where: { communityId, userId: { in: perPerson.map((a) => a.userId) }, isActive: true },
+      where: { communityId, userId: { in: perPerson.map((a) => a.userId) }, ...activeMembers },
       select: { userId: true },
     });
     const entered = new Set(enteredMeanwhile.map((m) => m.userId));

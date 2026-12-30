@@ -44,6 +44,7 @@ import { announceCommunityLinkEntry } from './community-link-entry-announce';
 import { evictFormerCommunityMember, rejudgePostRoomsInProcess } from '../socketio/postRoomAccess';
 import { linkActivityRelayOf } from '../socketio/linkActivityEvents';
 import { emitServerEvent, type ServerEmitTarget } from '../socketio/serverEmit';
+import { activeMembers, openCommunities } from './community-activity-reads';
 
 const logger = enhancedLogger.child({ module: 'CommunityMemberBroadcast' });
 
@@ -152,13 +153,13 @@ async function broadcastWithinCommunity(
   changes: readonly CommunityMemberChange[],
 ): Promise<number> {
   const community = await deps.prisma.community.findFirst({
-    where: { id: communityId, isActive: true },
+    where: { id: communityId, ...openCommunities },
     select: { id: true, createdBy: true },
   });
   if (!community) return 0;
 
   const members = await deps.prisma.communityMember.findMany({
-    where: { communityId, isActive: true },
+    where: { communityId, ...activeMembers },
     select: { userId: true, role: true },
   });
 

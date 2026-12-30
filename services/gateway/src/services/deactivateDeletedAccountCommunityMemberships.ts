@@ -2,6 +2,7 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { enhancedLogger } from '../utils/logger-enhanced';
 import type { CommunityMemberAnnounce } from './community-member-broadcast';
 import { memberDeparture } from './community-activity-pair';
+import { activeMembers } from './community-activity-reads';
 
 const log = enhancedLogger.child({ module: 'deactivateDeletedAccountCommunityMemberships' });
 
@@ -43,12 +44,12 @@ export async function deactivateCommunityMembershipsOfDeletedAccount(
   announce: CommunityMemberAnnounce,
 ): Promise<{ deactivated: number }> {
   const memberships = await prisma.communityMember.findMany({
-    where: { userId, isActive: true },
+    where: { userId, ...activeMembers },
     select: { communityId: true },
   });
 
   const { count } = await prisma.communityMember.updateMany({
-    where: { userId, isActive: true },
+    where: { userId, ...activeMembers },
     data: memberDeparture(new Date()),
   });
 

@@ -1,6 +1,7 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { isValidObjectId } from '@meeshy/shared/utils/object-id';
 import type { CacheStore } from '../CacheStore';
+import { activeMembers, openCommunities } from '../community-activity-reads';
 
 const COMMUNITY_COMEMBERS_CACHE_TTL = 300; // 5 min — miroir des listes amis/contacts
 const COMMUNITY_ROWS_PER_MEMBER = 4;
@@ -31,7 +32,7 @@ export async function getCommunityCoMemberIds(
   }
   try {
     const memberships = await prisma.communityMember.findMany({
-      where: { userId, isActive: true },
+      where: { userId, ...activeMembers },
       select: { communityId: true },
     });
     const communityIds = memberships.map((m) => m.communityId);
@@ -40,7 +41,7 @@ export async function getCommunityCoMemberIds(
       return [];
     }
     const coMembers = await prisma.communityMember.findMany({
-      where: { communityId: { in: communityIds }, userId: { not: userId }, isActive: true },
+      where: { communityId: { in: communityIds }, userId: { not: userId }, ...activeMembers },
       select: { userId: true },
     });
     const result = [...new Set(coMembers.map((m) => m.userId))];
@@ -64,7 +65,7 @@ export async function getCommunityCoMemberIdsBounded(
 ): Promise<string[]> {
   try {
     const memberships = await prisma.communityMember.findMany({
-      where: { userId, isActive: true },
+      where: { userId, ...activeMembers },
       select: { communityId: true },
     });
     if (memberships.length === 0) return [];
@@ -72,7 +73,7 @@ export async function getCommunityCoMemberIdsBounded(
     // ce qui rendrait `take` inopérant. Une marge de lignes (un membre peut être
     // co-membre par plusieurs communautés), puis dédoublonnage et borne.
     const coMembers = await prisma.communityMember.findMany({
-      where: { communityId: { in: memberships.map((m) => m.communityId) }, userId: { not: userId }, isActive: true },
+      where: { communityId: { in: memberships.map((m) => m.communityId) }, userId: { not: userId }, ...activeMembers },
       select: { userId: true },
       take: limit * COMMUNITY_ROWS_PER_MEMBER,
     });
@@ -99,12 +100,12 @@ export async function filterCommunityCoMembersAmong(
   if (others.length === 0) return new Set();
   try {
     const memberships = await prisma.communityMember.findMany({
-      where: { userId, isActive: true },
+      where: { userId, ...activeMembers },
       select: { communityId: true },
     });
     if (memberships.length === 0) return new Set();
     const coMembers = await prisma.communityMember.findMany({
-      where: { communityId: { in: memberships.map((m) => m.communityId) }, userId: { in: others }, isActive: true },
+      where: { communityId: { in: memberships.map((m) => m.communityId) }, userId: { in: others }, ...activeMembers },
       select: { userId: true },
     });
     return new Set(coMembers.map((m) => m.userId));
@@ -125,12 +126,12 @@ export async function doUsersShareCommunity(
 ): Promise<boolean> {
   try {
     const aMemberships = await prisma.communityMember.findMany({
-      where: { userId: a, isActive: true },
+      where: { userId: a, ...activeMembers },
       select: { communityId: true },
     });
     if (aMemberships.length === 0) return false;
     const shared = await prisma.communityMember.findFirst({
-      where: { userId: b, isActive: true, communityId: { in: aMemberships.map((m) => m.communityId) } },
+      where: { userId: b, ...activeMembers, communityId: { in: aMemberships.map((m) => m.communityId) } },
       select: { id: true },
     });
     return shared !== null;
@@ -150,7 +151,7 @@ export async function isActiveCommunityMember(
 ): Promise<boolean> {
   try {
     const membership = await prisma.communityMember.findFirst({
-      where: { userId, communityId, isActive: true },
+      where: { userId, communityId, ...activeMembers },
       select: { id: true },
     });
     return membership !== null;
@@ -172,11 +173,11 @@ export async function getReadableCommunityIds(prisma: CommunityReadPrisma, userI
   try {
     const [memberships, created] = await Promise.all([
       prisma.communityMember.findMany({
-        where: { userId, isActive: true, community: { isActive: true } },
+        where: { userId, ...activeMembers, community: openCommunities },
         select: { communityId: true },
       }),
       prisma.community.findMany({
-        where: { createdBy: userId, isActive: true },
+        where: { createdBy: userId, ...openCommunities },
         select: { id: true },
       }),
     ]);
@@ -198,13 +199,13 @@ export async function isCommunityReadableBy(
   if (!isValidObjectId(communityId)) return false;
   try {
     const community = await prisma.community.findFirst({
-      where: { id: communityId, isActive: true },
+      where: { id: communityId, ...openCommunities },
       select: { createdBy: true },
     });
     if (community === null) return false;
     if (community.createdBy === userId) return true;
     const membership = await prisma.communityMember.findFirst({
-      where: { userId, communityId, isActive: true },
+      where: { userId, communityId, ...activeMembers },
       select: { id: true },
     });
     return membership !== null;
@@ -234,12 +235,12 @@ export async function filterCommunityPostReadersAmong(
   if (others.length === 0 || !isValidObjectId(communityId)) return new Set();
   try {
     const community = await prisma.community.findFirst({
-      where: { id: communityId, isActive: true },
+      where: { id: communityId, ...openCommunities },
       select: { createdBy: true },
     });
     if (community === null) return new Set();
     const members = await prisma.communityMember.findMany({
-      where: { communityId, userId: { in: others }, isActive: true },
+      where: { communityId, userId: { in: others }, ...activeMembers },
       select: { userId: true },
     });
     const creator = others.includes(community.createdBy) ? [community.createdBy] : [];
@@ -266,12 +267,12 @@ export async function communityPostAudienceIds(
   if (!isValidObjectId(communityId)) return [];
   try {
     const community = await prisma.community.findFirst({
-      where: { id: communityId, isActive: true },
+      where: { id: communityId, ...openCommunities },
       select: { createdBy: true },
     });
     if (community === null) return [];
     const members = await prisma.communityMember.findMany({
-      where: { communityId, userId: { not: authorId }, isActive: true },
+      where: { communityId, userId: { not: authorId }, ...activeMembers },
       select: { userId: true },
       take: COMMUNITY_AUDIENCE_LIMIT,
     });

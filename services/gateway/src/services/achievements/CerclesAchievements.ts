@@ -31,6 +31,7 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { CERCLES_FAMILIES, familyId } from '@meeshy/shared/types/achievement-families';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { graveEtAnnonce, type AchievementOrigin } from './AchievementAnnounce';
+import { activeMembers } from '../community-activity-reads';
 
 const log = enhancedLogger.child({ module: 'CerclesAchievements' });
 
@@ -126,7 +127,7 @@ export class CerclesAchievements {
   }
 
   private async tailleCommunaute(communityId: string): Promise<number> {
-    return this.prisma.communityMember.count({ where: { communityId, isActive: true } });
+    return this.prisma.communityMember.count({ where: { communityId, ...activeMembers } });
   }
 
   /**
