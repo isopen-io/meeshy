@@ -12,6 +12,7 @@
  */
 
 import { describe, it, expect } from '@jest/globals';
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import vm from 'node:vm';
@@ -344,7 +345,7 @@ const modelBlock = (model: string) => {
 };
 
 describe('2026-12-30-community-member-unique-pair.mongodb.js', () => {
-  it('deux lignes ACTIVES : la plus ancienne garde son rang et ses champs, l’autre est supprimée', () => {
+  it('deux lignes ACTIVES : la plus haute garde son rang et ses champs, l’autre est supprimée', () => {
     const database = fakeDatabase([
       doc('a-old', 'comm-1', 'user-secret-1', '2026-01-01T00:00:00Z', true, 'admin', { joinedVia: 'self' }),
       doc('b-new', 'comm-1', 'user-secret-1', '2026-02-01T00:00:00Z', true, 'member', { joinedVia: 'invited' }),
@@ -365,17 +366,51 @@ describe('2026-12-30-community-member-unique-pair.mongodb.js', () => {
     expect(database.journal.indexOf('aggregate CommunityMember')).toBeLessThan(database.journal.findIndex((entry) => entry.startsWith('delete')));
   });
 
-  it('deux lignes ACTIVES au même joinedAt : le plus petit _id départage', () => {
+  it('deux lignes ACTIVES de rangs différents : la plus HAUTE est gardée, même plus récente, et le rapport le dit', () => {
     const database = fakeDatabase([
-      doc('b-later-id', 'comm-1', 'user-1', '2026-01-01T00:00:00Z', true, 'member'),
-      doc('a-earlier-id', 'comm-1', 'user-1', '2026-01-01T00:00:00Z', true, 'moderator'),
+      doc('a-old', 'comm-1', 'user-1', '2026-01-01T00:00:00Z', true, 'member'),
+      doc('b-new', 'comm-1', 'user-1', '2026-02-01T00:00:00Z', true, 'admin'),
+    ]);
+
+    const { quits, text } = run(database, { APPLY: '1' });
+
+    expect(quits).toEqual([]);
+    expect(pairDocs(database, 'comm-1', 'user-1').map(({ _id, role }) => [_id, role])).toEqual([['b-new', 'admin']]);
+    expect(text).toContain('Rangs différents entre lignes actives, le plus haut est gardé (1)');
+    expect(text).toContain('  = b-new : admin');
+  });
+
+  it('à rang égal, l’active la plus ancienne ; au même joinedAt, le plus petit _id', () => {
+    const database = fakeDatabase([
+      doc('b-new', 'comm-1', 'user-1', '2026-02-01T00:00:00Z', true, 'moderator'),
+      doc('a-old', 'comm-1', 'user-1', '2026-01-01T00:00:00Z', true, 'moderator'),
+      doc('d-later-id', 'comm-1', 'user-2', '2026-01-01T00:00:00Z', true),
+      doc('c-earlier-id', 'comm-1', 'user-2', '2026-01-01T00:00:00Z', true),
     ]);
 
     run(database, { APPLY: '1' });
 
-    expect(pairDocs(database, 'comm-1', 'user-1').map((document) => document._id)).toEqual(['a-earlier-id']);
-    expect(pairDocs(database, 'comm-1', 'user-1')[0]?.role).toBe('moderator');
+    expect(database.documents.map(({ _id }) => _id)).toEqual(['a-old', 'c-earlier-id']);
   });
+
+  it.each([['un rang inconnu', 'owner'], ['un rang absent', undefined]])(
+    '%s à côté d’un autre rang : le script ne tranche pas, il sort en 2 AVANT toute écriture, même sur les autres paires',
+    (_case, role) => {
+      const database = fakeDatabase([
+        doc('a-first', 'comm-0', 'user-0', '2026-01-01T00:00:00Z', true),
+        doc('b-first', 'comm-0', 'user-0', '2026-02-01T00:00:00Z', true),
+        doc('a-old', 'comm-1', 'user-1', '2026-01-01T00:00:00Z', true, 'admin'),
+        { ...doc('b-new', 'comm-1', 'user-1', '2026-02-01T00:00:00Z', true), role: role as string },
+      ]);
+
+      const { quits, text } = run(database, { APPLY: '1' });
+
+      expect(quits).toEqual([2]);
+      expect(writes(database)).toEqual([]);
+      expect(text).toContain('à trancher à la main');
+      expect(text).toContain('b-new');
+    },
+  );
 
   it('une ligne ACTIVE plus récente qu’une inactive plus ancienne : l’active garde la ligne', () => {
     const database = fakeDatabase([
@@ -388,16 +423,27 @@ describe('2026-12-30-community-member-unique-pair.mongodb.js', () => {
     expect(pairDocs(database, 'comm-1', 'user-1').map((document) => document._id)).toEqual(['b-new-active']);
   });
 
-  it('AUCUNE ligne active : la plus ancienne garde la ligne', () => {
+  it('AUCUNE ligne active : le départ le plus RÉCENT est gardé, il prouve qu’une demande a déjà servi', () => {
     const database = fakeDatabase([
-      doc('b-new', 'comm-1', 'user-1', '2026-02-01T00:00:00Z', false, 'member'),
-      doc('a-old', 'comm-1', 'user-1', '2026-01-01T00:00:00Z', false, 'moderator'),
+      doc('a-old', 'comm-1', 'user-1', '2026-01-01T00:00:00Z', false, 'moderator', { leftAt: new Date('2026-02-01T00:00:00Z') }),
+      doc('b-new', 'comm-1', 'user-1', '2026-02-10T00:00:00Z', false, 'member', { leftAt: new Date('2026-05-01T00:00:00Z') }),
     ]);
 
     run(database, { APPLY: '1' });
 
-    expect(pairDocs(database, 'comm-1', 'user-1').map((document) => document._id)).toEqual(['a-old']);
-    expect(pairDocs(database, 'comm-1', 'user-1')[0]?.role).toBe('moderator');
+    expect(pairDocs(database, 'comm-1', 'user-1').map((document) => document._id)).toEqual(['b-new']);
+    expect(pairDocs(database, 'comm-1', 'user-1')[0]?.leftAt?.toISOString()).toBe('2026-05-01T00:00:00.000Z');
+  });
+
+  it('un départ SANS date garde la demande close : il passe devant un départ daté', () => {
+    const database = fakeDatabase([
+      doc('a-dated', 'comm-1', 'user-1', '2026-01-01T00:00:00Z', false, 'member', { leftAt: new Date('2026-05-01T00:00:00Z') }),
+      doc('b-undated', 'comm-1', 'user-1', '2026-02-01T00:00:00Z', false, 'member', { leftAt: null }),
+    ]);
+
+    run(database, { APPLY: '1' });
+
+    expect(database.documents.map(({ _id }) => _id)).toEqual(['b-undated']);
   });
 
   it('sans APPLY=1, la mesure ne supprime rien et ne pose pas d’index unique', () => {
@@ -478,17 +524,25 @@ describe('2026-12-30-community-member-unique-pair.mongodb.js', () => {
     expect((database.indexes.get('CommunityMember') ?? []).map((index) => index.name)).toContain(LEGACY_NAME);
   });
 
-  it('une ligne en trop redevenue active pendant le passage n’est pas supprimée : sortie 2, à relancer', () => {
+  it.each([
+    ['une ligne en trop redevenue active', 'b-extra', { isActive: true }],
+    ['une ligne en trop promue', 'b-extra', { role: 'admin' }],
+    ['une ligne en trop au départ redaté', 'b-extra', { leftAt: new Date('2026-06-01T00:00:00Z') }],
+    ['une ligne en trop à l’entrée redatée', 'b-extra', { joinedAt: new Date('2026-06-01T00:00:00Z') }],
+    ['la ligne gardée, partie', 'a-kept', { isActive: false }],
+    ['la ligne gardée, rétrogradée', 'a-kept', { role: 'member' }],
+  ])('%s pendant le passage : rien n’est supprimé, sortie 2, à relancer', (_case, id, change) => {
     const database = fakeDatabase([
-      doc('a-kept', 'comm-1', 'user-1', '2026-01-01T00:00:00Z', true),
-      doc('b-back', 'comm-1', 'user-1', '2026-02-01T00:00:00Z', false),
+      doc('a-kept', 'comm-1', 'user-1', '2026-01-01T00:00:00Z', true, 'moderator'),
+      doc('b-extra', 'comm-1', 'user-1', '2026-02-01T00:00:00Z', false),
     ]);
     const members = database.db.getCollection('CommunityMember');
     const racing = {
       ...members,
-      deleteOne: (filter: Record<string, unknown>) => {
-        members.updateOne({ _id: 'b-back' }, { $set: { isActive: true } });
-        return members.deleteOne(filter);
+      find: (query: Record<string, unknown>) => {
+        const judged = members.find(query).toArray();
+        members.updateOne({ _id: id }, { $set: change });
+        return { toArray: () => judged };
       },
     };
 
@@ -499,14 +553,41 @@ describe('2026-12-30-community-member-unique-pair.mongodb.js', () => {
     expect(uniqueIndex(database)?.unique).toBeUndefined();
   });
 
-  it('signale la paire dont une ligne active supprimée portait un rang supérieur', () => {
-    const seed = [
-      doc('a-old', 'comm-1', 'user-1', '2026-01-01T00:00:00Z', true, 'member'),
-      doc('b-new', 'comm-1', 'user-1', '2026-02-01T00:00:00Z', true, 'admin'),
-    ];
+  it('une base qui ne rend AUCUNE collection est illisible : sortie 2, jamais « 0 doublon »', () => {
+    const { quits, text } = run({ ...fakeDatabase([]), db: { ...fakeDatabase([]).db, getCollectionNames: () => [] } }, {});
 
-    expect(run(fakeDatabase(seed), {}).text).toContain('! gardée : a-old');
-    expect(run(fakeDatabase(seed.map((row) => ({ ...row, role: 'member' }))), {}).text).not.toContain('! gardée');
+    expect(quits).toEqual([2]);
+    expect(text).toContain('ILLISIBLE');
+    expect(text).not.toContain('Paires en double');
+  });
+
+  it('une lecture refusée est dite, et sort en 2', () => {
+    const database = fakeDatabase([]);
+    const refused = { ...database.db, getCollectionNames: () => { throw new Error('command listCollections requires authentication'); } };
+
+    const { quits, text } = run({ ...database, db: refused }, { APPLY: '1' });
+
+    expect(quits).toEqual([2]);
+    expect(text).toContain('requires authentication');
+    expect(text).not.toContain('Paires en double');
+  });
+
+  const mongosh = spawnSync('mongosh', ['--version']).status === 0;
+  (mongosh ? it : it.skip)('lue en aveugle par le VRAI mongosh, sur l’entrée standard, elle sort en 2', () => {
+    const blind = spawnSync('mongosh', ['--nodb', '--quiet'], { input: readFileSync(SCRIPT, 'utf8'), encoding: 'utf8', timeout: 30_000 });
+
+    expect(blind.status).toBe(2);
+    expect(blind.stdout).toContain('ILLISIBLE');
+    expect(blind.stdout).not.toContain('Paires en double');
+    // Le fichier entier a été lu : aucune instruction n'est tombée en route.
+    expect(blind.stdout).not.toMatch(/Invalid REPL keyword|SyntaxError/);
+  }, 40_000);
+
+  it('l’en-tête donne le lanceur qui ouvre la base, et aucune commande sans accès', () => {
+    const text = readFileSync(SCRIPT, 'utf8');
+
+    expect(text).toContain('infrastructure/scripts/jouer-migration-mongo.sh staging packages/shared/prisma/migrations/2026-12-30-community-member-unique-pair.mongodb.js APPLY=1');
+    expect(text).not.toMatch(/mongosh meeshy/);
   });
 
   it('le journal ne nomme jamais un userId', () => {
