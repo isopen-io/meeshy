@@ -4,7 +4,7 @@ import type { ApiResult } from '@/lib/api/http';
 import { fakeIndexedDb } from '@/lib/share-incoming/idb-double';
 
 import { SEND_QUEUE_DB_NAME } from './device-records';
-import { createSendQueue, idbSendQueueStorage } from './send-queue';
+import { createSendQueue, idbSendQueueStorage, type SendQueueStorage, type StoredSendJob } from './send-queue';
 import { planSend, type SendPayload } from './send-sheet-plan';
 import type { SendSheetPorts } from './send-sheet-run';
 import type { SendChannel } from './send-tabs-channel';
@@ -75,8 +75,20 @@ async function sendingFromTheOther(names: readonly string[]) {
       newClientMessageId: () => `cid-${(ids += 1)}`,
     };
     const scheduled: (() => void)[] = [];
-    const queue = createSendQueue({ activeViewer: () => 'ada', storage: idbSendQueueStorage(idb.factory), portsFor: async () => ports, schedule: (work) => void scheduled.push(work), channel: channel() });
-    return { queue, ports, scheduled };
+    const device = idbSendQueueStorage(idb.factory);
+    const reading: { during: (() => Promise<void>) | null } = { during: null };
+    const storage: SendQueueStorage = {
+      ...device,
+      load: async () => {
+        const rows = await device.load();
+        const { during } = reading;
+        reading.during = null;
+        await during?.();
+        return rows;
+      },
+    };
+    const queue = createSendQueue({ activeViewer: () => 'ada', storage, portsFor: async () => ports, schedule: (work) => void scheduled.push(work), channel: channel() });
+    return { queue, ports, scheduled, reading };
   };
   const keys = () => [...idb.rowsOf(SEND_QUEUE_DB_NAME, 'jobs').keys()].filter((key) => String(key).startsWith('send'));
   const one = tab();
@@ -94,7 +106,10 @@ async function sendingFromTheOther(names: readonly string[]) {
   const there = two.queue.jobs()[0];
   if (upload === undefined || there === undefined) throw new Error('aucun envoi');
   const stateOf = (run: typeof here.run) => run.getState().statuses['conversation:c1']?.state;
-  return { one, two, here, there, stateOf, upload, messages, uploads, playing, keys };
+  const rowBack = (job: StoredSendJob) => idbSendQueueStorage(idb.factory).add(job);
+  const erase = async () => idbSendQueueStorage(idb.factory).remove((await rows()).map(({ id }) => id));
+  const rows = () => idbSendQueueStorage(idb.factory).load();
+  return { rowBack, rows, erase, one, two, here, there, stateOf, upload, messages, uploads, playing, keys };
 }
 
 describe('annuler un fichier pendant que l’autre onglet l’envoie (#26881)', () => {
@@ -149,5 +164,77 @@ describe('annuler un fichier pendant que l’autre onglet l’envoie (#26881)', 
     expect(w.here.run.getState().withdrawn).toEqual([]);
     await w.one.queue.flush();
     expect(w.messages).toHaveLength(1);
+  });
+});
+
+describe('oublier un compte efface ses envois, et rien ne les remet (#26881)', () => {
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 60));
+  /** Le fichier est monté, son message attend l'accusé : l'annulation arrive trop tard. */
+  const tooLate = async () => {
+    const w = await sendingFromTheOther(['a.png']);
+    w.upload.open();
+    await until('le message', () => w.messages.length === 1);
+    return w;
+  };
+
+  for (const { where, tabOf } of [
+    { where: 'dans l’onglet qui annule', tabOf: (w: Awaited<ReturnType<typeof tooLate>>) => w.one },
+    { where: 'dans l’onglet qui envoie', tabOf: (w: Awaited<ReturnType<typeof tooLate>>) => w.two },
+  ]) {
+    test(`déconnexion ${where}, entre l’annulation et le « trop tard »`, async () => {
+      const w = await tooLate();
+      w.here.run.withdraw(0);
+      await tabOf(w).queue.forget('ada');
+      await settled();
+      expect(w.keys()).toEqual([]);
+      expect(w.one.queue.jobs()).toEqual([]);
+      expect(w.two.queue.jobs()).toEqual([]);
+    });
+
+    test(`déconnexion ${where}, pendant la remise en place`, async () => {
+      const w = await tooLate();
+      const forgotten: Promise<void>[] = [];
+      w.two.reading.during = async () => {
+        forgotten.push(tabOf(w).queue.forget('ada'));
+        await settled();
+      };
+      w.here.run.withdraw(0);
+      await until('la remise en place', () => forgotten.length === 1);
+      await Promise.all(forgotten);
+      await settled();
+      expect(w.keys()).toEqual([]);
+      expect(w.one.queue.jobs()).toEqual([]);
+    });
+
+    test(`déconnexion ${where}, une fois la ligne remise`, async () => {
+      const w = await tooLate();
+      w.here.run.withdraw(0);
+      await until('le fichier rendu', () => w.here.run.getState().withdrawn.length === 0);
+      expect(w.keys()).toHaveLength(2);
+      await tabOf(w).queue.forget('ada');
+      await settled();
+      expect(w.keys()).toEqual([]);
+    });
+  }
+
+  test('une ligne absente sans que tout ait été annulé ne se remet pas', async () => {
+    const w = await sendingFromTheOther(['a.png', 'b.png']);
+    w.upload.open();
+    await until('le message', () => w.messages.length === 1);
+    await w.erase();
+    w.here.run.withdraw(0);
+    await settled();
+    expect(w.keys()).toEqual([]);
+  });
+
+  test('l’oubli efface aussi l’envoi que cet onglet avait déjà retiré', async () => {
+    const w = await tooLate();
+    const [job] = await w.rows();
+    if (job === undefined) throw new Error('aucune ligne');
+    await w.two.queue.forget('ada');
+    await settled();
+    await w.rowBack(job);
+    await w.one.queue.forget('ada');
+    expect(w.keys()).toEqual([]);
   });
 });

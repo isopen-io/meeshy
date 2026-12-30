@@ -6,7 +6,7 @@ import { retryLater, type Schedule } from './retry-later';
 import { further, revisionOf, type SendProgress } from './send-further';
 import type { SendPayload, SendPlanEntry } from './send-sheet-plan';
 import { createSendRun, isCancelled, pendingKeysOf, type SendEngine, type SendRun, type SendRunSnapshot, type SendSheetPorts } from './send-sheet-run';
-import { sendTalk, type SendChannel } from './send-tabs-channel';
+import { sendTalk, type SendChannel, type SendWord } from './send-tabs-channel';
 
 /**
  * LA FILE D'ENVOI DURABLE (#10948, planche « partage unique », V6) — un envoi
@@ -202,21 +202,28 @@ export function createSendQueue(params: {
   const tellProgress = (id: string, engine: SendEngine): void =>
     talk.tell({ kind: 'progress', id, progress: { snapshot: engine.snapshot(), revision: stored.get(id)?.revision ?? (stored.has(id) ? 0 : Number.MAX_SAFE_INTEGER) } });
 
+  /** Toujours à nous, et au compte actif : se redemande après chaque attente, un oubli a pu passer. */
+  const stillMine = (queued: LiveSend): boolean => live.get(queued.id) === queued && mine(queued) && queued.owner?.held() !== false;
+
   /** Un fichier annulé ailleurs : sa montée s'arrête ici, les autres continuent. Déjà parti, l'autre onglet l'apprend. */
-  const hearWithdrawn = ({ id, engine }: LiveSend, indexes: readonly number[], written: boolean): void => {
+  const hearWithdrawn = (queued: LiveSend, { indexes, written, all }: Extract<SendWord, { kind: 'withdrawn' }>): void => {
+    const { id, engine } = queued;
     indexes.forEach(engine.withdraw);
     const { arrived } = engine.getState();
     if (!written || !indexes.some((index) => arrived.includes(index))) return;
     if (stored.has(id)) disputed.add(id);
     void write(async () => {
+      /* Seule l'annulation de tous ses fichiers se défait : une ligne absente pour une autre raison le reste. */
+      if (!all) return;
+      const rows = await params.storage.load();
       const job = stored.get(id);
-      /* Tout annuler avait retiré l'envoi de l'appareil : il y revient, il n'est pas fini. */
-      if (job !== undefined && !(await params.storage.load()).some((row) => row.id === id)) await params.storage.add(job);
-    }).then(() => tellProgress(id, engine));
+      if (job !== undefined && stillMine(queued) && !rows.some((row) => row.id === id)) await params.storage.add(job);
+    }).then(() => (stillMine(queued) ? tellProgress(id, engine) : undefined));
   };
 
   /** L'onglet qui envoie avait déjà fait partir ce qu'on croyait annulé : on dit ce qu'il dit. */
-  const hearProgress = async ({ id, engine }: LiveSend, progress: SendProgress): Promise<void> => {
+  const hearProgress = async (queued: LiveSend, progress: SendProgress): Promise<void> => {
+    const { id, engine } = queued;
     const held = stored.get(id);
     const state = engine.getState();
     const playingHere = Object.values(state.statuses).some((status) => status.state === 'sending');
@@ -228,6 +235,7 @@ export function createSendQueue(params: {
       if (held !== undefined) stored.set(id, { ...held, ...progress });
       removed.delete(id);
       await readDevice();
+      if (!stillMine(queued)) return;
       later.arm();
     }
     notify();
@@ -339,9 +347,10 @@ export function createSendQueue(params: {
       retryFailed: () => playAlone(queued, engine.retryFailed),
       withdraw: (index) => {
         if (!engine.withdraw(index)) return false;
-        const { withdrawn } = engine.getState();
-        talk.tell({ kind: 'withdrawn', id: job.id, indexes: withdrawn, written: false });
-        void within(writing, undefined).then(() => talk.tell({ kind: 'withdrawn', id: job.id, indexes: withdrawn, written: true }));
+        const state = engine.getState();
+        const word = { kind: 'withdrawn', id: job.id, indexes: state.withdrawn, all: isCancelled(state) } as const;
+        talk.tell({ ...word, written: false });
+        void within(writing, undefined).then(() => (live.get(job.id) === queued ? talk.tell({ ...word, written: true }) : undefined));
         return true;
       },
     };
@@ -390,10 +399,27 @@ export function createSendQueue(params: {
     armRetry();
   }
 
+  const dropLive = (viewerId: string): void => [...live.values()].filter((queued) => queued.viewerId === viewerId).forEach((queued) => live.delete(queued.id));
+
+  /* L'appareil a le dernier mot sur ce qui s'efface : un envoi retiré d'ici a pu y être remis par un autre onglet. */
+  const erase = async (viewerId: string): Promise<void> => {
+    const ofViewer = (rows: Iterable<StoredSendJob>): readonly string[] => [...rows].filter((row) => row.viewerId === viewerId).map((row) => row.id);
+    dropLive(viewerId);
+    await readDevice();
+    dropLive(viewerId);
+    void remove(ofViewer(stored.values()));
+    notify();
+    await write(async () => params.storage.remove(ofViewer(await params.storage.load())));
+  };
+
   talk.listen((word) => {
+    if (word.kind === 'forgotten') {
+      void erase(word.viewerId);
+      return;
+    }
     const queued = live.get(word.id);
-    if (queued === undefined || !mine(queued) || queued.owner?.held() === false) return;
-    if (word.kind === 'withdrawn') hearWithdrawn(queued, word.indexes, word.written);
+    if (queued === undefined || !stillMine(queued)) return;
+    if (word.kind === 'withdrawn') hearWithdrawn(queued, word);
     else void hearProgress(queued, word.progress);
   });
 
@@ -409,12 +435,9 @@ export function createSendQueue(params: {
     },
     resume: flush,
     flush,
-    forget: async (viewerId) => {
-      await readDevice();
-      [...live.values()].filter((queued) => queued.viewerId === viewerId).forEach((queued) => live.delete(queued.id));
-      const erased = remove([...stored.values()].filter((row) => row.viewerId === viewerId).map((row) => row.id));
-      notify();
-      await erased;
+    forget: (viewerId) => {
+      talk.tell({ kind: 'forgotten', viewerId });
+      return erase(viewerId);
     },
     jobs: activeJobs,
     unattended: () => activeJobs().filter((queued) => queued.id !== attended && isUnderway(queued)),

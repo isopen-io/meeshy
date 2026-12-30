@@ -8,14 +8,20 @@ export type SendChannel = {
 
 /** Ce que deux onglets se disent d'un envoi (#26881) : des rangs et un avancement, jamais un fichier. */
 export type SendWord =
-  /** Annulés ici. `written` : l'appareil le sait aussi, un onglet qui les a déjà fait partir peut répondre. */
-  | { readonly kind: 'withdrawn'; readonly id: string; readonly indexes: readonly number[]; readonly written: boolean }
+  /**
+   * Annulés ici. `written` : l'appareil le sait aussi, un onglet qui les a déjà fait partir peut répondre. `all` : il
+   * n'en restait aucun, et l'envoi a quitté l'appareil pour cette raison-là.
+   */
+  | { readonly kind: 'withdrawn'; readonly id: string; readonly indexes: readonly number[]; readonly written: boolean; readonly all: boolean }
   /** Trop tard : voici où l'envoi en est vraiment. */
-  | { readonly kind: 'progress'; readonly id: string; readonly progress: SendProgress };
+  | { readonly kind: 'progress'; readonly id: string; readonly progress: SendProgress }
+  /** Ce compte quitte l'appareil : aucun onglet n'y remet ses envois. */
+  | { readonly kind: 'forgotten'; readonly viewerId: string };
 
 const isWord = (data: unknown): data is SendWord => {
   if (typeof data !== 'object' || data === null) return false;
-  const { kind, id, indexes, progress } = data as Record<string, unknown>;
+  const { kind, id, indexes, progress, viewerId } = data as Record<string, unknown>;
+  if (kind === 'forgotten') return typeof viewerId === 'string';
   if (typeof id !== 'string') return false;
   return kind === 'withdrawn' ? Array.isArray(indexes) : kind === 'progress' && typeof progress === 'object' && progress !== null;
 };
