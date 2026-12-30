@@ -613,7 +613,8 @@ await checkProtectionStates({ browser, BASE, expect });
     await leakPage.waitForSelector('[data-message]');
 
     const rowFor = (id) => leakPage.locator(`[data-row]:has([data-message="${id}"])`);
-    const leakMenuList = leakPage.locator('.message-menu-list');
+    /* Le menu VIVANT : la copie qui s'efface après une fermeture (#18324) garde ses classes, pas ses rôles. */
+    const leakMenuList = leakPage.locator('.message-menu-list:has([role="menuitem"])');
 
     // L'ancrage d'ouverture peut encore être en vol (§ doc-comment du premier
     // `waitForRowSettled` de ce fichier) — le clic droit qui suit ouvrirait

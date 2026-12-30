@@ -667,7 +667,7 @@ for (const scheme of ['light', 'dark']) {
         return {
           scrollTop: m.scrollTop,
           max: m.scrollHeight - m.clientHeight,
-          stillThere: document.querySelector('.thread-scroll-to-bottom') !== null,
+          stillThere: document.querySelector('.thread-scroll-to-bottom:not([data-leaving])') !== null,
         };
       });
     })();
