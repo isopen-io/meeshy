@@ -416,7 +416,7 @@ export function RowActions({
   const { open, leaving, setOpen, closeAndFocusButton, activeIndex, setActiveIndex, buttonRef, menuRef, itemRefs, handleKey } = useRovingMenu({
     itemCount: entries.length,
     layer: false,
-    exitMs: mode === 'peek' ? 0 : LAYER_MOTION_MS,
+    exitMs: LAYER_MOTION_MS,
     onScroll: () => setOpen(false),
     onResize: () => setOpen(false),
     onEscape: () => stepBack(),
@@ -776,7 +776,7 @@ export function RowActions({
 
       {(open || leaving) && typeof document !== 'undefined'
         ? createPortal(
-            open && mode === 'peek' && peek !== undefined && peekLayout !== null ? (
+            mode === 'peek' && peek !== undefined && peekLayout !== null ? (
               /**
                * LA GRAPPE EST UNE COUCHE MODALE, VOILE COMPRIS (revue #11211).
                * Le voile vit DANS `menuRef` : l'appui sur lui n'est plus un
@@ -794,6 +794,7 @@ export function RowActions({
                 menuLabel={menuLabel}
                 onKeyDown={onMenuKeyDown}
                 onDismiss={closeAndFocusButton}
+                leaving={leaving}
                 backDismiss={<RowMenuBackDismiss onClose={closeAndFocusButton} />}
                 renderCard={(maxHeight) => (
                   <Suspense fallback={<div aria-hidden className="conversation-peek-card" style={{ height: PEEK_MIN_HEIGHT }} />}>

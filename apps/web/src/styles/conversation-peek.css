@@ -223,12 +223,25 @@
   outline-offset: -2px;
 }
 
+/* LA SORTIE (#18324) : le voile, la carte et le menu fondent ensemble pendant que `useRovingMenu` tient la grappe
+   (`LAYER_MOTION_MS`, posé en `--layer-exit-ms`) ; son retrait est immédiat sous « Réduire les animations ». */
+.conversation-peek-cluster[data-leaving] .conversation-peek-veil,
+.conversation-peek-cluster[data-leaving] .conversation-peek {
+  animation: conversationPeekOut var(--layer-exit-ms) ease-out forwards;
+}
+
 @keyframes conversationPeekIn {
   from {
     opacity: 0;
   }
   to {
     opacity: 1;
+  }
+}
+
+@keyframes conversationPeekOut {
+  to {
+    opacity: 0;
   }
 }
 

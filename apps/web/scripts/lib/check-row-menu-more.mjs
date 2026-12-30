@@ -205,7 +205,8 @@ export async function checkRowMenuMore({ browser, base, check }) {
     `tenir « ${GROUP} » ouvre l'aperçu net (ni transform ni filtre), dans une couche modale qui porte ses actions, à 80 % de la largeur utile et centré, la liste visible de chaque côté (#17274), au-dessus de ses actions, sans ouvrir le fil (${JSON.stringify(peek)})`,
   );
   await page.keyboard.press('Escape');
-  const peekClosed = await page.evaluate((button) => ({ peek: document.querySelector('[data-conversation-peek]') !== null, focus: document.activeElement?.matches(button) === true }), BUTTON);
+  // l'aperçu qui SORT (`data-leaving`, le temps du fondu — #18324) n'est plus ouvert
+  const peekClosed = await page.evaluate((button) => ({ peek: document.querySelector('[data-conversation-peek-cluster]:not([data-leaving])') !== null, focus: document.activeElement?.matches(button) === true }), BUTTON);
   check(!peekClosed.peek && peekClosed.focus, `Échap referme l'aperçu et rend le focus au bouton ⋮ (${JSON.stringify(peekClosed)})`);
 
   // g. le voile qu'on voit autour de la carte se touche pour fermer (#17274)
