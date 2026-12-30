@@ -224,6 +224,7 @@ const pt = {
   'map.publications.kind.STORY': 'Story',
   'map.publications.kind.STATUS': 'Humor',
   'map.publications.failed': 'Não foi possível carregar as publicações próximas.',
+  'map.zone.list.title': 'Áreas de publicações',
   'map.zone.title': 'Nesta área',
   'map.zone.pin.one': '{count} publicação nesta área',
   'map.zone.pin.other': '{count} publicações nesta área',
