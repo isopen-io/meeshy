@@ -51,6 +51,8 @@ export function StarredMoreMenu({ language, onRemoveAll }: { readonly language: 
     >
       <MeeshyGlassButton
         label={label}
+        tone="theme"
+        tint="card"
         glyph={<GlyphSvg glyph={THREAD_MENU_GLYPHS.dotsThree} size={20} />}
         activation={{ expanded: open, popup: 'menu' }}
         onPress={() => {

@@ -130,6 +130,7 @@ export function DiscoverHeader({ language, view = 'friends', title }: { readonly
         <MeeshyGlassButton
           label={translate(language, 'discover.tab.circles')}
           tone="theme"
+          tint="card"
           glyph={<DiscoverGlyph name="circlesThree" size={20} />}
           size={44}
           glyphTint={BRAND}

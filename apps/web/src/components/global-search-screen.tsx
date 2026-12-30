@@ -335,6 +335,8 @@ export default function GlobalSearchScreen({
           label={translate(language, 'common.close')}
           glyph={<Glyph name="x" size={14} />}
           size={36}
+          tone="theme"
+          tint="card"
           onPress={onClose}
           data={{ 'data-global-search-close': '' }}
         />

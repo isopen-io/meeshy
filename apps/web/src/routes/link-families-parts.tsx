@@ -573,6 +573,7 @@ export function DetailActions({ actions }: { readonly actions: readonly DetailAc
             glyph={action.glyph}
             tint={action.tint}
             tone="theme"
+            glassTint="card"
             disabled={action.disabled === true}
             hint={action.hint}
             onPress={action.onClick}

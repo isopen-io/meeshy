@@ -2,7 +2,7 @@ import '@/styles/kit-labeled-action.css';
 import { Children, cloneElement, Fragment, isValidElement, memo, useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactElement, type ReactNode, type RefObject } from 'react';
 
 import { MEESHY_GLASS_BUTTON_LONG_PRESS, MEESHY_GLASS_BUTTON_LONG_PRESS_SHORTCUTS, MeeshyGlassButtonFace, type MeeshyGlassButtonKind } from './meeshy-glass-button';
-import type { MeeshyGlassTone } from './meeshy-glass-recipe';
+import type { MeeshyGlassTint, MeeshyGlassTone } from './meeshy-glass-recipe';
 import {
   MEESHY_LABELED_ACTION_MEASURE,
   meeshyActionGridRecipe,
@@ -49,6 +49,8 @@ export type MeeshyLabeledActionProps = {
   readonly hint?: string | undefined;
   readonly tint?: string | undefined;
   readonly tone?: MeeshyGlassTone | undefined;
+  /** Le fond du disque, tel que `MeeshyGlass` le nomme (`tint` est ici la couleur de l'action) : « carte » le détache d'un hôte au fond de la page. */
+  readonly glassTint?: MeeshyGlassTint | undefined;
   readonly words?: MeeshyLabeledActionWords | undefined;
   readonly menu?: ReactNode;
   readonly menuLabel?: string | undefined;
@@ -158,6 +160,7 @@ export const MeeshyLabeledAction = memo(function MeeshyLabeledAction({
   hint,
   tint,
   tone,
+  glassTint,
   words,
   menu,
   menuLabel,
@@ -267,6 +270,7 @@ export const MeeshyLabeledAction = memo(function MeeshyLabeledAction({
             kind={recipe.kind}
             size={recipe.size}
             tone={tone}
+            tint={glassTint}
             glyphTint={tone === 'theme' ? tint : undefined}
             pressed={isPressed && recipe.isActionable}
             disabled={disabled === true}

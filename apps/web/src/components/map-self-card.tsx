@@ -188,12 +188,13 @@ export const MapSelfCard = memo(function MapSelfCard({
         <MeeshyGlassButton
           size={MAP_DENSITY.chromeButton}
           tone="theme"
+          tint="card"
           label={translateCircles(language, 'map.self.settings')}
           glyph={<GlyphSvg glyph={FLOATING_GLYPHS.gear} size={MAP_DENSITY.chromeGlyph} />}
           onPress={onSettings}
           data={{ 'data-map-self-settings': '' }}
         />
-        <MeeshyGlassButton size={MAP_DENSITY.chromeButton} tone="theme" label={translate(language, 'common.close')} glyph={<Glyph name="x" size={MAP_DENSITY.chromeGlyph} />} onPress={onClose} />
+        <MeeshyGlassButton size={MAP_DENSITY.chromeButton} tone="theme" tint="card" label={translate(language, 'common.close')} glyph={<Glyph name="x" size={MAP_DENSITY.chromeGlyph} />} onPress={onClose} />
       </div>
       <div className="grid gap-2 px-3 pb-1">
         {summary.shared ? (
@@ -222,6 +223,7 @@ export const MapSelfCard = memo(function MapSelfCard({
           {located ? null : (
             <MeeshyLabeledAction
               tone="theme"
+              glassTint="card"
               title={translateCircles(language, 'map.self.enable')}
               tint="var(--color-brand)"
               glyph={<GlyphSvg glyph={UNIFIED_MAP_GLYPHS.mapPin} size={MAP_DENSITY.chromeGlyph} />}
@@ -231,6 +233,7 @@ export const MapSelfCard = memo(function MapSelfCard({
           )}
           <MeeshyLabeledAction
             tone="theme"
+            glassTint="card"
             title={translateCircles(language, summary.shared ? 'map.self.manage' : 'shareLocation.action')}
             tint="var(--color-brand)"
             glyph={<GlyphSvg glyph={UNIFIED_MAP_GLYPHS.broadcast} size={MAP_DENSITY.chromeGlyph} />}
@@ -240,6 +243,7 @@ export const MapSelfCard = memo(function MapSelfCard({
           {summary.shared ? (
             <MeeshyLabeledAction
               tone="theme"
+              glassTint="card"
               title={translateCircles(language, 'map.self.stopAll')}
               tint="var(--color-error)"
               glyph={<GlyphSvg glyph={UNIFIED_MAP_GLYPHS.stopCircle} size={MAP_DENSITY.chromeGlyph} />}

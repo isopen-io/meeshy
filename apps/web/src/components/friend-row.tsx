@@ -238,6 +238,8 @@ export function FriendRowView({
           })}
           glyph={<DiscoverGlyph name="chatCircle" size={18} />}
           size={44}
+          tone="theme"
+          tint="card"
           glyphTint="var(--color-ios-brand)"
           data={{ 'data-friend-write': person.id }}
           busy={writing}
