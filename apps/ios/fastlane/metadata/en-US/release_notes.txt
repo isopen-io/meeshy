@@ -1,10 +1,11 @@
-Meeshy 1.3.2 — My Kernel responds better, and everything stays readable with large text.
+Meeshy 1.3.3 — Your connection drops, your downloads pick up again.
 
-• Media: a photo, video or file you pick shows up right away, with a circle showing how sending is going.
-• Stories: place a link, a mention or a post on a scene. Double-tap a link or a mention to change its shape.
-• My Kernel: a long press starts selecting several items, and your next tap responds right away. What you send from the Kernel arrives in the order you ticked it, and shows up immediately in the message bar.
-• Kept files: a zip file shows the list of what's inside, and voice messages in Ogg format now open.
-• Kernel code: before the last attempt, the app always warns you.
-• Large text: names, buttons and headers stay readable and in place, even at the largest size.
-• Conversations: a brand-new conversation opens straight on the thread, and a message kept in the Kernel takes you back to its place in the conversation.
+• Downloads: a photo, video, voice message or file cut off along the way picks up where it stopped, even weeks later, as long as you haven't cleared the app's cache.
+• Documents: when you open one, you see how the download is going. You can cancel it, then resume it.
+• Stories: react to the stories you see with any emoji you like.
+• Replies: a reply to a voice message shows what it says when it has been transcribed, and a reply to a file shows its name.
+• My Kernel: an interrupted addition waits, encrypted, on your device. It resumes when you reopen the Kernel with your code. You can now keep your own stories there too.
+• Conversations protected by a code: their notifications say “Protected conversation”, with no name and no message.
+• Sounds: a sound file you post keeps its name and is no longer shown as a voice message.
+• iCloud photos: a circle shows how a photo or video stored in iCloud is coming along.
 • Fixes: other bugs are fixed.
