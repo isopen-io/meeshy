@@ -80,7 +80,7 @@ import {
 import { withMutationVerdict } from '../../utils/withMutationLog';
 import { answered, mutationRefusal } from '../../utils/mutation-refusal';
 import { reopenDirect } from './reopen-direct';
-import { CREATE_CONVERSATION, conversationIdOfKey, createdConversationTitle, openedByAnEarlierTry, replayedConversation, type OpenedConversation } from './creation-replay';
+import { CREATE_CONVERSATION, CREATED_MEMBER_SELECT, conversationIdOfKey, createdConversationTitle, openedByAnEarlierTry, replayedConversation, type OpenedConversation } from './creation-replay';
 import { withRetry } from '../../utils/write-conflict-retry';
 import { openCommunities } from '../../services/community-activity-reads';
 
@@ -347,15 +347,7 @@ export function registerCreateConversationRoute(
             include: {
               participants: {
                 include: {
-                  user: {
-                    select: {
-                      id: true,
-                      username: true,
-                      displayName: true,
-                      avatar: true,
-                      banner: true
-                    }
-                  }
+                  user: { select: CREATED_MEMBER_SELECT }
                 }
               }
             }

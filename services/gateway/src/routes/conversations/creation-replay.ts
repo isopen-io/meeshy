@@ -27,12 +27,17 @@ export type OpenedConversation = {
   readonly finish: () => Promise<Readonly<Record<string, unknown>>>;
 };
 
+/** Le membre tel que la création et son rejeu le servent : ses deux noms composent le titre d'un groupe qui n'en a pas (#8970). */
+export const CREATED_MEMBER_SELECT = {
+  id: true, username: true, displayName: true, firstName: true, lastName: true, avatar: true, banner: true,
+} as const;
+
 type TitledConversation = {
   readonly type: string;
   readonly title: string | null;
   readonly participants: readonly {
     readonly userId: string | null;
-    readonly user?: { readonly username?: string | null; readonly displayName?: string | null } | null;
+    readonly user?: { readonly username: string; readonly displayName: string | null; readonly firstName: string; readonly lastName: string } | null;
   }[];
 };
 
@@ -45,6 +50,8 @@ export function createdConversationTitle(conversation: TitledConversation, userI
       id: participant.userId as string,
       displayName: participant.user?.displayName ?? undefined,
       username: participant.user?.username ?? undefined,
+      firstName: participant.user?.firstName ?? undefined,
+      lastName: participant.user?.lastName ?? undefined,
     })),
     userId,
   );
@@ -93,7 +100,7 @@ export async function replayedConversation(replay: Replay, conversationId: strin
     include: {
       participants: {
         where: { ...PARTICIPATION_VIVANTE },
-        include: { user: { select: { id: true, username: true, displayName: true, avatar: true, banner: true } } },
+        include: { user: { select: CREATED_MEMBER_SELECT } },
       },
     },
   });

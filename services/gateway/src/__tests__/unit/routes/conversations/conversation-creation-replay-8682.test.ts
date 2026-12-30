@@ -50,6 +50,7 @@ jest.mock('../../../../services/conversations/communityMembershipSync', () => ({
 }));
 
 import { registerCreateConversationRoute } from '../../../../routes/conversations/core-lifecycle';
+import { CREATED_MEMBER_SELECT, createdConversationTitle } from '../../../../routes/conversations/creation-replay';
 import { registerClientMutationIdHook } from '../../../../middleware/clientMutationId';
 import { inMemoryMutationLog } from '../../../helpers/inMemoryMutationLog';
 import { sharedParticipations } from '../../../helpers/direct-pair-world';
@@ -177,6 +178,13 @@ describe('POST /conversations — une clé, une conversation (#8682)', () => {
 
     expect(first.json().data.title).toBeTruthy();
     expect(replay.json().data.title).toBe(first.json().data.title);
+  });
+
+  // #8970 — le `select` et l'appel portent les deux noms, sinon le titre ne peut dire que « @bob ».
+  it('un membre sans nom affiché donne son prénom et son nom au titre, à la création comme au rejeu', () => {
+    const member = { userId: BOB, user: { username: 'bob', displayName: null, firstName: 'Bob', lastName: 'Martin' } };
+    expect(createdConversationTitle({ type: 'group', title: null, participants: [member] }, ADA)).toContain('Bob Martin');
+    expect(CREATED_MEMBER_SELECT).toMatchObject({ displayName: true, username: true, firstName: true, lastName: true });
   });
 
   it('un tête-à-tête se rejoue aussi, sans second tête-à-tête', async () => {
