@@ -235,7 +235,7 @@ function applyPipeline(documents: readonly Record<string, unknown>[], pipeline: 
     }
     // $project et autres stages non attendus : laissé tel quel pour ne pas masquer un échec.
   }
-  return current;
+  return [...current];
 }
 
 const fakeDatabase = (seedDocs: readonly Doc[], seedIndexes: readonly Index[] = BASE_INDEXES) => {
