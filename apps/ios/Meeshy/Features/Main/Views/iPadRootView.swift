@@ -425,11 +425,7 @@ struct iPadRootView: View {
             )
             .reportsConversationViewing(BloodConversationDirectory.shared.noting(conversation))
             .id(conversation.id).avatarPersonIn(conversation: conversation).modifier(ProtectedThreadCover(conversationId: conversation.id))
-            .navigationBarHidden(true)
-            .onAppear {
-                if router.pendingReplyContext != nil { router.pendingReplyContext = nil } // #24171 : une écriture à vide réévalue toute la racine
-                if router.pendingForcedReadingMode != nil { router.pendingForcedReadingMode = nil }
-            }
+            .modifier(iPadThreadArrival(router: router))
         case .panel(let route):
             // Vue NOMINALE (#5837) : `NavigationStack` + toolbar + destination
             // entraient sinon dans le type de ce `body` — la branche la plus
@@ -488,5 +484,20 @@ enum iPadPanelMotion {
 
     static func animation(reduce: Bool) -> Animation? {
         MeeshyMotion.animation(token, reduce: reduce)
+    }
+}
+
+/// Le fil monté dans la colonne de droite : sans barre, et ce que le routeur gardait pour cette ouverture est consommé.
+/// Une seule couche nominale : chaque modificateur posé sur la racine coûte un niveau à toutes ses vues (#5837).
+private struct iPadThreadArrival: ViewModifier {
+    let router: Router
+
+    func body(content: Content) -> some View {
+        content
+            .navigationBarHidden(true)
+            .onAppear {
+                if router.pendingReplyContext != nil { router.pendingReplyContext = nil } // #24171 : une écriture à vide réévalue toute la racine
+                if router.pendingForcedReadingMode != nil { router.pendingForcedReadingMode = nil }
+            }
     }
 }
