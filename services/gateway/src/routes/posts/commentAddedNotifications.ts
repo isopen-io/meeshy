@@ -18,6 +18,7 @@ import type { ThreadAudience } from '../../services/posts/commentHome';
 import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { admitCommentMentions } from '../../services/posts/commentMentions';
+import { notePairInteraction } from '../../services/relations/pairInteractionRecorder';
 
 type CommentedPost = Pick<Post, 'authorId' | 'type' | 'createdAt' | 'expiresAt' | 'visibility' | 'visibilityUserIds' | 'communityId'>;
 
@@ -75,6 +76,14 @@ export async function notifyCommentAdded(params: {
         // les mentions écrites (#24762).
         await mentionService.createCommentMentions(commentId, mentionedUserIds)
           .catch(err => enhancedLogger.error('comment mention persistence failed', err));
+
+        // Les cercles (#13932) : une `mention` par id admis — déjà filtré par
+        // `admitCommentMentions` et par l'audience ci-dessus. Fire-and-forget.
+        if (fastify.prisma?.pairInteractionDay) {
+          for (const mentionedUserId of mentionedUserIds) {
+            notePairInteraction(fastify.prisma, { actorId: commenterId, otherId: mentionedUserId, nature: 'mention' });
+          }
+        }
 
         notifService.createCommentMentionNotificationsBatch({
           commentId,
