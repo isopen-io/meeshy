@@ -314,7 +314,7 @@ export function PlayerBanner({
         data-player-banner=""
         aria-label={playerBannerLabel(model, language, large ? 'large' : 'compact')}
         {...(large ? { 'data-large-text': '' } : {})}
-        className={`player-banner pointer-events-none relative isolate flex w-full flex-wrap items-center gap-x-2.5 overflow-hidden rounded-card py-1 pe-3 ps-1 shadow-lg @max-[22rem]:gap-x-2${large ? ' gap-y-2.5' : ''}`}
+        className={`player-banner pointer-events-none relative isolate flex w-full flex-wrap items-center gap-x-2.5 overflow-hidden rounded-card py-1 pe-3 ps-1 @max-[22rem]:gap-x-2 shadow-lg ${large ? 'gap-y-2.5' : ''}`}
         style={{
           minHeight: 48,
           maxWidth: 560,
