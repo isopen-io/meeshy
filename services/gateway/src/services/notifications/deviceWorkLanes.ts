@@ -1,3 +1,5 @@
+import { notificationLogger } from '../../utils/logger-enhanced';
+
 /**
  * Les envois « appareil » (révocations de bannières, pushes de remplacement, pastilles) partent hors du geste qui les
  * demande, en FILES (#18910, audit de performance).
@@ -63,5 +65,34 @@ export class DeviceWorkLanes {
   private settle(name: string, lane: Lane): void {
     lane.pending -= 1;
     if (lane.pending === 0 && this.lanes.get(name) === lane) this.lanes.delete(name);
+  }
+}
+
+/**
+ * La file d'appareil d'UN service de notifications : les files bornées ci-dessus
+ * câblées sur le journal, rien d'attendu par l'appelant : le retrait ou la
+ * réécriture qui l'a demandé est déjà durable, et
+ * un transport lent — APNs derrière un disjoncteur à 10 s — ne doit pas retarder
+ * le geste. La file `bulk` tient l'ordre d'enfilement comme ordre d'envoi, dont
+ * dépend la réécriture, dont la révocation doit précéder le remplacement de la
+ * même bannière.
+ */
+export class DeviceWorkQueue {
+  private readonly lanes = new DeviceWorkLanes({
+    maxPending: DEVICE_LANE_MAX_PENDING,
+    onDrop: (lane) => notificationLogger.warn('device push lane full — step dropped, banner left in place', { lane }),
+    onError: (lane, error) => notificationLogger.error('device push queue step failed', { lane, error }),
+  });
+
+  enqueue(work: () => Promise<void>, lane = BULK_DEVICE_LANE): void {
+    this.lanes.schedule(lane, work);
+  }
+
+  enqueueOn(lane: string, work: () => Promise<void>): Promise<void> {
+    return this.lanes.schedule(lane, work);
+  }
+
+  drain(): Promise<void> {
+    return this.lanes.drain();
   }
 }

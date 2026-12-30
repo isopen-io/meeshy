@@ -57,14 +57,14 @@ import { filterMutedRecipients } from './mutedRecipients';
 import { conversationUnreadOf } from './conversationUnreadBadge';
 import { retractedNotificationOf, type RetractedNotification } from './retractedNotifications';
 import { retractNotificationRows } from './retractNotificationRows';
-import { BadgeSyncDebouncer, pushedUnreadBanners, sendBadgeSyncToIos } from './readElsewhereSync';
-import { accountDeviceLane, BULK_DEVICE_LANE, DEVICE_LANE_MAX_PENDING, DeviceWorkLanes } from './deviceWorkLanes';
+import { BadgeSyncDebouncer, sendBadgeSyncToIos } from './readElsewhereSync';
+import { accountDeviceLane, BULK_DEVICE_LANE, DeviceWorkQueue } from './deviceWorkLanes';
+import { PendingOriginalPushes, conversationBannersToRevoke, markPushDelivered } from './pendingOriginalPushes';
 import { sendNotificationRevocationPushes } from './notificationRevocationPush';
 import { actorSubjectReplacementPushField, pushReachedADevice, reproducedPushData, staleBannerOf } from './reproducedNotificationPush';
 import { reproducedPushAudience } from './reproducedPushAudience';
 import { visibleNotificationsWhere } from './visibleNotificationsWhere';
 import { NotificationCountsEmitter } from './notificationCountsEmitter';
-import { mergeNotificationDelivery } from '../../jobs/notification-delivery';
 import type { ServerEmitIOWithRooms } from '../../socketio/serverEmit';
 import { PushNotificationService } from '../PushNotificationService';
 import { EmailService } from '../EmailService';
@@ -182,69 +182,8 @@ export class NotificationService {
   private emailService?: EmailService;
   private readonly sequenceService: SequenceService;
 
-  /**
-   * Envois d'origine en vol, par id de notification (#14274) : la promesse se
-   * résout `true` si au moins un appareil a reçu le push, `false` sinon, et
-   * jamais en rejet. Une révocation qui lit `pushSent: false` pendant que
-   * l'envoi est encore en cours attend cette promesse au lieu de conclure
-   * qu'il n'y a pas de bannière à retirer. `userId` / `conversationId` /
-   * `type` permettent au marquage d'une conversation de retrouver les envois
-   * en vol que la lecture `pushSent: true` en base ne voit pas encore.
-   */
-  private readonly pendingOriginalPushes = new Map<string, {
-    readonly promise: Promise<boolean>;
-    readonly userId: string;
-    readonly conversationId: string | undefined;
-    readonly type: string | undefined;
-  }>();
-
-  /**
-   * Enregistre l'envoi d'origine d'une ligne fraîchement créée, avant la
-   * construction de la charge et l'emit socket : un retrait servi entre la
-   * création et l'appel `sendToUser` doit déjà voir l'envoi en vol. Rend le
-   * règlement de l'envoi, ou `undefined` sans id exploitable. Inscrit même
-   * sans service push encore branché : le bloc push, lui, lit `this.pushService`
-   * plus tard — un branchement entre les deux ne doit pas perdre la trace.
-   */
-  private trackOriginalPush(
-    notificationId: string,
-    userId: string,
-    conversationId: string | undefined,
-    type: string | undefined,
-  ): ((delivered: boolean) => void) | undefined {
-    if (typeof notificationId !== 'string' || notificationId === '') return undefined;
-    let resolvePending!: (delivered: boolean) => void;
-    const promise = new Promise<boolean>((resolve) => { resolvePending = resolve; });
-    const entry = { promise, userId, conversationId, type };
-    this.pendingOriginalPushes.set(notificationId, entry);
-    let settled = false;
-    return (delivered: boolean) => {
-      if (settled) return;
-      settled = true;
-      if (this.pendingOriginalPushes.get(notificationId) === entry) {
-        this.pendingOriginalPushes.delete(notificationId);
-      }
-      resolvePending(delivered);
-    };
-  }
-
-  /**
-   * Les bannières d'une conversation dont l'envoi d'origine est encore en vol
-   * (#14274) : `pushedUnreadBanners` filtre `delivery.pushSent: true` en base,
-   * donc une création suivie d'une lecture immédiate ne lui montre rien, et
-   * la bannière survivrait à la lecture. `pushSent: false` ici est un
-   * placeholder : `revokeDeliveredPushes` attend la promesse et force le
-   * champ depuis son issue.
-   */
-  private pendingBannersFor(userId: string, conversationId: string): RetractedNotification[] {
-    const banners: RetractedNotification[] = [];
-    for (const [id, entry] of this.pendingOriginalPushes) {
-      if (entry.userId === userId && entry.conversationId === conversationId) {
-        banners.push({ id, userId, conversationId, type: entry.type ?? null, pushSent: false });
-      }
-    }
-    return banners;
-  }
+  /** Envois d'origine en vol (#14274) : une révocation attend leur issue. */
+  private readonly pendingOriginalPushes = new PendingOriginalPushes();
 
   constructor(
     private prisma: PrismaClient,
@@ -891,10 +830,7 @@ export class NotificationService {
     /** Les préférences déjà lues en lot par l'éventail (#26453) ; absentes, elles se lisent ici. */
     preferences?: NotifPrefs;
   }): Promise<Notification | null> {
-    // Règlement de l'envoi d'origine inscrit (#14274) : déclaré ici pour que
-    // le `catch` final solde une entrée dont la construction de la charge a
-    // levé avant l'appel `sendToUser` — sinon la promesse pendrait à jamais
-    // et bloquerait la file de révocation derrière elle.
+    // Déclaré ici : le `catch` final solde une entrée levée avant `sendToUser` (#14274).
     let settleOriginalPush: ((delivered: boolean) => void) | undefined;
     try {
       // SECURITY: Validate notification type
@@ -1020,15 +956,8 @@ export class NotificationService {
         } as any, // Cast global pour compilation avant régénération Prisma
       });
 
-      // #14274 — l'envoi en vol est inscrit dès la ligne écrite, avant socket
-      // et charge push : un retrait immédiat attendra son issue, pas le
-      // `pushSent` encore `false` de la ligne fraîche.
-      settleOriginalPush = this.trackOriginalPush(
-        notification.id,
-        params.userId,
-        params.context.conversationId,
-        params.type,
-      );
+      // Inscrit dès la ligne écrite, avant socket et charge push (#14274).
+      settleOriginalPush = this.pendingOriginalPushes.track(notification.id, params.userId, params.context.conversationId, params.type);
 
       const formatted = this.formatNotification(notification);
 
@@ -1268,7 +1197,7 @@ export class NotificationService {
             unread: () => conversationUnreadOf(this.prisma, params.userId, params.context.conversationId),
             ...(notifPrefs ? { preferences: notifPrefs } : {}),
           }).then(async (results) => {
-            await this.markPushDelivered(notification.id, results);
+            await markPushDelivered(this.prisma, notification.id, results);
             settleOriginalPush?.(pushReachedADevice(results));
           }).catch(err => {
             notificationLogger.error('Push notification failed', { error: err, userId: params.userId });
@@ -1279,8 +1208,7 @@ export class NotificationService {
           settleOriginalPush?.(false);
         }
       } else {
-        // Aucun service push : aucun envoi ne partira, l'entrée inscrite se
-        // solde `false` au lieu de pendre (#14274).
+        // Sans service push, aucun envoi ne part : l'entrée se solde `false` (#14274).
         settleOriginalPush?.(false);
       }
 
@@ -1354,10 +1282,7 @@ export class NotificationService {
 
       return formatted;
     } catch (error) {
-      // Une entrée inscrite sans envoi parti se solde `false` : après l'appel
-      // `sendToUser`, le `.then`/`.catch` a déjà soldé (et ce `catch` ne
-      // s'atteint plus, le reste ne lève pas) — l'appel est donc sans effet
-      // là où l'envoi est déjà parti.
+      // Entrée sans envoi parti : soldée `false` (sans effet si déjà soldée).
       settleOriginalPush?.(false);
       notificationLogger.error('Failed to create notification', {
         error,
@@ -2868,13 +2793,10 @@ export class NotificationService {
 
     try {
       const readAt = new Date().toISOString();
-      // Envois d'origine en vol, capturés AVANT la première attente : un push
-      // soldé pendant la lecture en base sortirait du registre avant
-      // l'enfilement, et la lecture `pushSent: true` ne l'a pas encore vu.
-      const pendingBanners = contextKey === 'conversationId' ? this.pendingBannersFor(userId, contextValue) : [];
-      const dbBanners = contextKey === 'conversationId' ? await pushedUnreadBanners(this.prisma, { userId, conversationId: contextValue }) : [];
-      const dbIds = new Set(dbBanners.map((banner) => banner.id));
-      const banners = [...dbBanners, ...pendingBanners.filter((banner) => !dbIds.has(banner.id))];
+      // Envois en vol capturés avant la lecture en base (#14274, cf. helper).
+      const banners = contextKey === 'conversationId'
+        ? await conversationBannersToRevoke(this.prisma, this.pendingOriginalPushes, userId, contextValue)
+        : [];
       const result = await (this.prisma as unknown as {
         $runCommandRaw: (cmd: Record<string, unknown>) => Promise<{ nModified?: number }>;
       }).$runCommandRaw({
@@ -2915,7 +2837,7 @@ export class NotificationService {
   }
 
   private readonly badgeSync = new BadgeSyncDebouncer((userId) =>
-    this.queueDeviceWork(() => sendBadgeSyncToIos({ prisma: this.prisma, pushService: this.pushService, userId }), accountDeviceLane(userId)));
+    this.deviceWork.enqueue(() => sendBadgeSyncToIos({ prisma: this.prisma, pushService: this.pushService, userId }), accountDeviceLane(userId)));
 
   /**
    * #18910 — une lecture ÉCRITE (`broadcastReadStatus`, après le curseur, que des notifications soient marquées ou
@@ -3298,7 +3220,7 @@ export class NotificationService {
     }
 
     this.revokeDeliveredPushes(revoked);
-    this.queueDeviceWork(() => this.pushReproducedNotifications(replacements));
+    this.deviceWork.enqueue(() => this.pushReproducedNotifications(replacements));
 
     await settleWithConcurrency([...affectedUserIds], NOTIFICATION_FANOUT_CONCURRENCY, (userId) => this.emitCountsUpdate(userId));
   }
@@ -3329,7 +3251,7 @@ export class NotificationService {
     if (!this.pushService) return;
 
     for (const replacement of replacements) {
-      await this.deviceLanes.schedule(accountDeviceLane(replacement.row.userId as string), async () => {
+      await this.deviceWork.enqueueOn(accountDeviceLane(replacement.row.userId as string), async () => {
         const handled = await this.pushReproducedNotification(replacement).catch((error) => {
           notificationLogger.warn('reproduced notification push failed — rewrite already durable', {
             notificationId: replacement.row.id,
@@ -3404,102 +3326,31 @@ export class NotificationService {
     // Une ligne dont le premier push avait été bloqué (DND, préférences) porte
     // désormais une bannière : sans ce flip, son RETRAIT ultérieur ne la
     // révoquerait pas — la garde `pushSent` la croirait jamais poussée.
-    await this.markPushDelivered(row.id as string, results);
+    await markPushDelivered(this.prisma, row.id as string, results);
     return pushReachedADevice(results);
   }
 
-  /**
-   * GW7 — `delivery.pushSent` : flippé dès qu'AU MOINS un appareil a reçu le
-   * push (le champ était initialisé `false` et jamais mis à jour — tracking
-   * multi-canal mort). Site unique, partagé par la création et par le
-   * remplacement d'une notification réécrite : c'est ce booléen que la
-   * RÉVOCATION lit pour savoir s'il y a une bannière à retirer, et il serait
-   * faux si un seul des deux chemins de push le posait.
-   */
-  private async markPushDelivered(notificationId: string, results: unknown): Promise<void> {
-    if (!pushReachedADevice(results)) return;
-    try {
-      // Une fusion atomique, jamais une relecture suivie d'une réécriture : le résumé par e-mail écrit le même objet (#26478).
-      await mergeNotificationDelivery(this.prisma, [notificationId], { pushSent: true });
-    } catch (error) {
-      notificationLogger.error('pushSent flip failed', { error, notificationId });
-    }
-  }
-
-  /**
-   * Les FILES d'appareil (`DeviceWorkLanes`, bornées) : ce que les hubs d'annonce envoient vers APNs/FCM y passe dans
-   * l'ordre, un envoi à la fois par file — une par compte pour une lecture, `bulk` pour les retraits de masse.
-   *
-   * Rien n'est attendu par l'appelant : le retrait ou la réécriture qui l'a
-   * demandé est déjà durable, son appelant répond à un geste utilisateur
-   * (dé-réagir, supprimer, éditer), et un transport lent — APNs derrière un
-   * disjoncteur à 10 s — ne doit pas retarder ce geste.
-   *
-   * Mais un appel LÂCHÉ n'est pas un appel sans plafond.
-   * `retractPostNotifications` draine l'audience d'un post — 40 000 lignes,
-   * 200 lots — en série, et documente que « le pic reste celui d'un seul lot
-   * quelle que soit la taille de l'audience » ; un `void` par lot rendait ce
-   * plafond caduc dès que l'envoi était plus lent que le drainage.
-   *
-   * La file `bulk` tient DEUX invariants d'un coup : le pic reste à un envoi, et
-   * l'ORDRE d'enfilement est l'ordre d'envoi — ce dont dépend la réécriture,
-   * dont la révocation doit précéder le remplacement de la même bannière.
-   */
-  private readonly deviceLanes = new DeviceWorkLanes({ maxPending: DEVICE_LANE_MAX_PENDING,
-    onDrop: (lane) => notificationLogger.warn('device push lane full — step dropped, banner left in place', { lane }),
-    onError: (lane, error) => notificationLogger.error('device push queue step failed', { lane, error }) });
-
-  private queueDeviceWork(work: () => Promise<void>, lane = BULK_DEVICE_LANE): void {
-    this.deviceLanes.schedule(lane, work);
-  }
+  /** Files d'appareil bornées (`DeviceWorkQueue`) : rien n'est attendu par l'appelant. */
+  private readonly deviceWork = new DeviceWorkQueue();
 
   /**
    * La moitié « appareil » d'une annonce de retrait : le socket n'atteint qu'un
    * appareil déjà là, le push de contrôle `notification_revoked` retire la
    * bannière de ceux qui ne le sont pas (`notificationRevocationPush`). Le
-   * module ne rejette jamais.
+   * module ne rejette jamais. Capture à l'enfilement, pas dans l'étape (#14274).
    */
   private revokeDeliveredPushes(revoked: readonly RetractedNotification[], lane = BULK_DEVICE_LANE): void {
-    // Capture à l'enfilement, pas dans l'étape : une file occupée ne doit pas
-    // faire perdre la trace d'un envoi soldé entre-temps. L'étape attend
-    // ensuite ces promesses en parallèle — jamais de relecture en base, la
-    // ligne est déjà supprimée.
-    const pending = new Map<string, Promise<boolean>>();
-    for (const row of revoked) {
-      const entry = this.pendingOriginalPushes.get(row.id);
-      if (entry) pending.set(row.id, entry.promise);
-    }
-    this.queueDeviceWork(async () => {
-      const resolved = await this.waitForOriginalPushes(revoked, pending);
+    const pending = this.pendingOriginalPushes.capture(revoked);
+    this.deviceWork.enqueue(async () => {
+      const resolved = await this.pendingOriginalPushes.resolveRevoked(revoked, pending);
       await sendNotificationRevocationPushes({ pushService: this.pushService, revoked: resolved, bannerLedger: this.prisma });
     }, lane);
   }
 
-  /**
-   * Force `pushSent` depuis l'issue des envois d'origine en vol ; sans entrée
-   * en vol, le `pushSent` reçu est conservé tel quel (#14274).
-   */
-  private async waitForOriginalPushes(
-    revoked: readonly RetractedNotification[],
-    pending: ReadonlyMap<string, Promise<boolean>>,
-  ): Promise<RetractedNotification[]> {
-    if (pending.size === 0) return [...revoked];
-    const outcomes = await Promise.all(
-      revoked.map((row) => pending.get(row.id) ?? Promise.resolve(row.pushSent)),
-    );
-    return revoked.map((row, index) =>
-      pending.has(row.id) ? { ...row, pushSent: outcomes[index] ?? false } : row,
-    );
-  }
-
-  /**
-   * Déclenche les synchronisations de pastille en attente, puis attend que la
-   * file d'appareil soit vide. Sert aux TESTS et à un arrêt propre : rien du
-   * chemin nominal ne l'appelle — c'est précisément l'intérêt de la file.
-   */
+  /** Pastilles en attente, puis file d'appareil vide — tests et arrêt propre. */
   async flushPendingRevocations(): Promise<void> {
     this.badgeSync.flush();
-    await this.deviceLanes.drain();
+    await this.deviceWork.drain();
   }
 
   // ==============================================
