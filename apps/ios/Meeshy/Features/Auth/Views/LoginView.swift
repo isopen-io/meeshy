@@ -155,7 +155,7 @@ struct LoginView: View {
                         normalLoginSection
                     }
                 }
-                .meeshyCascade(rank: 1)
+                .meeshyCascade(rank: 1).layoutPriority(showPicker ? 1 : 0)
 
                 Spacer()
 

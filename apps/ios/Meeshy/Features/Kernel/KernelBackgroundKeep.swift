@@ -313,8 +313,8 @@ final class KernelBackgroundKeep {
         if saysDoubts, !lost.isEmpty { announcer.refused(lost.sorted().joined(separator: "\n")) }
     }
 
-    /// Un ajout est en route, ou l'on ignore son sort.
-    var isAtWork: Bool { !runs.isEmpty || !depositRuns.isEmpty || !doubts.isEmpty }
+    /// Un ajout est en route, ou l'on ignore son sort. Celui que la sortie du compte a coupé finit de s'arrêter : il ne compte plus.
+    var isAtWork: Bool { runs.values.contains { !$0.silenced } || !depositRuns.isEmpty || !doubts.isEmpty }
 
     /// Un « Réessayer » est à l'écran, ou va y paraître.
     var offersRetry: Bool { waiting != nil }

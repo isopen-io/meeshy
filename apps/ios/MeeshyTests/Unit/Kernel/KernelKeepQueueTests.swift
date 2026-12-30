@@ -1,3 +1,4 @@
+import Combine
 import CryptoKit
 import Foundation
 import MeeshyE2EE
@@ -34,7 +35,8 @@ final class KernelKeepQueueTests: XCTestCase {
             let phone = KernelPhone(gateway, queue: queue)
             self.queue = queue
             self.phone = phone
-            runner = KernelQueueRunner(queue: queue, keeper: { phone.keeper }, center: phone.center, isAway: { phone.around.isAway },
+            runner = KernelQueueRunner(queue: queue, keeper: { phone.keeper }, center: phone.center, accounts: phone.accounts.eraseToAnyPublisher(),
+                                       isAway: { phone.around.isAway },
                                        say: { [said] in said.toasts.append(($0, $1)) })
         }
 
@@ -52,6 +54,19 @@ final class KernelKeepQueueTests: XCTestCase {
                 }
             }
         }
+
+        /// Pendant cet appel, une fois, sur le fil principal.
+        func during(_ call: String, _ act: @escaping @MainActor () -> Void) {
+            phone.gateway.during(call) { DispatchQueue.main.sync { MainActor.assumeIsolated(act) } }
+        }
+
+        /// Change de compte, puis laisse finir ce qui se dit à l'arrivée.
+        func switchAccount(to account: String) async {
+            await phone.switchAccount(to: account)
+            await runner.telling?.value
+        }
+
+        var messages: [String] { said.toasts.map(\.toast.message) }
 
         func opensTheKernel() async throws -> KernelVaultModel {
             let model = try await phone.openKernel()
@@ -197,10 +212,12 @@ final class KernelKeepQueueTests: XCTestCase {
             }
         }
 
+        let announced = scene.phone.said.adds
         scene.runner.resume(with: model)
         await scene.runner.sending?.value
 
         XCTAssertTrue(tookOver)
+        XCTAssertEqual(scene.phone.said.adds, announced + 1, "l'avancée quitte l'écran, l'envoi se dit")
         XCTAssertEqual(readable, [.video])
         XCTAssertFalse(heldMaster)
         XCTAssertFalse(model.isOpen, "fini, il sort du Kernel")
@@ -290,6 +307,86 @@ final class KernelKeepQueueTests: XCTestCase {
         XCTAssertEqual(waiting.count, 1)
     }
 
+    /// Une grande vidéo, un autre compte, puis le retour : ce qui attend se redit à l'arrivée, sans passer par l'arrière-plan.
+    func test_accountSwitchedDuringASend_theReturnTellsWhatWaits_evenIfAlreadyRecalled() async throws {
+        let scene = Scene(KernelGatewayDouble(), root: root())
+        scene.leavesTheApp(during: "POST /me/kernel/items")
+        try await scene.phone.keep([video()])
+        scene.phone.keeper.forgetRetries()
+        await scene.runner.recall().value
+        XCTAssertEqual(scene.messages, [KernelKeepCopy.waiting(1)])
+        var leaving: Task<Void, Never>?
+        scene.during("PUT /me/kernel/items/:id/parts/:n") { leaving = Task { await scene.switchAccount(to: "compte-b") } }
+
+        _ = try await scene.opensTheKernel()
+        await scene.runner.sending?.value
+        await leaving?.value
+        XCTAssertEqual(scene.messages.count, 1, "l'autre compte n'apprend rien")
+
+        await scene.switchAccount(to: scene.account)
+        XCTAssertEqual(scene.messages, [KernelKeepCopy.waiting(1), KernelKeepCopy.waiting(1)])
+        XCTAssertEqual(scene.said.toasts.last?.chip, .home)
+    }
+
+    /// La garde elle-même, coupée par le changement de compte : elle s'est tue, le retour le dit.
+    func test_accountSwitchedDuringAKeep_theReturnTellsWhatWaits() async throws {
+        let scene = Scene(KernelGatewayDouble(), root: root())
+        var leaving: Task<Void, Never>?
+        scene.during("PUT /me/kernel/items/:id/parts/:n") { leaving = Task { await scene.switchAccount(to: "compte-b") } }
+
+        try await scene.phone.keep([video()])
+        await leaving?.value
+        XCTAssertTrue(scene.phone.said.stops.isEmpty)
+        XCTAssertTrue(scene.messages.isEmpty)
+
+        await scene.switchAccount(to: scene.account)
+        XCTAssertEqual(scene.messages, [KernelKeepCopy.waiting(1)])
+    }
+
+    /// Revenu avant que la garde coupée ait rendu la main : elle ne retient pas le rappel.
+    func test_backBeforeTheCutKeepIsOver_isToldAnyway() async throws {
+        let scene = Scene(KernelGatewayDouble(), root: root())
+        var returning: Task<Void, Never>?
+        scene.during("PUT /me/kernel/items/:id/parts/:n") {
+            returning = Task { await scene.switchAccount(to: "compte-b"); await scene.switchAccount(to: scene.account) }
+        }
+        try await scene.phone.keep([video()])
+        await returning?.value
+        XCTAssertEqual(scene.messages, [KernelKeepCopy.waiting(1)])
+    }
+
+    /// Un compte retiré de l'appareil ne laisse rien ; ceux qu'il garde retrouvent leur file.
+    func test_aRemovedAccount_leavesNoQueueBehind_andTheOthersKeepTheirs() async throws {
+        let root = root()
+        let scene = Scene(KernelGatewayDouble(), root: root)
+        scene.leavesTheApp(during: "POST /me/kernel/items")
+        try await scene.phone.keep([.photo("plage.jpg")])
+        let sealed = await scene.queue.items(for: scene.account)
+        try await scene.queue.store(try XCTUnwrap(sealed.first), data: Data(repeating: 7, count: 60), dek: KernelCrypto.randomKey(), for: "compte-retiré")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path).count, 2)
+
+        await scene.queue.keepOnly([scene.account])
+
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: root.path).count, 1)
+        let waiting = await scene.waiting()
+        XCTAssertEqual(waiting.count, 1)
+    }
+
+    /// Le compte retiré pendant qu'un lot se scelle encore : il ne réapparaît pas sur le disque.
+    func test_anAccountRemovedWhileItsLotIsSealed_writesNothingMore() async throws {
+        let root = root()
+        let queue = KernelKeepQueue(root: root, room: { _ in .max })
+        let items = (0..<40).map { KernelIncoming.photo("\($0).jpg", size: 200_000) }
+        let sealing = Task { await queue.hold(items, wrapped: Dictionary(uniqueKeysWithValues: items.map { ($0.clientItemId, "clé") }), for: "retiré") }
+        while await queue.items(for: "retiré").isEmpty { await Task.yield() }
+
+        await queue.keepOnly(["autre"])
+        await sealing.value
+
+        let left = await queue.items(for: "retiré")
+        XCTAssertEqual(left, [])
+    }
+
     /// Le Kernel détruit puis recréé : personne n'ouvrira plus ce qui attendait l'ancien.
     func test_anotherVault_dropsWhatWasSealedForTheOldOne() async throws {
         let scene = Scene(KernelGatewayDouble(), root: root())
@@ -332,6 +429,145 @@ final class KernelKeepQueueTests: XCTestCase {
         let waiting = await scene.queue.items(for: scene.account).map(\.category)
         XCTAssertEqual(waiting, [.image])
         XCTAssertEqual(gateway.items.filter { $0.state == "COMMITTED" }.map(\.folder), [KernelCategory.document.rawValue])
+    }
+
+    /// Ce dossier s'ouvre pendant que les autres partent : le sien suit, sans refermer le Kernel.
+    func test_aFolderStillClosed_saysSo_thenLeavesOnceOpened() async throws {
+        let gateway = KernelGatewayDouble(ownCodes: [.document])
+        let scene = Scene(gateway, root: root())
+        let sealer = try await scene.phone.openKernel(opening: .document)
+        let photo = KernelIncoming.photo("plage.jpg"), lease = KernelIncoming.photo("bail.pdf", in: .document)
+        await scene.queue.hold([photo, lease], wrapped: try [photo, lease].reduce(into: [:]) {
+            $0[$1.clientItemId] = try KernelCrypto.wrapItemKey($1.itemKey, categoryKey: sealer.key(for: $1.category), clientItemId: $1.clientItemId)
+        }, for: scene.account)
+        await sealer.leave().value
+
+        let model = try await scene.opensTheKernel()
+        await scene.runner.sending?.value
+        XCTAssertEqual(scene.runner.report, KernelQueueReport(closed: [.document]))
+
+        let opened = await model.unlock(code: KernelGatewayDouble.ownCode, category: .document)
+        XCTAssertEqual(opened, .opened)
+        var asked: [KernelCategory] = []
+        let watch = scene.runner.$report.dropFirst().sink { asked += $0.closed }
+        scene.runner.resume(with: model)
+        await scene.runner.sending?.value
+        watch.cancel()
+        XCTAssertEqual(asked, [], "ouvert, on ne demande plus de l'ouvrir")
+        XCTAssertEqual(scene.runner.report, KernelQueueReport())
+        XCTAssertEqual(gateway.items.filter { $0.state == "COMMITTED" }.count, 2)
+    }
+
+    // MARK: - Un refus qui ne vise qu'un élément
+
+    /// Le premier refusé pour de bon ne retient pas les suivants ; on peut y renoncer.
+    func test_aRefusedItem_letsTheOthersLeave_andCanBeGivenUp() async throws {
+        let scene = Scene(KernelGatewayDouble(), root: root())
+        let items = [video(), .photo("plage.jpg")]
+        scene.leavesTheApp(during: "POST /me/kernel/items")
+        try await scene.phone.keep(items)
+        scene.phone.gateway.refuse("POST /me/kernel/items", 409, "KERNEL_QUOTA_EXCEEDED")
+
+        let model = try await scene.opensTheKernel()
+        await scene.runner.sending?.value
+
+        var waiting = await scene.waiting()
+        XCTAssertEqual(waiting, [items[0].clientItemId])
+        XCTAssertEqual(scene.phone.gateway.items.filter { $0.state == "COMMITTED" }.map(\.clientItemId), [items[1].clientItemId])
+        let full = KernelVaultModel.message(for: KernelServiceError.quotaExceeded)
+        XCTAssertEqual(scene.runner.report, KernelQueueReport(refused: [items[0].clientItemId: full]))
+        XCTAssertEqual(scene.said.toasts.map(\.toast.type), [.error])
+        XCTAssertTrue(scene.messages.first?.hasPrefix(full) == true)
+
+        scene.phone.gateway.refuse("POST /me/kernel/items", 409, "KERNEL_QUOTA_EXCEEDED")
+        scene.runner.resume(with: model)
+        await scene.runner.sending?.value
+        XCTAssertEqual(scene.said.toasts.count, 1, "le même refus ne se redit pas à chaque ouverture")
+
+        await scene.runner.giveUp()
+        waiting = await scene.waiting()
+        XCTAssertEqual(waiting, [])
+        XCTAssertEqual(scene.runner.report, KernelQueueReport())
+        XCTAssertNil(scene.phone.said.retry, "« Réessayer » ne le propose plus")
+    }
+
+    /// Une panne, elle, arrête tout : les suivants échoueraient aussi.
+    func test_aNetworkFailure_stopsTheQueue() async throws {
+        let scene = Scene(KernelGatewayDouble(), root: root())
+        scene.leavesTheApp(during: "POST /me/kernel/items")
+        try await scene.phone.keep([.photo("a.jpg"), .photo("b.jpg")])
+        scene.phone.gateway.cut("POST /me/kernel/items")
+
+        _ = try await scene.opensTheKernel()
+        await scene.runner.sending?.value
+
+        let waiting = await scene.waiting()
+        XCTAssertEqual(waiting.count, 2)
+        XCTAssertEqual(scene.runner.report, KernelQueueReport(count: 2, stopped: KernelVaultModel.message(for: URLError(.networkConnectionLost))))
+    }
+
+    /// Trop gros pour le Kernel : personne ne pourra jamais l'envoyer, il n'attend pas.
+    func test_tooBigForTheKernel_isNeverQueued() async throws {
+        let queue = KernelKeepQueue(root: root(), room: { _ in .max }, fits: { $0 < 1_000 })
+        let items = [KernelIncoming.photo("grande.jpg", size: 2_000), .photo("petite.jpg")]
+        await queue.hold(items, wrapped: Dictionary(uniqueKeysWithValues: items.map { ($0.clientItemId, "clé") }), for: "a")
+        let held = await queue.items(for: "a").map(\.clientItemId)
+        XCTAssertEqual(held, [items[1].clientItemId])
+    }
+
+    /// Une part perdue côté serveur : « Réessayer » renvoie tout, sans attendre une ouverture du Kernel.
+    func test_refusedCommit_onTheDirectPath_sendsEverythingAgainOnRetry() async throws {
+        let scene = Scene(KernelGatewayDouble(), root: root())
+        let item = video(parts: 2)
+        scene.phone.gateway.refuse("POST /me/kernel/items/:id/commit", 400, "KERNEL_INVALID_INPUT")
+        try await scene.phone.keep([item])
+        XCTAssertEqual(scene.phone.said.stops.count, 1)
+        scene.phone.gateway.forgetTape()
+
+        try await scene.phone.keep([item])
+
+        XCTAssertEqual(sentParts(scene.phone.gateway), 2)
+        XCTAssertEqual(scene.phone.gateway.items.map(\.state), ["COMMITTED"])
+    }
+
+    // MARK: - Où en est l'envoi
+
+    func test_report_followsEachPart_thenGoesAway() async throws {
+        let scene = Scene(KernelGatewayDouble(), root: root())
+        scene.leavesTheApp(during: "PUT /me/kernel/items/:id/parts/:n", after: 1)
+        try await scene.phone.keep([video(), .photo("plage.jpg")])
+        var seen: [KernelQueueReport] = []
+        let watch = scene.runner.$report.sink { seen.append($0) }
+
+        _ = try await scene.opensTheKernel()
+        await scene.runner.sending?.value
+        watch.cancel()
+
+        let steps = seen.compactMap(\.progress)
+        XCTAssertEqual(steps, steps.sorted())
+        XCTAssertEqual(steps.first, 0)
+        XCTAssertTrue(steps.contains(0.75), "trois parts sur quatre : \(steps)")
+        XCTAssertEqual(seen.map(\.count).max(), 2)
+        XCTAssertEqual(seen.last, KernelQueueReport())
+    }
+
+    // MARK: - Une connexion muette
+
+    /// L'état demandé sur une connexion qui ne répond plus : il se redemande une fois, au lieu d'un écran qui tourne puis échoue.
+    func test_status_whenTheConnectionGoesSilent_isAskedOnceMore() async throws {
+        let gateway = KernelGatewayDouble()
+        gateway.stall("GET /me/kernel")
+        let status = try await KernelPhone(gateway).service.status()
+        XCTAssertEqual(status.state, .active)
+        XCTAssertEqual(gateway.tape.filter { $0 == "GET /me/kernel" }.count, 2)
+
+        gateway.forgetTape()
+        gateway.stall("GET /me/kernel", times: 2)
+        do {
+            _ = try await KernelPhone(gateway).service.status()
+            XCTFail("deux silences : la panne se dit")
+        } catch { XCTAssertEqual((error as? URLError)?.code, .timedOut) }
+        XCTAssertEqual(gateway.tape.filter { $0 == "GET /me/kernel" }.count, 2)
     }
 
     // MARK: - Sur le disque
@@ -389,5 +625,12 @@ final class KernelKeepQueueTests: XCTestCase {
         try await scene.phone.keep([.photo("bail.pdf", in: .document)])
         try await scene.phone.keep([.photo("a.jpg"), .photo("b.pdf", in: .document)])
         XCTAssertEqual(scene.phone.said.chips, [.documents, .home])
+    }
+
+    /// « Ouvrir » vers le dossier déjà demandé : l'écran, passé ailleurs entre-temps, y revient.
+    func test_openingTheSameFolderAgain_isANewRequest() {
+        let first = KernelHomeOpening().asking(for: .videos), second = first.asking(for: .videos)
+        XCTAssertEqual([first.chip, second.chip], [.videos, .videos])
+        XCTAssertNotEqual(first, second)
     }
 }

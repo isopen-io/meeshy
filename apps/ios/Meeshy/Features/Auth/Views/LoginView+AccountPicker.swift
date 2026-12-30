@@ -19,17 +19,11 @@ extension LoginView {
 
     private var savedAccountsList: some View {
         VStack(spacing: MeeshySpacing.md) {
-            ForEach(authManager.savedAccounts) { account in
-                savedAccountRow(account)
-                    .contextMenu {
-                        Button(role: .destructive) {
-                            meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
-                                authManager.removeSavedAccount(userId: account.id)
-                            }
-                        } label: {
-                        Label(String(localized: "auth.login.remove_account", bundle: .main), systemImage: "trash")
-                        }
-                    }
+            // Plus de comptes que l'écran n'en montre : la liste prend la place laissée par les autres (`layoutPriority`), puis défile ;
+            // « Autre compte » reste dessous.
+            ViewThatFits(in: .vertical) {
+                savedAccountRows
+                ScrollView { savedAccountRows }
             }
 
             errorRow
@@ -47,6 +41,23 @@ extension LoginView {
             }
             .bounceOnTap(scale: 0.94)
             .padding(.top, MeeshySpacing.xs)
+        }
+    }
+
+    private var savedAccountRows: some View {
+        VStack(spacing: MeeshySpacing.md) {
+            ForEach(authManager.savedAccounts) { account in
+                savedAccountRow(account)
+                    .contextMenu {
+                        Button(role: .destructive) {
+                            meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
+                                authManager.removeSavedAccount(userId: account.id)
+                            }
+                        } label: {
+                            Label(String(localized: "auth.login.remove_account", bundle: .main), systemImage: "trash")
+                        }
+                    }
+            }
         }
     }
 
@@ -73,8 +84,8 @@ extension LoginView {
                 stroke: theme.inputBorder.opacity(0.3)
             )
         }
-        .buttonStyle(.plain)
-        .bounceOnTap()
+        // L'appui se dit par le style : le geste de `bounceOnTap` retenait le défilement de la liste.
+        .buttonStyle(MeeshyPointerButtonStyle())
         .accessibilityIdentifier("auth.login.account.\(account.username)")
     }
 
