@@ -159,7 +159,7 @@ export function ReferralList({ language, referrals }: { readonly language: Inter
     ) : undefined;
   return (
     <div className="grid gap-2">
-      <MeeshySectionHeader title={title} count={referrals.length} level={2} trailing={more} />
+      <MeeshySectionHeader title={title} {...(more === undefined ? {} : { count: referrals.length })} level={2} trailing={more} />
       <ul data-referrals className="grid divide-y overflow-hidden rounded-card" style={{ backgroundColor: 'var(--color-ios-card)' }}>
         {shown.map((referral) => {
           const status = translateLinkFamilies(language, REFERRAL_STATUS[referral.status]);
