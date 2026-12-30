@@ -8,12 +8,12 @@ import MeeshySDK
 final class ConversationMediaGalleryStageTapHapticTests: XCTestCase {
 
     func test_stageEntryHaptic_tap_isSilent() {
-        XCTAssertFalse(ConversationMediaGalleryView.stageEntryVibrates(.tap))
+        XCTAssertFalse(StageEntryFeedback.vibrates(.tap))
     }
 
     func test_stageEntryHaptic_longPressAndSwipeUp_stillVibrate() {
-        XCTAssertTrue(ConversationMediaGalleryView.stageEntryVibrates(.longPress))
-        XCTAssertTrue(ConversationMediaGalleryView.stageEntryVibrates(.swipeUp))
+        XCTAssertTrue(StageEntryFeedback.vibrates(.longPress))
+        XCTAssertTrue(StageEntryFeedback.vibrates(.swipeUp))
     }
 
     func test_onEnterStage_everyHapticIsGuardedByTheDoor() throws {
@@ -32,7 +32,7 @@ final class ConversationMediaGalleryStageTapHapticTests: XCTestCase {
         }
         XCTAssertFalse(hapticLines.isEmpty, "Les portes qui vibrent doivent encore vibrer.")
         for line in hapticLines {
-            XCTAssertTrue(line.contains("door == .longPress") || line.contains("stageEntryVibrates(door)"),
+            XCTAssertTrue(line.contains("door == .longPress") || line.contains("vibrates(door)"),
                           "Retour haptique non gardé par la porte : \(line)")
         }
     }

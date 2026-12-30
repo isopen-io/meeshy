@@ -327,7 +327,10 @@ final class ThumbnailBounceTests: XCTestCase {
              ["CardBounceAction.perform({ openMyStories(hasMyStory: hasMyStory, hasAnyStory: hasAnyStory) }, through: bounce)",
               ".modifier(ElasticPress())"]),
             ("Meeshy/Features/Stories/Views/MyStoryCard.swift", ["OpensCard(onOpen: onOpen)"]),
-            ("Meeshy/Features/Kernel/KernelBrowseViews.swift", ["OpensCard(onHold: { onHold(entry) }) { onTouch(entry) }"]),
+            // Tuile et ligne passent par le toucher commun d'un élément, qui porte la loi (#26895).
+            ("Meeshy/Features/Kernel/KernelBrowseViews.swift", [".modifier(KernelItemTouch(entry: entry"]),
+            ("Meeshy/Features/Kernel/KernelItemMenu.swift",
+             ["OpensCard(onHold: menu == nil || isSelecting ? onHold : nil, onOpen: onTouch)"]),
             ("Meeshy/Features/Kernel/SourcesScenes.swift",
              ["CardBounceButton(action: { Task { await touch(media, key: key) } })", ".modifier(ElasticPress("]),
             ("Meeshy/Features/Kernel/SourcesConversations.swift",

@@ -15,9 +15,16 @@ import MeeshyUI
 // l'orchestration est une responsabilité à elle, pas parce qu'il fallait faire
 // de la place : le budget en laissait.
 
-extension ConversationMediaGalleryView {
+/// Le retour d'un geste du plateau, le même dans la galerie des conversations et celle du Kernel.
+enum StageEntryFeedback {
+    nonisolated static func vibrates(_ door: StageEntry) -> Bool { door != .tap }
 
-    nonisolated static func stageEntryVibrates(_ door: StageEntry) -> Bool { door != .tap }
+    @MainActor static func feel(_ door: StageEntry) {
+        if vibrates(door) { HapticFeedback.light() }
+    }
+}
+
+extension ConversationMediaGalleryView {
 
     /// **La seule écriture de l'état d'immersion.**
     ///
@@ -76,7 +83,7 @@ extension ConversationMediaGalleryView {
         }
 
         if next.isFull, reactionBarOpen { reactionBarOpen = false }
-        if Self.stageEntryVibrates(door) { HapticFeedback.light() }
+        StageEntryFeedback.feel(door)
 
         meeshyWithMotion(.rise, reduceMotion: motionReduced) { stagePresentation = next }
     }
