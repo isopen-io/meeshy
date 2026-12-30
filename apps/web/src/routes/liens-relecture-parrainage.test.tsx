@@ -114,8 +114,10 @@ describe('les filleuls : un compte, cinq rangées, puis « Tout voir »', () => 
     expect(header?.querySelector('[data-referrals-more]')?.textContent).toContain('Tout voir');
   });
 
-  test('cinq filleuls ou moins : ni « Tout voir » ni « Voir moins »', () => {
-    expect(renderToStaticMarkup(<ReferralList language="fr" referrals={referrals(5)} />)).not.toContain('data-referrals-more');
+  test('cinq filleuls ou moins : ni « Tout voir », ni « Voir moins », ni compte de ce qui se voit déjà', () => {
+    const markup = renderToStaticMarkup(<ReferralList language="fr" referrals={referrals(5)} />);
+    expect(markup).not.toContain('data-referrals-more');
+    expect(markup).not.toContain('data-kit-section-count');
   });
 });
 

@@ -1,6 +1,6 @@
 /**
  * #9584 — `POST /posts/:postId/like` depuis la carte d'une REPUBLICATION
- * SIMPLE : le like atterrit sur l'original (`resolveInteractionTarget`, vrai
+ * SIMPLE : le like atterrit sur l'original (`resolveReactionTarget`, vrai
  * module) et la route fait descendre la republication traversée — identifiant
  * et auteur, déjà lus et vérifiés par la résolution — pour qu'elle reçoive son
  * PROPRE crédit.
@@ -12,10 +12,12 @@ import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import Fastify, { FastifyRequest } from 'fastify';
 
 const mockLikePost = jest.fn<any>();
+const mockUnlikePost = jest.fn<any>();
 
 jest.mock('../../../../services/PostService', () => ({
   PostService: jest.fn().mockImplementation(() => ({
     likePost: (...args: any[]) => mockLikePost(...args),
+    unlikePost: (...args: any[]) => mockUnlikePost(...args),
     getPostById: jest.fn<any>(),
   })),
 }));
@@ -31,6 +33,7 @@ jest.mock('../../../../services/CacheStore', () => ({
 }));
 
 import { registerInteractionRoutes } from '../../../../routes/posts/interactions';
+import { directContactOnly } from '../../../helpers/direct-contact-double';
 import { DailyGestureLimitReached } from '../../../../services/engagement/DailyGestureGate';
 
 const READER = '507f1f77bcf86cd799439011';
@@ -53,13 +56,14 @@ const row = (id: string, extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
-async function like(posts: Record<string, ReturnType<typeof row>>, url: string) {
+async function like(posts: Record<string, ReturnType<typeof row>>, url: string, over: Record<string, unknown> = {}, method: 'POST' | 'DELETE' = 'POST') {
   const prisma = {
     post: {
       findFirst: jest.fn(({ where }: { where: { id: string } }) => Promise.resolve(posts[where.id] ?? null)),
       findMany: jest.fn<any>().mockResolvedValue([]),
       update: jest.fn<any>().mockResolvedValue({}),
     },
+    ...over,
   };
   const app = Fastify({ logger: false });
   app.decorate('prisma', prisma as never);
@@ -68,7 +72,7 @@ async function like(posts: Record<string, ReturnType<typeof row>>, url: string) 
   };
   registerInteractionRoutes(app, prisma as never, auth);
   await app.ready();
-  const res = await app.inject({ method: 'POST', url, payload: { emoji: '👍' } });
+  const res = await app.inject({ method, url, payload: { emoji: '👍' } });
   await app.close();
   return res;
 }
@@ -127,5 +131,23 @@ describe('POST /posts/:postId/like au-delà de la limite quotidienne (#9584)', (
     });
     expect(Number(res.headers['retry-after'])).toBe(res.json().retryAfter);
     expect(res.json().retryAfter).toBeGreaterThan(7190);
+  });
+});
+
+describe('une story « Amis » vue par un contact direct (#26885)', () => {
+  const story = { [ORIGINAL]: row(ORIGINAL, { type: 'STORY', visibility: 'FRIENDS' }) };
+
+  it('sa réaction est acceptée, et se retire', async () => {
+    mockUnlikePost.mockResolvedValue({ post: { ...row(ORIGINAL), likeCount: 0, reactionSummary: {}, postMentions: [] }, removedEmoji: '👍' });
+
+    expect((await like(story, `/posts/${ORIGINAL}/like`, directContactOnly())).statusCode).toBe(200);
+    expect(mockLikePost.mock.calls[0]?.slice(0, 3)).toEqual([ORIGINAL, READER, '👍']);
+    await like(story, `/posts/${ORIGINAL}/like`, directContactOnly(), 'DELETE');
+    expect(mockUnlikePost.mock.calls[0]?.slice(0, 2)).toEqual([ORIGINAL, READER]);
+  });
+
+  it('une publication « Amis » lui reste fermée', async () => {
+    const post = { [ORIGINAL]: row(ORIGINAL, { visibility: 'FRIENDS' }) };
+    expect((await like(post, `/posts/${ORIGINAL}/like`, directContactOnly())).statusCode).toBe(404);
   });
 });

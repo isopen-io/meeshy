@@ -1,8 +1,9 @@
 /**
  * RETIRER UNE RÉACTION D'UNE PUBLICATION QU'ON N'A JAMAIS POSÉE (#21501).
  *
- * `DELETE /api/v1/posts/:postId/like` se garde par `resolveInteractionTarget` →
- * `canUserInteractWithPost`, **qui ne lit aucun blocage**. C'est VOULU : la
+ * `DELETE /api/v1/posts/:postId/like` se garde par `resolveOwnReactionTarget`
+ * (#26885), qui admet qui peut réagir et qui a posé l'emoji retiré, et dont la
+ * règle d'interaction **ne lit aucun blocage**. C'est VOULU : la
  * décision du porteur du 2026-12-03 garde permis le retrait d'une réaction
  * réellement posée, et ce chemin était la seule porte que #20717 et #20720
  * avaient laissée ouverte, exprès.

@@ -11,6 +11,8 @@
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 
+import { withExistingConversations } from '../conversations/existingConversations';
+
 const foldForSearch = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase().trim();
 
 const present = (value: string | null | undefined): value is string => typeof value === 'string' && value !== '';
@@ -22,10 +24,10 @@ export function normalizedJournalQuery(raw: string | undefined): string | null {
 
 export async function journalConversationsMatching(prisma: PrismaClient, userId: string, query: string): Promise<string[]> {
   const needle = foldForSearch(query);
-  const memberships = await prisma.participant.findMany({
-    where: { userId, isActive: true },
-    select: { conversationId: true, conversation: { select: { type: true, title: true } } }
-  });
+  const memberships = await withExistingConversations(
+    await prisma.participant.findMany({ where: { userId, isActive: true }, select: { conversationId: true } }),
+    (ids) => prisma.conversation.findMany({ where: { id: { in: ids } }, take: ids.length, select: { id: true, type: true, title: true } })
+  );
   const directIds = memberships.filter((m) => m.conversation.type === 'direct').map((m) => m.conversationId);
   const peers =
     directIds.length === 0

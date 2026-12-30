@@ -143,7 +143,7 @@ export function ReferralList({ language, referrals }: { readonly language: Inter
       </div>
     );
   }
-  const date = new Intl.DateTimeFormat(language, { dateStyle: 'medium' });
+  const date = new Intl.DateTimeFormat(language, { dateStyle: 'short' });
   const shown = expanded ? referrals : referrals.slice(0, REFERRALS_SHOWN);
   const more =
     referrals.length > REFERRALS_SHOWN ? (
@@ -159,9 +159,12 @@ export function ReferralList({ language, referrals }: { readonly language: Inter
     ) : undefined;
   return (
     <div className="grid gap-2">
-      <MeeshySectionHeader title={title} count={referrals.length} level={2} trailing={more} />
+      <MeeshySectionHeader title={title} {...(more === undefined ? {} : { count: referrals.length })} level={2} trailing={more} />
       <ul data-referrals className="grid divide-y overflow-hidden rounded-card" style={{ backgroundColor: 'var(--color-ios-card)' }}>
-        {shown.map((referral) => (
+        {shown.map((referral) => {
+          const status = translateLinkFamilies(language, REFERRAL_STATUS[referral.status]);
+          const meta = [referral.createdAt === null ? null : date.format(new Date(referral.createdAt)), referral.status === 'expired' ? status : null].filter(Boolean).join(SEPARATOR);
+          return (
           <li
             key={referral.id}
             data-referral={referral.status}
@@ -172,7 +175,9 @@ export function ReferralList({ language, referrals }: { readonly language: Inter
             }}
           >
             <span
-              aria-hidden="true"
+              role="img"
+              aria-label={status}
+              title={status}
               style={{
                 color: referral.status === 'completed' ? AFFILIATE_TINT : 'var(--color-ios-ink-3)',
               }}
@@ -183,17 +188,15 @@ export function ReferralList({ language, referrals }: { readonly language: Inter
               <span className="truncate text-body font-medium" style={{ color: 'var(--color-ios-ink)' }}>
                 {referral.name}
               </span>
-              {referral.createdAt === null ? null : (
+              {meta === '' ? null : (
                 <span className="text-chip" style={{ color: 'var(--color-ios-ink-2)' }}>
-                  {date.format(new Date(referral.createdAt))}
+                  {meta}
                 </span>
               )}
             </span>
-            <span className="shrink-0 text-chip font-semibold" style={{ color: 'var(--color-ios-ink-2)' }}>
-              {translateLinkFamilies(language, REFERRAL_STATUS[referral.status])}
-            </span>
           </li>
-        ))}
+          );
+        })}
       </ul>
     </div>
   );

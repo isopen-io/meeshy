@@ -47,6 +47,24 @@ const VIDEO_KEYS: Readonly<Record<string, MongoDocument>> = { 'c-eloi': { isVide
 const journalWorld = () => callJournalWorld(CALLS.map((call) => ({ ...call, ...VIDEO_KEYS[call.conversationId as string] })));
 
 describe('journalConversationsMatching', () => {
+  it('cherche dans les autres conversations quand l’une d’elles n’existe plus (#26888)', async () => {
+    const { prisma } = journalWorld();
+    const gone = 'c-ada';
+    const damaged = {
+      ...prisma,
+      participant: {
+        ...prisma.participant,
+        findMany: async (args: any) => {
+          if (args.select?.conversation) throw new Error('Inconsistent query result: Field conversation is required to return data, got `null` instead.');
+          return prisma.participant.findMany(args);
+        },
+      },
+      conversation: { findMany: async (args: any) => (await prisma.conversation.findMany(args)).filter((row) => row.id !== gone) },
+    } as unknown as typeof prisma;
+    expect(await journalConversationsMatching(damaged, USER_ID, 'ELOI')).toEqual(['c-eloi']);
+    expect(await journalConversationsMatching(damaged, USER_ID, 'ada')).toEqual([]);
+  });
+
   it('trouve le pair sans accents ni casse : « ELOI » trouve « Éloi Bâ »', async () => {
     const { prisma } = journalWorld();
     expect(await journalConversationsMatching(prisma, USER_ID, 'ELOI')).toEqual(['c-eloi']);

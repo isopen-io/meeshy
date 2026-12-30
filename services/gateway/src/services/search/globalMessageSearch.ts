@@ -7,6 +7,7 @@ import type { GlobalSearchPagination, MessageSearchHit } from '@meeshy/shared/ty
 import { contentExitLaw } from '@meeshy/shared/utils/content-exit-law';
 
 import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
+import { withExistingConversations } from '../conversations/existingConversations';
 import { buildLastMessagePreviewTranslations } from '../conversations/last-message-preview';
 import { applyHistoryFloor, HISTORY_FLOOR_PARTICIPANT_SELECT, loadHistoryFloorsOrFail } from '../historyFloor';
 import { applyPersonalHistoryHiding, loadPersonalHistoryHidingByConversation, NO_PERSONAL_HIDING } from '../personalHistoryFilter';
@@ -73,17 +74,15 @@ type Scope = {
 const EMPTY_PAGE = (limit: number): GlobalMessageSearchPage => ({ data: [], pagination: { limit, hasMore: false, nextCursor: null } });
 
 async function readerScope(prisma: PrismaClient, userId: string): Promise<Scope | null> {
-  const memberships = await prisma.participant.findMany({
-    where: { userId, ...PARTICIPATION_VIVANTE },
-    select: {
-      id: true,
-      conversationId: true,
-      ...HISTORY_FLOOR_PARTICIPANT_SELECT,
-      conversation: { select: { isActive: true, encryptionMode: true } },
-    },
-  });
+  const memberships = await withExistingConversations(
+    await prisma.participant.findMany({
+      where: { userId, ...PARTICIPATION_VIVANTE },
+      select: { id: true, conversationId: true, ...HISTORY_FLOOR_PARTICIPANT_SELECT },
+    }),
+    (ids) => prisma.conversation.findMany({ where: { id: { in: ids } }, take: ids.length, select: { id: true, isActive: true, encryptionMode: true } }),
+  );
   const readable = memberships.filter((m) => {
-    if (m.conversation?.isActive !== true) return false;
+    if (m.conversation.isActive !== true) return false;
     return sharedTranslationServerReadsMessage({ conversationEncryptionMode: m.conversation.encryptionMode, messageIsEncrypted: false, messageEncryptionMode: null });
   });
   if (readable.length === 0) return null;
@@ -103,7 +102,7 @@ async function readerScope(prisma: PrismaClient, userId: string): Promise<Scope 
   ];
   return {
     participantByConversation: new Map(served.map((m) => [m.conversationId, m.id])),
-    modeByConversation: new Map(served.map((m) => [m.conversationId, m.conversation?.encryptionMode ?? null])),
+    modeByConversation: new Map(served.map((m) => [m.conversationId, m.conversation.encryptionMode ?? null])),
     clauses,
   };
 }
