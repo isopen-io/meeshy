@@ -268,12 +268,12 @@ export function registerMessageSearchRoute(
 
       const searched = {
         conversationId,
-        base: onlyDiscoverable(applyHistoryFloor(afterCursor({ conversationId, deletedAt: null }), searchFloor)),
+        base: applyHistoryFloor(onlyDiscoverable(afterCursor({ conversationId, deletedAt: null })), searchFloor),
         hiding: searchHiding,
         term: queryLower,
         mayGoLong: longScanAllowance(fastify, userId)
       };
-      const withTextInClear = applyPersonalHistoryHiding(onlyDiscoverable(applyHistoryFloor(afterCursor(matchingText), searchFloor)), searchHiding);
+      const withTextInClear = applyPersonalHistoryHiding(applyHistoryFloor(onlyDiscoverable(afterCursor(matchingText)), searchFloor), searchHiding);
       const readByIds = (found: readonly { readonly id: string }[]) => found.length === 0 ? [] : prisma.message.findMany({
         where: applyPersonalHistoryHiding(
           applyHistoryFloor({ conversationId, deletedAt: null, id: { in: found.map((message) => message.id) } }, searchFloor),
