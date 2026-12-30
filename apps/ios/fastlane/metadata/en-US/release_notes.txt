@@ -5,7 +5,7 @@ Meeshy 1.3.3 — Your connection drops, your downloads pick up again.
 • Stories: react to the stories you see with any emoji you like.
 • Replies: a reply to a voice message shows what it says when it has been transcribed, and a reply to a file shows its name.
 • My Kernel: an interrupted addition waits, encrypted, on your device. It resumes when you reopen the Kernel with your code. You can now keep your own stories there too.
-• Conversations protected by a code: their notifications say “Protected conversation”, with no name and no message.
+• Conversations protected by a code: a new message is announced as “Protected conversation”, with no name and no text.
 • Sounds: a sound file you post keeps its name and is no longer shown as a voice message.
 • iCloud photos: a circle shows how a photo or video stored in iCloud is coming along.
 • Fixes: other bugs are fixed.
