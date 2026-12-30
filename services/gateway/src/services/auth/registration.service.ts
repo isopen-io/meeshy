@@ -65,6 +65,7 @@ import { passwordSettingsUrl, profileEditUrl } from '../email/account-identity-b
 import { RegistrationRefusal } from './registration-refusal';
 import { EMAIL_DOMAIN_NOT_ALLOWED_MESSAGE, isEmailDomainRefused } from './email-domain-guard';
 import { claimPlaceholderEmail, maskedEmailOwner, retireEarlierClaims } from './email-claim';
+import { withPhoneNumberLock } from './phone-number-lock';
 import { hashEmailCode, verificationTtlMinutes } from './email-code';
 import { EMAIL_LINK_PATHS, emailSecretLink } from '../../utils/email-secret-link';
 
@@ -105,8 +106,6 @@ export type RegisterData = {
   readonly deviceLocale?: string;
   /** Jeton prouvant la vérification SMS d'un transfert de numéro. */
   readonly phoneTransferToken?: string;
-  /** Posé quand le jeton de transfert a été validé — le conflit de numéro ne se pose plus. */
-  readonly skipPhoneConflictCheck?: boolean;
   /**
    * « Ce n'est pas moi » (#8214) : l'adresse est détenue par un autre compte,
    * et la personne la revendique. Le compte naît INACTIF, sans l'adresse, et ne
@@ -260,8 +259,8 @@ function nomsDeLInscription(data: RegisterData): { firstName: string; lastName: 
  * Un numéro illisible est un REFUS de formulaire (400, champ `phoneNumber`),
  * pas une panne : c'est une saisie à corriger, et le client doit savoir où.
  */
-function telephoneDeLInscription(
-  data: RegisterData,
+export function telephoneDeLInscription(
+  data: Pick<RegisterData, 'phoneNumber' | 'phoneCountryCode'>,
   requestContext?: RequestContext,
 ): { phoneNumber: string | null; phoneCountryCode: string | null } {
   if (!data.phoneNumber || data.phoneNumber.trim() === '') {
@@ -313,6 +312,55 @@ async function pseudoDeLInscription(
   }
 
   return generateUsername(prisma.user, { displayName, email: data.email });
+}
+
+/** Le CHOIX rendu quand le numéro est déjà porté, vérifié, par un autre compte actif — `null` quand il est libre. */
+async function conflitDeNumero(
+  prisma: PrismaClient,
+  telephone: ReturnType<typeof telephoneDeLInscription>,
+): Promise<RegisterResult | null> {
+  if (!telephone.phoneNumber) return null;
+  const proprietaire = await prisma.user.findFirst({
+    where: {
+      phoneNumber: telephone.phoneNumber,
+      isActive: true,
+      // Seuls les numéros VÉRIFIÉS déclenchent le conflit.
+      phoneVerifiedAt: { not: null },
+    },
+    select: { id: true, displayName: true, username: true, email: true, avatar: true },
+  });
+  if (!proprietaire) return null;
+
+  logger.info('numéro détenu par un autre compte — aucun compte créé');
+  return {
+    phoneOwnershipConflict: true,
+    phoneOwnerInfo: {
+      maskedDisplayName: maskDisplayName(proprietaire.displayName),
+      maskedUsername: maskUsername(proprietaire.username),
+      maskedEmail: maskEmail(proprietaire.email),
+      avatar: proprietaire.avatar || undefined,
+      phoneNumber: telephone.phoneNumber,
+      phoneCountryCode: telephone.phoneCountryCode || PAYS_PAR_DEFAUT,
+    },
+  };
+}
+
+/**
+ * Écrit la ligne sous le verrou de son numéro (#26845) : la relecture des
+ * titulaires et la création ne font qu'un geste, si bien que deux inscriptions
+ * simultanées avec le même numéro n'en créent qu'une avec lui — l'autre reçoit
+ * le conflit. Sans numéro, il n'y a rien à protéger.
+ */
+async function creerAvecSonNumero<T>(
+  prisma: PrismaClient,
+  telephone: ReturnType<typeof telephoneDeLInscription>,
+  creer: () => Promise<T>,
+): Promise<{ readonly cree: T } | { readonly conflit: RegisterResult }> {
+  if (!telephone.phoneNumber) return { cree: await creer() };
+  return withPhoneNumberLock(telephone.phoneNumber, async () => {
+    const conflit = await conflitDeNumero(prisma, telephone);
+    return conflit ? { conflit } : { cree: await creer() };
+  });
 }
 
 /**
@@ -422,32 +470,8 @@ export async function registerAccount(
     });
   }
 
-  if (telephone.phoneNumber && !data.skipPhoneConflictCheck) {
-    const proprietaire = await deps.prisma.user.findFirst({
-      where: {
-        phoneNumber: telephone.phoneNumber,
-        isActive: true,
-        // Seuls les numéros VÉRIFIÉS déclenchent le conflit.
-        phoneVerifiedAt: { not: null },
-      },
-      select: { id: true, displayName: true, username: true, email: true, avatar: true },
-    });
-
-    if (proprietaire) {
-      logger.info('numéro détenu par un autre compte — aucun compte créé');
-      return {
-        phoneOwnershipConflict: true,
-        phoneOwnerInfo: {
-          maskedDisplayName: maskDisplayName(proprietaire.displayName),
-          maskedUsername: maskUsername(proprietaire.username),
-          maskedEmail: maskEmail(proprietaire.email),
-          avatar: proprietaire.avatar || undefined,
-          phoneNumber: telephone.phoneNumber,
-          phoneCountryCode: telephone.phoneCountryCode || PAYS_PAR_DEFAUT,
-        },
-      };
-    }
-  }
+  const conflit = await conflitDeNumero(deps.prisma, telephone);
+  if (conflit) return conflit;
 
   /**
    * `null` — jamais un hash — quand l'inscription ne donne pas de mot de passe
@@ -469,7 +493,7 @@ export async function registerAccount(
 
   const languages = registrationLanguages(data);
 
-  const user = await deps.prisma.user.create({
+  const creation = await creerAvecSonNumero(deps.prisma, telephone, () => deps.prisma.user.create({
     data: {
       username: normalizedUsername,
       password: hashedPassword,
@@ -529,7 +553,9 @@ export async function registerAccount(
       lastLoginLocation: requestContext?.geoData?.location || null,
       lastLoginDevice: requestContext?.userAgent || null,
     },
-  });
+  }));
+  if ('conflit' in creation) return creation.conflit;
+  const user = creation.cree;
 
   /**
    * Programme un travail qui ne conditionne pas le résultat — différé si

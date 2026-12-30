@@ -11,7 +11,9 @@ import {
 import { AuthSchemas, validateSchema } from '@meeshy/shared/utils/validation';
 import { MeeshyError } from '@meeshy/shared/utils/errors';
 import { ErrorCode } from '@meeshy/shared/types/errors';
-import type { RegisterData } from '../../services/AuthService';
+import type { RegisterData, RegisterResult } from '../../services/AuthService';
+import type { PhoneTransferService, RegistrationPhoneProof } from '../../services/PhoneTransferService';
+import { telephoneDeLInscription } from '../../services/auth/registration.service';
 import { getRequestContext, lookupGeoIp, isPrivateIp } from '../../services/GeoIPService';
 import { AffiliateTrackingService } from '../../services/AffiliateTrackingService';
 import { openSession } from './open-session';
@@ -82,6 +84,23 @@ function rembourserLaTentative(limiteurs: readonly RateLimiter[], request: Fasti
         error: error instanceof Error ? error.message : String(error),
       });
     });
+  }
+}
+
+/** Une preuve de numéro ne se dépense que pour un compte créé : tout autre dénouement la rend. */
+async function creerOuRendreLaPreuve(
+  transferts: Pick<PhoneTransferService, 'releaseRegistrationProof'>,
+  preuve: RegistrationPhoneProof | null,
+  creer: () => Promise<RegisterResult | null>,
+): Promise<RegisterResult | null> {
+  if (!preuve) return creer();
+  try {
+    const result = await creer();
+    if (!result?.user) await transferts.releaseRegistrationProof(preuve);
+    return result;
+  } catch (error) {
+    await transferts.releaseRegistrationProof(preuve);
+    throw error;
   }
 }
 
@@ -202,6 +221,7 @@ export function registerRegistrationRoutes(context: AuthRouteContext) {
                 // a déjà payé juste en dessous.
                 sessionToken: { type: 'string', description: 'Session token of the device that created the account — presentable to POST /auth/refresh (absent on a phone-ownership conflict)' },
                 expiresIn: { type: 'number', description: 'Token expiration time in seconds', example: 86400 },
+                phoneTransferFailed: { type: 'boolean', description: 'Present and true when the account was created but the transferred phone number could not be set on it: the account has no phone number (#26845)' },
 
                 // Branche « vérification requise » — depuis le délai de grâce
                 // (#8238), la seule REVENDICATION d'adresse (#8214) la sert : le
@@ -296,7 +316,6 @@ export function registerRegistrationRoutes(context: AuthRouteContext) {
 
     try {
       const { affiliateToken, affiliateSessionKey, ...validatedData } = validateSchema(AuthSchemas.register, request.body, 'register') as RegisterData & {
-        skipPhoneConflictCheck?: boolean;
         affiliateToken?: string;
         affiliateSessionKey?: string;
       };
@@ -342,29 +361,31 @@ export function registerRegistrationRoutes(context: AuthRouteContext) {
         return sendBadRequest(reply, "Une revendication d'adresse ne peut pas emporter un numéro transféré : revendiquez l'adresse, puis transférez le numéro depuis le compte activé.", { code: 'CLAIM_WITH_PHONE_TRANSFER' });
       }
 
-      // Check if phoneTransferToken is provided
-      let phoneTransferValidated = false;
-      let inscriptionFinale = inscription;
+      // #26845 — le numéro créé est celui de la preuve, et la preuve sert une
+      // fois : elle se prend ICI, avant toute création. Le compte naît alors
+      // SANS numéro, et seul le transfert le pose.
+      let preuveDuNumero: RegistrationPhoneProof | null = null;
       if (inscription.phoneTransferToken) {
-        logger.info('Phone transfer token provided — validating');
-        const transferData = await phoneTransferService.getTransferDataByToken(inscription.phoneTransferToken);
+        const { phoneNumber: numeroEnvoye } = telephoneDeLInscription(inscription, requestContext);
+        preuveDuNumero = await phoneTransferService.claimRegistrationProof(inscription.phoneTransferToken, numeroEnvoye);
 
-        if (!transferData.valid) {
+        if (!preuveDuNumero) {
           rembourserLaTentative(limiteurs, request);
           return sendBadRequest(reply, 'Token de transfert invalide ou expiré', { code: 'INVALID_TRANSFER_TOKEN' });
         }
-
-        logger.info('Phone transfer token valid');
-        phoneTransferValidated = true;
-        inscriptionFinale = { ...inscription, skipPhoneConflictCheck: true };
       }
+      const inscriptionFinale: RegisterData = preuveDuNumero
+        ? { ...inscription, phoneNumber: undefined, phoneCountryCode: undefined }
+        : inscription;
 
       // Le même exécuteur post-réponse traverse jusqu'au service : l'e-mail de
       // vérification et l'annonce d'arrivée dans le salon global n'ont, eux non
       // plus, aucun champ de la réponse à alimenter.
-      const result = await authService.register(inscriptionFinale, requestContext, {
-        afterResponse,
-      });
+      const result = await creerOuRendreLaPreuve(
+        phoneTransferService,
+        preuveDuNumero,
+        () => authService.register(inscriptionFinale, requestContext, { afterResponse }),
+      );
 
       if (!result) {
         return sendBadRequest(reply, 'Erreur lors de la création du compte');
@@ -403,9 +424,9 @@ export function registerRegistrationRoutes(context: AuthRouteContext) {
         });
       }
 
-      const { user } = result;
+      const { user: compteCree } = result;
 
-      if (!user) {
+      if (!compteCree) {
         return sendBadRequest(reply, 'Erreur lors de la création du compte');
       }
 
@@ -416,27 +437,19 @@ export function registerRegistrationRoutes(context: AuthRouteContext) {
       // l'attente de cet appareil se lie au compte revendiquant, que la
       // recherche par adresse ne retrouverait pas.
       if (result.claimedEmail) {
-        completerLaGeolocalisation(context, afterResponse, user.id, requestContext);
-        await rattacherAuParrain(context, user.id, affiliateToken, affiliateSessionKey);
-        const attente = await pendingSessionTokenForAccount(context.prisma, user.id);
+        completerLaGeolocalisation(context, afterResponse, compteCree.id, requestContext);
+        await rattacherAuParrain(context, compteCree.id, affiliateToken, affiliateSessionKey);
+        const attente = await pendingSessionTokenForAccount(context.prisma, compteCree.id);
         return sendSuccess(reply, { status: 'verification-required', accountCreated: true, email: result.claimedEmail, ...attente });
       }
 
-      // Execute phone transfer if validated
-      if (phoneTransferValidated && inscriptionFinale.phoneTransferToken) {
-        logger.info('Executing phone transfer for new user');
-        const transferResult = await phoneTransferService.executeRegistrationTransfer(
-          inscriptionFinale.phoneTransferToken,
-          user.id,
-          requestContext.ip || 'unknown'
-        );
-
-        if (!transferResult.success) {
-          logger.error('Phone transfer failed', { error: transferResult.error });
-        } else {
-          logger.info('Phone transfer completed successfully');
-        }
-      }
+      // Le transfert peut échouer (numéro passé à un autre compte, base muette) :
+      // le compte existe, sans numéro, et la réponse le dit.
+      const transfert = preuveDuNumero
+        ? await phoneTransferService.executeRegistrationTransfer(preuveDuNumero, compteCree.id, requestContext.ip || 'unknown')
+        : null;
+      if (transfert && !transfert.success) logger.error('Phone transfer failed', { error: transfert.error });
+      const user = transfert?.success ? ((await authService.getUserById(compteCree.id)) ?? compteCree) : compteCree;
 
       completerLaGeolocalisation(context, afterResponse, user.id, requestContext);
 
@@ -480,6 +493,7 @@ export function registerRegistrationRoutes(context: AuthRouteContext) {
         token,
         sessionToken,
         expiresIn: 24 * 60 * 60,
+        ...(transfert && !transfert.success ? { phoneTransferFailed: true } : {}),
         ...attente
       });
 

@@ -1,8 +1,7 @@
 /**
  * LA VÉRIFICATION DU NUMÉRO PAR SMS — sortie d'`AuthService` (#8238), dont le
  * fichier dépassait le budget de taille avant que la loi du délai de grâce n'y
- * entre. Le texte des trois fonctions est INCHANGÉ : seule leur adresse bouge,
- * et `AuthService` garde ses méthodes publiques, qui délèguent ici.
+ * entre. `AuthService` garde ses méthodes publiques, qui délèguent ici.
  *
  * @module services/auth/phone-verification
  */
@@ -16,6 +15,7 @@ import { redactPhoneForLog } from '../../utils/log-redaction';
 import { smsService } from '../SmsService';
 import { phoneLookupForms } from '../../utils/phone-lookup';
 import { creditContactProof, type ContactProofRecorder } from './contact-proof-engagement';
+import { numberHeldElsewhere, withPhoneNumberLock } from './phone-number-lock';
 
 const logger = enhancedLogger.child({ module: 'AuthService' });
 
@@ -132,15 +132,20 @@ export async function verifyPhoneCode(
       return { success: true }; // Already verified
     }
 
-    // Update user as phone verified
-    await prisma.user.update({
-      where: { id: user.id },
-      data: {
-        phoneVerifiedAt: new Date(),
-        phoneVerificationCode: null,
-        phoneVerificationExpiry: null
-      }
+    // Update user as phone verified — un numéro vérifié n'a qu'un titulaire (#26845)
+    const held = await withPhoneNumberLock(user.phoneNumber ?? phoneNumber, async () => {
+      if (user.phoneNumber && (await numberHeldElsewhere(prisma, user.phoneNumber, user.id))) return true;
+      await prisma.user.update({
+        where: { id: user.id },
+        data: {
+          phoneVerifiedAt: new Date(),
+          phoneVerificationCode: null,
+          phoneVerificationExpiry: null
+        }
+      });
+      return false;
     });
+    if (held) return { success: false, error: 'Ce numéro est déjà vérifié sur un autre compte.' };
 
     logger.info(`[AUTH_SERVICE] ✅ Téléphone vérifié userId=${user.id}`);
     creditContactProof({ prisma, engagement: options.engagement }, user.id, 'profile.phone_verified');

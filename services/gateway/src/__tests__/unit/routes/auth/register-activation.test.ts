@@ -157,16 +157,21 @@ const mockUser = {
 function makeAuthService(overrides: Record<string, any> = {}) {
   return {
     register: jest.fn<any>().mockResolvedValue({ user: mockUser }),
+    getUserById: jest.fn<any>().mockResolvedValue(mockUser),
     generateToken: jest.fn<any>().mockReturnValue('jwt-token'),
     getUserPermissions: jest.fn<any>().mockReturnValue([]),
     ...overrides,
   } as any;
 }
 
+/** La preuve prise par l'inscription : le seul numéro que le compte pourra recevoir (#26845). */
+const NUMBER_PROOF = { transferId: 'xfer-1', tokenHash: 'hash', fromUserId: 'ancien', phoneNumber: '+33612345678', phoneCountryCode: 'FR' };
+
 function makePhoneTransferService(overrides: Record<string, any> = {}) {
   return {
-    getTransferDataByToken: jest.fn<any>().mockResolvedValue({ valid: false }),
+    claimRegistrationProof: jest.fn<any>().mockResolvedValue(null),
     executeRegistrationTransfer: jest.fn<any>().mockResolvedValue({ success: true }),
+    releaseRegistrationProof: jest.fn<any>().mockResolvedValue(undefined),
     ...overrides,
   } as any;
 }
@@ -275,7 +280,7 @@ describe('inscription AVEC numéro — actif tout de suite', () => {
 
   it('un numéro TRANSFÉRÉ (jeton de transfert valide) vaut numéro : session ouverte', async () => {
     const phoneTransferService = makePhoneTransferService({
-      getTransferDataByToken: jest.fn<any>().mockResolvedValue({ valid: true }),
+      claimRegistrationProof: jest.fn<any>().mockResolvedValue(NUMBER_PROOF),
     });
     const { app } = await buildApp({ phoneTransferService });
     const res = await inscrire(app, { ...INSCRIPTION, phoneTransferToken: 'valid-token' });

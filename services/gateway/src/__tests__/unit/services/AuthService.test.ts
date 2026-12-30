@@ -2064,7 +2064,9 @@ describe('AuthService - verifyPhone', () => {
 
   it('should verify phone successfully', async () => {
     const unverifiedUser = { ...mockUser, phoneVerifiedAt: null };
-    mockPrisma.user.findFirst.mockResolvedValue(unverifiedUser);
+    mockPrisma.user.findFirst
+      .mockResolvedValueOnce(unverifiedUser)
+      .mockResolvedValueOnce(null); // no other account holds this number verified
     mockPrisma.user.update.mockResolvedValue(unverifiedUser);
 
     const result = await authService.verifyPhone('+33612345678', '123456');

@@ -18,7 +18,10 @@ import { describe, it, expect, jest } from '@jest/globals';
 import crypto from 'crypto';
 
 jest.mock('../../../utils/logger-enhanced', () => ({
-  enhancedLogger: { child: () => ({ info: jest.fn(), debug: jest.fn(), warn: jest.fn(), error: jest.fn() }) },
+  enhancedLogger: {
+    info: jest.fn(),
+    child: () => ({ info: jest.fn(), debug: jest.fn(), warn: jest.fn(), error: jest.fn() }),
+  },
 }));
 jest.mock('../../../utils/password-hash', () => ({
   ...(jest.requireActual('../../../utils/password-hash') as Record<string, unknown>),

@@ -101,16 +101,21 @@ const MOCK_TOKEN = 'jwt.token.here';
 function makeAuthService(overrides: any = {}) {
   return {
     register: jest.fn<any>().mockResolvedValue({ user: MOCK_USER }),
+    getUserById: jest.fn<any>().mockResolvedValue(MOCK_USER),
     generateToken: jest.fn<any>().mockReturnValue(MOCK_TOKEN),
     getUserPermissions: jest.fn<any>().mockReturnValue([]),
     ...overrides,
   };
 }
 
+/** La preuve prise par l'inscription : le seul numéro que le compte pourra recevoir (#26845). */
+const NUMBER_PROOF = { transferId: 'xfer-1', tokenHash: 'hash', fromUserId: 'ancien', phoneNumber: '+33612345678', phoneCountryCode: 'FR' };
+
 function makePhoneTransferService(overrides: any = {}) {
   return {
-    getTransferDataByToken: jest.fn<any>().mockResolvedValue({ valid: true }),
+    claimRegistrationProof: jest.fn<any>().mockResolvedValue(NUMBER_PROOF),
     executeRegistrationTransfer: jest.fn<any>().mockResolvedValue({ success: true }),
+    releaseRegistrationProof: jest.fn<any>().mockResolvedValue(undefined),
     ...overrides,
   };
 }
@@ -236,7 +241,7 @@ describe('POST /register — invalid phone transfer token', () => {
   beforeAll(async () => {
     app = await buildApp({
       phoneTransferService: makePhoneTransferService({
-        getTransferDataByToken: jest.fn<any>().mockResolvedValue({ valid: false }),
+        claimRegistrationProof: jest.fn<any>().mockResolvedValue(null),
       }),
     });
   });
@@ -264,7 +269,7 @@ describe('POST /register — valid phone transfer token with success', () => {
     mockValidateSchema.mockReturnValueOnce({ ...REGISTER_BODY, phoneTransferToken: 'valid-token' });
     const res = await app.inject({ method: 'POST', url: '/register', payload: { ...REGISTER_BODY, phoneTransferToken: 'valid-token' } });
     expect(res.statusCode).toBe(200);
-    expect(executeTransfer).toHaveBeenCalled();
+    expect(executeTransfer).toHaveBeenCalledWith(NUMBER_PROOF, 'user-1', expect.any(String));
   });
 });
 
