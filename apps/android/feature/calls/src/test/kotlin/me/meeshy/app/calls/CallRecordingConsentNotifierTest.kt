@@ -69,6 +69,17 @@ class CallRecordingConsentNotifierTest {
     }
 
     @Test
+    fun `une demande dont la conversation est inconnue ne nomme personne`() = runTest {
+        val rig = Rig(this)
+        rig.notifier.onAppActive(false)
+        rig.conversationId = null
+        rig.recording.value = asking()
+        runCurrent()
+
+        assertThat(rig.poster.posted).containsExactly(Triple("r1", "", CallRecordingKind.AUDIO))
+    }
+
+    @Test
     fun `la demande part UNE fois, meme si l'annuaire ou l'etat se republient`() = runTest {
         val rig = Rig(this)
         rig.notifier.onAppActive(false)

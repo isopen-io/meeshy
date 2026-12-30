@@ -49,6 +49,10 @@ data class SavedAccount(
     val shortName: String
         get() = displayName?.takeIf { it.isNotBlank() } ?: username
 
+    /** Sa session peut se reprendre ici sans mot de passe, s'il en garde les jetons : gardée, et d'un serveur connu. */
+    val reopensWithoutPassword: Boolean
+        get() = keepsSession && serverOrigin != null
+
     /** Le cas nominal : la production ne se signale pas. */
     val isProduction: Boolean
         get() = serverOrigin != null && ServerEnvironment.resolving(serverOrigin).environment == ServerEnvironment.PRODUCTION

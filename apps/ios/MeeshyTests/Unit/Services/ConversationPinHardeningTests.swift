@@ -398,6 +398,43 @@ final class ConversationPinHardeningTests: XCTestCase {
     }
 
     /// Un second compte ajouté puis déconnecté n'emporte rien : le premier se rouvre toujours sans mot de passe.
+    /// L'app tuée avant la réponse du trousseau repose la question au lancement suivant, comptes gardés relus ; sans sortie
+    /// en attente, un lancement n'efface rien.
+    func test_anExitLeftUndecided_isSettledByTheNextLaunch() throws {
+        let cases: [(exits: Bool, kept: Set<String>, staysLocked: Bool)] = [(true, [], false), (true, ["alice"], true), (false, [], true)]
+        for (exits, kept, staysLocked) in cases {
+            let vault = InMemoryConversationLockVault()
+            let defaults = try XCTUnwrap(UserDefaults(suiteName: "pin-hardening-\(UUID().uuidString)"))
+            let launch = { (available: Bool, kept: Set<String>) in
+                ConversationLockManager(
+                    vault: vault, defaults: defaults, biometrics: StubBiometricUnlocker(), iterations: 1_000,
+                    isProtectedDataAvailable: { available }, hasKernel: { true },
+                    notificationCenter: NotificationCenter(), keptAccountIds: { kept }
+                )
+            }
+            launch(true, []).setLock(conversationId: conversationId, pin: "4321")
+            if exits { launch(false, []).sessionDidExit() }
+            XCTAssertFalse(vault.items.isEmpty)
+
+            let next = launch(true, kept)
+            next.settleExitOwedByAnEarlierLaunch()
+
+            XCTAssertEqual(next.isLocked(conversationId), staysLocked)
+            XCTAssertEqual(vault.items.isEmpty, !staysLocked)
+        }
+    }
+
+    /// Garde de SOURCE : la question se repose comptes gardés relus, et avant que l'écran de connexion se montre.
+    func test_theLaunchSettlesAnOwedExit_betweenTheSessionRestoreAndTheSignInScreen() throws {
+        let launch = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/MeeshyApp+LaunchSequence.swift"))
+        let restore = try XCTUnwrap(launch.range(of: "AuthManager.shared.checkExistingSession()"))
+        let settles = try XCTUnwrap(launch.range(of: "settleExitOwedByAnEarlierLaunch()"))
+        let shows = try XCTUnwrap(launch.range(of: "hasCheckedSession = true"))
+
+        XCTAssertLessThan(restore.lowerBound, settles.lowerBound)
+        XCTAssertLessThan(settles.lowerBound, shows.lowerBound)
+    }
+
     func test_exitRule_wipesOnlyOnceNoAccountIsKept() {
         XCTAssertTrue(ConversationLockExitRule.wipesLocks(keptAccountIds: []))
         XCTAssertFalse(ConversationLockExitRule.wipesLocks(keptAccountIds: ["alice"]))

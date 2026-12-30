@@ -194,14 +194,18 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
     private let keptAccountIds: @MainActor () -> Set<String>
     /// Le compte ouvert, connu avant que son profil soit lu.
     private let account: @MainActor () -> String?
-    /// Une sortie de session survenue trousseau muet : « aucun compte gardé » n'y voudrait rien dire.
-    private var owesExitDecision = false
+    /// Une sortie de session survenue trousseau muet : « aucun compte gardé » n'y voudrait rien dire. Écrite, elle survit à
+    /// la mort de l'app.
+    private var owesExitDecision = false {
+        didSet { owesExitDecision ? defaults.set(true, forKey: owedExitKey) : defaults.removeObject(forKey: owedExitKey) }
+    }
 
     private let masterPinKey = "meeshy_master_pin"
     private let lockKeyPrefix = "meeshy_lock_"
     private let throttleSuffix = ".attempts"
     private let biometricStateKey = "meeshy_lock_biometric_state"
     private let lockedIdsDefaultsKey = "meeshy.lockedConversationIds"
+    private let owedExitKey = "meeshy.locks.owesExitDecision"
     private let kernelIdsKey = "meeshy_kernel_conversations"
     private let protectedCodeKey = "meeshy_protected_chats_code"
     /// Premier niveau vide : pas encore lu.
@@ -358,6 +362,13 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
     func sessionDidExit() {
         openingPasses.removeAll()
         notificationCenter.post(name: .conversationLockSessionDidExit, object: nil)
+        settleSessionExit()
+    }
+
+    /// L'app tuée avant que le trousseau réponde a laissé la question sans réponse : le compte suivant hériterait d'un PIN
+    /// maître inconnu. Ne se repose qu'une fois les comptes gardés relus, sinon « aucun » ne voudrait rien dire.
+    func settleExitOwedByAnEarlierLaunch() {
+        guard defaults.bool(forKey: owedExitKey) else { return }
         settleSessionExit()
     }
 

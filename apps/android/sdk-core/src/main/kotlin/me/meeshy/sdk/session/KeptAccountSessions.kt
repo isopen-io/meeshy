@@ -13,13 +13,16 @@ public fun interface KeptAccountSessions {
 }
 
 /**
- * Le coffre à jetons fait foi : un compte enregistré sans jetons redemande son mot de passe, il ne garde rien. Le compte actif
- * compte même avant d'être enregistré.
+ * Le coffre à jetons fait foi : un compte enregistré sans jetons, ou que le sélecteur ne rouvre pas
+ * ([me.meeshy.sdk.model.auth.SavedAccount.reopensWithoutPassword]), redemande son mot de passe : il ne garde rien. Le compte
+ * actif compte même avant d'être enregistré.
  */
 public class DeviceKeptAccountSessions @Inject constructor(
     private val tokenStore: TokenStore,
     private val savedAccounts: SavedAccountsStore,
 ) : KeptAccountSessions {
     override fun ids(): Set<String>? =
-        tokenStore.knownAccountsWithTokens(savedAccounts.accounts.value.map { it.id } + listOfNotNull(tokenStore.userId))
+        tokenStore.knownAccountsWithTokens(
+            savedAccounts.accounts.value.filter { it.reopensWithoutPassword }.map { it.id } + listOfNotNull(tokenStore.userId),
+        )
 }

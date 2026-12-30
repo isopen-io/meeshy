@@ -121,9 +121,9 @@ class CallRecordingConsentNotifier internal constructor(
         poster.post(recordingId, shownOutside(requesterName), kind)
     }
 
-    /** Un demandeur sans nom se lit « un participant » ([callRecordingWords]). */
+    /** Un demandeur sans nom se lit « un participant » ([callRecordingWords]). Conversation inconnue : personne n'est nommé. */
     private fun shownOutside(requesterName: String): String =
-        requesterName.takeUnless { privacy.isSilentOutside(conversationId().orEmpty()) }.orEmpty()
+        requesterName.takeIf { conversationId()?.takeIf(String::isNotBlank)?.let(privacy::isSilentOutside) == false }.orEmpty()
 
     private fun withdraw() {
         val recordingId = postedRecordingId ?: return
