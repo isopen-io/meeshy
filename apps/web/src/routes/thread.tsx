@@ -55,6 +55,7 @@ import { useMessageMenu } from '@/lib/view/use-message-menu';
 import { webRepliesToMessage } from '@/lib/view/message-action-scope';
 import { useActionScope } from '@/lib/view/use-action-scope';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
+import { threadLoadSignalOf } from '@/lib/view/thread-load-signal';
 import { useLoadedAnnouncement } from '@/lib/view/use-loaded-announcement';
 import { useOnline } from '@/lib/net/online';
 import { useThreadTyping } from '@/lib/view/use-thread-typing';
@@ -641,6 +642,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
 
   useLoadedAnnouncement({
     loading: threadData.status === 'pending',
+    busy: threadLoadSignalOf(threadData) !== null,
     message: threadData.status === 'success' && conversation !== undefined ? translate(interfaceLanguage, 'thread.state.loaded') : null,
     announce: announcer.announce,
   });

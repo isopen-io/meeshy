@@ -26,7 +26,7 @@ afterEach(() => {
   root = null;
 });
 
-type Step = { readonly loading: boolean; readonly message: string | null };
+type Step = { readonly loading: boolean; readonly message: string | null; readonly busy?: boolean };
 
 const said = (steps: readonly Step[]): readonly Parameters<Announcer['announce']>[] => {
   const calls: Parameters<Announcer['announce']>[] = [];
@@ -50,7 +50,7 @@ describe('useLoadedAnnouncement', () => {
         { loading: false, message: '3 conversations' },
         { loading: false, message: '4 conversations' },
       ]),
-    ).toEqual([['3 conversations', 'neutral', 'quiet']]);
+    ).toEqual([['3 conversations', 'neutral', 'ambient']]);
   });
 
   test('un contenu déjà en cache ne s’annonce pas : rien n’a chargé', () => {
@@ -64,7 +64,7 @@ describe('useLoadedAnnouncement', () => {
         { loading: false, message: null },
         { loading: false, message: 'Fil chargé' },
       ]),
-    ).toEqual([['Fil chargé', 'neutral', 'quiet']]);
+    ).toEqual([['Fil chargé', 'neutral', 'ambient']]);
   });
 
   test('un second chargement s’annonce à son tour', () => {
@@ -76,5 +76,30 @@ describe('useLoadedAnnouncement', () => {
         { loading: false, message: 'Fil chargé' },
       ]),
     ).toHaveLength(2);
+  });
+
+  /** #26868 — le fil ouvert sur un favori se disait « chargé » pendant « Recherche… ». */
+  test('tant qu’un autre chargement court, la fin du premier attend', () => {
+    const opening: readonly Step[] = [
+      { loading: true, message: null },
+      { loading: false, message: 'Fil chargé', busy: true },
+    ];
+    expect(said(opening)).toEqual([]);
+    act(() => root?.unmount());
+    expect(said([...opening, { loading: false, message: 'Fil chargé', busy: false }])).toEqual([['Fil chargé', 'neutral', 'ambient']]);
+  });
+
+  test('un chargement qui reprend retire l’annonce de fin, et sa propre fin reste muette', () => {
+    expect(
+      said([
+        { loading: true, message: null },
+        { loading: false, message: 'Fil chargé', busy: false },
+        { loading: false, message: 'Fil chargé', busy: true },
+        { loading: false, message: 'Fil chargé', busy: false },
+      ]),
+    ).toEqual([
+      ['Fil chargé', 'neutral', 'ambient'],
+      ['', 'neutral', 'ambient'],
+    ]);
   });
 });
