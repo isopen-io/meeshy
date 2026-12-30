@@ -18,6 +18,7 @@ jest.mock('../../../../services/posts/postMentionReach', () => ({
 }));
 
 import { notifyCommentAdded } from '../../../../routes/posts/commentAddedNotifications';
+import type { MentionService } from '../../../../services/MentionService';
 
 const COMMENTER = '5f0000000000000000000001';
 const FRIEND = '5f0000000000000000000002';
@@ -45,11 +46,16 @@ function build() {
     createCommentReplyNotification: jest.fn(async () => null),
     createStoryCommentNotificationsBatch: jest.fn(async () => undefined),
   };
+  // Les trois méthodes typées sur leur signature réelle (`MentionService`) :
+  // sans cela `toHaveBeenCalledWith('c-1', [FRIEND])` est un TS2554 et le
+  // double n'est pas assignable à `MentionService` (TS2740). Le double ne
+  // porte que ces trois méthodes ; les appels ci-dessous le présentent donc
+  // comme `MentionService` via un cast explicite, assertions intactes.
   const mentionService = {
-    extractMentions: jest.fn(() => ['ami', 'bloqueur']),
-    resolveUsernames: jest.fn(async () =>
+    extractMentions: jest.fn<(content: string) => string[]>(() => ['ami', 'bloqueur']),
+    resolveUsernames: jest.fn<(usernames: string[]) => Promise<Map<string, { id: string }>>>(async () =>
       new Map([['ami', { id: FRIEND }], ['bloqueur', { id: BLOCKER }]])),
-    createCommentMentions: jest.fn(async () => undefined),
+    createCommentMentions: jest.fn<(commentId: string, mentionedUserIds: string[]) => Promise<void>>(async () => undefined),
   };
   const fastify = { prisma: store.prisma, notificationService } as never;
   const post = {
@@ -65,7 +71,7 @@ describe('mentions de commentaire — agrégat des paires (#14034)', () => {
     const { store, fastify, mentionService, post } = build();
 
     await notifyCommentAdded({
-      fastify, mentionService, commenterId: COMMENTER, commentId: 'c-1', postId: POST_ID, post,
+      fastify, mentionService: mentionService as unknown as MentionService, commenterId: COMMENTER, commentId: 'c-1', postId: POST_ID, post,
       content: '@ami @bloqueur', parentId: undefined,
     });
     await settle();
@@ -80,7 +86,7 @@ describe('mentions de commentaire — agrégat des paires (#14034)', () => {
     const { store, fastify, mentionService, post } = build();
 
     await notifyCommentAdded({
-      fastify, mentionService, commenterId: COMMENTER, commentId: 'c-1', postId: POST_ID, post,
+      fastify, mentionService: mentionService as unknown as MentionService, commenterId: COMMENTER, commentId: 'c-1', postId: POST_ID, post,
       content: '@ami @bloqueur', parentId: undefined,
       audience: async (recipientId: string) => recipientId === FRIEND,
     });
@@ -96,7 +102,7 @@ describe('mentions de commentaire — agrégat des paires (#14034)', () => {
     const { store, fastify, mentionService, post } = build();
 
     await notifyCommentAdded({
-      fastify, mentionService, commenterId: COMMENTER, commentId: 'c-1', postId: POST_ID, post,
+      fastify, mentionService: mentionService as unknown as MentionService, commenterId: COMMENTER, commentId: 'c-1', postId: POST_ID, post,
       content: '@ami @bloqueur', parentId: undefined,
     });
     await settle();
