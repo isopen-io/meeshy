@@ -36,6 +36,14 @@ nonisolated enum DocumentPreviewLaw {
         return local
     }
 
+    /// Un document servi dont la copie se lira sur l'appareil : son adresse porte déjà le
+    /// type passif que cette copie gardera.
+    static func readsFromDevice(_ attachment: MeeshyMessageAttachment) -> Bool {
+        guard !attachment.fileUrl.isEmpty, !isActive(attachment),
+              let served = MeeshyConfig.resolveMediaURL(attachment.fileUrl) else { return false }
+        return !served.isFileURL && isPassive(served)
+    }
+
     static func isActive(_ attachment: MeeshyMessageAttachment) -> Bool {
         let address = URLComponents(string: attachment.fileUrl)?.path ?? attachment.fileUrl
         return isActiveType(attachment.mimeType)
