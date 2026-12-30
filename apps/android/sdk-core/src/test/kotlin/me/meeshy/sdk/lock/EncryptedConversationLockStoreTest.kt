@@ -522,4 +522,28 @@ class EncryptedConversationLockStoreTest {
         assertThat(sut.guardsProtectedCode()).isTrue()
         assertThat(sut.isProtectedCode("nuage")).isFalse()
     }
+
+    @Test
+    fun `un code PIN principal illisible est un code pose, jamais un code a choisir`() {
+        val sut = store(InMemorySecureStore(unreadableKeys = setOf("master_pin")))
+
+        assertThat(sut.hasMasterPin()).isTrue()
+        assertThat(sut.masterPinConfigured.value).isTrue()
+        assertThat(sut.verifyMasterPin("123456")).isFalse()
+
+        sut.forceRemoveMasterPin()
+
+        assertThat(sut.hasMasterPin()).isFalse()
+    }
+
+    @Test
+    fun `des codes perdus en entier et reconnus tels ne laissent aucun code PIN principal derriere eux`() {
+        val sut = store(InMemorySecureStore(allUnreadable = true))
+        assertThat(sut.masterPinConfigured.value).isTrue()
+
+        sut.acknowledgeLostLocks()
+
+        assertThat(sut.hasMasterPin()).isFalse()
+        assertThat(sut.masterPinConfigured.value).isFalse()
+    }
 }

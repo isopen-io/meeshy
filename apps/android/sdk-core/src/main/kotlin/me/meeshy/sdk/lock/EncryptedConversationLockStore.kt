@@ -148,7 +148,8 @@ class EncryptedConversationLockStore(
         keptInKernel.value = keptNow() ?: kept(keptBefore)
     }
 
-    override fun hasMasterPin(): Boolean = store.get(MASTER_PIN_KEY) != null
+    /** Illisible, il est posé : le croire absent en laisserait choisir un autre sans demander l'ancien. */
+    override fun hasMasterPin(): Boolean = store.read(MASTER_PIN_KEY) != SecureRead.Absent
 
     override fun setMasterPin(pin: String): Boolean {
         val credential = ConversationPinCredential.derive(pin, iterations)
