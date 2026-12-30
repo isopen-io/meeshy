@@ -1,7 +1,9 @@
 package me.meeshy.app.chat.share
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -22,9 +24,9 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -47,6 +49,7 @@ import me.meeshy.sdk.model.share.ShareRecipientsZoneState
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.MeeshyEmptyState
 import me.meeshy.ui.component.MeeshySkeletonBox
+import me.meeshy.ui.component.avatar.PressRippleBehind
 import me.meeshy.ui.component.avatar.conversationPeekSlot
 import me.meeshy.ui.component.conversationPeekSpoken
 import me.meeshy.ui.component.rememberConversationPeekers
@@ -149,38 +152,40 @@ private fun RecentsRow(
                 stringResource(R.string.share_a11y_selected).takeIf { selected },
                 conversationPeekSpoken(peekers, recipient::peekerName),
             ).joinToString(", ")
-            Column(
-                modifier = Modifier
+            val press = remember { MutableInteractionSource() }
+            Box(
+                Modifier
                     .width(64.dp)
                     .heightIn(min = 48.dp)
-                    .clip(MaterialTheme.shapes.medium)
-                    .clickable(enabled = !served) { onToggle(recipient) }
+                    .clickable(interactionSource = press, indication = null, enabled = !served) { onToggle(recipient) }
                     .testTag(ShareRecentChipTestTag)
                     .semantics(mergeDescendants = true) {
                         contentDescription = label
                         role = Role.Checkbox
                         this.selected = selected
                     },
-                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                MeeshyAvatar(
-                    name = recipient.title,
-                    size = 48.dp,
-                    containerColor = recipient.accentHex?.let { hexColor(it) }?.takeIf { it != Color.Unspecified } ?: accentColor,
-                    imageUrl = recipient.avatarUrl,
-                    presence = ShareRecipientRowModel.presenceOf(recipient, snapshot.presenceOf),
-                    badges = conversationPeekSlot(peekers.isNotEmpty()),
-                )
-                if (selected) {
-                    Icon(MeeshyIcons.CheckCircleFilled, contentDescription = null, tint = accentColor, modifier = Modifier.size(16.dp))
+                PressRippleBehind(press, MaterialTheme.shapes.medium)
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    MeeshyAvatar(
+                        name = recipient.title,
+                        size = 48.dp,
+                        containerColor = recipient.accentHex?.let { hexColor(it) }?.takeIf { it != Color.Unspecified } ?: accentColor,
+                        imageUrl = recipient.avatarUrl,
+                        presence = ShareRecipientRowModel.presenceOf(recipient, snapshot.presenceOf),
+                        badges = conversationPeekSlot(peekers.isNotEmpty()),
+                    )
+                    if (selected) {
+                        Icon(MeeshyIcons.CheckCircleFilled, contentDescription = null, tint = accentColor, modifier = Modifier.size(16.dp))
+                    }
+                    Text(
+                        text = recipient.title.substringBefore(' '),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MeeshyTheme.tokens.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-                Text(
-                    text = recipient.title.substringBefore(' '),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MeeshyTheme.tokens.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
             }
         }
     }

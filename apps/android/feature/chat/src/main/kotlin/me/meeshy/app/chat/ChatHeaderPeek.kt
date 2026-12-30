@@ -7,6 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
+import me.meeshy.sdk.model.ServedProfileDecorItem
 import me.meeshy.sdk.model.presence.ConversationPeekSubject
 import me.meeshy.ui.component.avatar.ConversationPeekOverlay
 import me.meeshy.ui.component.conversationPeekLine
@@ -20,16 +21,23 @@ internal class ChatHeaderPeek(val subject: ConversationPeekSubject, val onOpen: 
 
 /**
  * 👀 sur l'avatar de la conversation, replié comme déplié, à la cote de la loi des ornements pour l'empreinte
- * [footprint]. Lit « qui épie » ICI : l'en-tête ne se recompose pas quand quelqu'un arrive ou part.
+ * [footprint], hors du contour [decorRing] de l'interlocuteur. Lit « qui épie » ICI : l'en-tête ne se recompose pas quand
+ * quelqu'un arrive ou part.
  */
 @Composable
-internal fun ChatHeaderPeekBadge(peek: ChatHeaderPeek, footprint: Dp, modifier: Modifier = Modifier) {
+internal fun ChatHeaderPeekBadge(
+    peek: ChatHeaderPeek,
+    footprint: Dp,
+    modifier: Modifier = Modifier,
+    decorRing: ServedProfileDecorItem? = null,
+) {
     val peekers = rememberConversationPeekers(peek.subject.conversationId)
     ConversationPeekOverlay(
         peeked = peekers.isNotEmpty(),
         footprint = footprint,
         modifier = modifier,
         spoken = conversationPeekSpoken(peekers, peek.subject::nameOf),
+        decorRing = decorRing,
         onTap = peek.onOpen,
     )
 }

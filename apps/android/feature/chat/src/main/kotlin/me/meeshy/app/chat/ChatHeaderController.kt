@@ -15,7 +15,9 @@ import kotlinx.coroutines.launch
 import me.meeshy.sdk.conversation.ConversationOpeningMemory
 import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.model.ApiConversation
+import me.meeshy.sdk.model.ServedProfileDecorItem
 import me.meeshy.sdk.model.displayedAvatar
+import me.meeshy.sdk.model.displayedAvatarRing
 import me.meeshy.sdk.model.interlocutor
 import me.meeshy.sdk.model.auth.ServerEnvironmentResolver
 import me.meeshy.sdk.model.presence.ConversationPeekSubject
@@ -35,6 +37,8 @@ import me.meeshy.sdk.world.WorldEntryMemory
 data class ChatHeaderState(
     /** La photo de l'avatar : celle du pair en direct, celle de la conversation sinon. */
     val avatarUrl: String? = null,
+    /** Le contour équipé du pair d'un direct (#26878, iOS `participantRing`), `null` pour un groupe. */
+    val avatarRing: ServedProfileDecorItem? = null,
     /** Le pseudo du pair d'un direct (profil à ouvrir), `null` pour un groupe. */
     val peerUsername: String? = null,
     /** Le nom affiché du pair d'un direct, `null` pour un groupe. */
@@ -109,6 +113,7 @@ class ChatHeaderController @Inject constructor(
             val peer = conversation?.interlocutor(readerId)
             return ChatHeaderState(
                 avatarUrl = conversation?.displayedAvatar(readerId),
+                avatarRing = conversation?.displayedAvatarRing(readerId),
                 peerUsername = peer?.username,
                 peerDisplayName = peer?.name,
                 otherConversationsUnread = (totalUnread - (conversation?.unreadCount ?: 0)).coerceAtLeast(0),

@@ -139,6 +139,7 @@ internal fun ChatHeaderHost(host: ChatHostContext, serverSearch: ChatServerSearc
             door = door,
             accentColor = accentColor,
             imageUrl = header.avatarUrl,
+            decorRing = header.avatarRing,
             presence = if (state.isGroup) null else peerPresence,
             here = peerHere,
             isUser = !state.isGroup,
