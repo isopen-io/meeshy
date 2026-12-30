@@ -6,6 +6,7 @@ import { paged, reader } from '@/test-support/kernel-pages';
 
 import { kernelIncoming, type KernelIncoming } from './kernel-incoming';
 import type { KernelEntry } from './kernel-library';
+import { KernelRefused } from './kernel-refusal';
 import type { KernelResponse } from './kernel-transport';
 import type { KernelVault } from './kernel-vault';
 
@@ -136,6 +137,19 @@ describe('un lot lit son dossier une seule fois (#26631)', () => {
     gateway.restore();
     expect(await addAll(vault, ['huit'], lot)).toEqual([{ kept: true }]);
     expect(listings(since())).toBe(6);
+  });
+
+  test('validé sans que la réponse arrive, puis repris après un autre fichier du lot : il est gardé, il n’y était pas « déjà » (#26489)', async () => {
+    const { vault, gateway } = await inPages();
+    const lot = Symbol('lot');
+    const incoming = media('six');
+    onceCreated(gateway, (path) => gateway.answer(`${path}/commit`, () => (honest(gateway), Promise.reject(new KernelRefused({ kind: 'unreachable' })))));
+    expect(await vault.library.add(incoming, undefined, undefined, lot)).toEqual({ kept: false, problem: 'offline' });
+    gateway.restore();
+    expect(await addAll(vault, ['sept'], lot)).toEqual([{ kept: true }]);
+    const since = sentSince(gateway);
+    expect(await vault.library.add(incoming, undefined, undefined, lot)).toEqual({ kept: true });
+    expect([since().includes('POST /items'), gateway.items.size]).toEqual([true, 7]);
   });
 
   test('une ligne qui ne s’ouvre pas ne fait pas relire le dossier', async () => {

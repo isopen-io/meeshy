@@ -141,7 +141,7 @@ function KernelRoom({ session, text, names, sendPasswordLink, onLeave, onOpenLin
         const before = givingBack;
         if (session.account() !== owner) return;
         const shown = await whenKernelShown(session);
-        if (session.account() !== owner) return;
+        // Le coffre refermé entre-temps, compte changé compris, a rendu à la file ce qu'on y avait trouvé.
         if (before !== givingBack) continue;
         sayEnded(shown);
         // Ce qui reste a échoué : repris, il se cherche de nouveau, et se dit à son tour, sur l'écran qu'on regarde alors.

@@ -170,8 +170,8 @@ test('l’écran quitté, un fichier trouvé là et jamais annoncé reste dans l
 });
 
 /** Les fichiers choisis échouent une fois, puis se reprennent un à un. */
-async function failedOnce(names: readonly string[], problem: KernelProblem = 'offline') {
-  const s = await opened(async () => undefined);
+async function failedOnce(names: readonly string[], problem: KernelProblem = 'offline', readFile: (file: File) => Promise<unknown> = async () => undefined) {
+  const s = await opened(readFile);
   const { library } = s.vault;
   const { add } = library;
   let failures = names.length;
@@ -262,6 +262,43 @@ test('le compte changé, la fin d’une reprise ne se dit à personne (#26489)',
   const s = await failedOnce(['un.pdf']);
   await act(async () => s.become('u:tom'));
   await s.reopen().catch(() => undefined);
+  await act(() => settle(50));
+  expect([said(), s.queue().length]).toEqual([undefined, 0]);
+});
+
+/** Repris hors de l'écran, par une garde qui tient le même coffre, il y est déjà ; elle sort, et sa relecture attend `arrive`. */
+async function foundElsewhere() {
+  let arrive = (): void => undefined;
+  const again = new Promise<void>((resolve) => (arrive = resolve));
+  let readings = 0;
+  const s = await failedOnce(['un.pdf'], 'offline', async () => ((readings += 1) === 1 ? undefined : again));
+  await mounter.unmountAll();
+  await settle(20);
+  const hold = s.session.keep();
+  await s.vault.unlock(CODE);
+  s.session.adding.retry(s.queue()[0]?.incoming.clientItemId ?? '');
+  await s.until('trouvé', () => s.queue().length === 0);
+  await settle(20);
+  hold.exit();
+  await s.until('relu', () => readings === 2);
+  return { ...s, arrive };
+}
+
+test('repris hors de l’écran et trouvé là, puis l’écran rouvert avant sa relecture : sa fin se dit (#26489)', async () => {
+  const s = await foundElsewhere();
+  await s.reopen();
+  await act(() => settle(30));
+  expect(said()).toBeUndefined();
+  s.arrive();
+  await s.until('dit', () => said() !== undefined);
+  expect([said(), s.queue().length, s.gateway.items.size]).toEqual(['Déjà dans ton Kernel', 0, 1]);
+});
+
+test('repris hors de l’écran et trouvé là, puis le compte changé : l’écran suivant n’en dit rien (#26489)', async () => {
+  const s = await foundElsewhere();
+  await act(async () => s.become('u:tom'));
+  await s.reopen().catch(() => undefined);
+  s.arrive();
   await act(() => settle(50));
   expect([said(), s.queue().length]).toEqual([undefined, 0]);
 });
