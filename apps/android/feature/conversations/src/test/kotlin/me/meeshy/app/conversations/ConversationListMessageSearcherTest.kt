@@ -144,4 +144,87 @@ class ConversationListMessageSearcherTest {
 
         assertThat(searcher.state.value.hits).containsExactly(served)
     }
+
+    private fun TestScope.guardedSearcher(
+        source: FakeSource,
+        isConcealed: (String) -> Boolean = { false },
+    ) = ConversationListMessageSearcher(
+        backgroundScope,
+        source,
+        { listOf("fr") },
+        { conversations },
+        isConcealed = isConcealed,
+        holdsServer = { true },
+        isCode = { it == "sesame" },
+    )
+
+    @Test
+    fun once_a_code_opens_the_protected_chats_nothing_typed_reaches_the_server_by_itself() = runTest {
+        val source = FakeSource(local = listOf(message("m1")))
+        val searcher = guardedSearcher(source)
+
+        searcher.onQueryChanged("sesa")
+        settle()
+
+        assertThat(source.remoteAsked).isEmpty()
+        assertThat(searcher.state.value.hits.map { it.messageId }).containsExactly("m1")
+        assertThat(searcher.state.value.isHeld).isTrue()
+    }
+
+    @Test
+    fun searching_further_is_the_only_way_to_ask_the_server() = runTest {
+        val source = FakeSource(remote = RemoteMessageSearch(listOf(message("m2")), failed = false))
+        val searcher = guardedSearcher(source)
+        searcher.onQueryChanged("hello")
+        settle()
+
+        searcher.searchFurther()
+        settle()
+
+        assertThat(source.remoteAsked).containsExactly(listOf("c1"))
+        assertThat(searcher.state.value.hits.map { it.messageId }).containsExactly("m2")
+        assertThat(searcher.state.value.isHeld).isFalse()
+    }
+
+    @Test
+    fun a_silent_server_or_no_network_gives_the_gesture_back() = runTest {
+        listOf(RemoteMessageSearch(emptyList(), failed = true), null).forEach { answer ->
+            val searcher = guardedSearcher(FakeSource(remote = answer))
+            searcher.onQueryChanged("hello")
+            settle()
+
+            searcher.searchFurther()
+            settle()
+
+            assertThat(searcher.state.value.isHeld).isTrue()
+        }
+    }
+
+    @Test
+    fun the_code_itself_is_searched_nowhere() = runTest {
+        val source = FakeSource(local = listOf(message("m1")))
+        val searcher = guardedSearcher(source)
+
+        searcher.onQueryChanged("sesame")
+        settle()
+        searcher.searchFurther()
+        settle()
+
+        assertThat(source.localQueries).isEmpty()
+        assertThat(source.remoteAsked).isEmpty()
+        assertThat(searcher.state.value.showsSection).isFalse()
+    }
+
+    @Test
+    fun a_chat_locked_while_its_messages_are_shown_takes_them_away() = runTest {
+        var locked = emptySet<String>()
+        val searcher = guardedSearcher(FakeSource(local = listOf(message("m1"), message("m2", "c2")))) { it in locked }
+        searcher.onQueryChanged("hello")
+        settle()
+
+        locked = setOf("c1")
+        searcher.onLocksChanged()
+
+        assertThat(searcher.state.value.hits.map { it.messageId }).containsExactly("m2")
+    }
 }

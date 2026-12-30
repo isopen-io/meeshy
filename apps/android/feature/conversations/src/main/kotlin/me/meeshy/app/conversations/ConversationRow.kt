@@ -24,6 +24,7 @@ internal fun ConversationRow(
         isArchived = prefs?.isArchived == true,
         hasUnread = conversation.unreadCount > 0,
         canToggleArchive = capabilities.canToggleArchive,
+        offersKernel = model.canMoveToKernel,
     )
     ConversationSwipeActions(swipe = swipe, actions = actions) {
         ConversationRowContainer(model = model, actions = actions)

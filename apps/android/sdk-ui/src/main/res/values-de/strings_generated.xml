@@ -485,6 +485,18 @@
     </plurals>
     <string name="presence_offline">Offline</string>
     <string name="presence_online">Online</string>
+    <string name="protected_chats_code_access">Zugang per Code</string>
+    <string name="protected_chats_code_change">Code ändern</string>
+    <string name="protected_chats_code_confirm">Bestätigen</string>
+    <string name="protected_chats_code_done">Code aktiv: Gib ihn in die Chat-Suche ein</string>
+    <string name="protected_chats_code_first">Dein Code</string>
+    <string name="protected_chats_code_forgotten">Code vergessen? Einstellungen, Sicherheit, „Verwalten“, dann deine Master-PIN.</string>
+    <string name="protected_chats_code_mismatch">Die Codes stimmen nicht überein</string>
+    <string name="protected_chats_code_not_saved">Der Code konnte nicht gespeichert werden. Versuche es erneut.</string>
+    <string name="protected_chats_code_off">Zieh die Liste zweimal nach unten, um sie zu sehen</string>
+    <string name="protected_chats_code_on">Gib deinen Code in die Suche ein, um sie zu sehen</string>
+    <string name="protected_chats_code_rule">Mindestens 4 Zeichen: ein Wort oder Ziffern, nach denen du nie suchst.</string>
+    <string name="protected_chats_code_second">Derselbe Code noch einmal</string>
     <string name="publication_keeping_allow">Behalten im Kernel erlauben</string>
     <string name="publication_keeping_error">Diese Erlaubnis lässt sich nicht ändern</string>
     <string name="pull_refresh_armed">Loslassen zum Aktualisieren</string>

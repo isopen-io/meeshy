@@ -1,5 +1,6 @@
 package me.meeshy.app.conversations
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,6 +28,7 @@ import me.meeshy.sdk.model.story.PinnedBandReveal
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.sdk.model.conversationlist.ConversationSearchBarScrollLaw
+import me.meeshy.sdk.model.conversationlist.ConversationShelf
 import me.meeshy.sdk.theme.displayTitle
 import me.meeshy.ui.component.chrome.CollapsibleHeaderDefaults
 import me.meeshy.ui.component.chrome.CollapsibleHeaderMotion
@@ -89,7 +91,8 @@ fun ConversationListScreen(
     val searchTyping = ConversationSearchBarVisibility.isTyping(searchFocused, state.searchText)
     val searchTypingNow by rememberUpdatedState(searchTyping)
     val searchBarVisible = ConversationSearchBarVisibility.isVisible(searchLaw, searchFocused, state.searchText)
-    val searchScrollConnection = remember(listState, density) {
+    val shelves = viewModel.shelves
+    val searchScrollConnection = remember(listState, density, shelves) {
         var depthPx = 0f
         object : NestedScrollConnection {
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
@@ -97,6 +100,7 @@ fun ConversationListScreen(
                 val previous = searchLaw
                 val depthDp = with(density) { depthPx.toDp().value }
                 searchLaw = ConversationSearchBarScrollLaw.advance(previous, depthDp, searchTypingNow)
+                shelves.noteScroll(depthDp)
                 if (ConversationSearchBarScrollLaw.dropsFocus(previous, searchLaw)) focusManager.clearFocus()
                 return Offset.Zero
             }
@@ -123,6 +127,7 @@ fun ConversationListScreen(
                 friendsAttention = friends.attention,
                 onOpenFriendsMap = friends.onOpenMap,
                 onOpenFriends = friends.onOpenFriends,
+                onProtectedSettings = if (state.scope.showsProtected) viewModel.protectedSettings::open else null,
             )
         },
         bottomBar = {
@@ -178,7 +183,10 @@ fun ConversationListScreen(
                     header = {
                         ConversationListHead(
                             rail = header,
-                            filters = { ConversationFilterBar(selected = state.selectedFilters, onToggle = viewModel::toggleFilter) },
+                            filters = {
+                                ConversationFilterBar(selected = state.selectedFilters, onToggle = viewModel::toggleFilter)
+                                ConversationShelfEntries(shelves, state)
+                            },
                         )
                     },
                 )
@@ -197,5 +205,8 @@ fun ConversationListScreen(
         )
     }
     ConversationListDialogHost(viewModel.dialogs, rowNavigation, onOpenSettings, onOpenConversationSearch)
+    ProtectedChatsSettingsHost(viewModel.protectedSettings)
+    ConversationShelfNoticeHost(shelves, onCodeTyped = focusManager::clearFocus)
+    BackHandler(enabled = state.scope.showsProtected) { shelves.onTap(ConversationShelf.PROTECTED) }
     }
 }

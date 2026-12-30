@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:conversations": {
+      "resDir": "feature/conversations/src/main/res",
+      "entries": [
+        { "catalog": "app", "iosKey": "conversation.filter.archived", "androidName": "conversations_shelf_archives", "status": "adopted" },
+        { "catalog": "app", "iosKey": "conversation.shelf.archives.empty", "androidName": "conversations_shelf_archives_empty", "status": "adopted" },
+        { "catalog": "app", "iosKey": "conversation.shelf.protected", "androidName": "conversations_shelf_protected", "status": "adopted" },
+        { "catalog": "app", "iosKey": "conversation.shelf.protected.none", "androidName": "conversations_shelf_protected_none", "status": "adopted" },
+        { "catalog": "app", "iosKey": "conversation.shelf.protected.empty", "androidName": "conversations_shelf_protected_how", "status": "adopted" },
+        { "catalog": "app", "iosKey": "conversation.shelf.protected.done", "androidName": "conversations_shelf_protected_done", "status": "adopted" },
+        { "catalog": "app", "iosKey": "conversation.shelf.protected.done.code", "androidName": "conversations_shelf_protected_done_code", "status": "adopted" },
+        { "catalog": "app", "iosKey": "conversation.shelf.kernel", "androidName": "conversations_shelf_kernel", "status": "adopted" },
+        { "catalog": "app", "iosKey": "conversation.shelf.kernel.code", "androidName": "conversations_shelf_kernel_code", "status": "adopted" },
+        { "catalog": "app", "iosKey": "conversation.shelf.back", "androidName": "conversations_shelf_back", "status": "adopted" },
+        { "catalog": "app", "iosKey": "conversation.protected.settings", "androidName": "conversations_protected_settings", "status": "adopted" },
+        { "catalog": "app", "iosKey": "conversation.kernel.moved", "androidName": "conversations_kernel_moved", "status": "adopted" },
+        { "catalog": "app", "iosKey": "conversation.kernel.needsKernel", "androidName": "conversations_kernel_needs_kernel", "status": "adopted" },
+        { "catalog": "app", "iosKey": "conversation.kernel.failed", "androidName": "conversations_kernel_failed", "status": "adopted" },
+        { "catalog": "app", "iosKey": "kernel.title", "androidName": "conversations_kernel_action", "status": "adopted" },
+        { "catalog": "app", "iosKey": "settings.security.protection.title", "androidName": "conversations_lock_title_protections", "status": "adopted" },
+        { "catalog": "app", "iosKey": "conversation.lock.subtitle.enterMasterPin", "androidName": "conversations_lock_subtitle_protections", "status": "adopted" },
+        { "catalog": "app", "iosKey": "search.messages.further", "androidName": "conversations_search_messages_further", "status": "adopted" }
+      ]
+    }
+  }
+}

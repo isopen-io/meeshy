@@ -1,6 +1,7 @@
 package me.meeshy.app.conversations
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,6 +27,9 @@ import me.meeshy.sdk.model.search.ListMessageHit
 import me.meeshy.sdk.model.search.ListMessageSearchPhase
 import me.meeshy.sdk.model.search.ListMessageSearchState
 import me.meeshy.sdk.search.MessageSearchHit
+import me.meeshy.ui.component.kit.MeeshyButton
+import me.meeshy.ui.component.kit.MeeshyButtonKind
+import me.meeshy.ui.component.kit.MeeshyButtonSize
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 import java.time.Instant
@@ -34,12 +38,14 @@ import java.time.Instant
  * La section « Messages » sous les conversations trouvées (#14619) : la même ligne que l'onglet
  * Messages de la recherche globale, le texte servi par le Prisme, surligné contre la requête qui
  * l'a produit. Un extrait flouté se voile, une transcription se peint derrière l'icône de son
- * média. Un toucher ouvre la conversation SUR le message.
+ * média. Un toucher ouvre la conversation SUR le message. Quand le serveur est retenu (#26785), « Chercher plus loin »
+ * l'interroge.
  */
 internal fun LazyListScope.messageSearchItems(
     search: ListMessageSearchState,
     currentUserId: String?,
     conversationOf: (String) -> ApiConversation?,
+    onSearchFurther: () -> Unit,
     onOpen: (ListMessageHit) -> Unit,
 ) {
     if (!search.showsSection) return
@@ -84,6 +90,18 @@ internal fun LazyListScope.messageSearchItems(
                 resultsQuery = search.query,
                 onClick = { onOpen(hit) },
             )
+        }
+    }
+    if (search.isHeld) {
+        item(key = "message-search-further", contentType = "message-search-further") {
+            Box(Modifier.fillMaxWidth().padding(vertical = MeeshySpacing.sm), contentAlignment = Alignment.Center) {
+                MeeshyButton(
+                    stringResource(R.string.conversations_search_messages_further),
+                    onClick = onSearchFurther,
+                    kind = MeeshyButtonKind.Text,
+                    size = MeeshyButtonSize.S44,
+                )
+            }
         }
     }
 }

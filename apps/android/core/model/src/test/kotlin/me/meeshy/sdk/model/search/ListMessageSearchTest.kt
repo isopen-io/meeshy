@@ -312,4 +312,30 @@ class ListMessageSearchTest {
         assertThat(hit.matchKind).isEqualTo(SearchMatch.CONTENT)
         assertThat(ListMessageSearch.hitOf(hit)?.transcriptMedia).isEqualTo(SearchMediaKind.DOCUMENT)
     }
+
+    @Test
+    fun `a held server keeps the section on screen, even with nothing found on the device`() {
+        val held = ListMessageSearchState.Idle.started("ab").withLocal("ab", emptyList(), remotePending = false).held("ab")
+
+        assertThat(held.isHeld).isTrue()
+        assertThat(held.showsSection).isTrue()
+        assertThat(held.phase).isEqualTo(ListMessageSearchPhase.LOADED)
+    }
+
+    @Test
+    fun `the next search and a late answer never bring the gesture back`() {
+        val held = ListMessageSearchState.Idle.started("ab").withLocal("ab", emptyList(), remotePending = false).held("ab")
+
+        assertThat(held.started("abc").isHeld).isFalse()
+        assertThat(held.started("abc").held("ab").isHeld).isFalse()
+    }
+
+    @Test
+    fun `a chat locked while its messages are on screen takes them away at once`() {
+        val shown = ListMessageSearchState.Idle.started("ab")
+            .withLocal("ab", listOf(hit("m1", at = 1), hit("m2", at = 2).copy(conversationId = "c2")), remotePending = false)
+
+        assertThat(shown.concealing { it == "c1" }.hits.map { it.messageId }).containsExactly("m2")
+        assertThat(shown.concealing { it == "c9" }).isSameInstanceAs(shown)
+    }
 }

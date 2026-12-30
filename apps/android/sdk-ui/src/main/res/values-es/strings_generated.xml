@@ -493,6 +493,18 @@
     </plurals>
     <string name="presence_offline">Desconectado</string>
     <string name="presence_online">En línea</string>
+    <string name="protected_chats_code_access">Acceso con código</string>
+    <string name="protected_chats_code_change">Cambiar el código</string>
+    <string name="protected_chats_code_confirm">Confirmar</string>
+    <string name="protected_chats_code_done">Código activado: escríbelo en la búsqueda de chats</string>
+    <string name="protected_chats_code_first">Tu código</string>
+    <string name="protected_chats_code_forgotten">¿Olvidaste el código? Ajustes, Seguridad, «Gestionar» y luego tu PIN maestro.</string>
+    <string name="protected_chats_code_mismatch">Los códigos no coinciden</string>
+    <string name="protected_chats_code_not_saved">No se pudo guardar el código. Inténtalo de nuevo.</string>
+    <string name="protected_chats_code_off">Desliza la lista hacia abajo dos veces para verlos</string>
+    <string name="protected_chats_code_on">Escribe tu código en la búsqueda para verlos</string>
+    <string name="protected_chats_code_rule">4 caracteres como mínimo: una palabra o cifras que nunca buscas.</string>
+    <string name="protected_chats_code_second">El mismo código otra vez</string>
     <string name="publication_keeping_allow">Permitir guardar en el Kernel</string>
     <string name="publication_keeping_error">No se ha podido cambiar este permiso</string>
     <string name="pull_refresh_armed">Suelta para actualizar</string>

@@ -1,10 +1,11 @@
 package me.meeshy.app.conversations
 
+import me.meeshy.sdk.model.conversationlist.ConversationShelf
 import me.meeshy.ui.component.kit.MeeshyStateBlockKind
 import me.meeshy.ui.component.kit.MeeshyStateBlockSize
 
 /** Icon family for an empty-state card (mapped to a Material glyph in the screen). */
-enum class EmptyStateGlyph { Error, NoResults, NoConversations, SearchNoResults }
+enum class EmptyStateGlyph { Error, NoResults, NoConversations, SearchNoResults, NoArchive, NoProtected }
 
 /**
  * A resolvable copy slot. Kept enum-keyed (resolved to `R.string` in the screen)
@@ -18,6 +19,8 @@ enum class EmptyStateCopy {
     ColdTitle,
     NewConversation,
     SearchNoResultsTitle,
+    NoArchiveTitle,
+    NoProtectedTitle,
 }
 
 /**
@@ -64,6 +67,16 @@ data class EmptyStateVisual(
                 cta = null,
                 compact = true,
             )
+
+            is ConversationListContent.EmptyShelf -> {
+                val isProtected = content.shelf == ConversationShelf.PROTECTED
+                EmptyStateVisual(
+                    glyph = if (isProtected) EmptyStateGlyph.NoProtected else EmptyStateGlyph.NoArchive,
+                    title = if (isProtected) EmptyStateCopy.NoProtectedTitle else EmptyStateCopy.NoArchiveTitle,
+                    cta = null,
+                    compact = true,
+                )
+            }
 
             ConversationListContent.Populated,
             ConversationListContent.Skeleton -> null
