@@ -692,7 +692,7 @@ const PENDING_CLIENT_ENTRIES = {
 // 264 -> 265 (#26318) : `attachments.byAttachmentIdTranslate` perd son appelant web : la voix se demande par
 // `/translation-requests`. La route reste servie aux versions déjà ouvertes et aux applications installées.
 // 265 -> 264 (#23089) : `attachments.search` a son appelant web, l'onglet « Meeshy » du (+) d'une conversation.
-const BASELINE_DEAD_ENTRIES = 243;
+const BASELINE_DEAD_ENTRIES = 242;
 
 export const readWorld = (root) => {
   const groupFiles = readdirSync(join(root, GROUPS_DIR)).filter((name) => name.endsWith('.ts')).sort();
