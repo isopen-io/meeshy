@@ -107,6 +107,16 @@ describe('PostReactionService', () => {
       user: { findFirst: jest.fn().mockResolvedValue(null) },
       post: {
         findUnique: jest.fn(),
+        // La garde de blocage (#14278) relit le post par la loi des auteurs
+        // portés : même ligne que `findUnique`, sans source ni copie.
+        findFirst: jest.fn(async (args: { where: { id: string } }) => ({
+          id: args.where.id,
+          authorId: testUserId,
+          repostOfId: null,
+          originalRepostOfId: null,
+          snapshotAuthorId: null,
+        })),
+        findMany: jest.fn().mockResolvedValue([]),
         update: jest.fn()
       },
       postReaction: {
