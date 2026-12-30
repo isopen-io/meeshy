@@ -90,6 +90,8 @@ internal class MessageCacheSource(
     private val languages: MessageWindowLanguages? = null,
     /** #26651 — the reduced senders of a page are completed from the people cache before the page reaches Room. */
     private val identities: SurfaceIdentities = SurfaceIdentities.None,
+    /** #26863 — the files of a message the window declares gone leave the device with it. */
+    private val files: DeletedAttachmentFilePurger = DeletedAttachmentFilePurger.None,
 ) : SwrCacheSource<List<LocalMessage>> {
 
     private val resourceKey = ThreadSyncKey.of(conversationId)
@@ -435,16 +437,18 @@ internal class MessageCacheSource(
         val now = clock.nowMillis()
         val contiguity = provedBy(window.messages, gap, held)
         val settlements = media?.let { mutableListOf<MessageIngestPipeline.LocalFilesSettlement>() }
+        val departed = mutableSetOf<String>()
         database.withTransaction {
             if (purgedDuringFlight(held)) return@withTransaction
             val merged = ingestion.mergeInTransaction(window.messages + gap.messages, now, conversationId, settlements, held.versions)
-            prune(window.messages, held.ids)
+            departed += prune(window.messages, held.ids).flatMap { DepartedMessageFiles.urlsOf(it) }
             syncMetaDao.upsert(
                 SyncMetaEntity(resourceKey, now, contiguity.watermark, window.etag.takeUnless { merged.disavowedServed }, window.languages),
             )
             if (contiguity.gapTop == null) syncMetaDao.delete(gapKey) else syncMetaDao.upsert(SyncMetaEntity(gapKey, now, contiguity.gapTop))
         }
         settlements?.forEach { media?.settle(it.previous, it.written) }
+        if (departed.isNotEmpty()) files.purge(departed)
     }
 
     /** The contiguity the window and its sweep prove; a window with an unreadable date proves nothing, and moves nothing. */
@@ -469,21 +473,22 @@ internal class MessageCacheSource(
      *
      * A pruned row records NO erasure (#24341): a page that stops serving a sealed message is the gateway's word, and the
      * vault is the only copy of its plaintext. The row leaves; the plaintext stays until an authenticated signal or a
-     * gesture of this device takes it.
+     * gesture of this device takes it. Returns the rows that left.
      */
-    private suspend fun prune(window: List<ApiMessage>, heldBefore: Set<String>) {
+    private suspend fun prune(window: List<ApiMessage>, heldBefore: Set<String>): List<MessageEntity> {
         val served = window.map { RecentWindowPrune.Served(it.id, it.clientMessageId, isoToEpochMillisOrNull(it.createdAt)) }
-        val from = served.mapNotNull { it.createdAt }.minOrNull() ?: return
+        val from = served.mapNotNull { it.createdAt }.minOrNull() ?: return emptyList()
         val candidates = messageDao.syncedSince(conversationId, from)
         val gone = RecentWindowPrune.gone(
             held = candidates.map { RecentWindowPrune.Held(it.id, it.serverId, it.createdAt) },
             heldBefore = heldBefore,
             page = served,
         ).toHashSet()
-        if (gone.isEmpty()) return
+        if (gone.isEmpty()) return emptyList()
         val removed = candidates.filter { it.id in gone }
         MessageChildRows.delete(database, removed.map { MessageKeys(it.id, it.serverId, it.conversationId) })
         gone.chunked(DELETE_CHUNK).forEach { messageDao.deleteByIds(it) }
+        return removed
     }
 
     private companion object {

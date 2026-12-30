@@ -59,6 +59,8 @@ internal class MessageHistoryReader(
     private val languages: MessageWindowLanguages? = null,
     /** #26651 — every page read here completes its reduced senders before it is shown or written. */
     private val identities: SurfaceIdentities = SurfaceIdentities.None,
+    /** #26863 — the files of a message a page declares gone leave the device with it. */
+    private val files: DeletedAttachmentFilePurger = DeletedAttachmentFilePurger.None,
 ) {
     /**
      * #5189 — the nominal-flow observe window, per conversation: how many of
@@ -365,6 +367,7 @@ internal class MessageHistoryReader(
         receipts = receipts,
         languages = languages,
         identities = identities,
+        files = files,
     )
 
     companion object {

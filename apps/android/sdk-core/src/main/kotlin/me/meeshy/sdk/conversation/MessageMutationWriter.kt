@@ -38,8 +38,11 @@ internal class MessageMutationWriter(
     private val selfId: (suspend () -> String?)? = null,
     /** L'index des médias de la conversation : un message supprimé quitte TOUS les genres. */
     private val mediaIndex: ConversationMediaHubIndex? = null,
+    /** Les fichiers des pièces d'un message parti quittent les caches de l'appareil (#26863). */
+    files: DeletedAttachmentFilePurger = DeletedAttachmentFilePurger.None,
 ) {
     private val tombstones = MessageTombstoneWriter(updater, revisions, events, mediaIndex)
+    private val departed = DepartedMessageFiles(updater, files)
 
     /**
      * Optimistic reaction toggle: the cached `reactionSummary` moves instantly
@@ -113,7 +116,7 @@ internal class MessageMutationWriter(
         deletedAtIso: String,
         sparingOpenedViewOnce: Boolean = false,
         expired: Boolean = false,
-    ): Boolean = tombstones.markDeleted(messageId, deletedAtIso, sparingOpenedViewOnce, expired)
+    ): Boolean = departed.after(listOf(messageId)) { tombstones.markDeleted(messageId, deletedAtIso, sparingOpenedViewOnce, expired) }
 
     /** Retour arrière d'une suppression refusée ; voir [MessageTombstoneWriter.markUndeleted]. */
     suspend fun markUndeleted(messageId: String, snapshot: ApiMessage? = null): Boolean =
@@ -139,7 +142,7 @@ internal class MessageMutationWriter(
     suspend fun <T> commitUnder(ticket: AccountTicket?, write: suspend () -> T): T? = updater.commit(ticket, write)
 
     /** Retire les lignes nommées — par l'une ou l'autre de leurs deux clés — et leurs versions antérieures. */
-    suspend fun purgeMessages(messageIds: Collection<String>) = updater.purge(updater.ticket(), messageIds)
+    suspend fun purgeMessages(messageIds: Collection<String>) = departed.after(messageIds) { updater.purge(updater.ticket(), messageIds) }
 
     /** Épingle posée ou retirée par un événement, sans toucher au reste de la ligne ni à l'outbox. */
     suspend fun setPinned(messageId: String, pinnedAtIso: String?, pinnedBy: String?): Boolean =

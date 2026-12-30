@@ -92,6 +92,8 @@ class MessageRepository internal constructor(
         languages: MessageWindowLanguages? = null,
         /** #26651 — chaque page de messages annonce ses auteurs réduits et les complète depuis le cache de personnes. */
         identities: SurfaceIdentities = SurfaceIdentities.None,
+        /** #26863 — les fichiers d'un message parti quittent l'appareil avec lui. */
+        files: DeletedAttachmentFilePurger = DeletedAttachmentFilePurger.None,
     ) : this(
         history = MessageHistoryReader(
             messageApi, database, messageDao, syncMetaDao, clock, fence, regime, events, erasures, TranslationLayer.of(database),
@@ -99,6 +101,7 @@ class MessageRepository internal constructor(
             receipts = receipts,
             languages = languages,
             identities = identities,
+            files = files,
         ),
         sends = MessageSendCoordinator(
             database, messageDao, outboxRepository, clock, regime, adoption, previews = previews, listPreviews = listPreviews, blobs = blobs,
@@ -110,6 +113,7 @@ class MessageRepository internal constructor(
             EditRevisionLedger(database.editRevisionDao(), clock, fence),
             events,
             mediaIndex = mediaIndex,
+            files = files,
         ),
         enrichment = MessageEnrichmentWriter(CachedMessageUpdater(database, messageDao, fence), TranslationLayer.of(database), clock),
         receipts = MessageReceiptWriter(database, messageDao, fence, receipts),
