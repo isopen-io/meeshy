@@ -29,6 +29,9 @@ services:
       - "--providers.file.watch=true"
       - "--entrypoints.web.address=:80"
       - "--entrypoints.websecure.address=:443"
+      # Envoi lent (#26630) : par défaut Traefik coupe à 60 s tout corps de requête.
+      # 900 s laisse passer un réseau lent et borne encore une connexion tenue ouverte.
+      - "--entrypoints.websecure.transport.respondingTimeouts.readTimeout=900s"
       - "--certificatesresolvers.letsencrypt.acme.tlschallenge=true"
       - "--certificatesresolvers.letsencrypt.acme.email=${CERTBOT_EMAIL:-admin@meeshy.me}"
       - "--certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json"

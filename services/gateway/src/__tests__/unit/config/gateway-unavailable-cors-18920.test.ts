@@ -148,6 +148,10 @@ describe.each(PASSERELLES)('$environnement — la passerelle absente répond une
     expect(scalar(middleware, 'accessControlMaxAge')).toBeUndefined();
   });
 
+  it('il dit quand réessayer : un client rejoue au lieu d’abandonner (#26629)', () => {
+    expect(scalar(blockOf(middleware, 'customResponseHeaders', 8), 'Retry-After')).toBe('5');
+  });
+
   /**
    * #9600 — le jeton d'une adresse signée vit dans son CHEMIN, et suffit à lire
    * les octets pendant sa vie. Passerelle saine, son routeur Docker propre coupe
@@ -199,6 +203,14 @@ describe('la liste d’origines de la PRODUCTION n’est pas dans le dépôt : l
     const prod = fs.readFileSync(path.join(COMPOSE_DIR, 'docker-compose.prod.yml'), 'utf8');
 
     expect(/^\s*-\s*CORS_ORIGINS=(.+)$/m.exec(prod)?.[1]).toMatch(/^\$\{CORS_ORIGINS:\?/);
+  });
+});
+
+describe('un envoi lent arrive en entier (#26630)', () => {
+  it('l’entrée HTTPS laisse quinze minutes au corps d’une requête, là où Traefik coupe à 60 s par défaut', () => {
+    const prod = fs.readFileSync(path.join(COMPOSE_DIR, 'docker-compose.prod.yml'), 'utf8');
+
+    expect(/--entrypoints\.websecure\.transport\.respondingTimeouts\.readTimeout=(\w+)"/.exec(prod)?.[1]).toBe('900s');
   });
 });
 
