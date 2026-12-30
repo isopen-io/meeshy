@@ -10,7 +10,6 @@ import { PersonName } from './person-name';
 import { ChromeActionDisc, CHROME_ACTION_HIT_CLASS } from './chrome-action';
 import { Glyph } from './glyph';
 import { ThreadCallButton } from './thread-call-button';
-import { ThreadHeaderBlock, useHeaderStays } from './thread-header-block';
 import { ThreadFallLine } from './thread-fall-line';
 import { ThreadInactivityLine } from './thread-inactivity-line';
 import { ThreadLocalTimeLine } from './thread-local-time-line';
@@ -23,6 +22,7 @@ import { ThreadUnwellLine } from './thread-unwell-line';
 import { ThreadCallAvailabilityLine } from './thread-call-availability-line';
 import { ThreadStepsLine } from './thread-steps-line';
 import { UnreadBadge } from './unread-badge';
+import { YieldingBlock, useHostStays } from './yielding-block';
 import { framedSpill } from '@/components/avatar-ring';
 import { useListeningBand } from '@/lib/now-playing/listening-band';
 import { usePersonAvatarSignals } from '@/lib/view/use-person-avatar-signals';
@@ -289,7 +289,7 @@ export function ThreadHeader({
     ? {}
     : { presence: peerPresence, here: peerHere, hereActive: peerActive, hereFocused: peerFocused, ...(peerContour === null ? {} : { ring: peerContour }), ...(peerMood === undefined ? {} : { mood: peerMood, ...(peerMoodPostId === undefined ? {} : { moodPostId: peerMoodPostId }) }), ...(peerListening === undefined ? {} : { listening: peerListening }), ...peerWears };
   const interfaceLanguage = currentInterfaceLanguage();
-  const headerStays = useHeaderStays();
+  const headerStays = useHostStays();
   const toggleLabel = translate(interfaceLanguage, expanded ? 'thread.header.collapse' : 'thread.header.expand');
   /* LA RECHERCHE DANS LA CONVERSATION — la loupe était un bouton SANS
      gestionnaire depuis septembre : elle ouvre maintenant le panneau
@@ -408,7 +408,7 @@ export function ThreadHeader({
 
         {compact ? <span className="flex-1" aria-hidden="true" /> : null}
         {(besideIdentity || expanded) && !compact ? (
-          <ThreadHeaderBlock
+          <YieldingBlock
             stays={headerStays}
             along={UNFOLDED_NEIGHBOURS}
             className="relative flex min-w-0 flex-1 flex-col gap-0.5"
@@ -494,7 +494,7 @@ export function ThreadHeader({
             {/* LA DISTANCE D'UN SANG (#18752) : « à 3,2 km », tant que le serveur la sert. */}
             {group ? null : <ThreadDistanceLine userId={peerKey} name={title} language={currentInterfaceLanguage()} />}
             {expanded && !preview ? <ThreadHeaderTags conversation={conversation} enabled={!sessionIsGuest} /> : null}
-          </ThreadHeaderBlock>
+          </YieldingBlock>
         ) : null}
         {expanded && !preview && !compact ? <EngagementPill snapshot={engagement} interactive {...(onDismissFlame === undefined ? {} : { onHideFlame: onDismissFlame })} /> : null}
         {(besideIdentity || !expanded) && !compact ? (
@@ -505,7 +505,7 @@ export function ThreadHeader({
              qui part (`> header`), cette classe n'y ajoute rien de plus.
              En APERÇU (#8821), elle suit l'identité au lieu de la remplacer :
              c'est le titre qui prend la place, pas un espaceur. */
-          <ThreadHeaderBlock stays={headerStays} className={`thread-header-actions flex ${besideIdentity ? 'shrink-0' : 'flex-1'} items-center gap-2`} {...(returning ? { 'data-thread-header-returning': '' } : {})}>
+          <YieldingBlock stays={headerStays} className={`thread-header-actions flex ${besideIdentity ? 'shrink-0' : 'flex-1'} items-center gap-2`} {...(returning ? { 'data-thread-header-returning': '' } : {})}>
             {besideIdentity ? null : bandToggles ? (
               <button
                 type="button"
@@ -572,7 +572,7 @@ export function ThreadHeader({
                 </ChromeActionDisc>
               </button>
             )}
-          </ThreadHeaderBlock>
+          </YieldingBlock>
         ) : null}
 
         {/* EN APERÇU AUSSI (#9031, demande porteur 2026-10-01) : la pile des

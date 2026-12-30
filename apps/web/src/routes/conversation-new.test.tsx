@@ -461,6 +461,33 @@ describe('la feuille confirme ses gestes de groupe (#21704)', () => {
     expect(composer(el)?.classList.contains('new-group-composer')).toBe(true);
   });
 
+  test('repassé en direct, le composeur s’efface où il était, inerte, et la liste remonte en glissant (#18324)', async () => {
+    const el = await mount();
+    await click(groupToggle(el));
+    const list = el.querySelector<HTMLElement>('[data-new-list]');
+    const block = composer(el)?.parentElement;
+    if (list === null || block === null || block === undefined) throw new Error('écran incomplet');
+    const slides: Keyframe[][] = [];
+    list.getBoundingClientRect = () => new DOMRect(0, composer(el) === null ? 200 : 290, 390, 500);
+    list.animate = ((frames: Keyframe[]) => (slides.push(frames), { cancel: () => {} })) as unknown as typeof list.animate;
+    block.getBoundingClientRect = () => new DOMRect(0, 200, 390, 90);
+
+    await click(groupToggle(el));
+
+    expect(composer(el)).toBeNull();
+    const copies = [...document.querySelectorAll<HTMLElement>('.layer-leaving-copy')];
+    expect(copies.map((copy) => [copy.style.top, copy.hasAttribute('inert')])).toEqual([['200px', true]]);
+    expect(slides.map((frames) => String(frames[0]?.transform))).toEqual([expect.stringContaining('90px')]);
+    copies.forEach((copy) => copy.remove());
+  });
+
+  test('quitter l’écran en groupe ne laisse rien derrière lui', async () => {
+    const el = await mount();
+    await click(groupToggle(el));
+    act(() => mounted?.root.unmount());
+    expect(document.querySelector('.layer-leaving-copy')).toBeNull();
+  });
+
   test('une pastille choisie paraît en rebond, et part en fondu avec un retour haptique léger', async () => {
     const cues: HapticCue[] = [];
     installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
