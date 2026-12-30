@@ -402,6 +402,13 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
     setEntries(row.category, [opened.entry, ...whole], removed);
   };
 
+  /** Son dossier relu en entier ne le compte plus : il est parti ailleurs. */
+  const isGoneFrom = async ({ id, category }: KernelEntry): Promise<boolean> => {
+    let isThere = false;
+    const page: Searching['page'] = (rows) => void (isThere ||= rows.some((row) => row.id === id));
+    return (await loadEntries(category, { see: () => undefined, page, signal: undefined })) && !isThere;
+  };
+
   const removableDeposits = (category: KernelFolder): readonly KernelItemRow[] =>
     (host.state().unreadable[category] ?? []).filter((row) => row.wrappedDek !== '' || row.unreadable || host.deposits?.canJudge(category) === true);
 
@@ -522,7 +529,9 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
         try {
           await service.deleteItem(entry.id, host.session());
         } catch (error) {
-          return host.epoch() === startedAt ? host.handle(error) : 'locked';
+          const problem = host.epoch() === startedAt ? host.handle(error) : 'locked';
+          const isGone = problem !== 'offline' && host.epoch() === startedAt && (await isGoneFrom(entry));
+          if (!isGone) return host.epoch() === startedAt ? problem : 'locked';
         }
         if (host.epoch() !== startedAt) return null;
         removed = [...removed, entry.id];

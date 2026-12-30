@@ -928,3 +928,51 @@ describe('un ajout sans code ne prouve rien par sa marque', () => {
     expect(gateway.items.size).toBe(3);
   });
 });
+
+describe('retirer un élément déjà parti ailleurs (#26489)', () => {
+  const REFUSALS = [['inconnu', 404, 'NOT_FOUND'], ['refusé', 400, 'KERNEL_INVALID_INPUT']] as const;
+  const shown = async () => {
+    const { vault, gateway } = await opened();
+    const incoming = media(PHOTO);
+    await vault.library.add(incoming);
+    await vault.library.add(media(SAME_SIZE, { name: 'autre.jpg' }));
+    const row = rowOf(gateway, incoming);
+    const entry = vault.store.getState().library.entries.IMAGE?.find(({ id }) => id === row.id);
+    if (entry === undefined) throw new Error('attendu');
+    return { vault, gateway, row, entry, refuse: (status: number, code: string) => gateway.answer(`${ITEMS}/${row.id}`, () => gateway.refuse(status, code)) };
+  };
+
+  for (const [what, status, code] of REFUSALS) test(`${what} de la passerelle, et absent du dossier relu : le retrait est fait`, async () => {
+    const { vault, gateway, row, entry, refuse } = await shown();
+    refuse(status, code);
+    gateway.items.delete(row.id);
+    expect(await vault.library.remove(entry)).toBeNull();
+    expect(namesIn(vault)).toEqual(['autre.jpg']);
+    expect(await vault.library.add(media(PHOTO))).toEqual({ kept: true });
+  });
+
+  test('encore dans le dossier, même s’il ne s’ouvre plus : le retrait a échoué, et le dit', async () => {
+    const { vault, gateway, row, entry, refuse } = await shown();
+    refuse(400, 'KERNEL_INVALID_INPUT');
+    expect(await vault.library.remove(entry)).toBe('generic');
+    expect(namesIn(vault).toSorted()).toEqual(['autre.jpg', 'plage.jpg']);
+    gateway.items.set(row.id, { ...row, json: { ...row.json, encryptedManifest: 'AAAA' } });
+    expect(await vault.library.remove(entry)).toBe('generic');
+  });
+
+  test('le dossier ne se relit pas : rien ne se conclut', async () => {
+    const { vault, gateway, row, entry, refuse } = await shown();
+    refuse(400, 'KERNEL_INVALID_INPUT');
+    gateway.answer(ITEMS, down(gateway));
+    gateway.items.delete(row.id);
+    expect(await vault.library.remove(entry)).toBe('generic');
+  });
+
+  test('sans réponse de la passerelle, le dossier ne se relit pas', async () => {
+    const { vault, gateway, row, entry } = await shown();
+    gateway.answer(`${ITEMS}/${row.id}`, unreachable);
+    const since = sentSince(gateway);
+    expect(await vault.library.remove(entry)).toBe('offline');
+    expect(since()).toEqual([`DELETE /items/${row.id}`]);
+  });
+});
