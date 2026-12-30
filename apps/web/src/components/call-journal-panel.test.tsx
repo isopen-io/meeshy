@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { stubPrototype } from '@/test-support/prototype-patch';
 import type { CallCaption } from '@/lib/calls/call-captions';
 import type { CallJournalNote } from '@/lib/calls/call-journal-notes';
 import { loadCallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
@@ -374,10 +375,9 @@ describe('CallJournalPanel', () => {
   test('« Revenir au direct » défile en smooth, en auto sous « Réduire les animations » (#18314)', () => {
     const savedMedia = Object.getOwnPropertyDescriptor(window, 'matchMedia');
     const scrolls: ScrollBehavior[] = [];
-    const realScrollTo = HTMLElement.prototype.scrollTo;
-    HTMLElement.prototype.scrollTo = function (this: HTMLElement, options?: ScrollToOptions | number) {
+    const restoreScrollTo = stubPrototype(HTMLElement.prototype, 'scrollTo', function (this: HTMLElement, options?: ScrollToOptions | number) {
       if (options !== undefined && typeof options === 'object') scrolls.push(options.behavior ?? 'auto');
-    } as typeof HTMLElement.prototype.scrollTo;
+    });
     const withReduced = (reduced: boolean) => {
       Object.defineProperty(window, 'matchMedia', { configurable: true, value: () => ({ matches: reduced }) });
       const view = mount(lines(3));
@@ -392,7 +392,7 @@ describe('CallJournalPanel', () => {
       withReduced(true);
       expect(scrolls).toEqual(['smooth', 'auto']);
     } finally {
-      HTMLElement.prototype.scrollTo = realScrollTo;
+      restoreScrollTo();
       if (savedMedia === undefined) Reflect.deleteProperty(window, 'matchMedia');
       else Object.defineProperty(window, 'matchMedia', savedMedia);
     }
