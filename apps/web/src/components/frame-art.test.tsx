@@ -6,11 +6,12 @@ import { parseAvatarRingDesign, type AvatarRingDesign } from '@meeshy/shared/typ
 import { parseBannerFrameDesign, type BannerFrameDesign } from '@meeshy/shared/types/banner-frame-design';
 import { FRAME_MOTION_CSS } from '@meeshy/shared/utils/frame-motion-svg';
 
+import { BUILTIN_RING_PACKS } from '@/lib/profile-decor/catalog';
 import { createActMounter } from '@/test-support/act-mount';
 import { createFakeIntersectionObservers } from '@/test-support/fake-intersection-observer';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
-import { AvatarRing } from './avatar-ring';
+import { AvatarRing, ringDecorSpill } from './avatar-ring';
 import { BannerFrame, RingArt } from './frame-art';
 import { stubReducedMotion } from '../test-support/match-media';
 import type { RendreGlobal } from '../test-support/global-patch';
@@ -147,6 +148,25 @@ describe('le contour d’avatar animé', () => {
     expect(html).not.toContain('class="fm"');
     expect(html).toContain('M50 2 L52 6');
   });
+
+  test('`overflow: visible` seulement en `full` : la place réservée laisse l’ornement entier, sans elle `bare` (#22223)', () => {
+    const masque = BUILTIN_RING_PACKS.find((pack) => pack.slug === 'cadres-illustres')!.items.find((item) => item.key === 'masque-felin')!;
+    const overflowVisible = (html: string): boolean => /overflow["':\s]*visible/.test(html);
+    const full = renderToStaticMarkup(
+      <AvatarRing ring={masque} size={84} room={ringDecorSpill(masque, 100)}>
+        <i data-avatar />
+      </AvatarRing>,
+    );
+    expect(full).toContain('data-ring-decor="front"');
+    expect(overflowVisible(full)).toBe(true);
+    const bare = renderToStaticMarkup(
+      <AvatarRing ring={masque} size={84}>
+        <i data-avatar />
+      </AvatarRing>,
+    );
+    expect(bare).not.toContain('data-ring-decor');
+    expect(overflowVisible(bare)).toBe(false);
+  });
 });
 
 describe('le cadre de bannière', () => {
@@ -171,5 +191,20 @@ describe('le cadre de bannière', () => {
     const host = await mounter.mount(<BannerFrame frame={frame()} />);
     expect(host.querySelector('.fm')).toBeNull();
     expect(host.querySelector('[data-banner-frame-art]')).not.toBeNull();
+  });
+
+  test('sous `minHeight` : rien ; au-dessus : entier — la hauteur mesurée tranche (#22223)', async () => {
+    const rect = (height: number): void => {
+      Element.prototype.getBoundingClientRect = function rect() {
+        return { x: 0, y: 0, top: 0, left: 0, right: 360, bottom: height, width: 360, height, toJSON: () => ({}) } as DOMRect;
+      };
+    };
+    rect(120);
+    const sous = await mounter.mount(<BannerFrame frame={frame({ sizing: { minHeight: 200 } })} />);
+    expect(sous.querySelector('[data-banner-frame="haussmannien"]')).not.toBeNull();
+    expect(sous.querySelector('[data-banner-frame-art]')).toBeNull();
+    rect(240);
+    const auDessus = await mounter.mount(<BannerFrame frame={frame({ sizing: { minHeight: 200 } })} />);
+    expect(auDessus.querySelector('[data-banner-frame-art]')).not.toBeNull();
   });
 });

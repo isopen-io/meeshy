@@ -34,11 +34,12 @@ describe('le contour autour de l’avatar', () => {
     expect(html).toContain('<i data-avatar="true"></i>');
   });
 
-  test('un cadre illustré (#13960) pose son film ARRIÈRE sous l’avatar et son film AVANT au-dessus, débordant de la boîte sans la grandir', () => {
-    for (const html of [
-      renderToStaticMarkup(<AvatarRing ring={masque} size={84}><i data-avatar /></AvatarRing>),
-      renderToStaticMarkup(<AvatarRingFrame ring={masque} size={84}><i data-avatar /></AvatarRingFrame>),
-    ]) {
+  test('un cadre illustré (#13960) pose son film ARRIÈRE sous l’avatar et son film AVANT au-dessus, débordant de la boîte sans la grandir — quand la place est réservée', () => {
+    const cases: readonly { readonly html: string; readonly spill: number }[] = [
+      { html: renderToStaticMarkup(<AvatarRing ring={masque} size={84} room={ringDecorSpill(masque, 100)}><i data-avatar /></AvatarRing>), spill: 20 },
+      { html: renderToStaticMarkup(<AvatarRingFrame ring={masque} size={84} room={ringDecorSpill(masque, 84)}><i data-avatar /></AvatarRingFrame>), spill: 17.6 },
+    ];
+    for (const { html, spill } of cases) {
       const back = html.indexOf('data-ring-decor="back"');
       const avatar = html.indexOf('data-avatar="true"');
       const front = html.indexOf('data-ring-decor="front"');
@@ -47,45 +48,64 @@ describe('le contour autour de l’avatar', () => {
       expect(front).toBeGreaterThan(avatar);
       expect(html).toContain(`data-lottie-layer="${masque.decor!.back!.src}"`);
       expect(html).toContain(`data-lottie-layer="${masque.decor!.front!.src}"`);
-      expect(html.match(/inset:0px/g)).toHaveLength(2);
+      expect(html.match(new RegExp(`inset:-${spill}px`, 'g'))).toHaveLength(2);
+      expect(html).not.toContain('transform:scale');
       expect(html).toContain('z-index:-1');
       expect(html).toContain('isolation:isolate');
     }
-    expect(renderToStaticMarkup(<AvatarRing ring={masque} size={84}><i /></AvatarRing>)).toContain('width:100px');
+    expect(renderToStaticMarkup(<AvatarRing ring={masque} size={84} room={ringDecorSpill(masque, 100)}><i /></AvatarRing>)).toContain('width:100px');
   });
 
-  test('un cadre illustré tient dans la boîte de l’anneau seul : l’avatar et ses films se réduisent ensemble, rien ne déborde (#15157)', () => {
-    const html = renderToStaticMarkup(<AvatarRing ring={masque} size={84}><i data-avatar /></AvatarRing>);
-    expect(html).toContain('width:100px');
-    expect(html.match(/inset:0px/g)).toHaveLength(2);
-    expect(html).toContain(`transform:scale(${1 / masque.decor!.reach})`);
-    expect(html.indexOf('transform:scale')).toBeLessThan(html.indexOf('data-avatar="true"'));
+  test('portée 1,4 sans place → `bare` : l’anneau fixe seul, ni film, ni réduction (#22223)', () => {
+    for (const html of [
+      renderToStaticMarkup(<AvatarRing ring={masque} size={84}><i data-avatar /></AvatarRing>),
+      renderToStaticMarkup(<AvatarRingFrame ring={masque} size={84}><i data-avatar /></AvatarRingFrame>),
+    ]) {
+      expect(html).toContain('data-avatar-ring="masque-felin"');
+      expect(html).toContain(masque.stroke.colors[0]!);
+      expect(html).not.toContain('data-ring-decor');
+      expect(html).not.toContain('transform:scale');
+    }
   });
 
-  test('la place que l’hôte déclare libre se prend, jamais plus que le film ne la demande (#15157)', () => {
+  test('une place partielle ne suffit pas : `bare` figée, jamais un film coupé ni réduit (#22223)', () => {
     const html = renderToStaticMarkup(<AvatarRing ring={masque} size={84} room={10}><i data-avatar /></AvatarRing>);
-    expect(html.match(/inset:-10px/g)).toHaveLength(2);
-    expect(html).toContain(`transform:scale(${120 / 140})`);
+    expect(html).toContain(masque.stroke.colors[0]!);
+    expect(html).not.toContain('data-ring-decor');
+    expect(html).not.toContain('transform:scale');
     const wide = renderToStaticMarkup(<AvatarRingFrame ring={masque} size={100} room={40}><i data-avatar /></AvatarRingFrame>);
     expect(wide.match(/inset:-20px/g)).toHaveLength(2);
     expect(wide).not.toContain('transform:scale');
   });
 
-  test('l’anneau fixe de repli ne se dessine pas sous un film qui s’affiche (#15157)', () => {
+  test('sans place, l’anneau fixe est l’image ; avec la place réservée, les films s’affichent à leur portée (#22223)', () => {
     const color = masque.stroke.colors[0]!;
-    expect(renderToStaticMarkup(<AvatarRing ring={masque} size={84}><i /></AvatarRing>)).not.toContain(color);
-    expect(renderToStaticMarkup(<AvatarRingFrame ring={masque} size={84}><i /></AvatarRingFrame>)).not.toContain(color);
+    expect(renderToStaticMarkup(<AvatarRing ring={masque} size={84}><i /></AvatarRing>)).toContain(color);
+    expect(renderToStaticMarkup(<AvatarRingFrame ring={masque} size={84}><i /></AvatarRingFrame>)).toContain(color);
+    expect(renderToStaticMarkup(<AvatarRing ring={masque} size={84} room={ringDecorSpill(masque, 100)}><i /></AvatarRing>)).toContain('data-ring-decor="front"');
   });
 
-  test('le cadre illustré s’affiche entier à toutes les tailles — liste, bulle, mini-avatar — dans sa boîte (#16114)', () => {
-    for (const size of [52, 32, 22, 18]) {
+  test('sous `motionMinDisc`, `bare` ; sous `bareMinDisc`, rien — jamais de film réduit (#22223)', () => {
+    for (const size of [52, 32, 22]) {
       const html = renderToStaticMarkup(<AvatarRingFrame ring={masque} size={size}><i data-avatar /></AvatarRingFrame>);
-      expect(html).toContain('data-ring-decor="front"');
-      expect(html.match(/inset:0px/g)).toHaveLength(2);
-      expect(html).toContain(`transform:scale(${1 / masque.decor!.reach})`);
+      expect(html).toContain('data-avatar-ring="masque-felin"');
+      expect(html).not.toContain('data-ring-decor');
+      expect(html).not.toContain('transform:scale');
     }
+    expect(renderToStaticMarkup(<AvatarRingFrame ring={masque} size={18}><i data-avatar /></AvatarRingFrame>)).not.toContain('data-avatar-ring');
     const bubble = renderToStaticMarkup(<Avatar initials="JC" color="#6366F1" size={28} ring={masque} />);
-    expect(bubble).toContain('data-ring-decor="front"');
+    expect(bubble).not.toContain('data-ring-decor');
+    expect(bubble).not.toContain('transform:scale');
+  });
+
+  test('un ornement hors viewBox se rend entier quand la place est réservée, `bare` sinon — jamais coupé (#22223)', () => {
+    const arabe = BUILTIN_RING_PACKS.find((pack) => pack.slug === 'contours-arabe')!.items.find((item) => item.key === 'arabe')!;
+    const overflowVisible = (html: string): boolean => /overflow["':\s]*visible/.test(html);
+    const full = renderToStaticMarkup(<AvatarRingFrame ring={arabe} size={84}><i data-avatar /></AvatarRingFrame>);
+    expect(overflowVisible(full)).toBe(true);
+    const bare = renderToStaticMarkup(<AvatarRingFrame ring={arabe} size={22}><i data-avatar /></AvatarRingFrame>);
+    expect(bare).toContain('data-avatar-ring="arabe"');
+    expect(overflowVisible(bare)).toBe(false);
   });
 
   test('la cellule de frappe retire les films : l’anneau fixe seul, à sa taille (#16114)', () => {
@@ -110,13 +130,17 @@ describe('le contour autour de l’avatar', () => {
     }
   });
 
-  test('l’hôte qui réserve tout le débordement montre le cadre à sa taille, l’avatar intact (profil, rangée des stories — #15157)', () => {
+  test('`ringDecorSpill` est la place qui bascule `bare` → `full` : un pixel de moins, l’anneau fixe seul (#22223)', () => {
     expect(ringDecorSpill(masque, 100)).toBeCloseTo(20, 9);
     expect(ringDecorSpill(filet, 100)).toBe(0);
     expect(ringDecorSpill(null, 100)).toBe(0);
     const profile = renderToStaticMarkup(<AvatarRing ring={masque} size={84} room={ringDecorSpill(masque, 100)}><i data-avatar /></AvatarRing>);
     expect(profile).not.toContain('transform:scale');
     expect(profile.match(/inset:-20px/g)).toHaveLength(2);
+    expect(profile).toContain('data-ring-decor="front"');
+    const justUnder = renderToStaticMarkup(<AvatarRing ring={masque} size={84} room={ringDecorSpill(masque, 100) - 1}><i data-avatar /></AvatarRing>);
+    expect(justUnder).not.toContain('data-ring-decor');
+    expect(justUnder).not.toContain('transform:scale');
     const tile = renderToStaticMarkup(<Avatar initials="JC" color="#6366F1" size={88} ring={masque} ringRoom={ringDecorSpill(masque, 88)} />);
     expect(tile).not.toContain('transform:scale');
     expect(tile).toContain('data-ring-decor="front"');

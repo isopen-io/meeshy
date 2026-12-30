@@ -1,8 +1,9 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import type { TypingEntry } from '@/lib/api/typing-store';
+import { knownPeople } from '@/lib/people/known-people-instance';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 
 import { TypingRosterCell } from './typing-roster-cell';
@@ -250,6 +251,41 @@ describe('TypingRosterCell — le visage du meneur porte sa photo (#6985)', () =
     );
 
     expect(html).not.toContain('<img');
+  });
+});
+
+/**
+ * SOUS `motionMinDisc` (#22223) — les deux tenues mesurent 22 et 18 px, sous
+ * le seuil de mouvement (32 px en repli) : le contour du meneur se rend nu
+ * (`bare`), jamais avec ses films, jamais réduit, et le libellé ne change pas.
+ */
+describe('TypingRosterCell — 22/18 px sous `motionMinDisc` : contour nu (#22223)', () => {
+  afterEach(() => knownPeople.clear());
+
+  test('tenue plate (22) : anneau nu `bare`, sans films ni présence ; bulles (18, sous `bareMinDisc`) : avatar nu', () => {
+    knownPeople.remember([
+      {
+        id: 'u-kwame',
+        username: 'kwame',
+        displayName: 'Kwame Mensah',
+        avatar: null,
+        ring: { pack: 'cadres-illustres', item: 'masque-felin', origin: 'builtin', contract: null },
+        identityVersion: 'v1',
+      },
+    ]);
+    const flat = renderToStaticMarkup(<TypingRosterCell typists={[entry('u-kwame', 'Kwame Mensah')]} accent="#5B4CFF" flat />);
+    expect(flat).toContain('data-avatar-ring="masque-felin"');
+    expect(flat).not.toContain('data-ring-decor');
+    expect(flat).not.toContain('transform:scale');
+    expect(flat).not.toContain('data-presence');
+    expect(flat).toContain('data-typing-label="Kwame Mensah écrit"');
+
+    const bubbles = renderToStaticMarkup(<TypingRosterCell typists={[entry('u-kwame', 'Kwame Mensah')]} accent="#5B4CFF" flat={false} />);
+    expect(bubbles).not.toContain('data-avatar-ring');
+    expect(bubbles).not.toContain('data-ring-decor');
+    expect(bubbles).not.toContain('transform:scale');
+    expect(bubbles).not.toContain('data-presence');
+    expect(bubbles).toContain('>Kwame Mensah écrit<');
   });
 });
 

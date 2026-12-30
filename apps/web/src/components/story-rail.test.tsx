@@ -9,6 +9,7 @@ import { FLOATING_BUTTON, FLOATING_SIDE } from '@/lib/view/floating-corridor';
 import { StoryRail } from './story-rail';
 import { RAIL_TILE_COMPACT, RAIL_TILE_GRANDE } from './rail-tile';
 import type { StoryTrayGroup } from '@/lib/view/story-tray';
+import type { ServedProfileDecorItem } from '@meeshy/shared/types/profile-decor';
 
 /**
  * `StoryRail` — UN rail, DEUX géographies (#6103), sur le corpus des STORIES
@@ -448,5 +449,67 @@ describe('StoryRail — la tuile d’un auteur répond à l’appui', () => {
       });
       root = undefined;
     }
+  });
+});
+
+/**
+ * LES CONTOURS DES TUILES DU RAIL (#22223) — un film de portée 1,4 à 88 px
+ * demande `88 × (1,4 − 1) / 2 = 17,6 px` de chaque côté : le grand rail
+ * réserve ce débordement une fois, en bloc, et la tuile d’autrui ne se
+ * réduit jamais pour l’obtenir. La bande épinglée, sans cette place, rend
+ * l’anneau nu (`bare`) — jamais un film rogné ni réduit.
+ */
+describe('StoryRail — les contours entiers, rail compris (#22223)', () => {
+  const ringRef = (pack: string, item: string): ServedProfileDecorItem => ({ pack, item, origin: 'builtin', contract: null });
+  const MASQUE: ServedProfileDecorItem = ringRef('cadres-illustres', 'masque-felin');
+  const FILET: ServedProfileDecorItem = ringRef('contours-essentiels', 'filet');
+  const groupWithRing = (authorId: string, displayName: string, ring: ServedProfileDecorItem): StoryTrayGroup => ({
+    ...group(authorId, displayName),
+    author: { id: authorId, displayName, profileDecor: { avatarRing: ring } } as unknown as StoryTrayGroup['author'],
+  });
+
+  test('grand rail : `paddingBlock` = le débordement du contour visible, films entiers, tuile non réduite', () => {
+    const el = mount({ variant: 'grande', groups: [groupWithRing('u-amina', 'Amina Diallo', MASQUE)] });
+    const ul = el.querySelector('ul[data-rail="grande"]') as HTMLElement;
+    expect(ul.style.paddingBlock).toBe('17.6px');
+    const li = el.querySelector('[data-rail-tile]') as HTMLElement;
+    const anneau = el.querySelector('[data-anneau]') as HTMLElement;
+    const avatar = anneau.querySelector('.avatar-root') as HTMLElement;
+    expect(li.style.width).toBe('96px');
+    expect(anneau.style.width).toBe('94px');
+    expect(avatar.style.width).toBe('88px');
+    expect(el.innerHTML).toContain('data-avatar-ring="masque-felin"');
+    expect(el.innerHTML).toContain('data-ring-decor="back"');
+    expect(el.innerHTML).toContain('data-ring-decor="front"');
+    expect(el.innerHTML.match(/inset:-17\.6px/g)).toHaveLength(2);
+    expect(el.innerHTML).not.toContain('transform:scale');
+  });
+
+  test('grand rail : la réserve de bloc est le MAXIMUM des débordements visibles, jamais leur somme', () => {
+    for (const groups of [
+      [groupWithRing('u-amina', 'Amina', MASQUE), groupWithRing('u-bilal', 'Bilal', FILET)],
+      [groupWithRing('u-bilal', 'Bilal', FILET), groupWithRing('u-amina', 'Amina', MASQUE)],
+    ]) {
+      const el = mount({ variant: 'grande', groups });
+      expect((el.querySelector('ul[data-rail="grande"]') as HTMLElement).style.paddingBlock).toBe('17.6px');
+    }
+  });
+
+  test('grand rail sans contour : `paddingBlock` inchangé à 8 px, cotes 88/94/96', () => {
+    const el = mount({ variant: 'grande', groups: [group('u-amina', 'Amina Diallo')] });
+    expect((el.querySelector('ul[data-rail="grande"]') as HTMLElement).style.paddingBlock).toBe('8px');
+    expect((el.querySelector('[data-rail-tile]') as HTMLElement).style.width).toBe('96px');
+    expect((el.querySelector('[data-anneau]') as HTMLElement).style.width).toBe('94px');
+    expect(((el.querySelector('[data-anneau]') as HTMLElement).querySelector('.avatar-root') as HTMLElement).style.width).toBe('88px');
+  });
+
+  test('bande épinglée à 36 : `bare` — anneau seul, ni film ni réduction', () => {
+    const el = mount({ variant: 'pinned', groups: [groupWithRing('u-amina', 'Amina Diallo', MASQUE)] });
+    expect(el.innerHTML).toContain('data-avatar-ring="masque-felin"');
+    expect(el.innerHTML).not.toContain('data-ring-decor');
+    expect(el.innerHTML).not.toContain('transform:scale');
+    expect((el.querySelector('[data-rail-tile]') as HTMLElement).style.width).toBe('42px');
+    expect((el.querySelector('[data-anneau]') as HTMLElement).style.width).toBe('42px');
+    expect(((el.querySelector('[data-anneau]') as HTMLElement).querySelector('.avatar-root') as HTMLElement).style.width).toBe('36px');
   });
 });

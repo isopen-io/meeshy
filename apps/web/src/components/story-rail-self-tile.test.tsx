@@ -3,6 +3,10 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { appQueryClient } from '@/lib/api/query-client';
+import { MY_PROFILE_QUERY_KEY } from '@/lib/api/me-keys';
+import type { MyProfile } from '@/lib/api/profile';
+import { sessionStore } from '@/lib/api/session';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { StoryRailSelfEntry } from '@/lib/view/story-rail-self';
@@ -425,5 +429,49 @@ describe('la cellule « soi » répond à l’appui', () => {
     const links = [...(el.querySelector('li[data-story-self]')?.querySelectorAll('a') ?? [])];
     expect(links.length).toBeGreaterThan(0);
     for (const link of links) expect(link.className.split(' ')).toContain('btn-press');
+  });
+});
+
+/**
+ * MON CONTOUR HORS VIEWBOX (#22223) — l’ornement « arabe » déborde du
+ * viewBox : il ne se rend entier que si la tuile réserve son débordement
+ * déclaré. Sans réserve, l’anneau serait coupé au viewBox ; la réserve
+ * doit donc exister, et sans aucune réduction du visage.
+ */
+describe('ma tuile réserve le débordement de mon contour résolu (#22223)', () => {
+  test('un ornement hors viewBox : réserve de bloc positive, anneau entier, jamais de `scale`', () => {
+    sessionStore.setState({
+      session: { status: 'authenticated', user: { id: 'u-moi', username: 'moi' }, token: 't' } as never,
+    });
+    appQueryClient.setQueryData(MY_PROFILE_QUERY_KEY, {
+      id: 'u-moi',
+      username: 'moi',
+      displayName: 'Moi',
+      firstName: null,
+      lastName: null,
+      bio: '',
+      avatar: null,
+      banner: null,
+      systemLanguage: 'fr',
+      regionalLanguage: null,
+      customDestinationLanguage: null,
+      email: null,
+      phone: null,
+      createdAt: null,
+      profileDecor: { avatarRing: { pack: 'contours-arabe', item: 'arabe', origin: 'builtin', contract: null }, banner: null },
+    } as MyProfile);
+    try {
+      const el = mount({ variant: 'grande', groups: [], self: self() });
+      const anneau = el.querySelector('li[data-story-self] [data-anneau]') as HTMLElement;
+      expect(anneau).not.toBeNull();
+      expect(el.innerHTML).toContain('data-avatar-ring="arabe"');
+      const reserve = Number.parseFloat(anneau.style.marginBlock);
+      expect(Number.isFinite(reserve) && reserve > 0).toBe(true);
+      expect(/overflow["':\s]*visible/.test(el.innerHTML)).toBe(true);
+      expect(el.innerHTML).not.toContain('transform:scale');
+    } finally {
+      sessionStore.setState({ session: { status: 'anonymous' } });
+      appQueryClient.removeQueries({ queryKey: MY_PROFILE_QUERY_KEY });
+    }
   });
 });
