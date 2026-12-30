@@ -489,7 +489,7 @@ describe('l’appui et la sortie des rangées (#18321)', () => {
     const proto = HTMLElement.prototype;
     const ownAnimate = Object.getOwnPropertyDescriptor(proto, 'animate');
     proto.animate = function () {
-      const record = { cancelled: false, finish: () => undefined };
+      const record = { cancelled: false, finish: (): void => undefined };
       let resolveFinished: () => void = () => undefined;
       const finished = new Promise<void>((resolve) => {
         resolveFinished = resolve;
