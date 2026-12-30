@@ -24,7 +24,7 @@ import { generateUniquePublicIdentifier } from '../utils/public-identifier';
 export const REFERRAL_CODE_PREFIX = 'ref_';
 
 /** Les jetons qu'une personne a créés, sans celui de son code de parrainage. */
-export const CAMPAIGN_TOKENS_ONLY = { NOT: { token: { startsWith: REFERRAL_CODE_PREFIX } } } as const;
+export const CAMPAIGN_TOKENS_ONLY = { NOT: { token: { startsWith: 'ref_' } } } as const;
 
 type ReferralCodePrisma = {
   user: {
