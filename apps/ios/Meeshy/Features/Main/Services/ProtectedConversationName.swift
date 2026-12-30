@@ -7,6 +7,11 @@ enum ProtectedConversationName {
     static var neutral: String {
         String(localized: "conversation.protected.name", defaultValue: "Conversation protégée", bundle: .main)
     }
+
+    /// Le nom d'une conversation sur un écran qui se lit sans code.
+    static func onLockScreen(_ name: String, of conversationId: String, locks: any ConversationLockProbing) -> String {
+        locks.mayBeLocked(conversationId) ? neutral : name
+    }
 }
 
 /// La question qu'un écran hors du Kernel pose avant de nommer un chat. Fail-closed comme `ConversationLockProbing` :

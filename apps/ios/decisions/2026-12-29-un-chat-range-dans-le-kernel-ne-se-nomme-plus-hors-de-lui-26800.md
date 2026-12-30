@@ -10,10 +10,13 @@
 - **Le journal d'appels** : l'appel d'un chat rangé reste à sa place, avec son heure, sa durée et son sens. Il perd son nom, ses participants, « Rappeler », et ne se trouve par aucune recherche.
 - **L'écran d'un appel de groupe** : le nom neutre à l'écran, dans la bannière réduite, l'activité en direct, les photos et les montages, et dans CallKit (écran verrouillé, Récents). Les personnes de l'appel gardent leur nom. Rangé pendant l'appel, le groupe change de nom aussitôt.
 
+- **Un vocal, lu ou enregistré** (`ActiveAudioContext.onLockScreen`, `.outsideKernel`) : l'écran verrouillé, le centre de contrôle, CarPlay et l'activité en direct disent « Message vocal » et « Conversation protégée », sans personne, photo ni nom de fichier. Le mini-lecteur de l'app suit la règle du journal. Un code posé pendant la lecture, même en pause, les relit tous.
+
 ### Qui est tu, et où
 
 - **Cloche et bannière : tout chat à code, rangé dans le Kernel ou non** (`mayBeLocked`). #26802 traite déjà les deux de la même façon ; la cloche montrait le texte du message ; et l'extension ne peut pas les distinguer, puisque la liste du Kernel vit au trousseau et n'entre jamais dans le groupe d'apps, qui se lit sans code.
-- **Journal et appel : les chats du Kernel seulement** (`mayBeInKernel`), la règle de `ConversationListScope.nameable`. Un chat à code garde son nom dans la liste, donc dans le journal. Ce qui s'est dit, lui, se tait pour les deux : la transcription dans la fiche du journal, les sous-titres sur l'écran verrouillé.
+- **Un vocal sur l'écran verrouillé : tout chat à code.** Il se lit au même endroit que la bannière, sans code lui non plus.
+- **Journal, appel et mini-lecteur : les chats du Kernel seulement** (`mayBeInKernel`), la règle de `ConversationListScope.nameable`. Un chat à code garde son nom dans la liste, donc dans le journal. Ce qui s'est dit, lui, se tait pour les deux : la transcription dans la fiche du journal, les sous-titres sur l'écran verrouillé.
 - **Un verrou illisible se lit comme posé.** Trousseau fermé, tout chat à code est tenu pour rangé.
 - **Le groupe d'apps ne garde plus rien qui nomme une conversation protégée** : ni titre, ni nom choisi, ni catégorie, ni emoji, ni couleur. Il en garde le verrou.
 - **Siri oublie** : l'extension range ce qu'elle lui donne sous la conversation, et l'app l'efface quand la conversation reçoit un code.
