@@ -37,6 +37,9 @@ internal sealed interface ConversationShelfNotice {
     data object NeedsKernel : ConversationShelfNotice
 
     data object KernelRefused : ConversationShelfNotice
+
+    /** Le coffre des codes est perdu pour de bon : les chats protégés sont revenus dans la liste, sans leur code. */
+    data object LocksLost : ConversationShelfNotice
 }
 
 /**
@@ -122,6 +125,10 @@ internal class ConversationListShelves(
     fun noteProtected(conversationId: String) {
         val name = titleOf(conversationId) ?: return
         noticeChannel.trySend(ConversationShelfNotice.Protected(name, byCode = lockStore.asksProtectedCode.value))
+    }
+
+    fun noteLocksLost() {
+        noticeChannel.trySend(ConversationShelfNotice.LocksLost)
     }
 
     /** « Kernel », au bord de tête d'un chat protégé. Sans Kernel, on mène à sa création ; un serveur muet ne range rien. */

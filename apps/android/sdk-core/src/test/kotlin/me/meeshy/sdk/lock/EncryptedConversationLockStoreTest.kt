@@ -6,6 +6,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.model.lock.ConversationShelter
 import me.meeshy.sdk.model.security.InMemorySecureStore
+import me.meeshy.sdk.model.security.SecureRead
+import me.meeshy.sdk.model.security.SecureStore
+import me.meeshy.sdk.model.security.VaultCondition
 import org.junit.Test
 
 class EncryptedConversationLockStoreTest {
@@ -101,6 +104,95 @@ class EncryptedConversationLockStoreTest {
         assertThat(sut.sealsContentOf("c1")).isFalse()
     }
 
+    // Un coffre qui ne s'ouvre pas n'est pas un coffre perdu
+
+    /** Le fichier est intact, le Keystore ne répond pas ; [answers] le rend à lui-même, dans le même lancement. */
+    private class ShutVault(private val behind: InMemorySecureStore) : SecureStore by behind {
+        var answers = false
+        var acknowledged = 0
+        var erased = 0
+
+        override fun get(key: String, account: String?): String? = if (answers) behind.get(key, account) else null
+        override fun read(key: String, account: String?): SecureRead = if (answers) behind.read(key, account) else SecureRead.Unreadable
+        override fun readableKeys(account: String?): Set<String>? = if (answers) behind.readableKeys(account) else null
+        override fun condition(account: String?): VaultCondition = if (answers) behind.condition(account) else VaultCondition.SHUT
+        override fun put(key: String, value: String, account: String?): Boolean = answers && behind.put(key, value, account)
+        override fun remove(key: String, account: String?) {
+            if (answers) behind.remove(key, account)
+        }
+
+        override fun acknowledgeRecovery(account: String?) {
+            acknowledged++
+        }
+
+        override fun clearAll() {
+            erased++
+            behind.clearAll()
+        }
+    }
+
+    @Test
+    fun `une perte durable se dit une fois, puis plus jamais`() {
+        val sut = store(InMemorySecureStore(allUnreadable = true))
+
+        assertThat(sut.acknowledgeLostLocks()).isTrue()
+        assertThat(sut.acknowledgeLostLocks()).isFalse()
+    }
+
+    @Test
+    fun `un coffre sain ou ferme pour cette fois n'annonce aucune perte et n'en acquitte aucune`() {
+        val vault = ShutVault(InMemorySecureStore())
+        val sut = EncryptedConversationLockStore(vault)
+
+        assertThat(store().acknowledgeLostLocks()).isFalse()
+        assertThat(sut.acknowledgeLostLocks()).isFalse()
+
+        assertThat(vault.acknowledged).isEqualTo(0)
+        assertThat(sut.sealsContentOf("c1")).isTrue()
+    }
+
+    @Test
+    fun `un coffre qui repond enfin rend ses verrous et son Kernel dans le meme lancement`() = runTest {
+        val behind = InMemorySecureStore()
+        kernelStore(behind).apply {
+            moveToKernel("c1")
+            setProtectedCode("nuage")
+        }
+        val vault = ShutVault(behind)
+        val sut = EncryptedConversationLockStore(vault, served)
+
+        sut.shelterFlow.test {
+            assertThat(awaitItem()).isEqualTo(ConversationShelter())
+            assertThat(sut.shelterFor(listOf("c1", "c2"))).isEqualTo(ConversationShelter())
+
+            vault.answers = true
+
+            assertThat(sut.isLocked("c2")).isTrue()
+            var followed = awaitItem()
+            while (followed != sut.shelter) followed = awaitItem()
+            assertThat(followed).isEqualTo(ConversationShelter(protectedIds = setOf("c2"), kernelIds = setOf("c1")))
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertThat(sut.verifyLock("c2", "2222")).isTrue()
+        assertThat(sut.lockCount.value).isEqualTo(2)
+        assertThat(sut.masterPinConfigured.value).isTrue()
+    }
+
+    @Test
+    fun `la derniere deconnexion efface aussi un coffre qui ne s'ouvre pas`() {
+        val behind = InMemorySecureStore()
+        kernelStore(behind).setProtectedCode("nuage")
+        val vault = ShutVault(behind)
+        val sut = EncryptedConversationLockStore(vault, served)
+
+        sut.resetForLogout()
+
+        assertThat(vault.erased).isEqualTo(1)
+        assertThat(behind.keys()).isEmpty()
+        assertThat(sut.masterPinConfigured.value).isFalse()
+        assertThat(sut.asksProtectedCode.value).isFalse()
+    }
+
     // Les chats rangés dans le Kernel (#26785)
 
     private val served = MutableStateFlow(true)
@@ -128,7 +220,7 @@ class EncryptedConversationLockStoreTest {
         val vault = InMemorySecureStore()
         kernelStore(vault)
         val refusing = EncryptedConversationLockStore(
-            object : me.meeshy.sdk.model.security.SecureStore by vault {
+            object : SecureStore by vault {
                 override fun put(key: String, value: String, account: String?): Boolean = false
             },
             served,

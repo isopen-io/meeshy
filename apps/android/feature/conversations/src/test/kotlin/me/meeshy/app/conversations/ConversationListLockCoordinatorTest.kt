@@ -135,6 +135,26 @@ class ConversationListLockCoordinatorTest {
     }
 
     @Test
+    fun `des codes perdus pour de bon se disent une fois, un coffre sain ne dit rien`() = runTest(UnconfinedTestDispatcher()) {
+        fun lossesSaid(store: InMemoryConversationLockStore): Int {
+            var said = 0
+            repeat(2) {
+                val coordinator = ConversationListLockCoordinator(
+                    state = MutableStateFlow(ConversationListUiState()),
+                    lockStore = store,
+                    onLocksLost = { said += 1 },
+                    openConversation = {},
+                )
+                backgroundScope.launch { coordinator.observe() }
+            }
+            return said
+        }
+
+        assertThat(lossesSaid(InMemoryConversationLockStore(vault = InMemorySecureStore(allUnreadable = true)))).isEqualTo(1)
+        assertThat(lossesSaid(InMemoryConversationLockStore().apply { setLock("c1", "1111") })).isEqualTo(0)
+    }
+
+    @Test
     fun `un code accepte depuis la liste ouvre la conversation pour la session`() {
         val store = InMemoryConversationLockStore().apply { setLock("c1", "1111") }
         val session = me.meeshy.sdk.lock.ConversationUnlockSessionStore()

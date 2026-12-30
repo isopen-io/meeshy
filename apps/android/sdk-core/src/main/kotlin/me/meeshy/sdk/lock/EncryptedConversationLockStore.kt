@@ -11,6 +11,7 @@ import me.meeshy.sdk.model.lock.ProtectedChatsCode
 import me.meeshy.sdk.model.lock.ProtectedChatsCredential
 import me.meeshy.sdk.model.security.SecureRead
 import me.meeshy.sdk.model.security.SecureStore
+import me.meeshy.sdk.model.security.VaultCondition
 
 /**
  * [ConversationLockStore] on the device [SecureStore] (the Keystore-backed
@@ -69,9 +70,21 @@ class EncryptedConversationLockStore(
 
     override fun shelterFor(conversationIds: Collection<String>): ConversationShelter {
         val listed = shelter
-        if (isKnown || !isOpen()) return listed
-        learn(conversationIds)
+        if (isKnown) return listed
+        if (!relist() && isOpen()) learn(conversationIds)
         return shelter
+    }
+
+    /** Un coffre qui ne s'ouvrait pas s'ouvre pendant le même lancement : sa liste refait foi, et tout ce qui la suit l'apprend. */
+    private fun relist(): Boolean = synchronized(writes) {
+        val locked = listed(LOCK_KEY_PREFIX) ?: return false
+        keptInKernel.value = listed(KERNEL_KEY_PREFIX).orEmpty()
+        _lockedConversationIdsFlow.value = locked
+        _lockCount.value = locked.size
+        _masterPinConfigured.value = hasMasterPin()
+        _asksProtectedCode.value = readsProtectedCode()
+        isKnown = true
+        true
     }
 
     /** Ce qui se lit entrée par entrée rejoint la liste connue : « Déverrouiller tout » doit pouvoir le retirer. */
@@ -123,16 +136,29 @@ class EncryptedConversationLockStore(
         removeProtectedCode()
     }
 
-    override fun isLocked(conversationId: String): Boolean =
-        store.get(lockKey(conversationId)) != null || (isLockedOrUnknown(conversationId) && isOpen())
+    override fun isLocked(conversationId: String): Boolean {
+        if (!isKnown) relist()
+        return store.get(lockKey(conversationId)) != null || (isLockedOrUnknown(conversationId) && isOpen())
+    }
 
     override fun isLockedOrUnknown(conversationId: String): Boolean = store.read(lockKey(conversationId)) != SecureRead.Absent
 
-    override fun acknowledgeLostLocks() {
-        if (store.read(MASTER_PIN_KEY) != SecureRead.Unreadable) return
+    override fun acknowledgeLostLocks(): Boolean {
+        val condition = store.condition()
+        if (condition == VaultCondition.READABLE || condition == VaultCondition.SHUT) return false
         store.acknowledgeRecovery(null)
-        writing(change = {})
-        _asksProtectedCode.value = readsProtectedCode()
+        relist()
+        return condition == VaultCondition.LOST
+    }
+
+    /** Un coffre qui ne s'ouvre pas s'efface en entier : ses codes ne reviennent pas au lancement suivant, sous un autre compte. */
+    override fun resetForLogout() {
+        removeAllLocks()
+        forceRemoveMasterPin()
+        store.clearAll()
+        store.acknowledgeRecovery(null)
+        _masterPinConfigured.value = false
+        _asksProtectedCode.value = false
     }
 
     override fun setLock(conversationId: String, pin: String) = writing(locked = { it + conversationId }) {

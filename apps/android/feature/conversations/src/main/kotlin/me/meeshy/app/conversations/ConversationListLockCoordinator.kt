@@ -25,6 +25,8 @@ internal class ConversationListLockCoordinator(
     private val openInfo: (String) -> Unit = {},
     /** Le chat vient d'être verrouillé : il quitte la liste (#26785). */
     private val onLocked: (String) -> Unit = {},
+    /** Les codes de cet appareil sont perdus pour de bon : la liste le dit, une fois. */
+    private val onLocksLost: () -> Unit = {},
     private val openConversation: (String) -> Unit,
 ) {
 
@@ -51,10 +53,11 @@ internal class ConversationListLockCoordinator(
 
     /**
      * Miroir vivant des ids verrouilles ; rejoue l'instantane a l'abonnement. La liste ouverte devant l'utilisateur
-     * prend acte d'un coffre perdu (#19088) : les pushs ne restent pas scelles pour toujours sur des verrous disparus.
+     * prend acte d'un coffre perdu (#19088) : les pushs ne restent pas scelles pour toujours sur des verrous disparus, et
+     * [onLocksLost] le dit, sans quoi des chats proteges reparaitraient sans un mot.
      */
     suspend fun observe() {
-        lockStore.acknowledgeLostLocks()
+        if (lockStore.acknowledgeLostLocks()) onLocksLost()
         lockStore.lockedConversationIdsFlow.collect { ids ->
             state.update { it.copy(lockedConversationIds = ids, hasMasterPin = lockStore.hasMasterPin()) }
         }

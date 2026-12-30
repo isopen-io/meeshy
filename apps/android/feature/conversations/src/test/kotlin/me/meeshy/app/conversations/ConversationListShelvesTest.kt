@@ -110,6 +110,16 @@ class ConversationListShelvesTest {
     }
 
     @Test
+    fun `lost codes are told on the list, by the message this screen already uses`() = runTest {
+        val bench = bench()
+
+        bench.shelves.noteLocksLost()
+        runCurrent()
+
+        assertThat(bench.notices).containsExactly(ConversationShelfNotice.LocksLost)
+    }
+
+    @Test
     fun `each pull shows one more entry, only the first one refreshes`() = runTest {
         val bench = bench(offersKernel = true)
 

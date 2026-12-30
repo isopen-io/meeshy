@@ -137,6 +137,7 @@ class ConversationListViewModel @Inject constructor(
         unlockSession = unlockSession,
         openInfo = { avatarEffectRequests.trySend(ConversationAvatarEffect.OpenInfo(it)) },
         onLocked = { shelves.noteProtected(it) },
+        onLocksLost = { shelves.noteLocksLost() },
     )
 
     /** Ce que la liste range à part (#26785) : archives, chats protégés, Kernel. */

@@ -5,6 +5,7 @@ class InMemorySecureStore(
     private val failWrites: Boolean = false,
     /** Entrées abîmées : illisibles tant qu'on ne les retire pas. */
     unreadableKeys: Set<String> = emptySet(),
+    /** Un coffre perdu puis recréé vide ([VaultCondition.LOST]) : illisible en entier jusqu'à [acknowledgeRecovery]. */
     allUnreadable: Boolean = false,
     /** Une entrée abîmée suffit : le coffre se lit clé par clé, mais ne s'énumère plus. */
     private val unlistable: Boolean = false,
@@ -30,6 +31,10 @@ class InMemorySecureStore(
 
     override fun acknowledgeRecovery(account: String?) {
         synchronized(lock) { unreadableAccounts.add(account) }
+    }
+
+    override fun condition(account: String?): VaultCondition = synchronized(lock) {
+        if (ALL in unreadableAccounts && account !in unreadableAccounts) VaultCondition.LOST else VaultCondition.READABLE
     }
 
     override fun put(key: String, value: String, account: String?): Boolean {
@@ -61,7 +66,10 @@ class InMemorySecureStore(
     }
 
     override fun clearAll() {
-        synchronized(lock) { raw.clear() }
+        synchronized(lock) {
+            damaged.clear()
+            raw.clear()
+        }
     }
 
     private companion object {

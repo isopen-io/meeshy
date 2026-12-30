@@ -45,6 +45,8 @@ internal fun ConversationShelfNoticeHost(shelves: ConversationListShelves, onCod
                     haptics.error()
                     toasts?.show(context.getString(R.string.conversations_kernel_failed), FeedbackToastKind.ERROR)
                 }
+                ConversationShelfNotice.LocksLost ->
+                    toasts?.show(context.getString(R.string.conversations_protected_codes_lost), FeedbackToastKind.WARNING)
             }
         }
     }

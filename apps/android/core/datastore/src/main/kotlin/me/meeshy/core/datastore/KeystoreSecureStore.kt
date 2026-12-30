@@ -10,6 +10,7 @@ import kotlinx.coroutines.withContext
 import me.meeshy.sdk.model.security.SecureKeyNamespace
 import me.meeshy.sdk.model.security.SecureRead
 import me.meeshy.sdk.model.security.SecureStore
+import me.meeshy.sdk.model.security.VaultCondition
 
 /**
  * [SecureStore] on the Android Keystore through `EncryptedSharedPreferences`.
@@ -29,9 +30,10 @@ import me.meeshy.sdk.model.security.SecureStore
  *   next launch still reads [SecureRead.Unreadable] instead of "absent". An unreadable ledger keeps
  *   every account unreadable; a ledger that cannot be written leaves the vault file in place.
  * - Gated recreation: deleting the file destroys every secret it held, so [recreation] decides first. The default
- *   recreates on the first failure; the database-key vault ([DurableFailureGate]) recreates only after a durable
- *   failure, proven over several launches — a transient failure leaves the file in place and the store unreadable
- *   for this launch.
+ *   recreates on the first failure; the database-key and conversation-lock vaults ([DurableFailureGate]) recreate only
+ *   after a durable failure, proven over several launches — a transient failure leaves the file in place and the store
+ *   unreadable for this launch, unless the gate lets it reopen: then a read at least [REOPEN_AFTER_MILLIS] later retries.
+ * - A file known to hold no entry ([heldNothing]) is recreated without the "recreated" mark: nothing was lost.
  * - Silent: no value (and no key) is ever logged.
  *
  * [open] is injected so tests substitute real `SharedPreferences` for the
@@ -43,11 +45,14 @@ class KeystoreSecureStore(
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val recoveryLedger: () -> SharedPreferences? = { null },
     private val recreation: VaultRecreationGate = VaultRecreationGate.Always,
+    private val heldNothing: () -> Boolean = { false },
+    private val elapsedMillis: () -> Long = { System.nanoTime() / 1_000_000 },
 ) : SecureStore {
 
     private val lock = Any()
     private var cached: SharedPreferences? = null
     private var gaveUp = false
+    private var reopensAt: Long? = null
     private var recreated = false
     private val acknowledged = mutableSetOf<String>()
     private var ledgerBroken = false
@@ -61,8 +66,10 @@ class KeystoreSecureStore(
     }
 
     private fun prefs(): SharedPreferences? = synchronized(lock) {
-        cached ?: if (gaveUp) null else openOrRecreate().also { cached = it; gaveUp = it == null }
+        cached ?: if (gaveUp && !reopensNow()) null else openOrRecreate().also { cached = it; gaveUp = it == null }
     }
+
+    private fun reopensNow(): Boolean = reopensAt?.let { elapsedMillis() >= it } ?: false
 
     private fun openOrRecreate(): SharedPreferences? {
         val failure = try {
@@ -70,9 +77,12 @@ class KeystoreSecureStore(
         } catch (failure: Exception) {
             failure
         }
+        reopensAt = if (attempt { recreation.mayReopen(failure) } == true) elapsedMillis() + REOPEN_AFTER_MILLIS else null
         if (attempt { recreation.mayRecreate(failure) } != true) return null
-        recreated = true
-        if (!markRecreated()) return null
+        if (attempt(heldNothing) != true) {
+            recreated = true
+            if (!markRecreated()) return null
+        }
         attempt(reset)
         return attempt(open)?.also { attempt(recreation::opened) }
     }
@@ -113,6 +123,13 @@ class KeystoreSecureStore(
                 ledger.edit().putStringSet(ACKNOWLEDGED, known + owner).commit()
             }
         }
+    }
+
+    override fun condition(account: String?): VaultCondition = when {
+        prefs() == null -> VaultCondition.SHUT
+        !isRecoveryPending(account) -> VaultCondition.READABLE
+        recreated || attempt { ledger?.getBoolean(RECREATED, false) } == true -> VaultCondition.LOST
+        else -> VaultCondition.DOUBTFUL
     }
 
     private fun isRecoveryPending(account: String?): Boolean = synchronized(lock) {
@@ -161,9 +178,10 @@ class KeystoreSecureStore(
         }
     }
 
+    /** Tout effacer vaut aussi pour un coffre qui ne s'ouvre pas : son fichier part, sinon il reviendrait au lancement suivant. */
     override fun clearAll() {
-        val prefs = prefs() ?: return
-        attempt { prefs.edit().clear().commit() }
+        val prefs = prefs()
+        attempt { if (prefs == null) reset() else prefs.edit().clear().commit() }
     }
 
     override suspend fun getSuspend(key: String, account: String?): String? =
@@ -178,11 +196,23 @@ class KeystoreSecureStore(
     companion object {
         private const val RECREATED = "recreated"
         private const val ACKNOWLEDGED = "acknowledged"
+        const val REOPEN_AFTER_MILLIS: Long = 2_000
 
-        /** Opens (or reopens, unchanged) the Keystore-encrypted file [fileName]. */
+        /** Les deux clés de chiffrement qu'`EncryptedSharedPreferences` range dans son propre fichier, à côté des entrées. */
+        private const val KEYSET_PREFIX = "__androidx_security_crypto_encrypted_prefs_"
+
+        /** Un fichier de coffre qui ne porte que ses clés de chiffrement. Vide pour de bon, il ne prouve rien : il a pu être abîmé. */
+        fun holdsOnlyItsKeysets(rawKeys: Set<String>): Boolean =
+            rawKeys.isNotEmpty() && rawKeys.all { it.startsWith(KEYSET_PREFIX) }
+
+        /**
+         * Opens (or reopens, unchanged) the Keystore-encrypted file [fileName]. With [forgivesEmpty], recreating a file that
+         * held no entry is not a loss: its reads are "absent" at once.
+         */
         fun create(
             context: Context,
             fileName: String,
+            forgivesEmpty: Boolean = false,
             recreation: (Context) -> VaultRecreationGate = { VaultRecreationGate.Always },
         ): KeystoreSecureStore {
             val app = context.applicationContext
@@ -202,6 +232,9 @@ class KeystoreSecureStore(
                 reset = { app.deleteSharedPreferences(fileName) },
                 recoveryLedger = { app.getSharedPreferences("$fileName.recovery", Context.MODE_PRIVATE) },
                 recreation = recreation(app),
+                heldNothing = {
+                    forgivesEmpty && holdsOnlyItsKeysets(app.getSharedPreferences(fileName, Context.MODE_PRIVATE).all.keys)
+                },
             )
         }
     }

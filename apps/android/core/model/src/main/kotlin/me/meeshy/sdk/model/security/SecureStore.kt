@@ -24,6 +24,21 @@ sealed interface SecureRead {
     data object Unreadable : SecureRead
 }
 
+/** Ce qu'on sait d'un coffre ENTIER. Une entrée abîmée n'y change rien ([SecureRead.Unreadable] la dit). */
+enum class VaultCondition {
+    /** Il s'ouvre, et ce qu'il porte fait foi. */
+    READABLE,
+
+    /** Il ne s'ouvre pas cette fois ; son fichier est intact, rien n'est perdu. */
+    SHUT,
+
+    /** Il s'ouvre, mais rien ne dit s'il a été recréé. */
+    DOUBTFUL,
+
+    /** Recréé vide après une perte constatée, que le compte n'a pas encore reconnue. */
+    LOST,
+}
+
 interface SecureStore {
     fun get(key: String, account: String? = null): String?
 
@@ -36,6 +51,9 @@ interface SecureStore {
 
     /** Le compte [account] accepte de repartir d'un coffre recréé : ses lectures redeviennent fiables. */
     fun acknowledgeRecovery(account: String?) {}
+
+    /** L'état du coffre pour [account] ; une implémentation qui ne peut pas le perdre se lit toujours. */
+    fun condition(account: String? = null): VaultCondition = VaultCondition.READABLE
 
     /** `true` when the value was durably written, `false` on any failure. */
     fun put(key: String, value: String, account: String? = null): Boolean

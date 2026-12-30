@@ -82,9 +82,10 @@ interface ConversationLockStore {
 
     /**
      * L'app, ouverte devant l'utilisateur, prend acte d'un coffre recréé : ses verrous sont perdus, la porte du routeur
-     * l'applique déjà, et les pushs cessent d'être scellés pour un verrou qui n'existe plus.
+     * l'applique déjà, et les pushs cessent d'être scellés pour un verrou qui n'existe plus. `true` la seule fois où des codes
+     * viennent d'être perdus pour de bon : l'appelant le dit. Un coffre qui ne s'ouvre pas cette fois n'a rien perdu.
      */
-    fun acknowledgeLostLocks() {}
+    fun acknowledgeLostLocks(): Boolean = false
 
     fun setLock(conversationId: String, pin: String)
     fun verifyLock(conversationId: String, pin: String): Boolean
