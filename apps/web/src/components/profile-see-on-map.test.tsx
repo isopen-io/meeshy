@@ -9,6 +9,7 @@ import { createSharedLocationsStore } from '@/lib/shared-locations/shared-locati
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
+import './profile-circles-map';
 import { ProfileSeeOnMapRow } from './profile-see-on-map';
 
 /**
@@ -58,10 +59,10 @@ const depsServing = (items: readonly SharedLocation[]) => {
   return { deps: { source: 'gateway' as const, transport }, requests };
 };
 
-const row = (props: { readonly items: readonly SharedLocation[]; readonly store?: ReturnType<typeof createSharedLocationsStore> }) => {
+const row = (props: { readonly items: readonly SharedLocation[]; readonly store?: ReturnType<typeof createSharedLocationsStore>; readonly circle?: 'BLOOD' | 'CLOSE' }) => {
   const store = props.store ?? createSharedLocationsStore();
   const { deps } = depsServing(props.items);
-  return mount(<ProfileSeeOnMapRow language="fr" personId="u-leo" name="Léo Marchetti" avatar={null} accent="#6366F1" store={store} deps={deps} watch={() => () => undefined} />);
+  return mount(<ProfileSeeOnMapRow language="fr" personId="u-leo" name="Léo Marchetti" avatar={null} accent="#6366F1" store={store} {...(props.circle === undefined ? {} : { circle: props.circle })} deps={deps} watch={() => () => undefined} />);
 };
 
 describe('« Voir sur la carte » ne dépend pas d’un passage par la carte', () => {
@@ -134,3 +135,41 @@ describe('le bloc héros de la dernière position connue', () => {
   });
 });
 
+/**
+ * **LE BLOC CARTE D'UN SANG GARDE SA PLACE** (#20533) — sans position de lui, la mini-carte montre celles que mes autres
+ * liens me partagent. Toujours des positions SERVIES : personne ne partage ⇒ aucune carte vide, et rien ne dit pourquoi.
+ */
+describe('la carte des cercles, à la place d’un Sang sans position', () => {
+  const others = [served({ userId: 'u-mia' }), served({ userId: 'u-noe', latitude: 38.9, longitude: -9.4 })];
+  const open = async (props: Parameters<typeof row>[0]) => {
+    const node = await row(props);
+    await settle();
+    await settle();
+    await settle();
+    return node;
+  };
+
+  test('un Sang sans position : les épingles de mes autres liens, sous le titre de la carte', async () => {
+    const node = await open({ items: others, circle: 'BLOOD' });
+    expect(node.querySelectorAll('[data-circles-map] [data-circles-map-pin]').length).toBe(2);
+    expect(node.querySelector('[data-circles-map] [data-profile-where-hero]')?.getAttribute('aria-label')).toBe('Carte des positions partagées avec vous');
+    expect(node.textContent).toContain('Positions partagées');
+  });
+
+  test('un Sang qui partage garde SA carte, seule', async () => {
+    const node = await open({ items: [served(), ...others], circle: 'BLOOD' });
+    expect(node.querySelectorAll('[data-profile-where-hero]').length).toBe(1);
+    expect(node.querySelector('[data-circles-map]')).toBeNull();
+  });
+
+  test('un cercle moins proche, ou personne qui partage : aucun bloc', async () => {
+    expect((await open({ items: others, circle: 'CLOSE' })).querySelector('[data-profile-where-hero]')).toBeNull();
+    appQueryClient.clear();
+    expect((await open({ items: [], circle: 'BLOOD' })).querySelector('[data-profile-where-hero]')).toBeNull();
+  });
+
+  test('un partage échu ne pose aucune épingle', async () => {
+    const node = await open({ items: [served({ userId: 'u-mia', expiresAt: new Date(Date.now() - 1_000).toISOString() })], circle: 'BLOOD' });
+    expect(node.querySelector('[data-circles-map]')).toBeNull();
+  });
+});

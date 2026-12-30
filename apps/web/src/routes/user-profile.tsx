@@ -430,7 +430,7 @@ export function UserProfileView({ username }: { readonly username: string }) {
                   ) : (
                     <ProfileFacePanel language={language} face="actions" idBase={faceBase}>
                       <>
-                          {signedIn ? <ProfileSeeOnMapRow language={language} personId={person.id} name={name} avatar={person.avatar} accent={accent} presence={presence?.status} /> : null}
+                          {signedIn ? <ProfileSeeOnMapRow language={language} personId={person.id} name={name} avatar={person.avatar} accent={accent} presence={presence?.status} circle={served?.level} /> : null}
                           <ProfileRelationSection
                             language={language}
                             relation={relation}
