@@ -577,6 +577,9 @@ public struct ProgressiveCachedImage<Placeholder: View>: View {
     /// format n'est demandé.
     @State private var thumbnailDeferredByPolicy = false
     @State private var thumbnailFailed = false
+    /// Le média dont l'état ci-dessus parle. Les chargements suivent LUI, jamais les adresses reçues : une cellule
+    /// recyclée oublie d'abord les images du média précédent, puis demande celles du suivant (#26656).
+    @State private var followed: ProgressiveMedia
     public init(
         thumbHash: String? = nil,
         thumbnailUrl: String?,
@@ -603,6 +606,7 @@ public struct ProgressiveCachedImage<Placeholder: View>: View {
         self.onFullImageFailure = onFullImageFailure
         self.onFullImageLoaded = onFullImageLoaded
         self.placeholder = placeholder
+        _followed = State(initialValue: ProgressiveMedia(thumbnailUrl: thumbnailUrl, full: ProgressiveFullSource(url: fullUrl, thumbHash: thumbHash)))
 
         // Tier 2: le full image déjà en MÉMOIRE peuple l'état sync — pas de
         // transition thumbnail→full visible. Variante dimensionnée (slot par
@@ -666,11 +670,11 @@ public struct ProgressiveCachedImage<Placeholder: View>: View {
         }
         .animation(revealAnimation, value: fullImage != nil)
         .animation(revealAnimation, value: thumbnailImage != nil)
-        .task(id: ProgressiveImageLoadID(url: thumbnailUrl, reloadToken: reloadToken)) {
+        .task(id: ProgressiveImageLoadID(url: followed.thumbnailUrl, reloadToken: reloadToken)) {
             guard fullImage == nil else { return }
             await loadThumbnail(fullImageIsComing: awaitsFullImage)
         }
-        .task(id: ProgressiveImageLoadID(url: fullUrl, reloadToken: reloadToken)) {
+        .task(id: ProgressiveImageLoadID(url: followed.full.url, reloadToken: reloadToken)) {
             await loadFullImage()
         }
         .task(id: fullUrl) {
@@ -678,27 +682,36 @@ public struct ProgressiveCachedImage<Placeholder: View>: View {
             guard await cancellableSleep(for: .milliseconds(200)) else { return }
             showPlaceholder = true
         }
-        .adaptiveOnChange(of: thumbnailUrl) { _, newUrl in
-            // Sous un plein format, elle ne se voit pas : l'ancienne ne reste pas pour recouvrir le média suivant (#26656).
-            guard fullImage == nil else { thumbnailImage = nil; return }
-            guard let newUrl, !newUrl.isEmpty else { thumbnailImage = nil; return }
-            let resolved = MeeshyConfig.resolveMediaURL(newUrl)?.absoluteString ?? newUrl
-            thumbnailImage = WarmImageProbe.warmedImage(for: resolved)
-        }
-        .adaptiveOnChange(of: ProgressiveFullSource(url: fullUrl, thumbHash: thumbHash)) { former, next in
-            // Le fond suit le média : aucune vignette ne recouvre plus celui d'une cellule recyclée (#26656).
-            if former.thumbHash != next.thumbHash || thumbHashImage == nil { thumbHashImage = Self.backdrop(next.thumbHash) }
-            guard let newUrl = next.url, !newUrl.isEmpty else { fullImage = nil; return }
-            let resolved = MeeshyConfig.resolveMediaURL(newUrl)?.absoluteString ?? newUrl
-            let cached = WarmImageProbe.warmedImage(for: resolved, maxPixelSize: targetSize.map { DecodeBudget.maxPixelWidth(for: .fitting($0)) })
-            if let cached {
-                fullImage = cached
-            } else if !ProgressiveFullSource.holdsImage(from: former, to: next) {
-                fullImage = nil
-            }
+        .adaptiveOnChange(of: media) { former, next in
+            if former.thumbnailUrl != next.thumbnailUrl { followThumbnail(next.thumbnailUrl) }
+            if former.full != next.full { followFullImage(from: former.full, to: next.full) }
+            followed = next
         }
     }
 
+    private var media: ProgressiveMedia {
+        ProgressiveMedia(thumbnailUrl: thumbnailUrl, full: ProgressiveFullSource(url: fullUrl, thumbHash: thumbHash))
+    }
+
+    private func followThumbnail(_ newUrl: String?) {
+        // Sous un plein format, elle ne se voit pas : l'ancienne ne reste pas pour recouvrir le média suivant (#26656).
+        guard fullImage == nil, let newUrl, !newUrl.isEmpty else { thumbnailImage = nil; return }
+        let resolved = MeeshyConfig.resolveMediaURL(newUrl)?.absoluteString ?? newUrl
+        thumbnailImage = WarmImageProbe.warmedImage(for: resolved)
+    }
+
+    private func followFullImage(from former: ProgressiveFullSource, to next: ProgressiveFullSource) {
+        // Le fond suit le média : aucune vignette ne recouvre plus celui d'une cellule recyclée (#26656).
+        if former.thumbHash != next.thumbHash || thumbHashImage == nil { thumbHashImage = Self.backdrop(next.thumbHash) }
+        guard let newUrl = next.url, !newUrl.isEmpty else { fullImage = nil; return }
+        let resolved = MeeshyConfig.resolveMediaURL(newUrl)?.absoluteString ?? newUrl
+        let cached = WarmImageProbe.warmedImage(for: resolved, maxPixelSize: targetSize.map { DecodeBudget.maxPixelWidth(for: .fitting($0)) })
+        if let cached {
+            fullImage = cached
+        } else if !ProgressiveFullSource.holdsImage(from: former, to: next) {
+            fullImage = nil
+        }
+    }
 
     private var placeholderPhase: LoadingSheenPhase {
         guard (fullUrl ?? "").isEmpty else {
@@ -815,6 +828,12 @@ public struct ProgressiveCachedImage<Placeholder: View>: View {
         withAnimation(revealAnimation) { fullImage = loaded }
         onFullImageLoaded?()
     }
+}
+
+/// Le média qu'une `ProgressiveCachedImage` montre : sa vignette et son plein format.
+nonisolated struct ProgressiveMedia: Equatable {
+    let thumbnailUrl: String?
+    let full: ProgressiveFullSource
 }
 
 /// Ce que le plein format d'une `ProgressiveCachedImage` affiche, et l'empreinte
