@@ -2,6 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 
 import { uploadProfileImage, type ImageUploadProgress } from '@/lib/profile/image-upload';
 import type { UPLOAD_FORMAT_REFUSED } from '@/lib/media/heif';
+import { keepOwnVitrine } from '@/lib/profile/served-vitrine';
 
 import type { AccountVault } from './accounts';
 import { relistConversations } from './conversations';
@@ -124,7 +125,8 @@ function confirmOntoPublicProfile(queryClient: QueryClient, profile: MyProfile):
  * connexion et « Changer de compte » affichent.
  *
  * Le décor (#10632) n'est composé que par `GET /me` : une réponse de `PATCH`
- * qui ne le sert pas ne dit rien de lui, et le cache garde le sien.
+ * qui ne le sert pas ne dit rien de lui, et le cache garde le sien. De même
+ * pour ma ville et ma voix (#19342).
  *
  * Une relecture de `GET /me` encore EN VOL est annulée d'abord (#18914) :
  * partie pendant le `PATCH`, lue avant son écriture, elle arrivait après la
@@ -139,8 +141,9 @@ async function confirm(deps: ProfileActionDeps, answer: MyProfile, sent?: Profil
   /* Le compte a changé pendant l'annulation : rien de celui-ci ne s'écrit dans la session du suivant (#8682). */
   if (heldUser(deps.session)?.id !== answer.id) return;
   const served = withPendingEdits(answer, deps.edits, sent);
-  const held = deps.queryClient.getQueryData<MyProfile>(MY_PROFILE_QUERY_KEY)?.profileDecor;
-  const profile = served.profileDecor === undefined && held !== undefined ? { ...served, profileDecor: held } : served;
+  const held = deps.queryClient.getQueryData<MyProfile>(MY_PROFILE_QUERY_KEY);
+  const decorated = served.profileDecor === undefined && held?.profileDecor !== undefined ? { ...served, profileDecor: held.profileDecor } : served;
+  const profile = keepOwnVitrine(decorated, held);
   noteProfileTaken(deps.queryClient, profile);
   deps.queryClient.setQueryData(MY_PROFILE_QUERY_KEY, profile);
   deps.session.getState().updateUser(sessionFieldsOfProfile(profile));

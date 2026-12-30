@@ -271,3 +271,74 @@ describe('la frontière d’écriture — validée avant tout octet', () => {
     ]);
   });
 });
+
+/**
+ * LA VITRINE (#19342) — la passerelle sert déjà, au titulaire, la ville et
+ * son cercle (`own-city.ts`) et l'échantillon de voix public ou privé
+ * (`own-voice.ts`) : le port les projette, sans les inventer devant un
+ * serveur antérieur qui ne les sert pas.
+ */
+describe('la projection Vitrine : ville et voix servies au titulaire', () => {
+  test('ville, cercle et échantillon de voix traversent tels que servis', () => {
+    const profile = decodeMyProfile(
+      wireUser({
+        city: 'Lyon',
+        cityCircle: 'FRIEND',
+        voicePublic: true,
+        voiceSampleUrl: 'https://static.test/ada-voice.webm',
+        voiceSampleDurationMs: 4200,
+      }),
+    );
+    expect(profile?.city).toBe('Lyon');
+    expect(profile?.cityCircle).toBe('FRIEND');
+    expect(profile?.voicePublic).toBe(true);
+    expect(profile?.voiceSampleUrl).toBe('https://static.test/ada-voice.webm');
+    expect(profile?.voiceSampleDurationMs).toBe(4200);
+  });
+
+  test('une voix privée avec échantillon se lit privée — jamais publique par défaut', () => {
+    const profile = decodeMyProfile(
+      wireUser({ voicePublic: false, voiceSampleUrl: 'https://static.test/ada-voice.webm', voiceSampleDurationMs: 3000 }),
+    );
+    expect(profile?.voicePublic).toBe(false);
+    expect(profile?.voiceSampleUrl).toBe('https://static.test/ada-voice.webm');
+    expect(profile?.voiceSampleDurationMs).toBe(3000);
+  });
+
+  test('devant un ancien serveur, aucun champ Vitrine n’est inventé', () => {
+    const profile = decodeMyProfile(wireUser());
+    expect(profile).not.toBeNull();
+    expect(profile?.city).toBeUndefined();
+    expect(profile?.cityCircle).toBeUndefined();
+    expect(profile?.voicePublic).toBeUndefined();
+    expect(profile?.voiceSampleUrl).toBeUndefined();
+    expect(profile?.voiceSampleDurationMs).toBeUndefined();
+    expect(JSON.stringify(profile)).not.toContain('voicePublic');
+    expect(JSON.stringify(profile)).not.toContain('"city"');
+  });
+
+  test('ville ou cercle nuls servent une absence, jamais une valeur', () => {
+    const profile = decodeMyProfile(wireUser({ city: null, cityCircle: null }));
+    expect(profile?.city).toBeUndefined();
+    expect(profile?.cityCircle).toBeUndefined();
+  });
+
+  test('une ville vide ou un cercle illisible tombent, le profil survit', () => {
+    const profile = decodeMyProfile(wireUser({ city: '   ', cityCircle: 'EVERYONE' }));
+    expect(profile).not.toBeNull();
+    expect(profile?.city).toBeUndefined();
+    expect(profile?.cityCircle).toBeUndefined();
+  });
+
+  test('une durée illisible ou un échantillon vide tombent, la visibilité survit', () => {
+    const profile = decodeMyProfile(wireUser({ voicePublic: true, voiceSampleUrl: '   ', voiceSampleDurationMs: '4200' }));
+    expect(profile?.voicePublic).toBe(true);
+    expect(profile?.voiceSampleUrl).toBeUndefined();
+    expect(profile?.voiceSampleDurationMs).toBeUndefined();
+  });
+
+  test('une visibilité non booléenne ne dit ni publique ni privée', () => {
+    const profile = decodeMyProfile(wireUser({ voicePublic: 'oui' }));
+    expect(profile?.voicePublic).toBeUndefined();
+  });
+});

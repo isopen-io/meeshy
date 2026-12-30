@@ -15,6 +15,7 @@ import type { GlyphName } from '@/components/glyphs';
 import { PROFILE_GLYPHS, type ProfileGlyphName } from '@/components/glyphs-profile';
 import { SETTINGS_GLYPHS, type SettingsGlyphName } from '@/components/glyphs-settings';
 import { bannerPaint, ProfileBannerDesign, ProfileBannerFrame, useScheme } from '@/components/profile-banner-design';
+import { ProfileLivingBanner } from '@/components/profile-living-banner';
 import { ProfileImageButton, useProfileImageViewer } from '@/components/profile-image-viewer';
 import {
   GroupedSection,
@@ -339,14 +340,7 @@ export function ProfileHero({
         {paint.kind === 'design' ? (
           <ProfileBannerDesign design={paint.design} accent={accent} scheme={scheme} />
         ) : paint.kind === 'plain' ? (
-          <span
-            aria-hidden="true"
-            className="block size-full"
-            style={{
-              background:
-                'linear-gradient(135deg, color-mix(in srgb, var(--color-ios-brand) 30%, transparent), color-mix(in srgb, var(--ios-indigo-300) 20%, transparent))',
-            }}
-          />
+          <ProfileLivingBanner accent={accent} scheme={scheme} />
         ) : (
           /* Une RÉFÉRENCE de média, jamais une adresse (#6388) — et l'aperçu
              local d'un téléversement en cours (`blob:`) traverse intact. */

@@ -10,6 +10,7 @@ import {   SECTION_CARD_STYLE } from '@/components/grouped-section';
 import { DISCOVER_GLYPHS } from '@/components/glyphs-discover';
 import { PROFILE_GLYPHS } from '@/components/glyphs-profile';
 import { bannerPaint, ProfileBannerDesign, ProfileBannerFrame, useScheme } from '@/components/profile-banner-design';
+import { ProfileLivingBanner } from '@/components/profile-living-banner';
 import { AvatarMenuTrigger } from '@/components/avatar-menu';
 import { ProfileImageButton, useProfileImageViewer } from '@/components/profile-image-viewer';
 import { attachmentSrc } from '@/lib/api/media-url';
@@ -167,11 +168,7 @@ export const ProfileHero = memo(function ProfileHero({
         {paint.kind === 'design' ? (
           <ProfileBannerDesign design={paint.design} accent={accent} scheme={scheme} />
         ) : paint.kind === 'plain' ? (
-          <span
-            aria-hidden="true"
-            className="block size-full"
-            style={{ background: `linear-gradient(135deg, color-mix(in srgb, ${accent} 42%, transparent), color-mix(in srgb, ${accent} 12%, transparent))` }}
-          />
+          <ProfileLivingBanner accent={accent} scheme={scheme} />
         ) : (
           <ProfileImageButton kind="banner" onOpen={open} className="size-full">
             <img src={attachmentSrc(paint.image)} alt="" className="block size-full object-cover" />

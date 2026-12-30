@@ -8,6 +8,8 @@ import * as usersEndpoints from '@meeshy/shared/api/endpoints/users';
 
 import type { ServedProfileDecor } from '@meeshy/shared/types/profile-decor';
 
+import { ownVitrineFieldsOf, type OwnVitrineFields } from '@/lib/profile/served-vitrine';
+
 import { decodeActivation, type Activation } from './activation';
 import { unwrap } from './client';
 import { CONTACT_MASK, maskEmail } from './email-mask';
@@ -55,7 +57,8 @@ export type ProfileImageKind = 'avatar' | 'banner';
 
 export type MaskedContact = { readonly masked: string; readonly verified: boolean };
 
-export type MyProfile = {
+/** Ma ville et ma voix (#19342) y sont telles que `GET /me` les sert ; absentes = ancien serveur, ou rien à dire. */
+export type MyProfile = OwnVitrineFields & {
   readonly id: string;
   readonly username: string;
   readonly displayName: string | null;
@@ -164,6 +167,7 @@ export function decodeMyProfile(raw: unknown): MyProfile | null {
     ...(typeof user.updatedAt === 'string' ? { updatedAt: user.updatedAt } : {}),
     ...activationOf(user.activation),
     ...decorOf(raw),
+    ...ownVitrineFieldsOf(raw),
   };
 }
 

@@ -112,6 +112,12 @@ const MeDeviceSections = lazy(() => import('@/components/me-device-sections').th
 const VITRINE_PREVIEW = preloadable<ComponentProps<typeof VitrinePreviewSheetType>>(() => import('@/routes/profile-vitrine-preview').then((m) => ({ default: m.VitrinePreviewSheet })));
 const prepareVitrine = (): void => void VITRINE_PREVIEW.preload().catch(() => undefined);
 
+/* MES PUCES, MA VOIX, MES PUBLICATIONS (#19342) — les sections que la fiche d'un autre partage, en un chunk à la demande : l'écran est à son plafond de poids. */
+const PARTS = () => import('@/routes/profile-vitrine-parts');
+const ProfileFacts = lazy(() => PARTS().then((m) => ({ default: m.ProfileFacts })));
+const ProfileVoiceSection = lazy(() => PARTS().then((m) => ({ default: m.ProfileVoiceSection })));
+const ProfilePublicationsGrid = lazy(() => PARTS().then((m) => ({ default: m.ProfilePublicationsGrid })));
+
 function editNotice(language: InterfaceLanguage, outcome: ProfileEditOutcome): string {
   if (outcome.status === 'saved') return translate(language, 'profile.saved');
   if (outcome.status === 'queued') return translate(language, 'profile.save.queued');
@@ -321,7 +327,12 @@ export default function ProfileScreen() {
                 inputs.current[kind]?.click();
               }}
               onCancelUpload={(kind) => controllers.current[kind]?.abort()}
-              game={<GameBannerOwnSlot enabled={enabled} />}
+              game={
+                <>
+                  <GameBannerOwnSlot enabled={enabled} />
+                  {profile === undefined ? null : <VitrineEntry language={language} onOpen={openVitrine} onPrepare={prepareVitrine} />}
+                </>
+              }
               mood={mood}
               moodAuthorId={myId}
               decor={designs}
@@ -329,7 +340,9 @@ export default function ProfileScreen() {
             />
           )}
           {profile === undefined ? null : <MembershipLine language={language} createdAt={profile.createdAt} now={new Date()} />}
-          {profile === undefined ? null : <VitrineEntry language={language} onOpen={openVitrine} onPrepare={prepareVitrine} />}
+          <Suspense fallback={null}>
+            <ProfileFacts language={language} languages={prism === null ? undefined : PRISM_RANKS.map(({ rank }) => prism[rank])} city={profile?.city} />
+          </Suspense>
           <ProfileTabs language={language} tabs={MY_PROFILE_TABS} active={tab} onChange={selectTab} idBase={tabBase} />
           <MeeshySegmentedPages selection={tab} order={MY_PROFILE_TABS}>
             {(shown) => (
@@ -391,6 +404,20 @@ export default function ProfileScreen() {
                       online={online}
                       onRetry={() => void statsQuery.refetch()}
                     />
+                    {myId === undefined ? null : (
+                      <Suspense fallback={null}>
+                        <ProfileVoiceSection
+                          language={language}
+                          ownerId={myId}
+                          own
+                          accent={accent}
+                          {...(profile?.voicePublic === undefined ? {} : { voicePublic: profile.voicePublic })}
+                          {...(profile?.voiceSampleUrl === undefined ? {} : { voiceSampleUrl: profile.voiceSampleUrl })}
+                          {...(profile?.voiceSampleDurationMs === undefined ? {} : { voiceSampleDurationMs: profile.voiceSampleDurationMs })}
+                        />
+                        <ProfilePublicationsGrid language={language} authorId={myId} onAll={() => selectTab('posts')} />
+                      </Suspense>
+                    )}
                     <SavedContentSection language={language} />
                     <Suspense fallback={null}>
                       <MeDeviceSections language={language} />

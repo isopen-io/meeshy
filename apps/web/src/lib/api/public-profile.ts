@@ -4,6 +4,8 @@ import * as directoryEndpoints from '@meeshy/shared/api/endpoints/directory';
 import type { ServedProfileDecor } from '@meeshy/shared/types/profile-decor';
 import { ADDRESS_MAX_COUNT, DEFAULT_ADDRESS_GLYPH, isAddressGlyph, normalizeAddressUrl, type AddressGlyph } from '@meeshy/shared/utils/profile-addresses';
 
+import { publicVitrineFieldsOf, type PublicVitrineFields } from '@/lib/profile/served-vitrine';
+
 import { unwrap } from './client';
 import type { DataSource } from './config';
 import type { ApiResult, HttpTransport } from './http';
@@ -67,7 +69,7 @@ import { readProfileDecor } from './profile-decor';
 
 export type PublicProfileDeps = { readonly source: DataSource; readonly transport: HttpTransport };
 
-export type PublicProfile = {
+export type PublicProfile = PublicVitrineFields & {
   readonly id: string;
   readonly username: string;
   readonly displayName: string | null;
@@ -220,6 +222,7 @@ export function decodePublicProfile(raw: unknown): PublicProfile | null {
     createdAt: textOrNull(createdAt),
     ...(servedRole === null ? {} : { role: servedRole }),
     ...decorOf(raw),
+    ...publicVitrineFieldsOf(raw),
   };
 }
 
