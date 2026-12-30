@@ -8,7 +8,7 @@ import { authorAccentColor } from '@meeshy/shared/utils/conversation-colors';
 
 import { GameBannerOwnSlot } from '@/components/game-profile-slots';
 import { LanguageSheet } from '@/components/language-sheet';
-import { ProfileDecorSheet } from '@/components/profile-decor-sheet';
+import type { ProfileDecorSheet as ProfileDecorSheetType } from '@/components/profile-decor-sheet';
 import { ProfileTabPanel, ProfileTabs, useProfileTab } from '@/components/profile-tabs';
 import { apiDeps } from '@/lib/api/deps';
 import { staleWhileLive } from '@/lib/api/return-rereads';
@@ -116,6 +116,9 @@ const MeDeviceSections = lazy(() => import('@/components/me-device-sections').th
 /* « VOIR COMME » (#18878) — ma Vitrine telle que chaque cercle la voit : son propre chunk, chargé à l'ouverture de la feuille. */
 const VITRINE_PREVIEW = preloadable<ComponentProps<typeof VitrinePreviewSheetType>>(() => import('@/routes/profile-vitrine-preview').then((m) => ({ default: m.VitrinePreviewSheet })));
 const prepareVitrine = (): void => void VITRINE_PREVIEW.preload().catch(() => undefined);
+
+/* LA FEUILLE DU DÉCOR (#10632) — fermée à l'ouverture de l'écran : son propre chunk, préparé avec les noms du décor, donc prêt au toucher. */
+const DECOR_SHEET = preloadable<ComponentProps<typeof ProfileDecorSheetType>>(() => import('@/components/profile-decor-sheet').then((m) => ({ default: m.ProfileDecorSheet })));
 
 /* MES PUCES, MA VOIX, MES PUBLICATIONS (#19342) — les sections que la fiche d'un autre partage, en un chunk à la demande : l'écran est à son plafond de poids. */
 const PARTS = () => import('@/routes/profile-vitrine-parts');
@@ -227,6 +230,7 @@ export default function ProfileScreen() {
         if (!live) return;
         setDecorNames(names);
         setDecorReady(true);
+        void DECOR_SHEET.preload().catch(() => undefined);
       })
       .catch(() => undefined);
     return () => {
@@ -479,14 +483,16 @@ export default function ProfileScreen() {
         </Suspense>
       ) : null}
       {decorSide === null || !decorReady ? null : (
-        <ProfileDecorSheet
-          side={decorSide}
-          language={language}
-          current={profile?.profileDecor?.[decorSide] ?? null}
-          accent={accent}
-          onChoose={(choice) => void equipDecor(decorSide, choice)}
-          onClose={() => setDecorSide(null)}
-        />
+        <Suspense fallback={null}>
+          <DECOR_SHEET.Component
+            side={decorSide}
+            language={language}
+            current={profile?.profileDecor?.[decorSide] ?? null}
+            accent={accent}
+            onChoose={(choice) => void equipDecor(decorSide, choice)}
+            onClose={() => setDecorSide(null)}
+          />
+        </Suspense>
       )}
       {openSheetRank === undefined || prism === null ? null : (
         <LanguageSheet
