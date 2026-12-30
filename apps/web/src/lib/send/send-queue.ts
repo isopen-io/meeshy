@@ -5,7 +5,8 @@ import { idbDeviceLeases, idbDeviceRows, type DeviceLeases, type RowState } from
 import { retryLater, type Schedule } from './retry-later';
 import { further, revisionOf, type SendProgress } from './send-further';
 import type { SendPayload, SendPlanEntry } from './send-sheet-plan';
-import { createSendRun, pendingKeysOf, type SendEngine, type SendRun, type SendRunSnapshot, type SendSheetPorts } from './send-sheet-run';
+import { createSendRun, isCancelled, pendingKeysOf, type SendEngine, type SendRun, type SendRunSnapshot, type SendSheetPorts } from './send-sheet-run';
+import { sendTalk, type SendChannel } from './send-tabs-channel';
 
 /**
  * LA FILE D'ENVOI DURABLE (#10948, planche « partage unique », V6) — un envoi
@@ -125,6 +126,8 @@ export function createSendQueue(params: {
   readonly schedule?: Schedule;
   /** Un envoi à la fois entre les onglets — `navigator.locks`, sinon le bail du stockage. */
   readonly acrossTabs?: AcrossTabs;
+  /** Ce que les onglets se disent sans attendre une relecture (#26881). */
+  readonly channel?: SendChannel | undefined;
 }): SendQueue {
   const now = params.now ?? Date.now;
   const newId = params.newId ?? randomId;
@@ -140,6 +143,9 @@ export function createSendQueue(params: {
   /** Le tour de chaque envoi qui se joue ici, et ceux qu'un autre onglet a repris : l'appareil en sait plus que nous. */
   const playing = new Map<string, Turn>();
   const takenOver = new Set<string>();
+  /** Une annulation y est arrivée trop tard : leur fin se dit à l'onglet qui l'avait demandée. */
+  const disputed = new Set<string>();
+  const talk = sendTalk(params.channel);
   let playedElsewhere = false;
   let chain: Promise<void> = Promise.resolve();
   let writing: Promise<void> = Promise.resolve();
@@ -193,10 +199,47 @@ export function createSendQueue(params: {
   let attended: string | null = null;
   const isUnderway = ({ run }: QueuedSend): boolean => run.getState().phase !== 'done' && pendingKeysOf(run.getState()).length > 0;
 
+  const tellProgress = (id: string, engine: SendEngine): void =>
+    talk.tell({ kind: 'progress', id, progress: { snapshot: engine.snapshot(), revision: stored.get(id)?.revision ?? (stored.has(id) ? 0 : Number.MAX_SAFE_INTEGER) } });
+
+  /** Un fichier annulé ailleurs : sa montée s'arrête ici, les autres continuent. Déjà parti, l'autre onglet l'apprend. */
+  const hearWithdrawn = ({ id, engine }: LiveSend, indexes: readonly number[], written: boolean): void => {
+    indexes.forEach(engine.withdraw);
+    const { arrived } = engine.getState();
+    if (!written || !indexes.some((index) => arrived.includes(index))) return;
+    if (stored.has(id)) disputed.add(id);
+    void write(async () => {
+      const job = stored.get(id);
+      /* Tout annuler avait retiré l'envoi de l'appareil : il y revient, il n'est pas fini. */
+      if (job !== undefined && !(await params.storage.load()).some((row) => row.id === id)) await params.storage.add(job);
+    }).then(() => tellProgress(id, engine));
+  };
+
+  /** L'onglet qui envoie avait déjà fait partir ce qu'on croyait annulé : on dit ce qu'il dit. */
+  const hearProgress = async ({ id, engine }: LiveSend, progress: SendProgress): Promise<void> => {
+    const held = stored.get(id);
+    const state = engine.getState();
+    const playingHere = Object.values(state.statuses).some((status) => status.state === 'sending');
+    const waiting = isCancelled(state) || pendingKeysOf(state).length > 0;
+    if (progress.snapshot === undefined || playingHere || !waiting || (held !== undefined && revisionOf(progress) < revisionOf(held))) return;
+    engine.restore(progress.snapshot);
+    if (pendingKeysOf(engine.getState()).length === 0) void remove([id]);
+    else {
+      if (held !== undefined) stored.set(id, { ...held, ...progress });
+      removed.delete(id);
+      await readDevice();
+      later.arm();
+    }
+    notify();
+  };
+
   const settle = (id: string, engine: SendEngine, snapshot: SendRunSnapshot): void => {
     const job = stored.get(id);
     if (job === undefined || live.get(id)?.engine !== engine) return;
-    if (pendingKeysOf(engine.getState()).length === 0) void remove([id]);
+    if (pendingKeysOf(engine.getState()).length === 0) {
+      void remove([id]);
+      if (disputed.delete(id)) tellProgress(id, engine);
+    }
     else if (!takenOver.has(id)) {
       /* Annuler un fichier ne fait pas avancer l'envoi : l'onglet qui le joue garde le dernier mot sur ce qui est parti. */
       const steps = snapshot.withdrawn?.length === job.snapshot?.withdrawn?.length ? 1 : 0;
@@ -219,7 +262,9 @@ export function createSendQueue(params: {
    */
   const caughtUp = async (queued: LiveSend): Promise<boolean> => {
     const { id } = queued;
-    if (!stored.has(id) || !onDevice.has(id)) return true;
+    /* Un envoi qui attend encore sans être rangé est celui d'un autre onglet : il n'y a rien à jouer d'ici. */
+    if (!stored.has(id)) return pendingKeysOf(queued.run.getState()).length === 0;
+    if (!onDevice.has(id)) return true;
     const rows = await within<readonly StoredSendJob[] | null>(params.storage.load(), null);
     const held = stored.get(id);
     if (live.get(id) !== queued) return false;
@@ -292,6 +337,13 @@ export function createSendQueue(params: {
       start: () => playAlone(queued, engine.start),
       retry: (key) => playAlone(queued, () => engine.retry(key)),
       retryFailed: () => playAlone(queued, engine.retryFailed),
+      withdraw: (index) => {
+        if (!engine.withdraw(index)) return false;
+        const { withdrawn } = engine.getState();
+        talk.tell({ kind: 'withdrawn', id: job.id, indexes: withdrawn, written: false });
+        void within(writing, undefined).then(() => talk.tell({ kind: 'withdrawn', id: job.id, indexes: withdrawn, written: true }));
+        return true;
+      },
     };
     const queued: LiveSend = { id: job.id, viewerId: job.viewerId, entries: job.entries, payload: job.payload, labels: job.labels, run, engine, owner: ports.owner };
     live.set(job.id, queued);
@@ -337,6 +389,13 @@ export function createSendQueue(params: {
     await Promise.all(activeJobs().map(replay));
     armRetry();
   }
+
+  talk.listen((word) => {
+    const queued = live.get(word.id);
+    if (queued === undefined || !mine(queued) || queued.owner?.held() === false) return;
+    if (word.kind === 'withdrawn') hearWithdrawn(queued, word.indexes, word.written);
+    else void hearProgress(queued, word.progress);
+  });
 
   return {
     submit: (job, ports) => {
