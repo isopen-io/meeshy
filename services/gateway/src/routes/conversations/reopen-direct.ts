@@ -8,6 +8,7 @@ import { directLookupWheres, firstSharedFound, type DirectPair } from '../../ser
 import { highestRankedConversation } from '../../services/conversations/highestRanked';
 import { directReopeningFor, nascentRegimeDeps, sealReopenedDirect } from '../../services/conversations/creationRegime';
 import { announceConversationNew } from '../../services/conversations/obsoleteCapability';
+import { CREATED_MEMBER_SELECT } from './creation-replay';
 
 const logger = enhancedLogger.child({ module: 'conversations/core' });
 
@@ -53,15 +54,7 @@ export async function reopenDirect(
     include: {
       participants: {
         include: {
-          user: {
-            select: {
-              id: true,
-              username: true,
-              displayName: true,
-              avatar: true,
-              banner: true
-            }
-          }
+          user: { select: CREATED_MEMBER_SELECT }
         }
       }
     }

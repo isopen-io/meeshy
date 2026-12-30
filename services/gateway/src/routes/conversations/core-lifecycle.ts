@@ -80,7 +80,7 @@ import {
 import { withMutationVerdict } from '../../utils/withMutationLog';
 import { answered, mutationRefusal } from '../../utils/mutation-refusal';
 import { reopenDirect } from './reopen-direct';
-import { CREATE_CONVERSATION, CREATED_MEMBER_SELECT, conversationIdOfKey, createdConversationTitle, openedByAnEarlierTry, replayedConversation, type OpenedConversation } from './creation-replay';
+import { CREATE_CONVERSATION, CREATED_MEMBER_SELECT, conversationIdOfKey, createdConversationTitle, openedByAnEarlierTry, openingServedTo, replayedConversation, type OpenedConversation } from './creation-replay';
 import { withRetry } from '../../utils/write-conflict-retry';
 import { openCommunities } from '../../services/community-activity-reads';
 
@@ -505,7 +505,7 @@ export function registerCreateConversationRoute(
         op: () => openConversation().catch((error: unknown) => openedByAnEarlierTry(replay, keyedId, error)),
         onDuplicate: (conversationId) => replayedConversation(replay, conversationId),
       });
-      return sendSuccess(reply, await opened.finish(), { statusCode: opened.statusCode });
+      return sendSuccess(reply, await openingServedTo(prisma, viewerFromRequest(request), await opened.finish()), { statusCode: opened.statusCode });
     } catch (error) {
       if (mutationRefusal(reply, error, 'Conversation')) return;
       if (isServerAtRestUnavailable(error)) {

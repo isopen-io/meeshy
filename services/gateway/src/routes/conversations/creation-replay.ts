@@ -11,9 +11,17 @@ import { communityMemberAnnouncerFrom } from '../../services/community-member-br
 import { refuseCommunityAddition } from '../../utils/community-addition-budget';
 import { answered } from '../../utils/mutation-refusal';
 import { MutationResultGone } from '../../utils/withMutationLog';
+import type { PresenceViewer } from '../../services/PresenceVisibilityService';
+import { enhancedLogger } from '../../utils/logger-enhanced';
+import { gateParticipantsPresence, withoutAccountActivity, type ServedParticipation } from './participants-presence';
 import { PARTICIPATION_VIVANTE } from './utils/access-control';
 
+const logger = enhancedLogger.child({ module: 'conversations/core' });
+
 export const CREATE_CONVERSATION = 'createConversation';
+
+/** Le corps composé par une ouverture, AVANT la porte de présence (`openingServedTo`). */
+type OpenedBody = Readonly<Record<string, unknown>> & { readonly participants: readonly ServedParticipation[] };
 
 /**
  * L'issue d'une ouverture de conversation, telle que le journal la retient
@@ -24,13 +32,33 @@ export const CREATE_CONVERSATION = 'createConversation';
 export type OpenedConversation = {
   readonly id: string;
   readonly statusCode: 200 | 201;
-  readonly finish: () => Promise<Readonly<Record<string, unknown>>>;
+  readonly finish: () => Promise<OpenedBody>;
 };
 
-/** Le membre tel que la création et son rejeu le servent : ses deux noms composent le titre d'un groupe qui n'en a pas (#8970). */
+/**
+ * Le membre tel que les trois ouvertures (naître, rouvrir, rejouer) le lisent :
+ * ses deux noms composent le titre d'un groupe qui n'en a pas (#8970), et son
+ * activité ne sort que par `openingServedTo`.
+ */
 export const CREATED_MEMBER_SELECT = {
-  id: true, username: true, displayName: true, firstName: true, lastName: true, avatar: true, banner: true,
+  id: true, username: true, displayName: true, firstName: true, lastName: true, avatar: true, banner: true, isOnline: true, lastActiveAt: true,
 } as const;
+
+/**
+ * La réponse d'une ouverture, pour CE lecteur. Les trois branches de la route
+ * sortent par ici : la présence d'un membre y suit la loi unique
+ * (`gateParticipantsPresence`), quelle que soit la façon d'ouvrir. La
+ * conversation existe déjà : si la loi ne se lit pas, la présence se tait et la
+ * réponse part.
+ */
+export async function openingServedTo(prisma: PrismaClient, viewer: PresenceViewer, body: OpenedBody) {
+  const { participants } = body;
+  const served = await gateParticipantsPresence({ prisma, viewer }, participants).catch((error: unknown) => {
+    logger.warn('presence law unreadable, conversation served without it', { error: String(error) });
+    return participants.map((row) => ({ ...row, user: withoutAccountActivity(row.user), isOnline: false, lastActiveAt: null }));
+  });
+  return { ...body, participants: served };
+}
 
 type TitledConversation = {
   readonly type: string;
@@ -90,8 +118,7 @@ async function resumeAdmission(
  * (donc 410) si elle est supprimée ou s'il n'en est plus membre.
  *
  * Le temps a pu passer depuis la première réponse : les membres partis n'y
- * figurent plus, et la présence des autres est tue — la première réponse n'en
- * portait aucune, ses lignes venaient de naître.
+ * figurent plus.
  */
 export async function replayedConversation(replay: Replay, conversationId: string): Promise<OpenedConversation | null> {
   const { prisma, userId } = replay;
@@ -114,7 +141,7 @@ export async function replayedConversation(replay: Replay, conversationId: strin
       if (communityId) await resumeAdmission(replay, { communityId, openedAt, participantIds: replay.participantIds.filter((id) => present.has(id)) });
       return {
         ...conversation,
-        participants: withoutRequestColumns(conversation.participants).map((participant) => ({ ...participant, isOnline: false, lastActiveAt: null })),
+        participants: withoutRequestColumns(conversation.participants),
         title: createdConversationTitle(conversation, userId),
       };
     },
