@@ -56,12 +56,20 @@ describeWithMongod('l’ancien titulaire d’un numéro transféré, sur un Mong
   });
 
   it('une adresse cédée ne reçoit rien, la notification part', async () => {
-    const old = await world.account('cede-ancien', '+33611100003', { emailVerifiedAt: new Date(), emailReleasedAt: new Date() });
+    const old = await world.account('cede-ancien', '+33611100003', { emailVerifiedAt: null, emailReleasedAt: new Date() });
 
     await takeOver('cede-nouveau', '0611100003');
 
     expect(mailsTo('cede-ancien')).toEqual([]);
     expect(alertsTo(old.id)).toHaveLength(1);
+  });
+
+  it('une nouvelle adresse prouvée après une adresse cédée reçoit l’e-mail', async () => {
+    await world.account('reprouve-ancien', '+33611100009', { emailVerifiedAt: new Date(), emailReleasedAt: LONG_AGO });
+
+    await takeOver('reprouve-nouveau', '0611100009');
+
+    expect(mailsTo('reprouve-ancien')).toHaveLength(1);
   });
 
   it('un envoi en échec ne change rien au transfert ni à l’autre envoi', async () => {

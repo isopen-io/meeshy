@@ -30,7 +30,16 @@ export type PhoneNumberLockStore = Pick<CacheStore, 'setnxStrict' | 'delIfStrict
 /** Le préfixe date de la vérification par WhatsApp (#24088), première à le prendre : deux versions servies ensemble s'excluent. */
 export const phoneNumberLockKey = (phoneNumber: string): string => `whatsapp-verification:lock:${phoneNumber}`;
 
-export class PhoneNumberBusy extends Error {
+/** Le verrou n'a pas été pris : rien n'est écrit, et le même geste se rejoue plus tard. */
+export class PhoneNumberLockUnavailable extends Error {
+  constructor(message = 'phone number lock unavailable', options?: ErrorOptions) {
+    super(message, options);
+    this.name = 'PhoneNumberLockUnavailable';
+  }
+}
+
+/** Un autre geste tient ce numéro depuis trop longtemps. */
+export class PhoneNumberBusy extends PhoneNumberLockUnavailable {
   constructor() {
     super('phone number busy');
     this.name = 'PhoneNumberBusy';
@@ -53,8 +62,16 @@ export async function takePhoneNumberLock(
     }
   };
 
+  const claim = async (): Promise<boolean> => {
+    try {
+      return await store.setnxStrict(key, owner, NUMBER_LOCK_SECONDS);
+    } catch (error) {
+      throw new PhoneNumberLockUnavailable(undefined, { cause: error });
+    }
+  };
+
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
-    if (await store.setnxStrict(key, owner, NUMBER_LOCK_SECONDS)) return { release };
+    if (await claim()) return { release };
     if (attempt < attempts) await new Promise((resolve) => setTimeout(resolve, WAIT_STEP_MS));
   }
   throw new PhoneNumberBusy();

@@ -13,6 +13,7 @@ import { withdrawRitualSharesOfUser } from '../services/relations/ritualShareWit
 import { endSharedLocationAfter } from '../services/sharedLocation/sharedLocationDeps';
 import { relationIoOf } from '../socketio/relationEvents';
 import { accountExitDepsOf, withAccountExit } from '../services/relations/accountExitLive';
+import { returnWithOwnNumber } from '../services/auth/returning-number';
 
 const logger = enhancedLogger.child({ module: 'AccountDeletionResolve' });
 
@@ -250,10 +251,11 @@ export async function accountDeletionRoutes(fastify: FastifyInstance) {
             // #14924 — une purge de fin de grâce en panne aurait laissé des partages du rituel allumés :
             // ils s'éteignent AVANT le retour, et une panne ici refuse le retour plutôt que de les rendre.
             await withdrawRitualSharesOfUser(fastify.prisma, { userId: demande.userId });
-            await fastify.prisma.user.update({
-              where: { id: demande.userId },
-              data: { isActive: true, deletedAt: null },
-            });
+            await returnWithOwnNumber(fastify.prisma, demande.userId, (number) =>
+              fastify.prisma.user.update({
+                where: { id: demande.userId },
+                data: { isActive: true, deletedAt: null, ...number },
+              }));
           }
 
           logger.info(`[Deletion] annulée user=${demande.userId}`);

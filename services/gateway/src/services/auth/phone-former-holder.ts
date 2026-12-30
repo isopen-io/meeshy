@@ -103,7 +103,7 @@ export function informFormerHolder(
     const { title, details } = noticeFor(holder, phoneNumber, language);
 
     const mail = async () => {
-      if (!holder.emailVerifiedAt || holder.emailReleasedAt) return;
+      if (!holder.emailVerifiedAt) return;
       const mailer = notices.mailer ?? new (await import('../EmailService')).EmailService();
       const sent = await mailer.sendSecurityAlertEmail({
         to: holder.email,

@@ -36,7 +36,9 @@
  * ## Ce qui n'est PAS un refus
  *
  * Une panne (Mongo, e-mail, socket) n'en est pas un : elle reste une erreur
- * ordinaire, que la route rend en 500 `REGISTRATION_ERROR`. La distinction est
+ * ordinaire, que la route rend en 500 `REGISTRATION_ERROR` — ou en 503
+ * `PHONE_CHECK_UNAVAILABLE` quand seul le contrôle du numéro a manqué et que la
+ * même demande peut être rejouée (#26845). La distinction est
  * la valeur du module — un refus est une réponse au FORMULAIRE, une panne est
  * une réponse au SERVICE, et les confondre a coûté les branches mortes ci-dessus.
  *
