@@ -5,6 +5,8 @@ import me.meeshy.sdk.link.LinkPreviewParser
 import me.meeshy.sdk.model.contentcard.ContentLinkDisplayText
 import me.meeshy.sdk.model.deeplink.ContentLinkTarget
 import me.meeshy.sdk.model.ApiMessageAttachment
+import me.meeshy.sdk.model.AttachmentPieceClass
+import me.meeshy.sdk.model.declaredProtection
 import me.meeshy.sdk.model.isEndToEndBlob
 import me.meeshy.sdk.model.ApiMessageReplyPreview
 import me.meeshy.sdk.model.EndToEndRegime
@@ -46,6 +48,7 @@ internal data class BubbleQuotedReply(
  *   et aucune vignette ni URL du média ne part.
  * - Sinon le texte est élu par le Prisme du lecteur ; une traduction chiffrée n'est pas une
  *   traduction et se saute ; aucune traduction servie ⇒ l'original.
+ * - Un média cité sans texte dit ce qu'il porte (#6122) : la transcription d'un vocal, le nom d'un fichier.
  * - L'auteur retombe sur `sender.displayName`, puis `username`.
  */
 internal object BubbleQuotedReplyBuilder {
@@ -94,8 +97,10 @@ internal object BubbleQuotedReplyBuilder {
         val face = representative?.let { QuotedMediaFace.of(it.mimeType) } ?: QuotedMediaFace.None
         val served = servedText(reply, preferences)
         val card = quotedContentLink(reply, representative)
+        val voice = ordinaryVoice(reply, representative, preferences, mediaBaseUrl)
         return BubbleQuotedReply(
-            text = card?.let { (url, _) -> ContentLinkDisplayText.hiding(url, served) } ?: served,
+            text = card?.let { (url, _) -> ContentLinkDisplayText.hiding(url, served) }
+                ?: served.ifBlank { pieceText(reply, representative, voice).orEmpty() },
             isDeleted = false,
             mediaKind = when (face) {
                 QuotedMediaFace.Image -> ReplyMediaKind.Image
@@ -104,10 +109,11 @@ internal object BubbleQuotedReplyBuilder {
                 QuotedMediaFace.None -> ReplyMediaKind.None
             },
             thumbnailUrl = representative
+                ?.takeUnless { it.declaredProtection == true }
                 ?.let { face.thumbnail(it.thumbnailUrl, it.fileUrl, pieceProtected = it.isProtected) }
                 ?.let { resolveMediaUrl(it, mediaBaseUrl) },
             senderName = senderName,
-            audio = playableVoice(reply, representative, preferences, mediaBaseUrl),
+            audio = voice?.takeIf { it.isPlayable },
             contentLink = card?.second,
         )
     }
@@ -134,10 +140,11 @@ internal object BubbleQuotedReplyBuilder {
         )
 
     /**
-     * Le vocal cité qu'on peut jouer depuis la citation : la pièce représentative, si elle est un vocal ORDINAIRE d'un
-     * message ordinaire (ni protégé, ni éphémère — la pièce ne voyage pas) ET adressable. Sa piste est celle du Prisme.
+     * Le vocal cité : la pièce représentative, si elle est un vocal ORDINAIRE d'un message ordinaire (ni protégé, ni
+     * éphémère — la pièce ne voyage pas). Sa piste et sa transcription sont celles du Prisme, d'une seule élection ; la
+     * citation le joue quand il est adressable.
      */
-    private fun playableVoice(
+    private fun ordinaryVoice(
         reply: ApiMessageReplyPreview,
         representative: ApiMessageAttachment?,
         preferences: LanguageResolver.ContentLanguagePreferences,
@@ -145,7 +152,18 @@ internal object BubbleQuotedReplyBuilder {
     ): BubbleAudio? {
         if (reply.expiresAt != null) return null
         val voice = representative?.takeIf { it.isQuotedAudio && !it.isProtected } ?: return null
-        return BubbleAttachmentBuilder.buildAudio(voice, preferences, mediaBaseUrl).takeIf { it.isPlayable }
+        return BubbleAttachmentBuilder.buildAudio(voice, preferences, mediaBaseUrl)
+    }
+
+    /** Sans texte, ce que dit la pièce citée ([QuotedPieceText]) ; rien d'une pièce protégée ou d'un message éphémère. */
+    private fun pieceText(reply: ApiMessageReplyPreview, piece: ApiMessageAttachment?, voice: BubbleAudio?): String? {
+        if (voice != null) return QuotedPieceText.of(voice)
+        if (piece == null || piece.isProtected || reply.expiresAt != null) return null
+        val name = piece.originalName?.takeIf { it.isNotBlank() } ?: piece.fileName
+        return when (AttachmentPieceClass.classify(piece.mimeType, name)) {
+            AttachmentPieceClass.File, AttachmentPieceClass.Contact -> QuotedPieceText.ofFile(piece.mimeType, name)
+            else -> null
+        }
     }
 
     private fun representativeOf(

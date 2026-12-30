@@ -1,6 +1,7 @@
 package me.meeshy.app.chat
 
 import me.meeshy.ui.component.bubble.BubbleContent
+import me.meeshy.ui.component.bubble.QuotedPieceText
 
 /** Who the quoted message is from, as the reply banner names them. */
 internal sealed interface ReplyBannerAuthor {
@@ -34,8 +35,16 @@ internal data class ComposerReplyBanner(
                 else -> ReplyBannerAuthor.Unknown
             }
             val isProtected = bubble.isBlurred || bubble.isViewOnce
-            val preview = (bubble.quotedNoticeText ?: bubble.text).trim().takeUnless { isProtected || it.isEmpty() }
-            return ComposerReplyBanner(author, preview, kindOf(bubble))
+            val kind = kindOf(bubble)
+            val said = (bubble.quotedNoticeText ?: bubble.text).trim().ifEmpty { pieceTextOf(bubble, kind) }
+            return ComposerReplyBanner(author, said.takeUnless { isProtected }, kind)
+        }
+
+        /** Sans texte, la pièce dit ce qu'elle porte (#6122) : la même règle que la citation, une fois la réponse partie. */
+        private fun pieceTextOf(bubble: BubbleContent, kind: ReplyBannerKind): String? = when (kind) {
+            ReplyBannerKind.Voice -> bubble.audios.firstOrNull()?.let(QuotedPieceText::of)
+            ReplyBannerKind.File -> bubble.files.firstOrNull()?.let(QuotedPieceText::of)
+            else -> null
         }
 
         private fun kindOf(bubble: BubbleContent): ReplyBannerKind = when {

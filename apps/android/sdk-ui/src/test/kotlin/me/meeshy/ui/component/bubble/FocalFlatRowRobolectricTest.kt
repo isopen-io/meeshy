@@ -175,6 +175,21 @@ class FocalFlatRowRobolectricTest {
     }
 
     @Test
+    fun `#6122 a quoted voice without a transcription is named an audio, not an attachment`() {
+        show(
+            content().copy(
+                replyToId = "q",
+                replyToText = "",
+                replyToSenderName = "Zoé",
+                replyToMediaKind = ReplyMediaKind.File,
+                replyToAudio = BubbleAudio(attachmentId = "v1", url = "https://cdn.example/v1.m4a"),
+            ),
+        )
+        compose.onNodeWithText("Audio", substring = true, useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Attachment", substring = true, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
     fun `#24663 the last row of a group that does not speak for it offers nothing`() {
         show(content(isLastInGroup = true, bearsGroupTranslation = false, translation = inFrench))
         compose.onNodeWithContentDescription(verb, useUnmergedTree = true).assertDoesNotExist()

@@ -69,7 +69,31 @@ class ComposerReplyBannerTest {
         assertThat(ComposerReplyBanner.of(photo).kind).isEqualTo(ReplyBannerKind.Photo)
         assertThat(ComposerReplyBanner.of(video).kind).isEqualTo(ReplyBannerKind.Video)
         assertThat(ComposerReplyBanner.of(file).kind).isEqualTo(ReplyBannerKind.File)
-        assertThat(ComposerReplyBanner.of(file).preview).isNull()
+        assertThat(ComposerReplyBanner.of(voice).preview).isNull()
+        assertThat(ComposerReplyBanner.of(photo).preview).isNull()
+        assertThat(ComposerReplyBanner.of(video).preview).isNull()
+    }
+
+    @Test
+    fun `a quoted media without text says what it carries, a voice its transcription, a file its name`() {
+        val voice = bubble().copy(audios = listOf(BubbleAudio(attachmentId = "a1", transcriptionText = "La réunion se déplace")))
+        val file = bubble().copy(files = listOf(BubbleFile(attachmentId = "f1", name = "devis.pdf")))
+        val captioned = file.copy(text = "Le devis signé")
+
+        assertThat(ComposerReplyBanner.of(voice).preview).isEqualTo("La réunion se déplace")
+        assertThat(ComposerReplyBanner.of(file).preview).isEqualTo("devis.pdf")
+        assertThat(ComposerReplyBanner.of(captioned).preview).isEqualTo("Le devis signé")
+    }
+
+    @Test
+    fun `a protected piece, or one of a protected message, never says what it carries`() {
+        val voice = BubbleAudio(attachmentId = "a1", transcriptionText = "secret")
+        val file = BubbleFile(attachmentId = "f1", name = "secret.pdf")
+
+        assertThat(ComposerReplyBanner.of(bubble().copy(audios = listOf(voice.copy(isProtected = true)))).preview).isNull()
+        assertThat(ComposerReplyBanner.of(bubble().copy(files = listOf(file.copy(isProtected = true)))).preview).isNull()
+        assertThat(ComposerReplyBanner.of(bubble().copy(audios = listOf(voice), isViewOnce = true)).preview).isNull()
+        assertThat(ComposerReplyBanner.of(bubble().copy(files = listOf(file), isBlurred = true)).preview).isNull()
     }
 
     @Test
