@@ -1,5 +1,6 @@
 package me.meeshy.sdk.media
 
+import me.meeshy.sdk.model.AudioKind
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
@@ -190,5 +191,13 @@ class MediaUploadQueueTest {
 
         assertThat(outbox.deliverable(OutboxLanes.MEDIA).map { it.cmid }).containsExactly(cmid)
         assertThat(blobStore.get(cmid)).isNotNull()
+    }
+
+    @Test
+    fun `#21810 a sound waiting for the network keeps the nature it was born with`() = runTest {
+        queue.enqueue(item(fileName = "podcast.mp3", mimeType = "audio/mpeg").declaredAs(AudioKind.FILE), context = TusUploadContext.POST)
+
+        val payload = Json.decodeFromString(MediaUploadPayload.serializer(), outbox.deliverable(OutboxLanes.MEDIA).single().payload)
+        assertThat(payload.provenance.audioKind).isEqualTo(AudioKind.FILE)
     }
 }

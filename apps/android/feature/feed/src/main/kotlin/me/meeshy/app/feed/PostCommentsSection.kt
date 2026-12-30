@@ -606,6 +606,7 @@ private fun CommentComposer(
             focusTrigger = focusTrigger,
             onAttachUris = intake.onUris.takeIf { canAttach },
             onAttachFile = intake.onFile.takeIf { canAttach },
+            onAttachVoice = intake.onVoice.takeIf { canAttach },
             languageCode = languageCode,
             onPickLanguage = onPickLanguage,
             languageQuestion = question.prompt,

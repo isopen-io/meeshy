@@ -1,5 +1,6 @@
 package me.meeshy.sdk.model.contentcard
 
+import me.meeshy.sdk.model.media.AudioPresentation
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.model.ApiAuthor
@@ -239,4 +240,17 @@ class ContentCardProjectionTest {
         assertThat(card.text).isEqualTo("Look at this")
         assertThat(card.author.name).isEqualTo("Amani")
     }
+
+    @Test
+    fun `#21810 the sound of a shared content keeps its nature, a file with its name`() {
+        val file = ApiPostMedia(id = "a1", mimeType = "audio/mpeg", fileUrl = "files/a1.mp3", fileName = "9f3c.mp3", originalName = "Podcast.mp3", audioKind = "file")
+
+        assertThat(soundOf(file).presentation).isEqualTo(AudioPresentation.FILE)
+        assertThat(soundOf(file).title).isEqualTo("Podcast.mp3")
+        assertThat(soundOf(file.copy(audioKind = "talkie")).presentation).isEqualTo(AudioPresentation.TALKIE)
+        assertThat(soundOf(file.copy(audioKind = "talkie")).title).isNull()
+        assertThat(soundOf(file.copy(audioKind = null)).presentation).isEqualTo(AudioPresentation.VOICE)
+    }
+
+    private fun soundOf(media: ApiPostMedia) = card(post(media = listOf(media))).visual as ContentCardVisual.Sound
 }

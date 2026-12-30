@@ -31,6 +31,9 @@ enum class AudioPresentation {
     /** Même directive : la note talkie ne porte aucune puce, pas même la vitesse. */
     val showsSpeed: Boolean get() = this != TALKIE
 
+    /** Le nom que le lecteur écrit : celui d'un fichier, `null` pour toute autre nature, dont le nom ne dit rien. */
+    fun shownName(name: String?): String? = name?.trim()?.takeIf { it.isNotEmpty() && this == FILE }
+
     companion object {
         fun of(audioKind: String?): AudioPresentation = when (AudioKind.fromWire(audioKind)) {
             AudioKind.FILE -> FILE

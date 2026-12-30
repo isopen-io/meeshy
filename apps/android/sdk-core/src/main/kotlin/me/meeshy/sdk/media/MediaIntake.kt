@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import me.meeshy.sdk.model.AudioKind
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -112,7 +113,10 @@ public object MediaIntake {
     }
 }
 
-/** Lit l'URI choisie en [MediaUploadItem] adossé à un fichier du cache privé ; `null` si le flux ne s'ouvre pas ou dépasse [maxBytes]. */
+/**
+ * Lit l'URI choisie en [MediaUploadItem] adossé à un fichier du cache privé ; `null` si le flux ne s'ouvre pas ou dépasse
+ * [maxBytes]. Un son choisi est un FICHIER, pas un vocal (#21810).
+ */
 public fun ContentResolver.readMediaUploadItem(
     uri: Uri,
     cacheDir: File,
@@ -121,7 +125,8 @@ public fun ContentResolver.readMediaUploadItem(
     val name = displayNameOf(uri).orEmpty()
     val mime = getType(uri).orEmpty()
     val input = runCatching { openInputStream(uri) }.getOrNull() ?: return null
-    return input.use { MediaIntake.copy(it, cacheDir, name, mime, maxBytes) }
+    val item = input.use { MediaIntake.copy(it, cacheDir, name, mime, maxBytes) } ?: return null
+    return if (mime.startsWith("audio/", ignoreCase = true)) item.declaredAs(AudioKind.FILE) else item
 }
 
 /** [ContentResolver.readMediaUploadItem] vers le cache privé de l'application. */

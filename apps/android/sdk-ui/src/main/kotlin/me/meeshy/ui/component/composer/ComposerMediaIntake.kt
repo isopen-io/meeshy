@@ -15,6 +15,8 @@ import me.meeshy.sdk.media.MediaIntake
 import me.meeshy.sdk.media.MediaUploadItem
 import me.meeshy.sdk.media.displayNameOf
 import me.meeshy.sdk.media.readMediaUploadItem
+import me.meeshy.sdk.model.AudioKind
+import me.meeshy.sdk.model.waveform.AudioRecordingSettings
 
 /**
  * Une pièce choisie, AVANT sa copie (#26812) : l'hôte la montre aussitôt à [address] — l'adresse où sa vignette se lit,
@@ -48,6 +50,15 @@ public class ComposerPickedMedia(
             discard = { file.delete() },
             read = { withContext(Dispatchers.IO) { MediaIntake.adopt(file, context.cacheDir, fileName, mimeType) } },
         )
+
+        /** Une prise du micro : un vocal, et il le déclare à l'envoi (#21810). */
+        internal fun voice(context: Context, file: File): ComposerPickedMedia = ComposerPickedMedia(
+            described = Description(file.name, VOICE_MIME_TYPE),
+            discard = { file.delete() },
+            read = {
+                withContext(Dispatchers.IO) { MediaIntake.adopt(file, context.cacheDir, file.name, VOICE_MIME_TYPE)?.declaredAs(AudioKind.VOICE) }
+            },
+        )
     }
 }
 
@@ -60,6 +71,7 @@ public class ComposerPickedMedia(
 public class ComposerMediaIntake internal constructor(
     public val onUris: (List<Uri>) -> Unit,
     public val onFile: (file: File, fileName: String, mimeType: String?) -> Unit,
+    public val onVoice: (file: File) -> Unit,
 )
 
 @Composable
@@ -72,8 +84,12 @@ public fun rememberComposerMediaIntake(onPicked: (List<ComposerPickedMedia>) -> 
             onFile = { file, fileName, mimeType ->
                 deliver(listOf(ComposerPickedMedia.produced(context, file, fileName, mimeType ?: GENERIC_MIME_TYPE)))
             },
+            onVoice = { file -> if (file.length() > 0L) deliver(listOf(ComposerPickedMedia.voice(context, file))) else file.delete() },
         )
     }
 }
 
 private const val GENERIC_MIME_TYPE = "application/octet-stream"
+
+/** Ce que l'enregistreur du composeur écrit. */
+private val VOICE_MIME_TYPE = AudioRecordingSettings.standard.mimeType

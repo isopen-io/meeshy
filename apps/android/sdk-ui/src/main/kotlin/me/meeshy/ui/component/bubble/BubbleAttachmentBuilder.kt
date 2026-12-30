@@ -240,7 +240,7 @@ internal object BubbleAttachmentBuilder {
                 .filter { (_, track) -> !track.url.isNullOrBlank() }
                 .keys.map { it.trim() }.filter { it.isNotEmpty() },
             presentation = presentation,
-            fileName = attachment.originalName?.trim()?.takeIf { it.isNotEmpty() && presentation == AudioPresentation.FILE },
+            fileName = presentation.shownName(attachment.originalName),
             originalUrl = attachment.fileUrl?.takeIf { it.isNotBlank() }?.let { resolveMediaUrl(it, mediaBaseUrl) },
         )
     }

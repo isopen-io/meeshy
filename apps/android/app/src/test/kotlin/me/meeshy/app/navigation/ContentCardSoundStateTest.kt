@@ -1,5 +1,6 @@
 package me.meeshy.app.navigation
 
+import me.meeshy.sdk.model.media.AudioPresentation
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.contentcard.ContentCardVisual
 import me.meeshy.sdk.model.playback.AudioPlaybackState
@@ -24,5 +25,14 @@ class ContentCardSoundStateTest {
         assertThat(state.liveElapsedSeconds).isEqualTo(5.0)
         assertThat(state.liveFraction).isEqualTo(0.25)
         assertThat(state.durationSeconds).isEqualTo(20.0)
+    }
+
+    @Test
+    fun `#21810 the sound of a card keeps its nature and its name, at rest and while it plays`() {
+        val file = sound.copy(presentation = AudioPresentation.FILE, title = "Podcast.mp3")
+        val states = listOf(AudioPlaybackState(), AudioPlaybackState(attachmentId = "a1", isPlaying = true)).map { ContentCardSoundState.of(file, it) }
+
+        assertThat(states.map { it.presentation }).containsExactly(AudioPresentation.FILE, AudioPresentation.FILE)
+        assertThat(states.map { it.title }).containsExactly("Podcast.mp3", "Podcast.mp3")
     }
 }

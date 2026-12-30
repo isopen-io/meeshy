@@ -85,15 +85,16 @@ class MediaUploadQueue @Inject constructor(
         provenance: UploadProvenance = UploadProvenance.NONE,
     ) {
         val ticket = blobStore.currentTicket()
+        val declared = provenance.orKindOf(item)
         blobStore.put(cmid, item, ticket)
         try {
             val payload = MediaUploadPayload(
                 context?.wire,
                 conversationId,
                 messageCid,
-                provenance.declaredOrigin,
-                provenance.audioKind?.wire,
-                provenance.declaredVoicemailCallId,
+                declared.declaredOrigin,
+                declared.audioKind?.wire,
+                declared.declaredVoicemailCallId,
             )
             enqueueRow(cmid, payload, ticket)
         } catch (failure: Exception) {

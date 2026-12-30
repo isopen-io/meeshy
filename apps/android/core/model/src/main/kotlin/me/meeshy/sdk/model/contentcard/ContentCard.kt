@@ -9,6 +9,7 @@ import me.meeshy.sdk.model.PostType
 import me.meeshy.sdk.model.StoryEffects
 import me.meeshy.sdk.model.StoryItem
 import me.meeshy.sdk.model.displayContent
+import me.meeshy.sdk.model.media.AudioPresentation
 import me.meeshy.sdk.model.postTypeFromWire
 import me.meeshy.sdk.model.rendering
 
@@ -176,7 +177,14 @@ object ContentCardProjection {
     /** Le premier média audio du contenu, sinon son son de fond (`audioUrl`) ; les durées servies sont en millisecondes. */
     private fun soundOf(contentId: String, items: List<ApiPostMedia>, audioUrl: String?, audioDurationMs: Int?): ContentCardVisual.Sound? {
         items.firstOrNull { it.mimeType.isAudio() && !it.fileUrl.isNullOrBlank() }?.let { audio ->
-            return ContentCardVisual.Sound(audio.id, audio.fileUrl.orEmpty().trim(), audio.duration?.takeIf { it >= 0 }?.let { it / MILLIS_PER_SECOND })
+            val presentation = AudioPresentation.of(audio.audioKind)
+            return ContentCardVisual.Sound(
+                attachmentId = audio.id,
+                url = audio.fileUrl.orEmpty().trim(),
+                durationSeconds = audio.duration?.takeIf { it >= 0 }?.let { it / MILLIS_PER_SECOND },
+                presentation = presentation,
+                title = presentation.shownName(audio.originalName ?: audio.fileName),
+            )
         }
         val url = audioUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         return ContentCardVisual.Sound("$contentId$BACKGROUND_SOUND_SUFFIX", url, audioDurationMs?.takeIf { it >= 0 }?.let { it / MILLIS_PER_SECOND })
