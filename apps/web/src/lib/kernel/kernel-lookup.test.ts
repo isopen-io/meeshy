@@ -301,6 +301,22 @@ describe('un fichier qui change pendant qu’on le garde', () => {
     expect(await vault.library.add(media(PHOTO))).toEqual({ kept: true });
   });
 
+  for (const [what, read] of [['plus courte', 'court'], ['vide', ''], ['plus longue', `${PHOTO}${PHOTO}`]] as const) test(`une part ${what} que sa taille ne se scelle pas : rien n’est gardé, sa clé reste (#26489)`, async () => {
+    const { vault, gateway } = await opened();
+    let isMissed = true;
+    const incoming = mediaIn(
+      file((reading) => {
+        if (reading === 1) throw new Error('NotReadableError');
+        return isMissed ? read : PHOTO;
+      }),
+    );
+    expect(await vault.library.add(incoming)).toEqual({ kept: false, problem: 'generic' });
+    expect([committed(gateway).length, isHeld(incoming)]).toEqual([0, true]);
+    isMissed = false;
+    expect(await vault.library.add(incoming)).toEqual({ kept: true });
+    await holdsWhatItSays(vault);
+  });
+
   /** Gardé par la passerelle, sa réponse perdue. */
   const lostCommit = async (incoming: KernelIncoming) => {
     const { vault, gateway } = await opened();

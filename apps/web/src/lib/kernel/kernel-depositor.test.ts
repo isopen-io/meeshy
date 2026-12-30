@@ -148,6 +148,18 @@ describe('le parcours sans code, Kernel fermé', () => {
     expect(new Set(seals).size).toBe(1);
   });
 
+  for (const [what, read] of [['plus courte', 'po'], ['vide', ''], ['plus longue', 'porte']] as const) test(`une part ${what} que sa taille ne se scelle pas : rien n’est gardé, la clé reste (#26489)`, async () => {
+    const { bench, browser } = await closed();
+    let readings = 0;
+    const source = Object.assign(new Blob(['port']), { slice: (from?: number, to?: number): Blob => new Blob([(readings += 1) === 1 ? 'port' : read]).slice(from, to) });
+    const incoming = kernelIncoming({ source, name: 'passeport.pdf', mimeType: 'application/pdf' });
+    const decision = await browser.depositor.decide(['DOCUMENT']);
+    if (decision.kind !== 'deposit') throw new Error(decision.reason);
+    expect(await failureOf(browser.depositor.deposit(incoming, decision.pin, live()))).not.toBeNull();
+    expect(incoming.itemKey()).not.toBeNull();
+    expect([...bench.gateway.items.values()].filter(({ state }) => state === 'DEPOSITED')).toEqual([]);
+  });
+
   test('un essai sans réponse, puis un fichier changé : la reprise ne dit pas gardé ce qui ne l’est pas (#26489)', async () => {
     const { bench, browser } = await closed();
     let text = 'port';

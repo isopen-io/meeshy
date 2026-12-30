@@ -17,6 +17,7 @@ import {
   randomKey,
   sealManifest,
   sealPart,
+  sealPlainPart,
   SEGMENT_SIZE,
   SEGMENTS_PER_PART,
   unwrapCategoryKey,
@@ -199,6 +200,16 @@ describe('KernelCrypto — garanties', () => {
     const altered = bytesOf(parts[1]);
     altered[20] = (altered[20] ?? 0) ^ 1;
     expect(await failureOf(openPart(altered, 1, size, dek))).toBeInstanceOf(KernelCryptoError);
+  });
+
+  test('une part ne se scelle qu’à la longueur que la taille du contenu impose (#26489)', async () => {
+    const size = 7 * SEGMENT_SIZE + 5;
+    const dek = randomKey();
+    const sealing = (length: number, part: number, plainSize: number) => failureOf(sealPlainPart(new Uint8Array(length), part, plainSize, dek));
+    for (const [length, part, plainSize] of [[4, 1, size], [6, 1, size], [0, 1, size], [7 * SEGMENT_SIZE - 1, 0, size], [1, 0, 0]] as const) {
+      expect(await sealing(length, part, plainSize)).toBeInstanceOf(KernelCryptoError);
+    }
+    expect([await sealing(5, 1, size), await sealing(0, 0, 0)]).toEqual([null, null]);
   });
 
   test('un contenu vide garde un segment', async () => {
