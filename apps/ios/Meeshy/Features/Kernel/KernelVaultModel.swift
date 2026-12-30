@@ -107,6 +107,18 @@ enum KernelCreateOutcome: Equatable {
     case createdButLocked
     case unconfirmed
     case failed
+
+    /// Après l'envoi de setupFinish, seule une réponse de la passerelle qui
+    /// REFUSE prouve que rien n'a été créé. Un transport coupé, une annulation,
+    /// une réponse illisible ou un 5xx (Traefik en délai dépassé, exception
+    /// après l'écriture) peuvent suivre une création appliquée : on relit l'état.
+    nonisolated static func mayHaveBeenApplied(_ error: Error) -> Bool {
+        switch error as? KernelServiceError {
+        case nil, .unavailable: return true
+        case .server(let status): return status >= 500 || status == 0
+        default: return false
+        }
+    }
 }
 
 /// Un élément déchiffré pour l'affichage : son manifeste, jamais son contenu.
@@ -325,60 +337,30 @@ final class KernelVaultModel: ObservableObject {
         var finishSent = false
         var origin: String?
         do {
-            let reg = try await opaque.startRegistration(code: code)
-            let started = try await service.setupStart(registrationRequest: reg.request)
-            let fin = try await opaque.finishRegistration(code: code, state: reg.state, response: started.registrationResponse)
-            guard let exportKey = Data(base64URLKernel: fin.exportKey) else { return .failed }
-            let mk = KernelCrypto.randomKey()
-            let door = KernelCodeDoor.vault(masterKey: mk)
-            var keys: [KernelCategory: SymmetricKey] = [:]
-            var wrapped: [KernelService.WrappedCategory] = []
-            for category in KernelCategory.allCases {
-                let ck = KernelCrypto.randomKey()
-                keys[category] = ck
-                wrapped.append(.init(category: category, wrappedKey: try KernelCrypto.wrapCategoryKey(ck, with: mk, category: category.rawValue)))
-            }
-            let proposal = KernelSetupProposal(registrationRecord: fin.record, wrappedMasterKey: try door.wrap(exportKey: exportKey),
-                                               categories: wrapped, epoch: started.epoch, codeKind: kind)
-            let login = try await opaque.startLogin(code: code)
-            let trial = try await service.setupTrial(proposal, startLoginRequest: login.request)
-            let proof = try await trial?.prove(door, code: code, state: login.state, with: opaque)
-            try trial?.proveFolders(keys, masterKey: mk)
+            guard let new = try await KernelProvenVault.create(code, kind: kind, service: service, opaque: opaque) else { return .failed }
             let echo = expectOwnEcho("created")
             origin = echo
             finishSent = true
-            let grant = try await service.setupFinish(proposal, origin: echo, proof: proof)
+            let grant = try await service.setupFinish(new.proposal, origin: echo, proof: new.proof)
             guard epoch == startedAt else {
                 await closer.close(grant.sessionToken).value
                 createdWhileLeaving = true
                 await refresh()
                 return .createdButLocked
             }
-            adopt(grant: grant, masterKey: mk, categoryKeys: keys)
+            adopt(grant: grant, masterKey: new.masterKey, categoryKeys: new.keys)
             KernelStay.none.store(for: account())
             await refresh()
             return .created
         } catch {
             lastError = Self.message(for: error)
-            guard finishSent, Self.mayHaveBeenApplied(error) else {
+            guard finishSent, KernelCreateOutcome.mayHaveBeenApplied(error) else {
                 if let origin { cancelOwnEcho(origin) }
                 return .failed
             }
             // L'écho de cette origine, déjà là ou à venir, prouve que la création était la nôtre.
             creationUnconfirmed = !(origin.map(ownEchoes.wasAbsorbed) ?? false)
             return .unconfirmed
-        }
-    }
-
-    /// Après l'envoi de setupFinish, seule une réponse de la passerelle qui
-    /// REFUSE prouve que rien n'a été créé. Un transport coupé, une annulation,
-    /// une réponse illisible ou un 5xx (Traefik en délai dépassé, exception
-    /// après l'écriture) peuvent suivre une création appliquée : on relit l'état.
-    nonisolated static func mayHaveBeenApplied(_ error: Error) -> Bool {
-        switch error as? KernelServiceError {
-        case nil, .unavailable: return true
-        case .server(let status): return status >= 500 || status == 0
-        default: return false
         }
     }
 

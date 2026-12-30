@@ -80,7 +80,7 @@ struct KernelSettingsView: View {
             KernelNewCodeSheet(title: String(localized: "kernel.settings.categoryCode", defaultValue: "Code de \(folder.title)")) { code, _ in
                 switch folder {
                 case .media(let category): await model.setOwnCode(code, for: category)
-                case .kept(let folder): await model.setOwnCode(code, for: folder)
+                case .kept(let folder): await model.apart.setCode(code, for: folder)
                 }
             }
         }
@@ -125,7 +125,7 @@ struct KernelSettingsView: View {
     private func removal(of folder: KernelFolderDoor) async -> KernelOwnCodeRemoval {
         switch folder {
         case .media(let category): await model.turnOffOwnCode(of: category)
-        case .kept(let folder): await model.turnOffOwnCode(of: folder)
+        case .kept(let folder): await model.apart.removeCode(of: folder)
         }
     }
 

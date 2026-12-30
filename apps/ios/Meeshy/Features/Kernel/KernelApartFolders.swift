@@ -263,4 +263,46 @@ final class KernelApartFolders {
             }
         }
     }
+
+    // MARK: - Son code
+
+    /// Met ce genre à part, ou change son code. Le code se pose sur un dossier encore vide ; ce qui est déjà gardé s'y range ensuite.
+    func setCode(_ code: String, for folder: KernelSeparateFolder) async -> Bool {
+        guard let model else { return false }
+        let held: SymmetricKey
+        do {
+            guard let key = try await key(toSeparate: folder) else {
+                await model.refresh()
+                return false
+            }
+            held = key
+        } catch {
+            model.handle(error)
+            return false
+        }
+        guard await model.setCode(code, reason: "category-code-changed", door: { .separate(folder, key: held, masterKey: $0) }) else { return false }
+        open(folder, key: held)
+        await arrive(at: folder)
+        left(folder)
+        return true
+    }
+
+    /// Ce genre revient au code du Kernel. Ce qu'il tient rejoint le dossier commun d'abord : rien ne reste derrière.
+    func removeCode(of folder: KernelSeparateFolder) async -> KernelOwnCodeRemoval {
+        guard let model, let held = rooms[folder]?.key else { return .needsItsCode }
+        entered(folder)
+        do {
+            try await empty(folder)
+            if await model.removeOwnCode(of: .kept(folder), key: { held }) {
+                close(folder)
+                return .removed
+            }
+        } catch is NotEmptied {
+            model.lastError = KernelKeptCopy.apartNotEmptied
+        } catch {
+            model.handle(error)
+        }
+        left(folder)
+        return .refused(model.lastError ?? KernelVaultModel.message(for: KernelServiceError.unavailable))
+    }
 }

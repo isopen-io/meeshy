@@ -31,7 +31,7 @@ final class KernelApartFoldersTests: XCTestCase {
         let phone = phone()
         try await keepBoth(on: phone)
         let model = try await phone.openKernel()
-        let isSet = await model.setOwnCode(KernelGatewayDouble.ownCode, for: .messages)
+        let isSet = await model.apart.setCode(KernelGatewayDouble.ownCode, for: .messages)
         XCTAssertTrue(isSet, model.lastError ?? "")
         await model.leave().value
         return phone
@@ -44,7 +44,7 @@ final class KernelApartFoldersTests: XCTestCase {
         await model.arrive(at: .conversations)
         XCTAssertEqual(model.readableKept.count, 2)
 
-        let isSet = await model.setOwnCode(KernelGatewayDouble.ownCode, for: .messages)
+        let isSet = await model.apart.setCode(KernelGatewayDouble.ownCode, for: .messages)
 
         XCTAssertTrue(isSet)
         XCTAssertEqual(phone.gateway.places, [Self.messages, "KEPT"])
@@ -96,12 +96,12 @@ final class KernelApartFoldersTests: XCTestCase {
     func test_removingTheCode_asksForIt_thenBringsEverythingBack() async throws {
         let phone = try await separated()
         let model = try await phone.openKernel()
-        let closed = await model.turnOffOwnCode(of: KernelSeparateFolder.messages)
+        let closed = await model.apart.removeCode(of: .messages)
         XCTAssertEqual(closed, .needsItsCode)
 
         let opened = await model.unlock(code: KernelGatewayDouble.ownCode, kept: .messages)
         XCTAssertEqual(opened, .opened)
-        let removed = await model.turnOffOwnCode(of: KernelSeparateFolder.messages)
+        let removed = await model.apart.removeCode(of: .messages)
 
         XCTAssertEqual(removed, .removed)
         XCTAssertEqual(phone.gateway.places, ["KEPT", "KEPT"])
@@ -116,7 +116,7 @@ final class KernelApartFoldersTests: XCTestCase {
         phone.gateway.spoilKeys(in: Self.messages)
         let model = try await phone.openKernel(kept: .messages)
 
-        let removed = await model.turnOffOwnCode(of: KernelSeparateFolder.messages)
+        let removed = await model.apart.removeCode(of: .messages)
 
         XCTAssertEqual(removed, .refused(KernelKeptCopy.apartNotEmptied))
         XCTAssertTrue(model.isApart(.conversations))
