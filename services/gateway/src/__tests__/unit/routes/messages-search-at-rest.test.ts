@@ -39,7 +39,9 @@ jest.mock('../../../services/EncryptionService', () => {
 
 import { registerMessagesRoutes } from '../../../routes/conversations/messages';
 import { AT_REST_EMPTY_SCAN_LIMIT, AT_REST_SCAN_LIMIT } from '../../../services/messaging/atRestSearch';
+import { READ_VISIBLE_LIMIT } from '../../../services/messaging/searchVisibleRows';
 import { keyStore, keyTables, sealer } from '../../helpers/at-rest-messages';
+import { translatedCandidates } from '../../helpers/translated-candidates';
 import { findManyIn, type Doc } from '../search/where-eval';
 
 const CONV = '507f1f77bcf86cd799439101';
@@ -89,9 +91,11 @@ type Setting = {
   readonly seat?: Doc;
   readonly hidden?: readonly string[];
   readonly clearHistoryBefore?: Date;
+  /** Ce que le lecteur a reçu, et quand : le décompte d'une flamme en part. */
+  readonly received?: readonly Doc[];
 };
 
-const prismaOf = ({ store, messages, mode = 'server', seat = {}, hidden = [], clearHistoryBefore }: Setting) => {
+const prismaOf = ({ store, messages, mode = 'server', seat = {}, hidden = [], clearHistoryBefore, received = [] }: Setting) => {
   const { conversationKeys, serverEncryptionKey } = keyTables(store);
   const mine = { id: SEAT, userId: READER, conversationId: CONV, isActive: true, role: 'member', joinedAt: new Date('2026-01-01'), historyVisibleFrom: null, shareLinkId: null, permissions: null, user: { role: 'USER' }, ...seat };
   return {
@@ -107,10 +111,10 @@ const prismaOf = ({ store, messages, mode = 'server', seat = {}, hidden = [], cl
     message: {
       findFirst: async (args: { where?: Doc; select?: Record<string, unknown> }) => findManyIn(messages, { ...args, take: 1 })[0] ?? null,
       findMany: async (args: { where?: Doc; select?: Record<string, unknown>; take?: number }) => findManyIn(messages, args),
-      aggregateRaw: async () => [],
+      aggregateRaw: translatedCandidates(messages),
       count: async (args: { where?: Doc }) => findManyIn(messages, args).length,
     },
-    messageStatusEntry: { findMany: async () => [] },
+    messageStatusEntry: { findMany: async () => received },
     user: { findFirst: async () => ({ systemLanguage: 'fr', regionalLanguage: null, customDestinationLanguage: null, deviceLocale: null }), findMany: async () => [] },
     reaction: { findMany: async () => [] },
     attachmentStatusEntry: { findMany: async () => [] },
@@ -276,6 +280,54 @@ describe.each([
   });
 });
 
+describe.each([
+  ['GET …/messages/search', (limit: number, cursor: string | null) => `messages/search?q=plage&limit=${limit}${cursor ? `&cursor=${cursor}` : ''}`],
+  ['GET …/messages?view=search', (limit: number, cursor: string | null) => `messages?view=search&q=plage&limit=${limit}${cursor ? `&before=${cursor}` : ''}`],
+])('%s — une réponse morte avec la flamme qu’elle cite (#26907)', (_address, path) => {
+  const died = new Date(Date.UTC(2026, 10, 1));
+  const flameIn = ({ clear }: ReturnType<typeof thread>) => clear('vieille flamme', { effectFlags: MESSAGE_EFFECT_FLAGS.EPHEMERAL, ephemeralDuration: 30, expiresAt: died });
+  const receivedOf = (flame: Doc) => [{ messageId: flame.id, participantId: SEAT, ephemeralExpiresAt: died }];
+
+  it.each([
+    ['en clair', async ({ clear }: ReturnType<typeof thread>, over: Doc) => clear('plage morte', over)],
+    ['trouvée par sa traduction', async ({ clear }: ReturnType<typeof thread>, over: Doc) => clear('dead beach', { translations: { fr: { text: 'plage morte' } }, ...over })],
+    ['chiffrée au repos', async ({ sealed }: ReturnType<typeof thread>, over: Doc) => sealed('plage morte', over)],
+  ])('ne prend la place d’aucun résultat, %s', async (_kind, reply) => {
+    const world = thread();
+    const flame = flameIn(world);
+    const older = [world.clear('plage 1'), await world.sealed('plage 2'), world.clear('beach', { translations: { fr: { text: 'plage 3' } } })];
+    const setting = { store: world.store, messages: [flame, ...older, await reply(world, { replyToId: flame.id }), await reply(world, { replyToId: flame.id })], received: receivedOf(flame) };
+
+    const walk = async (cursor: string | null): Promise<string[][]> => {
+      const page = await ask(setting, path(1, cursor));
+      return [contents(page) as string[], ...(page.cursorPagination.hasMore ? await walk(page.cursorPagination.nextCursor) : [])];
+    };
+    expect(await walk(null)).toEqual([['beach'], ['plage 2'], ['plage 1']]);
+  });
+
+  it('laisse paraître le résultat plus ancien que seul le contenu porte', async () => {
+    const world = thread();
+    const flame = flameIn(world);
+    const messages = [flame, world.clear('plage'), ...Array.from({ length: 3 }, () => world.clear('plage morte', { replyToId: flame.id }))];
+    const page = await ask({ store: world.store, messages, received: receivedOf(flame) }, path(1, null));
+    expect(contents(page)).toEqual(['plage']);
+    expect(page.cursorPagination.hasMore).toBe(false);
+  });
+
+  it('dit où reprendre quand elles sont trop nombreuses pour une lecture, et y trouve le résultat', async () => {
+    const world = thread();
+    const flame = flameIn(world);
+    const setting = { store: world.store, messages: [flame, world.clear('plage vivante'), ...chatter(world.clear('plage morte', { replyToId: flame.id }), READ_VISIBLE_LIMIT + 50)], received: receivedOf(flame) };
+
+    const first = await ask(setting, path(5, null));
+    expect(contents(first)).toEqual([]);
+    expect(first.cursorPagination.hasMore).toBe(true);
+    const second = await ask(setting, path(5, first.cursorPagination.nextCursor));
+    expect(contents(second)).toEqual(['plage vivante']);
+    expect(second.cursorPagination.hasMore).toBe(false);
+  });
+});
+
 describe('GET …/messages?view=media — l’index des messages chiffrés au repos', () => {
   const index = (setting: Setting, query: string) => ask(setting, `messages?view=media&${query}`);
   const pdf = (originalName: string): Doc => ({ id: originalName, mimeType: 'application/pdf', originalName, isViewOnce: false, isBlurred: false, effectFlags: 0, encryptionMode: null });
@@ -293,6 +345,18 @@ describe('GET …/messages?view=media — l’index des messages chiffrés au re
     const without = await answer('https://exemple.test/b');
     expect(without.pagination?.total).toBe(1);
     expect(await answer('plage https://exemple.test/b')).toEqual(without);
+  });
+
+  it.each(['chiffrée au repos', 'en clair'])('ne laisse répondre au mot aucune flamme sans durée à plusieurs effets, %s (#26907)', async (kind) => {
+    const { store, clear, sealed } = thread();
+    const { EPHEMERAL, CONFETTI, SHAKE } = MESSAGE_EFFECT_FLAGS;
+    const flame = { effectFlags: EPHEMERAL | CONFETTI | SHAKE };
+    const ordinary = clear('plage https://exemple.test/a', { effectFlags: CONFETTI | SHAKE });
+    const target = kind === 'en clair' ? clear('plage https://exemple.test/b', flame) : await sealed('plage https://exemple.test/b', flame);
+    const page = await index({ store, messages: [ordinary, target] }, 'kinds=link&q=plage&limit=1');
+    expect(contents(page)).toEqual(['plage https://exemple.test/a']);
+    expect(page.pagination).toMatchObject({ total: 1, hasMore: false });
+    expect(page.cursorPagination.hasMore).toBe(false);
   });
 
   it('range un message chiffré sous « liens » et « conversations », avec un total juste', async () => {

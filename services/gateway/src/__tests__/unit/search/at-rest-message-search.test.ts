@@ -356,6 +356,20 @@ describe('GET /messages/search — les messages chiffrés au repos (#14367)', ()
     expect(found(await search({ store, messages, received }, 'plage'))).toEqual(['plage tout en bas']);
   });
 
+  it.each(['chiffrée au repos', 'en clair'])('une réponse morte %s ne finit pas la recherche (#26907)', async (kind) => {
+    const { store, clear, sealed } = world();
+    const lapsed = clear('vieille flamme', { effectFlags: MESSAGE_EFFECT_FLAGS.EPHEMERAL, ephemeralDuration: 30, expiresAt: new Date(Date.UTC(2026, 10, 1)) });
+    const late = { replyToId: lapsed.id, createdAt: new Date(Date.UTC(2026, 11, 1)) };
+    const messages = [
+      lapsed, await sealed('plage tout en bas'), ...chatter(await sealed('bavardage'), AT_REST_SCAN_LIMIT + 50),
+      kind === 'en clair' ? clear('plage morte', late) : await sealed('plage morte', late),
+    ];
+    const received = [CONV_CLEAR, CONV_SERVER].map((id) => ({ messageId: lapsed.id, participantId: `p-${id}`, ephemeralExpiresAt: new Date(Date.UTC(2026, 10, 1)) }));
+    const page = await search({ store, messages, received }, 'plage', '&limit=1');
+    expect(found(page)).toEqual(['plage tout en bas']);
+    expect(page.pagination).toMatchObject({ hasMore: false });
+  });
+
   it('ne déballe la clé d’une conversation qu’une fois par requête, présente ou absente', async () => {
     const { store, sealed } = world();
     const messages: Doc[] = [];

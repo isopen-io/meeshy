@@ -23,6 +23,7 @@ jest.mock('../../../services/messaging/repairOrphanedMessageSenders', () => ({
 }));
 
 import { registerGlobalMessageSearchRoute } from '../../../routes/search/global-search';
+import { searchMessagesForReader, TRANSLATED_EMPTY_SCAN_LIMIT, TRANSLATED_SCAN_LIMIT } from '../../../services/search/globalMessageSearch';
 import { findManyIn, matchesWhere, projected, type Doc } from './where-eval';
 
 const READER = '650000000000000000000001';
@@ -86,6 +87,7 @@ type World = {
   readonly clearHistoryBefore?: Record<string, Date>;
   readonly languages?: { systemLanguage: string };
   readonly orphanedSender?: boolean;
+  readonly received?: readonly Doc[];
   readonly goneConversations?: readonly string[];
   readonly translationDisplay?: 'original' | 'translated';
   readonly conversationDisplays?: Record<string, string>;
@@ -122,7 +124,7 @@ function prismaFor(world: World) {
     },
     userPreferences: { findUnique: async () => ({ application: { translationDisplay: world.translationDisplay ?? 'translated' } }) },
     userMessageDeletion: { findMany: async () => [] },
-    messageStatusEntry: { findMany: async () => [] },
+    messageStatusEntry: { findMany: async () => world.received ?? [] },
     message: {
       findMany: async (args: { where?: Doc; select?: Record<string, unknown>; take?: number }) => {
         if (world.orphanedSender === true && mockRepair.mock.calls.length === 0) throw new Error(ORPHANED_SENDER_ERROR);
@@ -357,6 +359,62 @@ describe('GET /messages/search — pagination par curseur', () => {
     expect(first.body.pagination.hasMore).toBe(true);
     const second = await search({ messages }, 'plage', `&limit=2&cursor=${first.body.pagination.nextCursor}`);
     expect(contents(second.body.data)).toEqual(['plage ancienne 1', 'plage ancienne 0']);
+  });
+});
+
+describe('GET /messages/search — une page vide dit que rien n’a été trouvé (#26907)', () => {
+  const translatedChatter = (length: number): Doc[] =>
+    Array.from({ length }, (_, index) => message(CONV_MINE, `bavardage ${index}`, { translations: { fr: { text: `causerie ${index}` } } }));
+
+  it('trouve par sa traduction un message sous un long fil traduit', async () => {
+    const old = message(CONV_MINE, 'see you there', { translations: { fr: { text: 'on se voit à la plage' } } });
+    const { body } = await search({ messages: [old, ...translatedChatter(3_000)] }, 'plage');
+    expect(contents(body.data)).toEqual(['see you there']);
+    expect(body.pagination).toMatchObject({ hasMore: false, nextCursor: null });
+  });
+
+  it('s’arrête à sa borne, le dit, et trouve à la page suivante', async () => {
+    const old = message(CONV_MINE, 'see you there', { translations: { fr: { text: 'on se voit à la plage' } } });
+    const world = { messages: [old, ...translatedChatter(TRANSLATED_EMPTY_SCAN_LIMIT + 50)] };
+    const first = await search(world, 'plage');
+    expect(first.body.data).toEqual([]);
+    expect(first.body.pagination.hasMore).toBe(true);
+    const second = await search(world, 'plage', `&cursor=${first.body.pagination.nextCursor}`);
+    expect(contents(second.body.data)).toEqual(['see you there']);
+  });
+
+  it('s’arrête à la borne ordinaire quand la page a une réponse, ou sans droit au long balayage', async () => {
+    const old = message(CONV_MINE, 'see you there', { translations: { fr: { text: 'on se voit à la plage' } } });
+    const messages = [old, ...translatedChatter(TRANSLATED_SCAN_LIMIT + 50)];
+    const answered = await search({ messages: [...messages, message(CONV_MINE, 'plage récente')] }, 'plage');
+    expect(contents(answered.body.data)).toEqual(['plage récente']);
+    expect(answered.body.pagination.hasMore).toBe(true);
+
+    const mayGoLong = jest.fn(async () => false);
+    const refused = await searchMessagesForReader(prismaFor({ messages }) as never, { userId: READER, languages: ['fr'], query: 'plage', limit: 20, mayGoLong });
+    expect(refused).toMatchObject({ data: [], pagination: { hasMore: true } });
+    expect(mayGoLong).toHaveBeenCalledTimes(1);
+  });
+
+  it('ne laisse aucune réponse morte prendre la place d’un résultat', async () => {
+    const died = new Date(Date.UTC(2026, 10, 1));
+    const lapsed = message(CONV_MINE, 'vieille flamme', { effectFlags: MESSAGE_EFFECT_FLAGS.EPHEMERAL, ephemeralDuration: 30, expiresAt: died });
+    const alive = message(CONV_MINE, 'plage vivante');
+    const dead = Array.from({ length: 700 }, (_, index) => message(CONV_MINE, index % 2 === 0 ? `plage morte ${index}` : 'dead', { replyToId: lapsed.id, translations: { fr: { text: 'plage morte' } } }));
+    const received = [{ messageId: lapsed.id, participantId: `p-${CONV_MINE}`, ephemeralExpiresAt: died }];
+    const { body } = await search({ messages: [lapsed, alive, ...dead], received }, 'plage', '&limit=1');
+    expect(contents(body.data)).toEqual(['plage vivante']);
+    expect(body.pagination).toMatchObject({ hasMore: false });
+  });
+
+  it('trouve un vocal ancien par sa transcription, page après page, sans doublon ni trou', async () => {
+    const messages = Array.from({ length: 450 }, (_, index) =>
+      message(CONV_MINE, '', { messageType: 'audio', attachments: [voiceNote({ transcription: { text: index % 150 === 0 ? `plage ${index}` : 'causerie', language: 'fr' } })] }));
+    const first = await search({ messages }, 'plage', '&limit=2', PROTECTION_CAPS);
+    expect(first.body.data.map((hit) => (hit.transcript as Doc).text)).toEqual(['plage 300', 'plage 150']);
+    const second = await search({ messages }, 'plage', `&limit=2&cursor=${first.body.pagination.nextCursor}`, PROTECTION_CAPS);
+    expect(second.body.data.map((hit) => (hit.transcript as Doc).text)).toEqual(['plage 0']);
+    expect(second.body.pagination).toMatchObject({ hasMore: false });
   });
 });
 

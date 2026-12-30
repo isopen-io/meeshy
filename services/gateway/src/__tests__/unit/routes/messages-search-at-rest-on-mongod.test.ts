@@ -15,10 +15,11 @@ import { describeWithMongod, startReplicaSet, type ReplicaSet } from '../../help
 import { createGatewayPrisma } from '../../../utils/gateway-prisma';
 import { EncryptionService } from '../../../services/EncryptionService';
 import { EncryptionHelper } from '../../../services/message-translation/EncryptionHelper';
-import { resolveSearchMessageIds } from '../../../routes/conversations/messages-list-views';
+import { resolveCollectionView, resolveSearchMessageIds, sansFlammeQuiReponde } from '../../../routes/conversations/messages-list-views';
 import { mediaAtRest, withMediaAtRest } from '../../../routes/conversations/messages-list-at-rest-term';
 import { ouvertureDeMedia, predicatDeMedia } from '../../../routes/conversations/messages-media-kinds';
 import { searchMessagesForReader } from '../../../services/search/globalMessageSearch';
+import { aliveForReader } from '../../../services/messaging/searchVisibleRows';
 import { NO_PERSONAL_HIDING } from '../../../services/personalHistoryFilter';
 
 jest.mock('@meeshy/shared/prisma/client', () => jest.requireActual('../../../../../../packages/shared/prisma/client'));
@@ -30,6 +31,7 @@ const at = (n: number): Date => new Date(Date.parse('2026-12-01T00:00:00.000Z') 
 const READER = id(4, 1);
 const CONV = id(2, 1);
 const AUTHOR = id(3, 1);
+const SEAT = id(5, 1);
 
 describeWithMongod('la recherche dans les messages chiffrés au repos', () => {
   const configured = { url: process.env.DATABASE_URL, key: process.env.ENCRYPTION_MASTER_KEY };
@@ -91,7 +93,7 @@ describeWithMongod('la recherche dans les messages chiffrés au repos', () => {
 
   it('trouve le mot dans le texte et les traductions, où qu’il soit dans le fil', async () => {
     const { ids, stoppedAt } = await resolveSearchMessageIds(prisma, {
-      conversationId: CONV, base: { conversationId: CONV, deletedAt: null }, hiding: NO_PERSONAL_HIDING, term: 'zygomatique', wanted: 21,
+      conversationId: CONV, base: { conversationId: CONV, deletedAt: null }, hiding: NO_PERSONAL_HIDING, served: aliveForReader(prisma, SEAT), term: 'zygomatique', wanted: 21,
     });
     expect({ found: ids.map(rank), stoppedAt }).toEqual({ found: [1100, 900, 800, 700, 3], stoppedAt: null });
   });
@@ -118,7 +120,7 @@ describeWithMongod('la recherche dans les messages chiffrés au repos', () => {
       const operations: string[] = [];
       const counted = prisma.$extends({ query: { message: { $allOperations: ({ operation, args, query }) => { operations.push(operation); return query(args); } } } });
       const { ids } = await resolveSearchMessageIds(counted as unknown as PrismaClient, {
-        conversationId: thread, base: { conversationId: thread, deletedAt: null }, hiding: NO_PERSONAL_HIDING, term, wanted: 1,
+        conversationId: thread, base: { conversationId: thread, deletedAt: null }, hiding: NO_PERSONAL_HIDING, served: aliveForReader(prisma, SEAT), term, wanted: 1,
       });
       return { found: ids.map(rank), operations: operations.length };
     };
@@ -126,9 +128,48 @@ describeWithMongod('la recherche dans les messages chiffrés au repos', () => {
     const absent = await ask('introuvable');
     expect(await ask('mirabelle prune')).toEqual({ found: [], operations: absent.operations });
     const { ids } = await resolveSearchMessageIds(prisma, {
-      conversationId: thread, base: { conversationId: thread, deletedAt: null }, hiding: NO_PERSONAL_HIDING, term: 'mirabelle', wanted: 21,
+      conversationId: thread, base: { conversationId: thread, deletedAt: null }, hiding: NO_PERSONAL_HIDING, served: aliveForReader(prisma, SEAT), term: 'mirabelle', wanted: 21,
     });
     expect(ids.map(rank)).toEqual([2, 1, 0]);
+  });
+
+  it('une réponse morte ne prend la place d’aucun résultat, dans le fil comme depuis la liste (#26907)', async () => {
+    const thread = id(2, 10);
+    const seat = id(5, 10);
+    await prisma.conversation.create({ data: { id: thread, identifier: 'reponses-mortes', type: 'group' } });
+    await prisma.participant.create({ data: { id: seat, conversationId: thread, userId: READER, type: 'user', displayName: 'Lecteur', role: 'member', permissions: {}, joinedAt: at(-1000) } as never });
+    const flame = { content: 'vieille flamme', effectFlags: MESSAGE_EFFECT_FLAGS.EPHEMERAL, ephemeralDuration: 30, expiresAt: at(30) };
+    const dead = Array.from({ length: 1100 }, (_, n) => ({ replyToId: id(19, 0), ...(n % 2 ? { content: 'groseille morte' } : { content: 'dead', translations: { fr: { text: 'groseille morte' } } }) }));
+    await prisma.message.createMany({ data: [flame, { content: 'groseille vivante' }, ...dead].map((over, n) => ({
+      id: id(19, n), conversationId: thread, senderId: AUTHOR, originalLanguage: 'fr', deletedAt: null, createdAt: at(n), ...over,
+    })) as never });
+    await prisma.messageStatusEntry.create({ data: { messageId: id(19, 0), participantId: seat, conversationId: thread, ephemeralExpiresAt: at(30) } as never });
+
+    const { ids, stoppedAt } = await resolveSearchMessageIds(prisma, {
+      conversationId: thread, base: { conversationId: thread, deletedAt: null }, hiding: NO_PERSONAL_HIDING, served: aliveForReader(prisma, seat), term: 'groseille', wanted: 2,
+    });
+    expect({ found: ids.map(rank), stoppedAt }).toEqual({ found: [1], stoppedAt: null });
+
+    const page = await searchMessagesForReader(prisma, { userId: READER, languages: ['fr'], query: 'groseille', limit: 1 });
+    expect(page.data.map((hit) => hit.originalContent)).toEqual(['groseille vivante']);
+    expect(page.pagination.hasMore).toBe(false);
+  });
+
+  it('ne laisse répondre au mot, dans l’index des médias, aucune flamme sans durée à plusieurs effets (#26907)', async () => {
+    const thread = id(2, 11);
+    await prisma.conversation.create({ data: { id: thread, identifier: 'effets', type: 'group' } });
+    const { EPHEMERAL, CONFETTI, SHAKE, GLOW } = MESSAGE_EFFECT_FLAGS;
+    const content = 'cassis https://exemple.test/a';
+    const own = [{ effectFlags: CONFETTI | SHAKE }, { effectFlags: EPHEMERAL | CONFETTI | SHAKE }, { effectFlags: EPHEMERAL | CONFETTI | SHAKE | GLOW }, { effectFlags: EPHEMERAL | CONFETTI }];
+    await prisma.message.createMany({ data: own.map((over, n) => ({
+      id: id(20, n), conversationId: thread, senderId: AUTHOR, originalLanguage: 'fr', deletedAt: null, createdAt: at(n), content, ...over,
+    })) as never });
+    const q = 'cassis';
+    const demandee = resolveCollectionView({ view: 'media', kinds: 'link', q });
+    if (demandee.genre === 'refus') throw new Error(demandee.message);
+    const { predicate } = await sansFlammeQuiReponde(prisma, { conversationId: thread, vue: demandee, q });
+    const found = await prisma.message.findMany({ where: { conversationId: thread, deletedAt: null, ...predicate }, take: 10, select: { id: true } });
+    expect(found.map((row) => rank(row.id))).toEqual([0]);
   });
 
   it('trouve les mêmes depuis la liste des conversations, ouverts, et ne range rien de ce qu’elle a ouvert', async () => {
