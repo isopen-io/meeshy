@@ -55,6 +55,8 @@ export type KernelDepositRing = {
   settling(): Promise<void> | null;
   /** Retire ce que le Kernel fermé n'a pas pu retirer ; un échec reste dû. `true` : quelque chose est parti. */
   withdraw(remove: (itemId: string) => Promise<void>): Promise<boolean>;
+  /** Ceux dont le retrait est encore dû : ils ne se rangent nulle part. */
+  owed(): readonly string[];
   /** Remet sous la clé de leur dossier les éléments ajoutés sans code, page après page. */
   convert(): Promise<void>;
   /** La DEK d'une ligne, ajoutée avec ou sans le code ; à effacer. */
@@ -273,6 +275,7 @@ export function createKernelDepositRing(deps: KernelDepositRingDeps, host: Kerne
       if (gone.length > 0) edit((pin) => withdrew(pin, gone));
       return gone.length > 0;
     },
+    owed: () => pins.pin(account)?.withdrawals ?? [],
     async convert() {
       const startedAt = generation;
       await proofs;

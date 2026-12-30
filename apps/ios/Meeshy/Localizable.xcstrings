@@ -6654,7 +6654,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Einige Elemente dieses Ordners lassen sich nicht öffnen. Entferne sie zuerst oder behalte diesen Code."
+            "value": "Einige Elemente öffnen sich nicht. Entferne sie oder behalte diesen Code."
           }
         },
         "en": {
@@ -6666,19 +6666,19 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Algunos elementos de esta carpeta no se abren. Quítalos primero o conserva este código."
+            "value": "Algunos elementos no se abren. Quítalos primero o conserva este código."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Des éléments de ce dossier ne s'ouvrent pas. Enlève-les d'abord, ou garde ce code."
+            "value": "Certains éléments ne s'ouvrent pas. Enlève-les d'abord, ou garde ce code."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alcuni elementi di questa cartella non si aprono. Rimuovili prima, oppure conserva questo codice."
+            "value": "Alcuni elementi non si aprono. Rimuovili prima o conserva questo codice."
           }
         },
         "pt-BR": {
@@ -6695,43 +6695,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "ما تضيفه لاحقًا ينضم إلى مجلده عندما تفتحه. عندها يعرف Meeshy عدد ما في هذا المجلد، دون أن يعرف ما هو."
+            "value": "تنضم الإضافات عند فتح المجلد. يرى Meeshy عندها عددها، لا محتواها."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Was du danach hinzufügst, kommt in seinen Ordner, sobald du ihn öffnest. Meeshy weiß dann, wie viel darin liegt, aber nie, was."
+            "value": "Neues wird beim Öffnen einsortiert. Meeshy sieht dann wie viel, nicht was."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "What you add afterwards joins its folder when you open it. Meeshy then knows how many items this folder holds, never which ones."
+            "value": "New items move in when you open it. Meeshy then sees how many, not what."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lo que añadas después entra en su carpeta cuando la abres. Meeshy sabe entonces cuántos elementos contiene, nunca cuáles."
+            "value": "Lo nuevo entra al abrirla. Meeshy ve entonces cuántos hay, no cuáles."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ce que tu ajoutes ensuite rejoint son dossier quand tu l'ouvres. Meeshy sait alors combien ce dossier en contient, jamais lesquels."
+            "value": "Ajouts rangés à l'ouverture. Meeshy voit alors leur nombre, pas leur contenu."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ciò che aggiungi dopo entra nella sua cartella quando la apri. Meeshy sa allora quanti elementi contiene, mai quali."
+            "value": "I nuovi elementi entrano all'apertura. Meeshy vede quanti sono, non quali."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O que você adicionar depois entra na pasta quando você a abre. O Meeshy passa a saber quantos itens ela contém, nunca quais."
+            "value": "Os novos itens entram ao abrir. O Meeshy vê então quantos são, não quais."
           }
         }
       }

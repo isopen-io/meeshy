@@ -144,6 +144,8 @@ const arKernel = {
   'kernel.kept.goes.several': 'تُحفظ الرسالة وملفاتها ({0}) معًا في «المحادثات».',
   'kernel.kept.goes.pieceOnly': 'المرفق فقط، وليس الرسالة.',
   'kernel.kept.opensWithKernelCode': 'الصور والملفات المحفوظة في رسالة تُفتح برمز Kernel.',
+  'kernel.kept.apartNotice': 'تنضم الإضافات عند فتح المجلد. يرى Meeshy عندها عددها، لا محتواها.',
+  'kernel.kept.apartNotEmptied': 'بعض عناصر هذا المجلد لا تُفتح. أزلها أولًا، أو أبقِ هذا الرمز.',
   'kernel.kept.newer': 'حدّث Meeshy لقراءتها',
   'kernel.kept.unreadable': 'رسالة غير مقروءة',
   'kernel.kept.refusal.gone': 'لم تعد هذه الرسالة متاحة.',

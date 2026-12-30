@@ -115,6 +115,8 @@ const itKernel = {
   'kernel.kept.goes.several': 'Il messaggio e i suoi file ({0}) vanno insieme in Conversazioni.',
   'kernel.kept.goes.pieceOnly': 'Solo l’allegato, non il messaggio.',
   'kernel.kept.opensWithKernelCode': 'Conservati in un messaggio, foto e file si aprono con il codice del Kernel.',
+  'kernel.kept.apartNotice': 'I nuovi elementi entrano all’apertura. Meeshy vede quanti sono, non quali.',
+  'kernel.kept.apartNotEmptied': 'Alcuni elementi non si aprono. Rimuovili prima o conserva questo codice.',
   'kernel.kept.newer': 'Aggiorna Meeshy per leggerlo',
   'kernel.kept.unreadable': 'Messaggio illeggibile',
   'kernel.kept.refusal.gone': 'Questo messaggio non è più disponibile.',

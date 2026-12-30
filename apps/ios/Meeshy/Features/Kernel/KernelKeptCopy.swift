@@ -26,12 +26,12 @@ enum KernelKeptCopy {
     /// Sous les interrupteurs des genres à part : quand un ajout y entre, et ce que Meeshy en sait alors.
     static var apartNotice: String {
         String(localized: "kernel.kept.apartNotice",
-               defaultValue: "Ce que tu ajoutes ensuite rejoint son dossier quand tu l'ouvres. Meeshy sait alors combien ce dossier en contient, jamais lesquels.")
+               defaultValue: "Ajouts rangés à l'ouverture. Meeshy voit alors leur nombre, pas leur contenu.")
     }
 
     static var apartNotEmptied: String {
         String(localized: "kernel.kept.apartNotEmptied",
-               defaultValue: "Des éléments de ce dossier ne s'ouvrent pas. Enlève-les d'abord, ou garde ce code.")
+               defaultValue: "Certains éléments ne s'ouvrent pas. Enlève-les d'abord, ou garde ce code.")
     }
 
     static var opensWithKernelCode: String {

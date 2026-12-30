@@ -113,6 +113,8 @@ const frKernel = {
   'kernel.kept.goes.several': 'Le message et ses fichiers ({0}) se rangent ensemble dans Conversations.',
   'kernel.kept.goes.pieceOnly': 'Seulement la pièce, pas le message.',
   'kernel.kept.opensWithKernelCode': 'Gardés dans un message, photos et fichiers s’ouvrent avec le code du Kernel.',
+  'kernel.kept.apartNotice': 'Ajouts rangés à l’ouverture. Meeshy voit alors leur nombre, pas leur contenu.',
+  'kernel.kept.apartNotEmptied': 'Certains éléments ne s’ouvrent pas. Enlève-les d’abord, ou garde ce code.',
   'kernel.kept.newer': 'Mets Meeshy à jour pour le lire',
   'kernel.kept.unreadable': 'Message illisible',
   'kernel.kept.refusal.gone': 'Ce message n’est plus disponible.',

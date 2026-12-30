@@ -115,6 +115,8 @@ const enKernel = {
   'kernel.kept.goes.several': 'The message and its files ({0}) go together into Conversations.',
   'kernel.kept.goes.pieceOnly': 'Only the attachment, not the message.',
   'kernel.kept.opensWithKernelCode': 'Kept in a message, photos and files open with the Kernel code.',
+  'kernel.kept.apartNotice': 'New items move in when you open it. Meeshy then sees how many, not what.',
+  'kernel.kept.apartNotEmptied': 'Some items in this folder won’t open. Remove them first, or keep this code.',
   'kernel.kept.newer': 'Update Meeshy to read it',
   'kernel.kept.unreadable': 'Unreadable message',
   'kernel.kept.refusal.gone': 'This message is no longer available.',

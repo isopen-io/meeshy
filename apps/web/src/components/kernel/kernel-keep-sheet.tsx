@@ -1,3 +1,4 @@
+import { isKernelCategory } from '@meeshy/shared/types/kernel-kept';
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import { useStore } from 'zustand/react';
 
@@ -95,7 +96,9 @@ function Keeping({ run, summaryId, names, sendPasswordLink, onClose, onOpenKerne
   const { kept, already, isMessage, incoming, problem } = useStore(run.store);
   const isReadable = useStore(vault.store, () => incoming !== null && vault.mayKeep(incoming.category));
   const categories = useStore(vault.store, ({ status }) => status?.categories);
-  const hasOwnCode = ({ message }: KernelKeepItem): boolean => categories?.some(({ category, mode }) => mode === 'OWN_CODE' && message?.categories.includes(category)) === true;
+  /** Les messages à part, leur code ouvre aussi leurs pièces : la phrase ne serait plus vraie. */
+  const isApart = useStore(vault.store, ({ status }) => status !== null && vault.mode('KEPT_MESSAGE') === 'OWN_CODE');
+  const hasOwnCode = ({ message }: KernelKeepItem): boolean => !isApart && categories?.some(({ category, mode }) => mode === 'OWN_CODE' && message?.categories.includes(category)) === true;
   useEffect(() => run.allow(threshold.isOpen), [run, threshold.isOpen]);
   const left = run.left();
   const done = kept.length + already;
@@ -122,7 +125,7 @@ function Keeping({ run, summaryId, names, sendPasswordLink, onClose, onOpenKerne
                   )}
                 </KernelNoticeView>
               );
-            if (incoming !== null && incoming.category !== 'KEPT' && !isReadable) return <KernelFolderDoor vault={vault} category={incoming.category} />;
+            if (incoming !== null && isKernelCategory(incoming.category) && !isReadable) return <KernelFolderDoor vault={vault} category={incoming.category} />;
             return (
               <div className="grid justify-items-center gap-5 py-6">
                 <KernelVaultAjar />

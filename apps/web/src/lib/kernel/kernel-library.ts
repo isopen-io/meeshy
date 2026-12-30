@@ -1,6 +1,7 @@
-import { KERNEL_FOLDERS, KERNEL_KEPT_FOLDER, KERNEL_KEPT_MIME_TYPE, readKernelKept, type KernelKeptReading } from '@meeshy/shared/types/kernel-kept';
+import { isKernelKeptFolder, KERNEL_KEPT_FOLDER, KERNEL_KEPT_FOLDERS, KERNEL_KEPT_MIME_TYPE, readKernelKept, type KernelKeptReading } from '@meeshy/shared/types/kernel-kept';
 import { kernelContentDigest, kernelPartDigest } from '@meeshy/shared/types/kernel-object';
 
+import type { KernelApartProblems } from './kernel-apart';
 import { withKey } from './kernel-code-door';
 import type { KernelDepositRing } from './kernel-deposit-ring';
 import { DEPOSIT_BATCH } from './kernel-deposit-service';
@@ -11,7 +12,7 @@ import { KernelFileChanged, KernelLeftDuringOperation, KernelMessageRefused, Ker
 import { identified, type KernelEdge, type KernelIdentified, type KernelLookup } from './kernel-lookup';
 import { decodeManifest, type KernelManifest } from './kernel-manifest';
 import type { KernelService } from './kernel-service';
-import type { KernelFolder, KernelItemRow } from './kernel-wire';
+import { KERNEL_FOLDER_ORDER, type KernelFolder, type KernelItemRow } from './kernel-wire';
 
 /** Un élément déchiffré pour l'affichage : son manifeste, jamais son contenu. */
 export type KernelEntry = { readonly id: string; readonly category: KernelFolder; readonly createdAt: number; readonly row: KernelItemRow; readonly manifest: KernelManifest; /** Un élément gardé (#26055), lu par le contrat commun. */ readonly kept?: KernelKeptReading };
@@ -41,6 +42,8 @@ export type KernelLibraryHost = {
   isReadable(category: KernelFolder): boolean;
   /** Le dossier des éléments gardés naît au premier qu'on garde. */
   ensureKept(): Promise<void>;
+  /** Entre le dossier commun et ceux à code propre, chacun se range à sa place (#26896) ; rend ce qui l'a empêché. */
+  settleApart(): Promise<KernelApartProblems>;
   servedCount(category: KernelFolder): number | null;
   state(): KernelLibraryState;
   publish(change: (state: KernelLibraryState) => KernelLibraryState): void;
@@ -110,6 +113,8 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
   let removed: readonly string[] = [];
   /** Leur retrait est parti, qu'il ait abouti ou non : ces lignes ne prouvent plus rien. */
   let doomed: readonly string[] = [];
+  /** Ceux qui ont changé de dossier : une lecture commencée avant ne les rend pas à l'ancien. */
+  let relocations: readonly { readonly id: string; readonly to: KernelFolder }[] = [];
   /** Ce que le lot en cours a lu, déchiffré. Tenu ICI seulement : rien n'en survit à la sortie, ni à la fermeture du dossier. */
   let lotRead: { readonly lot: symbol; readonly folders: ReadonlyMap<KernelFolder, LotReading> } | null = null;
 
@@ -152,16 +157,20 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
   const manifestTextOf = (row: KernelItemRow, key: Bytes): Promise<string> =>
     openManifestText(row.encryptedManifest, key).catch((error: unknown) => (error instanceof KernelCryptoError ? Promise.reject(error) : ''));
 
+  const namelessAt = ({ createdAt }: KernelItemRow): KernelManifest => ({ name: '', mimeType: KERNEL_KEPT_MIME_TYPE, plainSize: 0, addedAtMs: createdAt });
+
   const openRow = async (row: KernelItemRow, categoryKey: Bytes): Promise<OpenedRow | null> => {
     try {
       const listed = { id: row.id, category: row.category, createdAt: row.createdAt, row };
       const json = await withKey(await itemKeyOf(row, categoryKey), (key) => manifestTextOf(row, key));
       const manifest = decodeManifest(json);
-      if (row.category !== KERNEL_KEPT_FOLDER) return manifest === null ? null : { json, entry: { ...listed, manifest } };
+      if (!isKernelKeptFolder(row.category)) return manifest === null ? null : { json, entry: { ...listed, manifest } };
       // Déchiffré mais mal formé, il se montre quand même : on doit pouvoir le retirer.
-      return { json, entry: { ...listed, manifest: manifest ?? { name: '', mimeType: KERNEL_KEPT_MIME_TYPE, plainSize: 0, addedAtMs: row.createdAt }, kept: readKernelKept(json, row.partCount) } };
+      return { json, entry: { ...listed, manifest: manifest ?? namelessAt(row), kept: readKernelKept(json, row.partCount) } };
     } catch {
-      return null;
+      // Un ajout sans code illisible a sa propre ligne ; un élément gardé qui ne s'ouvre pas se montre à sa place, pour se retirer.
+      if (!isKernelKeptFolder(row.category) || row.isDeposit) return null;
+      return { json: '', entry: { id: row.id, category: row.category, createdAt: row.createdAt, row, manifest: namelessAt(row), kept: { state: 'unreadable' } } };
     }
   };
 
@@ -176,7 +185,8 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
     const session = host.session();
     if (category === KERNEL_KEPT_FOLDER) await withdrawDue(startedAt, session);
     const removedBefore = removed.length;
-    const gone = (): readonly string[] => removed.slice(removedBefore);
+    const relocatedBefore = relocations.length;
+    const gone = (): readonly string[] => [...removed.slice(removedBefore), ...relocations.slice(relocatedBefore).filter(({ to }) => to !== category).map(({ id }) => id)];
     let collected: readonly KernelEntry[] = [];
     let unreadable: readonly KernelItemRow[] = [];
     const isFull = (): boolean => collected.length + unreadable.length >= LISTING_CEILING;
@@ -452,21 +462,37 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
     if (problem !== null && host.epoch() === startedAt) setFailed(KERNEL_KEPT_FOLDER, problem);
   };
 
+  /** Jamais lu, coupé en route, ou son compte servi a changé. */
+  const isStale = (category: KernelFolder): boolean => {
+    const { entries, failed, unreadable } = host.state();
+    const read = entries[category]?.length;
+    const served = host.servedCount(category);
+    return read === undefined || failed[category] !== undefined || (served !== null && served !== read + (unreadable[category]?.length ?? 0));
+  };
+  const loadStale = async (folders: readonly KernelFolder[]): Promise<void> => {
+    const { listing } = host.state();
+    await Promise.all(folders.filter((category) => host.isReadable(category) && !listing.includes(category) && isStale(category)).map((category) => loadEntries(category)));
+  };
+
+  const forgetFolders = (closed: readonly KernelFolder[]): void => {
+    if (lotRead !== null) lotRead = { ...lotRead, folders: new Map([...lotRead.folders].filter(([folder]) => !closed.includes(folder))) };
+  };
+
   return {
     loadEntries: async (category: KernelFolder): Promise<void> => void (await loadEntries(category)),
 
-    /** Tout ce que le code ouvre se lit : les dossiers jamais lus, ou dont le compte servi a changé. */
+    isStale,
+
+    /** Tout ce que les codes donnés ouvrent se lit. Ce qui est gardé change parfois de dossier d'abord ; les médias ne l'attendent pas. */
     async loadReadable(): Promise<void> {
+      const startedAt = host.epoch();
+      const media = loadStale(KERNEL_FOLDER_ORDER);
       await adoptKept();
-      const { entries, listing, failed, unreadable } = host.state();
-      const stale = KERNEL_FOLDERS.filter((category) => {
-        if (!host.isReadable(category) || listing.includes(category)) return false;
-        const read = entries[category]?.length;
-        const listed = read === undefined ? undefined : read + (unreadable[category]?.length ?? 0);
-        const served = host.servedCount(category);
-        return listed === undefined || failed[category] !== undefined || (served !== null && served !== listed);
-      });
-      await Promise.all(stale.map((category) => loadEntries(category)));
+      const problems = await host.settleApart();
+      await loadStale(KERNEL_KEPT_FOLDERS);
+      // Tu, il laisserait croire que tout est là.
+      if (host.epoch() === startedAt) problems.forEach((problem, folder) => setFailed(folder, problem));
+      await media;
     },
 
     /**
@@ -568,12 +594,24 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
       }),
 
     /** Un dossier à code propre se referme : ce qu'un lot en a lu part avec sa clé. */
-    forgetFolders(closed: readonly KernelFolder[]): void {
-      if (lotRead !== null) lotRead = { ...lotRead, folders: new Map([...lotRead.folders].filter(([folder]) => !closed.includes(folder))) };
+    forgetFolders,
+
+    /** Ces éléments ont changé de dossier (#26896) : l'ancienne liste ne les tient plus, la nouvelle se relira. */
+    relocated(ids: readonly string[], to: KernelFolder): void {
+      relocations = [...relocations, ...ids.map((id) => ({ id, to }))];
+      forgetFolders(KERNEL_KEPT_FOLDERS);
+      host.publish((state) => ({ ...state, entries: Object.fromEntries(Object.entries(state.entries).map(([folder, list]) => [folder, folder === to ? list : list.filter(({ id }) => !ids.includes(id))])) }));
+    },
+
+    /** Nul ne sait ce que ces dossiers tiennent encore : ils se reliront. */
+    unsettled(folders: readonly KernelFolder[]): void {
+      forgetFolders(folders);
+      host.publish((state) => ({ ...state, entries: Object.fromEntries(Object.entries(state.entries).filter(([folder]) => !folders.some((one) => one === folder))) }));
     },
 
     forget(): void {
       removed = [];
+      relocations = [];
       doomed = [];
       lotRead = null;
     },
