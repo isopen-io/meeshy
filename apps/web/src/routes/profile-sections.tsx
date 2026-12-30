@@ -129,10 +129,10 @@ function InfoRow({ icon, label, change, children }: { readonly icon: IconSpec; r
           onClick={change.onOpen}
           aria-label={`${change.text} · ${label}`}
           aria-haspopup="dialog"
-          className="btn-press min-h-11 shrink-0 px-1 text-caption font-semibold focus-visible:outline-2"
+          className="btn-press grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2"
           style={{ color: 'var(--color-ios-brand)' }}
         >
-          {change.text}
+          <GlyphSvg glyph={PROFILE_GLYPHS.pencilSimple} size={18} />
         </button>
       )}
     </div>

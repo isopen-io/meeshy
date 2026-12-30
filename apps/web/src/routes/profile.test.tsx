@@ -330,6 +330,7 @@ describe('changer ce qui m’identifie (#6326)', () => {
     expect(identity).toContain('aria-label="Modifier · Pseudo"');
     expect(contact).toContain('aria-label="Modifier · Email"');
     expect(contact).toContain('aria-label="Modifier · Téléphone"');
+    expect(`${identity}${contact}`.replace(/<[^>]*>/gu, ' ')).not.toContain('Modifier');
   });
 
   test('sans porte à ouvrir, aucun contrôle inerte', () => {
