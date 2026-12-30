@@ -223,6 +223,28 @@ describe('quotedPreviewOf — une citation protégée ne décrit pas son secret 
     expect(result.media?.durationLabel).toBeNull();
   });
 
+  /* Une citation SERVIE arrive déjà masquée ; le bandeau de réponse, lui, cite le message EN MÉMOIRE, texte entier. */
+  const SECRET = 'Le code est 4821';
+  const voiles: ReadonlyArray<readonly [string, Partial<Message>, string]> = [
+    ['le champ « flouté »', { isBlurred: true }, '🌫️'],
+    ['le bit « flouté » seul', { effectFlags: MESSAGE_EFFECT_FLAGS.BLURRED }, '🌫️'],
+    ['le champ « vue unique »', { isViewOnce: true }, '👁️'],
+    ['le bit « vue unique » seul', { effectFlags: MESSAGE_EFFECT_FLAGS.VIEW_ONCE }, '👁️'],
+  ];
+  for (const [dit, voile, icone] of voiles) {
+    test(`un message en mémoire, masqué par ${dit}, ne livre ni son texte ni sa traduction`, () => {
+      const nu = { isViewOnce: false, isBlurred: false, attachments: [], content: SECRET, translations: [{ language: 'fr', content: SECRET }] as unknown as Message['translations'] };
+      const texte = preview(quoted({ ...nu, ...voile }));
+      expect([texte.text, texte.language, texte.isProtected]).toEqual([`${icone} 💬`, '', true]);
+      expect(preview(quoted({ ...nu, ...voile, attachments: [PHOTO] })).text).toBe(`${icone} 🖼️`);
+    });
+  }
+
+  test('un texte qui IMITE un masque sans en être un ne passe pas', () => {
+    expect(preview(quoted({ content: `👁️ 🖼️ ${SECRET}`, isBlurred: true })).text).not.toContain(SECRET);
+    expect(preview(quoted({ content: '❤️', isBlurred: true })).text).not.toContain('❤️');
+  });
+
   test('aucune langue déclarée sur un placeholder — ce n’est pas du contenu', () => {
     expect(preview(secret).language).toBe('');
   });

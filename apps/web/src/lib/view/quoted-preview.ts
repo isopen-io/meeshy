@@ -1,4 +1,5 @@
 import { contentExitLaw } from '@meeshy/shared/utils/content-exit-law';
+import { messageProtection } from '@meeshy/shared/utils/message-protection';
 import { quotableNoticeKind, quotedNoticeText } from '@meeshy/shared/utils/quotable-notice';
 
 import { served, servedTranscript, transcriptionTextOf } from '@/lib/api/prism';
@@ -364,6 +365,23 @@ function pieceTextOf(params: {
   return name ? { text: name, language: '' } : null;
 }
 
+/** La table de la passerelle (`CONTENT_TYPE_ICON`) et de l'iPhone (`protectedPlaceholder`) : un même masque partout. */
+const MASK_KIND_ICON = { image: '🖼️', video: '🎬', audio: '🎵', file: '📎', contact: '📎' } as const satisfies Readonly<Record<QuotedMediaKind, string>>;
+const SERVED_MASK = /^(?:👁️|🌫️|🔒) (?:💬|🎵|🖼️|🎬|📎|📍|⚙️)$/u;
+
+/**
+ * LE TEXTE D'UN MESSAGE FLOUTÉ OU À VUE UNIQUE NE SE CITE JAMAIS (#6122). Servie,
+ * la citation arrive déjà masquée ; le bandeau de réponse cite le message EN
+ * MÉMOIRE, dont `content` est le secret entier. Seul un masque reconnu passe, le
+ * reste se recompose ici. Un message seulement chiffré garde son texte : en mode
+ * `server`, `isEncrypted` ne retient rien du lecteur.
+ */
+function maskedTextOf(quoted: Pick<Message, 'content' | 'isViewOnce' | 'isBlurred' | 'effectFlags'>, media: QuotedMedia | null): string {
+  const { viewOnce, blurred } = messageProtection(quoted);
+  if ((!viewOnce && !blurred) || SERVED_MASK.test(quoted.content)) return quoted.content;
+  return `${viewOnce ? '👁️' : '🌫️'} ${media === null ? '💬' : MASK_KIND_ICON[media.kind]}`;
+}
+
 export function quotedPreviewOf(params: {
   readonly quoted: Pick<
     Message,
@@ -402,7 +420,7 @@ export function quotedPreviewOf(params: {
      langue à déclarer — un `lang="fr"` sur deux émojis ferait prononcer un
      secret dans une voix qu'il n'a pas. */
   if (messageIsProtected) {
-    return { text: quoted.content, language: '', media, inventory: [], isProtected: true };
+    return { text: maskedTextOf(quoted, media), language: '', media, inventory: [], isProtected: true };
   }
 
   const rendered = served({
