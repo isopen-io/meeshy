@@ -206,13 +206,16 @@ for (const skin of SKINS) describe(`${skin} — un TEXTE protégé`, () => {
   });
 
   test('à vue unique : le texte ne paraît qu’APRÈS la consommation acceptée (#5779)', async () => {
-    const { promise, resolve } = Promise.withResolvers<boolean>();
+    const answer: { give: (accepted: boolean) => void } = { give: () => {} };
+    const promise = new Promise<boolean>((resolve) => {
+      answer.give = resolve;
+    });
     const host = await mountIn(skin, messageOf({ content: SECRET, isViewOnce: true }), { onConsume: () => promise });
 
     await mounter.click(host.querySelector('[data-view-once-chip="sealed"]'));
     expect(document.body.innerHTML).not.toContain(SECRET);
 
-    resolve(true);
+    answer.give(true);
     await mounter.settle();
     expect(host.textContent).toContain(SECRET);
   });
