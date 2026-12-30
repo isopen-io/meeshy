@@ -95,5 +95,7 @@ export const AUTH_USER_SELECT = {
   // #8214 / #8238 — un compte qui a cédé son adresse n'a plus rien à prouver :
   // la loi du délai de grâce le lit (`./account-activation`).
   emailReleasedAt: true,
+  // #26845 — un numéro parti rouvre ce délai.
+  phoneTransferredAt: true,
   ...AUTO_TRANSLATE_PREFERENCE_SELECT
 } as const;

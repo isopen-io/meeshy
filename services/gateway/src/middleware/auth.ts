@@ -315,16 +315,18 @@ export class AuthMiddleware {
         lastActiveAt: string;
         emailVerifiedAt: string | null;
         emailReleasedAt?: string | null;
+        phoneTransferredAt?: string | null;
         createdAt: string;
         updatedAt: string;
         deviceLocale: string | null;
         profileCompletionRate: number | null;
       };
 
-      type FullUserRow = Omit<CachedUserRow, 'lastActiveAt' | 'emailVerifiedAt' | 'emailReleasedAt' | 'createdAt' | 'updatedAt'> & {
+      type FullUserRow = Omit<CachedUserRow, 'lastActiveAt' | 'emailVerifiedAt' | 'emailReleasedAt' | 'phoneTransferredAt' | 'createdAt' | 'updatedAt'> & {
         lastActiveAt: Date;
         emailVerifiedAt: Date | null;
         emailReleasedAt: Date | null;
+        phoneTransferredAt: Date | null;
         createdAt: Date;
         updatedAt: Date;
         isActive: boolean;
@@ -335,6 +337,7 @@ export class AuthMiddleware {
         lastActiveAt: new Date(cached.lastActiveAt),
         emailVerifiedAt: cached.emailVerifiedAt ? new Date(cached.emailVerifiedAt) : null,
         emailReleasedAt: cached.emailReleasedAt ? new Date(cached.emailReleasedAt) : null,
+        phoneTransferredAt: cached.phoneTransferredAt ? new Date(cached.phoneTransferredAt) : null,
         createdAt: new Date(cached.createdAt),
         updatedAt: new Date(cached.updatedAt),
       });
@@ -383,6 +386,7 @@ export class AuthMiddleware {
             isActive: true,
             emailVerifiedAt: true,
             emailReleasedAt: true,
+            phoneTransferredAt: true,
             createdAt: true,
             updatedAt: true,
             deviceLocale: true,
@@ -414,6 +418,7 @@ export class AuthMiddleware {
             lastActiveAt: user.lastActiveAt.toISOString(),
             emailVerifiedAt: user.emailVerifiedAt?.toISOString() ?? null,
             emailReleasedAt: user.emailReleasedAt?.toISOString() ?? null,
+            phoneTransferredAt: user.phoneTransferredAt?.toISOString() ?? null,
             createdAt: user.createdAt.toISOString(),
             updatedAt: user.updatedAt.toISOString(),
             deviceLocale: user.deviceLocale,

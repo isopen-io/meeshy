@@ -160,7 +160,7 @@ type ShareLinkReopenPrisma = ShareLinkCounter & {
     findUnique(args: {
       where: { id: string };
       select: typeof ACTIVATION_SELECT;
-    }): Promise<{ createdAt: Date; emailVerifiedAt: Date | null; phoneNumber: string | null; emailReleasedAt?: Date | null } | null>;
+    }): Promise<{ createdAt: Date; emailVerifiedAt: Date | null; phoneNumber: string | null; emailReleasedAt?: Date | null; phoneTransferredAt?: Date | null } | null>;
   };
 };
 

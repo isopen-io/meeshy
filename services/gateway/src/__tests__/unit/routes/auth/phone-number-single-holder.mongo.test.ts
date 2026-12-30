@@ -175,7 +175,7 @@ describeWithMongod('un numéro vérifié n’a qu’un titulaire, sur un MongoDB
     await world.account('compte-actuel', '+33611000014');
 
     const result = await world.phoneTransferService.verifyAndTransfer({
-      transferId: transferId ?? '', code: world.codes.at(-1)?.code ?? '', ipAddress: '127.0.0.1', callerUserId: receiver.id,
+      transferId: transferId ?? '', code: world.codes.at(-1)?.code ?? '', ipAddress: '127.0.0.1', callerUserId: receiver.id, proof: 'none', language: 'fr',
     });
 
     expect(result).toEqual({ success: false, error: 'transfer_expired' });
@@ -240,5 +240,18 @@ describeWithMongod('un numéro vérifié n’a qu’un titulaire, sur un MongoDB
 
     expect(await verification).toEqual({ success: false, error: 'Code invalide.' });
     expect(await world.row(`relu-${rank}`)).toMatchObject({ phoneVerifiedAt: null });
+  });
+
+  it('un compte qui attend la preuve de son adresse apprend qu’il doit la confirmer d’abord, et rien n’est écrit', async () => {
+    const phoneVerificationCode = createHash('sha256').update('123456').digest('hex');
+    await world.account('attente', '+33611009931', {
+      isActive: false, claimedEmail: 'attente@example.com', phoneVerifiedAt: null, phoneVerificationCode, phoneVerificationExpiry: new Date(Date.now() + 60_000),
+    });
+
+    expect(await verifyPhoneCode(world.prisma as never, '+33611009931', '123456')).toEqual({
+      success: false, error: 'Confirmez d’abord votre adresse e-mail, puis vérifiez votre numéro.',
+    });
+    const row = await world.prisma.user.findUniqueOrThrow({ where: { username: 'attente' }, select: { phoneVerifiedAt: true, phoneVerificationCode: true } });
+    expect(row).toEqual({ phoneVerifiedAt: null, phoneVerificationCode });
   });
 });
