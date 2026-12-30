@@ -1,7 +1,8 @@
 /**
  * UNE ligne active par personne et par communauté, quelle que soit la porte.
  *
- * Aucun index unique ne tient la paire (communityId, userId) : deux entrées simultanées
+ * L'index unique de la paire (communityId, userId) ne se pose que par la migration #16696, que
+ * ce code n'attend pas ; sans lui, deux entrées simultanées
  * lisaient « aucune ligne » et en créaient chacune une, dont le retrait ou le changement de
  * rôle n'atteignait que la première. La ligne créée porte donc un identifiant DÉRIVÉ de la
  * paire : la base refuse la seconde, et la porte qui a perdu rend la ligne de l'autre.

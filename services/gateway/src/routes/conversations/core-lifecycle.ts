@@ -5,14 +5,13 @@
  * `registerCoreRoutes` qui appelle ces registrars.
  */
 import { FastifyInstance, FastifyReply } from 'fastify';
-import { isMemberCreator, MemberRole } from '@meeshy/shared/types/role-types';
+import { MemberRole } from '@meeshy/shared/types/role-types';
 import { actorHasMinimumRole } from '@meeshy/shared/utils/conversation-authority';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { ErrorCode } from '@meeshy/shared/types';
 import { createError, sendErrorResponse } from '@meeshy/shared/utils/errors';
 import { ConversationSchemas, validateSchema } from '@meeshy/shared/utils/validation';
-import { generateDefaultConversationTitle } from '@meeshy/shared/utils/conversation-helpers';
 import { resolveConversationId } from '../../utils/conversation-id-cache';
 import { UnifiedAuthRequest } from '../../middleware/auth';
 import {
@@ -56,16 +55,12 @@ import { cutTalkiesOnEndToEnd, talkieCutDepsOf } from '../../services/talkie/tal
 import { FOUNDING_MEMBER_PERMISSIONS } from '../../services/participantRights';
 import { RECIPIENT_LANG_SELECT, recipientLanguage } from '../../utils/recipient-language';
 import { postConversationNotice, noticeActor, noticeDelivery } from '../../services/conversations/conversationNotice';
-import { directLookupWheres, firstSharedFound } from '../../services/conversations/directPair';
 import { nommerDepuisLeCarnet } from '../../services/friendship/addressBookName';
-import { highestRankedConversation } from '../../services/conversations/highestRanked';
 import {
   decideCreationRegime,
-  directReopeningFor,
   nascentPairRefusal,
   nascentRegime,
   nascentRegimeDeps,
-  sealReopenedDirect,
   type CreationRegimeRefusal,
 } from '../../services/conversations/creationRegime';
 import { isServerAtRestUnavailable } from '../../services/messaging/serverAtRest';
@@ -81,6 +76,10 @@ import {
   broadcastConversationUpdated,
   type ConversationMetadataBody,
 } from '../../services/conversations/conversation-metadata-update';
+import { withMutationVerdict } from '../../utils/withMutationLog';
+import { answered, mutationRefusal } from '../../utils/mutation-refusal';
+import { reopenDirect } from './reopen-direct';
+import { createdConversationTitle, replayedConversation, type OpenedConversation } from './creation-replay';
 import { openCommunities } from '../../services/community-activity-reads';
 
 const logger = enhancedLogger.child({ module: 'conversations/core' });
@@ -107,6 +106,7 @@ export function registerCreateConversationRoute(
         401: errorResponseSchema,
         403: errorResponseSchema,
         404: errorResponseSchema, 409: communityAdditionTooManySchema, // #20704 — geste plus gros que le plafond ; aussi les 409 E2EE
+        410: errorResponseSchema, // #8682 — clé déjà appliquée, sa conversation n'est plus lisible
         429: errorResponseSchema, // #20464 — budget des ajouts à une communauté
         500: errorResponseSchema,
         503: errorResponseSchema
@@ -141,6 +141,7 @@ export function registerCreateConversationRoute(
       if (regime.kind === 'refused') {
         return refuseCreationRegime(reply, regime.refusal);
       }
+      const endToEndDirect = type === 'direct' && regime.mode === 'e2ee';
 
       // Prevent creating conversation with oneself
       if (type === 'direct' && participantIds.length === 1 && participantIds[0] === userId) {
@@ -154,442 +155,359 @@ export function registerCreateConversationRoute(
 
       // Note: La validation de l'identifier est maintenant gérée par CommonSchemas.conversationIdentifier dans Zod
 
-      // Validate community access if communityId is provided.
-      // #8876 — une communauté désactivée n'accueille plus aucun geste (404).
-      const hostCommunity = communityId
-        ? await prisma.community.findFirst({
-            where: { id: communityId, ...openCommunities },
-            select: { createdBy: true, isPrivate: true, members: { where: activeMembershipOf(userId), select: { userId: true, role: true }, take: 1 } }
-          })
-        : null;
-      if (communityId) {
-        // #21978 — une communauté privée n'existe pas pour un étranger : même réponse qu'un identifiant inventé.
-        if (!hostCommunity || hiddenFromViewer(hostCommunity, userId)) {
-          return sendNotFound(reply, COMMUNITY_NOT_FOUND);
+      // #8682 — tout ce qui juge ou écrit d'après la BASE vit dans l'op : un rejeu
+      // resert la conversation déjà ouverte sans rejuger ni repayer, et un refus
+      // libère la clé (`answered`). Ce qui suit l'écriture attend dans `finish`,
+      // hors de l'op : une panne à ce stade ne doit pas faire recréer.
+      const openConversation = async (): Promise<OpenedConversation> => {
+        // Validate community access if communityId is provided.
+        // #8876 — une communauté désactivée n'accueille plus aucun geste (404).
+        const hostCommunity = communityId
+          ? await prisma.community.findFirst({
+              where: { id: communityId, ...openCommunities },
+              select: { createdBy: true, isPrivate: true, members: { where: activeMembershipOf(userId), select: { userId: true, role: true }, take: 1 } }
+            })
+          : null;
+        if (communityId) {
+          // #21978 — une communauté privée n'existe pas pour un étranger : même réponse qu'un identifiant inventé.
+          if (!hostCommunity || hiddenFromViewer(hostCommunity, userId)) {
+            return answered(sendNotFound(reply, COMMUNITY_NOT_FOUND));
+          }
+
+          const isMember = hostCommunity.createdBy === userId || hostCommunity.members.length > 0;
+
+          if (!isMember) {
+            return answered(sendForbidden(reply, 'You must be a member of this community to create a conversation'));
+          }
         }
 
-        const isMember = hostCommunity.createdBy === userId || hostCommunity.members.length > 0;
-
-        if (!isMember) {
-          return sendForbidden(reply, 'You must be a member of this community to create a conversation');
+        // Generate identifier
+        let finalIdentifier: string;
+        if (identifier) {
+          // Use custom identifier with mshy_ prefix
+          finalIdentifier = `mshy_${identifier}`;
+          // Ensure uniqueness
+          finalIdentifier = await ensureUniqueConversationIdentifier(prisma, finalIdentifier);
+        } else {
+          // Une DM n'a pas de titre a rendre lisible : son ancien identifiant
+          // derivait des deux userId (`mshy_direct-<id1>-<id2>-<horodate>`,
+          // ~72 car.) et publiait donc ses deux membres. On emet un identifiant
+          // COMPACT et opaque. Les conversations TITREES gardent leur forme
+          // lisible — c'est ce que promet le schema Prisma, et un groupe nomme
+          // n'expose l'identite de personne.
+          const baseIdentifier = type === 'direct'
+            ? generateCompactConversationIdentifier()
+            : generateConversationIdentifier(title);
+          finalIdentifier = await ensureUniqueConversationIdentifier(prisma, baseIdentifier);
         }
-      }
 
-      // Generate identifier
-      let finalIdentifier: string;
-      if (identifier) {
-        // Use custom identifier with mshy_ prefix
-        finalIdentifier = `mshy_${identifier}`;
-        // Ensure uniqueness
-        finalIdentifier = await ensureUniqueConversationIdentifier(prisma, finalIdentifier);
-      } else {
-        // Une DM n'a pas de titre a rendre lisible : son ancien identifiant
-        // derivait des deux userId (`mshy_direct-<id1>-<id2>-<horodate>`,
-        // ~72 car.) et publiait donc ses deux membres. On emet un identifiant
-        // COMPACT et opaque. Les conversations TITREES gardent leur forme
-        // lisible — c'est ce que promet le schema Prisma, et un groupe nomme
-        // n'expose l'identite de personne.
-        const baseIdentifier = type === 'direct'
-          ? generateCompactConversationIdentifier()
-          : generateConversationIdentifier(title);
-        finalIdentifier = await ensureUniqueConversationIdentifier(prisma, baseIdentifier);
-      }
+        // S'assurer que participantIds ne contient pas de doublons, n'inclut pas le créateur,
+        // et ne contient pas de valeurs null/undefined/empty
+        const uniqueParticipantIds = [...new Set(participantIds)]
+          .filter((id: any) => id && id !== userId && typeof id === 'string' && id.trim().length > 0);
 
-      // S'assurer que participantIds ne contient pas de doublons, n'inclut pas le créateur,
-      // et ne contient pas de valeurs null/undefined/empty
-      const uniqueParticipantIds = [...new Set(participantIds)]
-        .filter((id: any) => id && id !== userId && typeof id === 'string' && id.trim().length > 0);
+        const pairRefusal = nascentPairRefusal({ conversationType: type, mode: regime.mode, inviteeCount: uniqueParticipantIds.length });
+        if (pairRefusal) {
+          return answered(refuseCreationRegime(reply, pairRefusal));
+        }
 
-      const pairRefusal = nascentPairRefusal({ conversationType: type, mode: regime.mode, inviteeCount: uniqueParticipantIds.length });
-      if (pairRefusal) {
-        return refuseCreationRegime(reply, pairRefusal);
-      }
+        // #14644 (C) — un groupe peut n'avoir que son créateur (audits, recueils
+        // d'avis extérieurs) : il n'a alors aucun membre dont tirer un titre, il
+        // doit donc en porter un.
+        if (type === 'group' && uniqueParticipantIds.length === 0 && (!title || title.trim() === '')) {
+          throw createError(ErrorCode.MISSING_REQUIRED_FIELD, 'Un groupe sans invité doit avoir un titre');
+        }
 
-      // #14644 (C) — un groupe peut n'avoir que son créateur (audits, recueils
-      // d'avis extérieurs) : il n'a alors aucun membre dont tirer un titre, il
-      // doit donc en porter un.
-      if (type === 'group' && uniqueParticipantIds.length === 0 && (!title || title.trim() === '')) {
-        throw createError(ErrorCode.MISSING_REQUIRED_FIELD, 'Un groupe sans invité doit avoir un titre');
-      }
+        // #16639 — faire entrer les participants dans la communauté hôte est une
+        // INVITATION : elle se décide AVANT la création, sous la loi de
+        // `POST /communities/:id/invite`, pour refuser sans rien écrire.
+        const communityAdmission = communityId && hostCommunity
+          ? await planCommunityAdmission(prisma, {
+              communityId,
+              actorId: userId,
+              createdBy: hostCommunity.createdBy,
+              isPrivate: hostCommunity.isPrivate,
+              actorRole: hostCommunity.members[0]?.role ?? null,
+              participantIds: uniqueParticipantIds,
+            })
+          : null;
+        if (communityAdmission?.kind === 'refused' && communityAdmission.reason === 'invite-forbidden') {
+          return answered(sendForbidden(reply, 'Only admins and moderators can add people to a private community', { code: 'COMMUNITY_INVITE_FORBIDDEN' }));
+        }
+        // #20464 — le budget de `POST …/invite` (#19812) se paie au nombre d'entrants, avant toute écriture.
+        const spend = communityAdmission ? await spendCommunitySalonAdmissionUndoable(fastify, userId, communityAdmission) : null;
+        if (spend && !spend.verdict.allowed) return answered(refuseCommunityAddition(reply, spend.verdict));
+        if (communityAdmission?.kind === 'refused') return answered(sendNotFound(reply, 'User to invite not found'));
+        const giveBack = async () => { await spend?.rendre().catch(() => undefined); };
+        let written = false;
+        try {
+          // Block enforcement applies to DIRECT conversations only (group / community /
+          // public / global / broadcast are never block-enforced). Bidirectional: reject
+          // if the creator blocked the other party OR the other party blocked the creator.
+          if (type === 'direct' && uniqueParticipantIds.length === 1) {
+            const blocked = await isBlockedBetween(prisma, userId, uniqueParticipantIds[0]);
+            if (blocked) { throw createError(ErrorCode.USER_BLOCKED); }
 
-      // #16639 — faire entrer les participants dans la communauté hôte est une
-      // INVITATION : elle se décide AVANT la création, sous la loi de
-      // `POST /communities/:id/invite`, pour refuser sans rien écrire.
-      const communityAdmission = communityId && hostCommunity
-        ? await planCommunityAdmission(prisma, {
-            communityId,
-            actorId: userId,
-            createdBy: hostCommunity.createdBy,
-            isPrivate: hostCommunity.isPrivate,
-            actorRole: hostCommunity.members[0]?.role ?? null,
-            participantIds: uniqueParticipantIds,
-          })
-        : null;
-      if (communityAdmission?.kind === 'refused' && communityAdmission.reason === 'invite-forbidden') {
-        return sendForbidden(reply, 'Only admins and moderators can add people to a private community', { code: 'COMMUNITY_INVITE_FORBIDDEN' });
-      }
-      // #20464 — le budget de `POST …/invite` (#19812) se paie au nombre d'entrants, avant toute écriture.
-      const spend = communityAdmission ? await spendCommunitySalonAdmissionUndoable(fastify, userId, communityAdmission) : null;
-      if (spend && !spend.verdict.allowed) return refuseCommunityAddition(reply, spend.verdict);
-      if (communityAdmission?.kind === 'refused') return sendNotFound(reply, 'User to invite not found');
-      let admissionWritten = false;
-      try {
-      // Block enforcement applies to DIRECT conversations only (group / community /
-      // public / global / broadcast are never block-enforced). Bidirectional: reject
-      // if the creator blocked the other party OR the other party blocked the creator.
-      if (type === 'direct' && uniqueParticipantIds.length === 1) {
-        const blocked = await isBlockedBetween(prisma, userId, uniqueParticipantIds[0]);
-        if (blocked) { throw createError(ErrorCode.USER_BLOCKED); }
+            // Idempotence DM — une conversation directe entre deux users est
+            // UNIQUE : on rouvre l'existante (200) au lieu d'en créer une deuxième.
+            const reopened = await reopenDirect(fastify, prisma, { regimeRequest, pair: { userId, peerId: uniqueParticipantIds[0] } });
+            if (reopened) return { id: reopened.id, statusCode: 200, finish: async () => reopened };
+          }
 
-        // Idempotence DM — une conversation directe entre deux users est
-        // UNIQUE : on rouvre l'existante (200) au lieu d'en créer une deuxième.
-        // Les archivées comptent. Groupes : jamais dédupliqués (même-membres légitime).
-        //
-        // #12966 — une paire a au plus UN tête-à-tête `e2ee` et au plus UN
-        // que le serveur lit. Sans précision, le chiffré d'abord, puis le plus
-        // récemment actif (inchangé tant qu'une paire n'a qu'un régime) ;
-        // `plaintext: true` ne rouvre que le lisible, et en crée un à côté du
-        // chiffré s'il n'y en a pas.
-        const reopening = directReopeningFor(regimeRequest);
-        const pair = { userId, peerId: uniqueParticipantIds[0] };
-        const lookups = directLookupWheres(pair, { plaintext: reopening === 'readable', endToEnd: reopening === 'end-to-end' });
-        // Des doublons historiques existent (5 DM atabeth↔jcnm datant d'avant ce
-        // fix) : rouvrir la plus RÉCEMMENT ACTIVE, pas une arbitraire — sinon
-        // l'utilisateur retombe sur une DM morte.
-        //
-        // #19835 — « active » est le RANG (max(`lastMessageAt`,
-        // `lastActivityAt`), #9026), pas le dernier message : le doublon où l'on
-        // vient de réagir, de s'appeler ou d'épingler est le vivant.
-        //
-        // **L'ORDRE DES DEUX DÉCISIONS EST STRUCTUREL : `firstSharedFound` DEHORS (le
-        // régime), le rang DEDANS** (#12966, #12949). L'inverse confie le régime
-        // à DEUX résolutions indépendantes — un flux par colonne, lancés
-        // ensemble — et un `e2ee` apparu entre les deux lectures fait servir LE
-        // CLAIR. Mesuré, avec les deux imbrications :
-        // `__tests__/unit/services/conversations/conversation-reopen-regime-before-rank.test.ts`.
-        const existingDirect = await firstSharedFound(prisma, pair, lookups, (where) => highestRankedConversation((stream) => prisma.conversation.findFirst({
-          where: { ...where, ...stream.where },
-          orderBy: stream.orderBy,
-          // #20103 — sans `where` : lecture d'IDENTITÉ (l'appelant, le créateur), pas une audience.
-          include: {
-            participants: {
-              include: {
-                user: {
-                  select: {
-                    id: true,
-                    username: true,
-                    displayName: true,
-                    avatar: true,
-                    banner: true
+          // #20073 — un tête-à-tête chiffré ne naît que si chacun a un appareil chiffré ; personne n'est nommé.
+          if (endToEndDirect && (await membersWithoutEndToEndDevice(prisma, [userId, ...uniqueParticipantIds])).length > 0) {
+            return answered(sendError(reply, 409, E2EE_PARTICIPANT_WITHOUT_DEVICE_MESSAGE, { code: E2EE_ERROR_CODES.PARTICIPANT_WITHOUT_DEVICE }));
+          }
+
+          // #14107 — chaque membre nommé : direct dès Connaissance, sinon une DEMANDE
+          // dans sa boîte, dans un tête-à-tête comme dans un groupe (RG-22). Aucune
+          // issue de refus : la porte répond pareil vers un mineur (audit B2).
+          const openedAt = new Date();
+          const openings = await decideOpenings(prisma, { senderId: userId, recipientIds: uniqueParticipantIds, now: openedAt });
+          const openingOf = (participantId: string): DirectOpening => openings.get(participantId) ?? { kind: 'direct' };
+          const creatorOpening: DirectOpening = type === 'direct' && uniqueParticipantIds.length === 1
+            ? openingOf(uniqueParticipantIds[0])
+            : { kind: 'direct' };
+
+          const allUserIds = [userId, ...uniqueParticipantIds];
+          const allUsers = await prisma.user.findMany({
+            where: { id: { in: allUserIds } },
+            select: { id: true, displayName: true, username: true, avatar: true, role: true, ...RECIPIENT_LANG_SELECT }
+          });
+          const agentRefusal = agentInvitationRefusal({ type, accounts: allUsers });
+          if (agentRefusal) return answered(sendError(reply, agentRefusal.statusCode, agentRefusal.error, { code: agentRefusal.code }));
+          const userMap = new Map(allUsers.map(u => [u.id, u]));
+          // #9711 — la langue de chaque fondateur, descendue de SON prisme ; une
+          // ligne sans `language` prenait le défaut `"en"` du schéma.
+          const languageByUserId = new Map(allUsers.map((u) => [u.id, recipientLanguage(u, 'fr')]));
+          // #6080 — la table vient du site UNIQUE (`services/participantRights.ts`),
+          // pour le créateur comme pour chaque membre initial. Le littéral écrit ici
+          // fermait `canSendVideos`/`canSendAudios`, ce que la garde de pièce jointe
+          // (#5151) lit comme un REFUS : dans tout groupe créé depuis l'app, une
+          // vidéo, un vocal et un document étaient rejetés.
+          const defaultPermissions = { ...FOUNDING_MEMBER_PERMISSIONS };
+
+          const creatorUser = userMap.get(userId);
+          // Broadcast = announcement channel with admin-only write
+          const isBroadcast = type === 'broadcast';
+
+          const silentUntilFirstMessage = type === 'direct' || type === 'group';
+
+          const nascent = await nascentRegime(nascentRegimeDeps(prisma), { mode: regime.mode, enabledBy: userId });
+
+          const conversation = await givenBackOnFailure(spend, prisma.conversation.create({
+            data: {
+              id: nascent.conversationId,
+              ...nascent.data,
+              identifier: finalIdentifier,
+              type,
+              title,
+              description,
+              communityId: communityId || null,
+              ...(isBroadcast ? { isAnnouncementChannel: true, defaultWriteRole: 'admin' } : {}),
+              // Explicite (pas juste omis) : Prisma/MongoDB omettrait le champ si
+              // on ne le posait pas, ce qui le laisserait ABSENT plutôt que
+              // `null` — voir Prisme design doc 2026-08-04 (DM vide et silencieux
+              // jusqu'au premier message).
+              // #14644 (B) — un groupe neuf est silencieux comme un tête-à-tête :
+              // il ne s'annonce à ses invités qu'au premier message.
+              ...(silentUntilFirstMessage ? { firstMessageSentAt: null } : {}),
+              participants: {
+                create: [
+                  {
+                    userId,
+                    type: 'user',
+                    displayName: creatorUser?.displayName || creatorUser?.username || 'User',
+                    role: 'creator',
+                    language: languageByUserId.get(userId) ?? 'fr',
+                    permissions: requesterPermissionsFor(creatorOpening, defaultPermissions)
+                  },
+                  ...uniqueParticipantIds.map((participantId: string) => {
+                    const pUser = userMap.get(participantId);
+                    return {
+                      userId: participantId,
+                      type: 'user',
+                      displayName: pUser?.displayName || pUser?.username || 'User',
+                      role: 'member',
+                      language: languageByUserId.get(participantId) ?? 'fr',
+                      permissions: defaultPermissions,
+                      ...requestRecipientFields(openingOf(participantId), openedAt, userId)
+                    };
+                  })
+                ]
+              }
+            },
+            // #20103 — sans `where`, et sans objet d'en avoir un : la conversation
+            // vient de NAÎTRE dans le `create` ci-dessus, donc chacune de ses lignes
+            // de participation est vivante par construction. Cette liste sert la
+            // réponse REST au créateur, jamais une audience.
+            include: {
+              participants: {
+                include: {
+                  user: {
+                    select: {
+                      id: true,
+                      username: true,
+                      displayName: true,
+                      avatar: true,
+                      banner: true
+                    }
                   }
                 }
               }
             }
-          }
-        })));
-        if (existingDirect) {
-          const callerParticipant = existingDirect.participants.find((p: any) => p.userId === userId);
-          const creatorParticipant = existingDirect.participants.find((p: any) => isMemberCreator(p.role ?? 'member'));
-          // `!firstMessageSentAt` est ambigu (absent ET null donnent `null`
-          // côté client JS) mais sans risque ici : le flip ci-dessous est
-          // gardé par un `updateMany({ where: { firstMessageSentAt: null } })`
-          // qui ne matche jamais un champ absent (legacy) — 0 ligne, no-op.
-          // Ne jamais retirer ce garde sans revoir cette ambiguïté.
-          const isEmptyDirect = existingDirect.type === 'direct' && !existingDirect.firstMessageSentAt;
+          }));
+          written = true;
 
-          if (isEmptyDirect && creatorParticipant && !isMemberCreator(callerParticipant?.role ?? 'member')) {
-            // Le destinataire silencieux réinitie lui-même la conversation —
-            // intention mutuelle aussi explicite qu'un message. On la rend
-            // visible désormais des deux côtés (Prisme design doc 2026-08-04).
-            const flip = await prisma.conversation.updateMany({
-              where: { id: existingDirect.id, firstMessageSentAt: null },
-              data: { firstMessageSentAt: new Date() }
-            });
-            if (flip.count > 0) {
-              existingDirect.firstMessageSentAt = new Date();
+          return { id: conversation.id, statusCode: 201, finish };
+
+          async function finish() {
+            let admissionWritten = false;
+            try {
+              if (type === 'direct' && uniqueParticipantIds.length === 1) await nommerDepuisLeCarnet(fastify, { conversationId: conversation.id, userA: userId, userB: uniqueParticipantIds[0], notYetVisibleTo: [uniqueParticipantIds[0]] });
+              // #14490 — un tête-à-tête né `e2ee` fait passer la PAIRE en bout en bout pour la
+              // porte du talkie : sa voix en clair déjà ouverte s'arrête à l'instant.
+              if (endToEndDirect) {
+                await Promise.resolve().then(() => cutTalkiesOnEndToEnd(talkieCutDepsOf(), { userIds: [userId, ...uniqueParticipantIds] }))
+                  .catch((error: unknown) => logger.warn('end-to-end direct created but the talkie cut was not written', { conversationId: conversation.id, error: String(error) }));
+              }
+
+              // Succès « cercles » (#5759) — APRÈS l'ACK métier. Créer un cercle, c'est
+              // aussi le rejoindre : les deux familles (`create.count`, `join.*`) sont
+              // évaluées par les deux événements, chacun ne mesurant que la sienne.
+              void new CerclesAchievements(prisma).recordEvent({ kind: 'conversation.create', userId }).catch(() => undefined);
+              // Créer un groupe rapporte, une fois par ENSEMBLE de membres (#8906).
+              if (type === 'group') {
+                void new EngagementService(prisma).recordGroupCreation(userId, conversation.id, uniqueParticipantIds).catch(() => undefined);
+              }
+              void new CerclesAchievements(prisma).recordEvent({
+                kind: 'conversation.join',
+                userId,
+                conversationId: conversation.id,
+              }).catch(() => undefined);
+
+              // Si la conversation est créée dans une communauté, ses participants y
+              // entrent selon le plan admis plus haut (#16639, `planCommunityAdmission`).
+              if (communityId && communityAdmission?.kind === 'admitted') {
+                await applyCommunityAdmission(prisma, communityId, communityAdmission, communityMemberAnnouncerFrom(fastify));
+                admissionWritten = true;
+              }
+
+              const displayTitle = createdConversationTitle({ ...conversation, type }, userId);
+
+              // Diffuser le nouvel event typé CONVERSATION_NEW à TOUS les participants
+              // — y compris le créateur — dans leurs user-rooms respectives. Avant ce
+              // change, le créateur n'avait AUCUN signal socket (la boucle de
+              // notifications ci-dessous itère uniquement sur `uniqueParticipantIds`
+              // qui exclut `userId`), ce qui forçait les clients iOS et web à
+              // implémenter un workaround local (ConversationCreatedBroadcaster sur
+              // iOS) pour faire apparaître la nouvelle conversation immédiatement.
+              // Avec CONVERSATION_NEW, la source de vérité reste sur le gateway et
+              // tous les clients (web, iOS, future plateformes) reçoivent le même
+              // payload typé. La notification:new legacy reste émise en parallèle
+              // pour compat avec les anciens clients pendant ~3 mois.
               try {
                 const socketIOHandler = fastify.socketIOHandler;
-                const io = socketIOHandler?.getManager()?.getIO();
-                if (io && creatorParticipant.userId) {
+                const socketManager = socketIOHandler?.getManager();
+                const io = socketManager?.getIO();
+                if (io) {
+                  const allParticipantIds = [userId, ...uniqueParticipantIds];
+                  // Auto-join every already-connected participant's sockets to the
+                  // conversation room BEFORE announcing it. Without this, connected
+                  // participants are in `connectedUsers` (so never offline-queued)
+                  // but not in ROOMS.conversation(id) — every message:new for the
+                  // new conversation is silently missed until their next reconnect.
+                  for (const participantId of allParticipantIds) {
+                    socketManager.joinUserToConversationRoom(participantId, conversation.id).catch(
+                      (err: unknown) => logger.error('Failed to auto-join participant to new conversation room', { participantId, error: err })
+                    );
+                  }
+                  const conversationNewPayload = {
+                    conversationId: conversation.id,
+                    conversationType: type,
+                    title: displayTitle,
+                    creatorId: userId,
+                    participantIds: allParticipantIds,
+                    createdAt: conversation.createdAt instanceof Date
+                      ? conversation.createdAt.toISOString()
+                      : String(conversation.createdAt)
+                  };
+                  // Un direct fraîchement créé (0 message) reste silencieux pour les
+                  // autres participants — seul le créateur voit sa conversation
+                  // vide apparaître immédiatement (Prisme design doc 2026-08-04).
+                  // #14644 — un groupe neuf aussi : ses invités l'apprennent au premier
+                  // message (`services/conversations/announceStartedGroup.ts`).
+                  const emitParticipantIds = silentUntilFirstMessage ? [userId] : allParticipantIds;
+                  // #14690 — chacun reçoit SES capacités, sans retarder la réponse.
                   announceConversationNew(prisma, {
                     io,
-                    recipientIds: [creatorParticipant.userId],
-                    payload: {
-                      conversationId: existingDirect.id,
-                      conversationType: existingDirect.type,
-                      title: existingDirect.title,
-                      creatorId: creatorParticipant.userId,
-                      participantIds: existingDirect.participants.map((p: any) => p.userId).filter(Boolean),
-                      createdAt: existingDirect.createdAt instanceof Date
-                        ? existingDirect.createdAt.toISOString()
-                        : String(existingDirect.createdAt)
-                    },
-                    onError: (error) => logger.warn('error broadcasting CONVERSATION_NEW on DM reinitiation', { conversationId: existingDirect.id, error })
+                    recipientIds: emitParticipantIds,
+                    payload: conversationNewPayload,
+                    onError: (error) => logger.error('error broadcasting CONVERSATION_NEW', { conversationId: conversation.id, error })
                   }).catch((error: unknown) => logger.warn('conversation:new emission failed', { error }));
                 }
               } catch (broadcastError) {
-                logger.error('error broadcasting CONVERSATION_NEW on DM reinitiation', { error: broadcastError });
+                logger.error('error broadcasting CONVERSATION_NEW', { error: broadcastError });
+                // Non bloquant : la conversation est créée, les clients la verront
+                // au prochain delta sync ou via la notification legacy ci-dessous.
               }
-            }
-          }
 
-          const sealed = await sealReopenedDirect(prisma, nascentRegimeDeps(prisma), { conversation: existingDirect, enabledBy: userId });
+              // Envoyer des notifications aux participants invités — sauf pour un
+              // direct fraîchement créé (0 message) : silencieux à la création, voir
+              // Prisme design doc 2026-08-04.
+              const notificationService = fastify.notificationService;
+              if (notificationService && uniqueParticipantIds.length > 0 && !silentUntilFirstMessage) {
+                try {
+                  // Le créateur est déjà chargé dans userMap (userId ∈ allUserIds) :
+                  // pas de second aller-retour DB.
+                  const creator = userMap.get(userId);
 
-          return sendSuccess(reply, {
-            ...existingDirect,
-            participants: withoutRequestColumns(existingDirect.participants),
-            ...(sealed ?? {}),
-            title: existingDirect.title || null
-          }, { statusCode: 200 });
-        }
-      }
-
-      // #20073 — un tête-à-tête chiffré ne naît que si chacun a un appareil chiffré ; personne n'est nommé.
-      if (type === 'direct' && regime.mode === 'e2ee' && (await membersWithoutEndToEndDevice(prisma, [userId, ...uniqueParticipantIds])).length > 0) {
-        return sendError(reply, 409, E2EE_PARTICIPANT_WITHOUT_DEVICE_MESSAGE, { code: E2EE_ERROR_CODES.PARTICIPANT_WITHOUT_DEVICE });
-      }
-
-      // #14107 — chaque membre nommé : direct dès Connaissance, sinon une DEMANDE
-      // dans sa boîte, dans un tête-à-tête comme dans un groupe (RG-22). Aucune
-      // issue de refus : la porte répond pareil vers un mineur (audit B2).
-      const openedAt = new Date();
-      const openings = await decideOpenings(prisma, { senderId: userId, recipientIds: uniqueParticipantIds, now: openedAt });
-      const openingOf = (participantId: string): DirectOpening => openings.get(participantId) ?? { kind: 'direct' };
-      const creatorOpening: DirectOpening = type === 'direct' && uniqueParticipantIds.length === 1
-        ? openingOf(uniqueParticipantIds[0])
-        : { kind: 'direct' };
-
-      const allUserIds = [userId, ...uniqueParticipantIds];
-      const allUsers = await prisma.user.findMany({
-        where: { id: { in: allUserIds } },
-        select: { id: true, displayName: true, username: true, avatar: true, role: true, ...RECIPIENT_LANG_SELECT }
-      });
-      const agentRefusal = agentInvitationRefusal({ type, accounts: allUsers });
-      if (agentRefusal) { await spend?.rendre(); return sendError(reply, agentRefusal.statusCode, agentRefusal.error, { code: agentRefusal.code }); }
-      const userMap = new Map(allUsers.map(u => [u.id, u]));
-      // #9711 — la langue de chaque fondateur, descendue de SON prisme ; une
-      // ligne sans `language` prenait le défaut `"en"` du schéma.
-      const languageByUserId = new Map(allUsers.map((u) => [u.id, recipientLanguage(u, 'fr')]));
-      // #6080 — la table vient du site UNIQUE (`services/participantRights.ts`),
-      // pour le créateur comme pour chaque membre initial. Le littéral écrit ici
-      // fermait `canSendVideos`/`canSendAudios`, ce que la garde de pièce jointe
-      // (#5151) lit comme un REFUS : dans tout groupe créé depuis l'app, une
-      // vidéo, un vocal et un document étaient rejetés.
-      const defaultPermissions = { ...FOUNDING_MEMBER_PERMISSIONS };
-
-      const creatorUser = userMap.get(userId);
-      // Broadcast = announcement channel with admin-only write
-      const isBroadcast = type === 'broadcast';
-
-      const silentUntilFirstMessage = type === 'direct' || type === 'group';
-
-      const nascent = await nascentRegime(nascentRegimeDeps(prisma), { mode: regime.mode, enabledBy: userId });
-
-      const conversation = await givenBackOnFailure(spend, prisma.conversation.create({
-        data: {
-          id: nascent.conversationId,
-          ...nascent.data,
-          identifier: finalIdentifier,
-          type,
-          title,
-          description,
-          communityId: communityId || null,
-          ...(isBroadcast ? { isAnnouncementChannel: true, defaultWriteRole: 'admin' } : {}),
-          // Explicite (pas juste omis) : Prisma/MongoDB omettrait le champ si
-          // on ne le posait pas, ce qui le laisserait ABSENT plutôt que
-          // `null` — voir Prisme design doc 2026-08-04 (DM vide et silencieux
-          // jusqu'au premier message).
-          // #14644 (B) — un groupe neuf est silencieux comme un tête-à-tête :
-          // il ne s'annonce à ses invités qu'au premier message.
-          ...(silentUntilFirstMessage ? { firstMessageSentAt: null } : {}),
-          participants: {
-            create: [
-              {
-                userId,
-                type: 'user',
-                displayName: creatorUser?.displayName || creatorUser?.username || 'User',
-                role: 'creator',
-                language: languageByUserId.get(userId) ?? 'fr',
-                permissions: requesterPermissionsFor(creatorOpening, defaultPermissions)
-              },
-              ...uniqueParticipantIds.map((participantId: string) => {
-                const pUser = userMap.get(participantId);
-                return {
-                  userId: participantId,
-                  type: 'user',
-                  displayName: pUser?.displayName || pUser?.username || 'User',
-                  role: 'member',
-                  language: languageByUserId.get(participantId) ?? 'fr',
-                  permissions: defaultPermissions,
-                  ...requestRecipientFields(openingOf(participantId), openedAt, userId)
-                };
-              })
-            ]
-          }
-        },
-        // #20103 — sans `where`, et sans objet d'en avoir un : la conversation
-        // vient de NAÎTRE dans le `create` ci-dessus, donc chacune de ses lignes
-        // de participation est vivante par construction. Cette liste sert la
-        // réponse REST au créateur, jamais une audience.
-        include: {
-          participants: {
-            include: {
-              user: {
-                select: {
-                  id: true,
-                  username: true,
-                  displayName: true,
-                  avatar: true,
-                  banner: true
+                  if (creator) {
+                    // Notifications d'invitation indépendantes : fan-out parallèle (O(1) latence).
+                    // #14107 (M1) — une demande ne s'annonce pas : elle attend dans la boîte.
+                    await Promise.all(
+                      uniqueParticipantIds.filter((participantId) => openingOf(participantId).kind === 'direct').map(async (participantId) => {
+                        await notificationService.createConversationInviteNotification({
+                          invitedUserId: participantId,
+                          inviterId: userId,
+                          inviterUsername: creator.displayName || creator.username,
+                          inviterAvatar: creator.avatar || undefined,
+                          conversationId: conversation.id,
+                          conversationTitle: displayTitle,
+                          conversationType: type
+                        });
+                        logger.debug('invitation notification sent', { participantId, conversationId: conversation.id });
+                      })
+                    );
+                  }
+                } catch (notifError) {
+                  logger.error('error sending invitation notifications', { error: notifError });
+                  // Ne pas bloquer la création de la conversation
                 }
               }
-            }
-          }
-        }
-      }));
-      if (type === 'direct' && uniqueParticipantIds.length === 1) await nommerDepuisLeCarnet(fastify, { conversationId: conversation.id, userA: userId, userB: uniqueParticipantIds[0], notYetVisibleTo: [uniqueParticipantIds[0]] });
-      // #14490 — un tête-à-tête né `e2ee` fait passer la PAIRE en bout en bout pour la
-      // porte du talkie : sa voix en clair déjà ouverte s'arrête à l'instant.
-      if (type === 'direct' && regime.mode === 'e2ee') {
-        await Promise.resolve().then(() => cutTalkiesOnEndToEnd(talkieCutDepsOf(), { userIds: [userId, ...uniqueParticipantIds] }))
-          .catch((error: unknown) => logger.warn('end-to-end direct created but the talkie cut was not written', { conversationId: conversation.id, error: String(error) }));
-      }
 
-      // Succès « cercles » (#5759) — APRÈS l'ACK métier. Créer un cercle, c'est
-      // aussi le rejoindre : les deux familles (`create.count`, `join.*`) sont
-      // évaluées par les deux événements, chacun ne mesurant que la sienne.
-      void new CerclesAchievements(prisma).recordEvent({ kind: 'conversation.create', userId }).catch(() => undefined);
-      // Créer un groupe rapporte, une fois par ENSEMBLE de membres (#8906).
-      if (type === 'group') {
-        void new EngagementService(prisma).recordGroupCreation(userId, conversation.id, uniqueParticipantIds).catch(() => undefined);
-      }
-      void new CerclesAchievements(prisma).recordEvent({
-        kind: 'conversation.join',
+              return {
+                ...conversation,
+                participants: withoutRequestColumns(conversation.participants),
+                title: displayTitle
+              };
+            } finally { if (!admissionWritten) await giveBack(); }
+          }
+        } finally { if (!written) await giveBack(); }
+      };
+
+      const { result: opened } = await withMutationVerdict<OpenedConversation>({
+        request,
+        fastify,
         userId,
-        conversationId: conversation.id,
-      }).catch(() => undefined);
-
-      // Si la conversation est créée dans une communauté, ses participants y
-      // entrent selon le plan admis plus haut (#16639, `planCommunityAdmission`).
-      if (communityId && communityAdmission?.kind === 'admitted') {
-        await applyCommunityAdmission(prisma, communityId, communityAdmission, communityMemberAnnouncerFrom(fastify));
-        admissionWritten = true;
-      }
-
-      // Pour les DMs, pas de titre — le frontend résout le nom de l'interlocuteur
-      const displayTitle = type === 'direct'
-        ? (conversation.title || null)
-        : (conversation.title && conversation.title.trim() !== ''
-            ? conversation.title
-            : generateDefaultConversationTitle(
-                conversation.participants.map((m: any) => ({
-                  id: m.userId,
-                  displayName: m.user?.displayName,
-                  username: m.user?.username,
-                  firstName: m.user?.firstName,
-                  lastName: m.user?.lastName
-                })),
-                userId
-              ));
-
-      // Diffuser le nouvel event typé CONVERSATION_NEW à TOUS les participants
-      // — y compris le créateur — dans leurs user-rooms respectives. Avant ce
-      // change, le créateur n'avait AUCUN signal socket (la boucle de
-      // notifications ci-dessous itère uniquement sur `uniqueParticipantIds`
-      // qui exclut `userId`), ce qui forçait les clients iOS et web à
-      // implémenter un workaround local (ConversationCreatedBroadcaster sur
-      // iOS) pour faire apparaître la nouvelle conversation immédiatement.
-      // Avec CONVERSATION_NEW, la source de vérité reste sur le gateway et
-      // tous les clients (web, iOS, future plateformes) reçoivent le même
-      // payload typé. La notification:new legacy reste émise en parallèle
-      // pour compat avec les anciens clients pendant ~3 mois.
-      try {
-        const socketIOHandler = fastify.socketIOHandler;
-        const socketManager = socketIOHandler?.getManager();
-        const io = socketManager?.getIO();
-        if (io) {
-          const allParticipantIds = [userId, ...uniqueParticipantIds];
-          // Auto-join every already-connected participant's sockets to the
-          // conversation room BEFORE announcing it. Without this, connected
-          // participants are in `connectedUsers` (so never offline-queued)
-          // but not in ROOMS.conversation(id) — every message:new for the
-          // new conversation is silently missed until their next reconnect.
-          for (const participantId of allParticipantIds) {
-            socketManager.joinUserToConversationRoom(participantId, conversation.id).catch(
-              (err: unknown) => logger.error('Failed to auto-join participant to new conversation room', { participantId, error: err })
-            );
-          }
-          const conversationNewPayload = {
-            conversationId: conversation.id,
-            conversationType: type,
-            title: displayTitle,
-            creatorId: userId,
-            participantIds: allParticipantIds,
-            createdAt: conversation.createdAt instanceof Date
-              ? conversation.createdAt.toISOString()
-              : String(conversation.createdAt)
-          };
-          // Un direct fraîchement créé (0 message) reste silencieux pour les
-          // autres participants — seul le créateur voit sa conversation
-          // vide apparaître immédiatement (Prisme design doc 2026-08-04).
-          // #14644 — un groupe neuf aussi : ses invités l'apprennent au premier
-          // message (`services/conversations/announceStartedGroup.ts`).
-          const emitParticipantIds = silentUntilFirstMessage ? [userId] : allParticipantIds;
-          // #14690 — chacun reçoit SES capacités, sans retarder la réponse.
-          announceConversationNew(prisma, {
-            io,
-            recipientIds: emitParticipantIds,
-            payload: conversationNewPayload,
-            onError: (error) => logger.error('error broadcasting CONVERSATION_NEW', { conversationId: conversation.id, error })
-          }).catch((error: unknown) => logger.warn('conversation:new emission failed', { error }));
-        }
-      } catch (broadcastError) {
-        logger.error('error broadcasting CONVERSATION_NEW', { error: broadcastError });
-        // Non bloquant : la conversation est créée, les clients la verront
-        // au prochain delta sync ou via la notification legacy ci-dessous.
-      }
-
-      // Envoyer des notifications aux participants invités — sauf pour un
-      // direct fraîchement créé (0 message) : silencieux à la création, voir
-      // Prisme design doc 2026-08-04.
-      const notificationService = fastify.notificationService;
-      if (notificationService && uniqueParticipantIds.length > 0 && !silentUntilFirstMessage) {
-        try {
-          // Le créateur est déjà chargé dans userMap (userId ∈ allUserIds) :
-          // pas de second aller-retour DB.
-          const creator = userMap.get(userId);
-
-          if (creator) {
-            // Notifications d'invitation indépendantes : fan-out parallèle (O(1) latence).
-            // #14107 (M1) — une demande ne s'annonce pas : elle attend dans la boîte.
-            await Promise.all(
-              uniqueParticipantIds.filter((participantId) => openingOf(participantId).kind === 'direct').map(async (participantId) => {
-                await notificationService.createConversationInviteNotification({
-                  invitedUserId: participantId,
-                  inviterId: userId,
-                  inviterUsername: creator.displayName || creator.username,
-                  inviterAvatar: creator.avatar || undefined,
-                  conversationId: conversation.id,
-                  conversationTitle: displayTitle,
-                  conversationType: type
-                });
-                logger.debug('invitation notification sent', { participantId, conversationId: conversation.id });
-              })
-            );
-          }
-        } catch (notifError) {
-          logger.error('error sending invitation notifications', { error: notifError });
-          // Ne pas bloquer la création de la conversation
-        }
-      }
-
-      return sendSuccess(reply, {
-        ...conversation,
-        participants: withoutRequestColumns(conversation.participants),
-        title: displayTitle
-      }, { statusCode: 201 });
-      } finally { if (!admissionWritten) await spend?.rendre().catch(() => undefined); }
+        kind: 'createConversation',
+        replayCost: 'diverges',
+        op: openConversation,
+        onDuplicate: (conversationId) => replayedConversation(prisma, { conversationId, userId }),
+      });
+      return sendSuccess(reply, await opened.finish(), { statusCode: opened.statusCode });
     } catch (error) {
+      if (mutationRefusal(reply, error, 'Conversation')) return;
       if (isServerAtRestUnavailable(error)) {
         logger.error('conversation not created: server encryption unavailable', { reason: error.reason });
         return sendError(reply, 503, error.message, { code: error.code });
