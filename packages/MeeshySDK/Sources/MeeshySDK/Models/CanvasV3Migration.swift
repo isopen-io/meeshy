@@ -17,12 +17,12 @@ enum CanvasBandAnchorY {
 
 public extension CanvasV3 {
 
-    /// **Le plafond du contrat** (`canvas-v3.ts`, `scenes.min(1).max(10)`).
+    /// **Le plafond du contrat** (`canvas-v3.ts`, `CANVAS_SCENES_MAX`).
     ///
-    /// Il est tenu ICI, avant le fil : une onzième scène ferait refuser le
+    /// Il est tenu ICI, avant le fil : une scène de trop ferait refuser le
     /// canvas EN BLOC par la passerelle — donc la publication entière serait
     /// perdue, pas seulement sa scène en trop.
-    static let maxScenes = 10
+    static let maxScenes = MAX_POST_MEDIA
 
     /// Une slide, une scène — ou `nil` quand elle ne porte rien (règle O3).
     ///

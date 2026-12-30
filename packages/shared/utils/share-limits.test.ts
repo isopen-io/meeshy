@@ -9,8 +9,8 @@ describe('SHARE_LIMITS — les plafonds communs du partage (D10, #10949)', () =>
     expect(SHARE_LIMITS.maxRecipients).toBe(10);
   });
 
-  it('une publication est bornée à 10 médias, la MÊME borne que la passerelle des posts', () => {
-    expect(SHARE_LIMITS.maxPublicationMedia).toBe(10);
+  it('une publication a la MÊME borne que la passerelle des posts', () => {
+    expect(SHARE_LIMITS.maxPublicationMedia).toBe(199);
     expect(SHARE_LIMITS.maxPublicationMedia).toBe(MAX_POST_MEDIA);
   });
 });

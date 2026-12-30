@@ -739,7 +739,7 @@ const es = {
   'story.studio.refusal.login': 'Iniciar sesión',
   'story.studio.refusal.door.visual': 'Elige una imagen o un vídeo.',
   'story.studio.refusal.door.sound': 'Elige un archivo de audio.',
-  'story.studio.refusal.media-max': 'Esta publicación ya lleva diez medios: el límite de la pasarela.',
+  'story.studio.refusal.media-max': 'Esta publicación ya no admite más medios.',
   'story.studio.refusal.import-max': '{count} medio(s) no importado(s): una publicación lleva diez como máximo.',
   'story.studio.refusal.text-max': 'Una escena lleva como máximo {count} textos.',
   'story.studio.refusal.text-length': 'Un texto se detiene en {count} caracteres.',

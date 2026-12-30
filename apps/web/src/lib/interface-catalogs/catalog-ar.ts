@@ -736,7 +736,7 @@ const ar = {
   'story.studio.refusal.login': 'تسجيل الدخول',
   'story.studio.refusal.door.visual': 'اختر صورة أو فيديو.',
   'story.studio.refusal.door.sound': 'اختر ملفًا صوتيًا.',
-  'story.studio.refusal.media-max': 'هذا المنشور يحمل بالفعل عشرة عناصر وسائط — وهو الحد الأقصى للبوابة.',
+  'story.studio.refusal.media-max': 'لا يتسع هذا المنشور لمزيد من الوسائط.',
   'story.studio.refusal.import-max': 'لم يتم استيراد {count} من الوسائط: يحمل المنشور عشرة على الأكثر.',
   'story.studio.refusal.text-max': 'يحمل المشهد {count} نصًا كحد أقصى.',
   'story.studio.refusal.text-length': 'يتوقف النص عند {count} حرفًا.',

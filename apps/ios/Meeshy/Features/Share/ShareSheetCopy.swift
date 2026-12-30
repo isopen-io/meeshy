@@ -130,7 +130,7 @@ enum ShareSheetCopy {
         switch reason {
         case .singlePhotoNotAReel: return String(localized: "share.sheet.withheld.single-photo", defaultValue: "Une photo seule ne fait pas un réel.", bundle: .meeshyShare)
         case .notAReel: return String(localized: "share.sheet.withheld.not-a-reel", defaultValue: "Ce contenu ne fait pas un réel.", bundle: .meeshyShare)
-        case .tooManyForPublication: return String(localized: "share.sheet.withheld.too-many", defaultValue: "Une publication porte au plus 10 médias.", bundle: .meeshyShare)
+        case .tooManyForPublication: return String(localized: "share.sheet.withheld.too-many", defaultValue: "Trop de médias pour une publication.", bundle: .meeshyShare)
         case .flame: return String(localized: "share.sheet.withheld.flame", defaultValue: "Une flamme ne se publie pas, ne s’enregistre pas, ne se copie pas.", bundle: .meeshyShare)
         case .blurred: return String(localized: "share.sheet.withheld.blurred", defaultValue: "Un message flouté se transfère flouté ; rien d’autre ne sort.", bundle: .meeshyShare)
         case .encrypted: return String(localized: "share.sheet.withheld.encrypted", defaultValue: "Un message chiffré ne se publie pas. Il se transfère, se copie et s’enregistre sur cet appareil.", bundle: .meeshyShare)

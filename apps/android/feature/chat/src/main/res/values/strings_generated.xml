@@ -838,7 +838,7 @@
     <string name="share_withheld_flame">A flame can’t be published, saved or copied.</string>
     <string name="share_withheld_not_a_reel">This content doesn’t make a reel.</string>
     <string name="share_withheld_single_photo">A single photo doesn’t make a reel.</string>
-    <string name="share_withheld_too_many">A post carries at most 10 media.</string>
+    <string name="share_withheld_too_many">Too many media for one post.</string>
     <string name="share_zone_content">What’s being sent</string>
     <string name="starred_back">Back</string>
     <string name="starred_empty_title">No starred messages</string>

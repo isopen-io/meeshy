@@ -44,13 +44,13 @@ final class StoryComposerViewModelTests: XCTestCase {
 
     func test_addSlide_respectsCanAddSlideLimit() {
         let vm = makeSubject()
-        for _ in 0..<9 { vm.addSlide() }  // 1 seed + 9 added = 10 (the hard cap)
-        XCTAssertEqual(vm.slides.count, 10)
+        for _ in 1..<MAX_POST_MEDIA { vm.addSlide() }
+        XCTAssertEqual(vm.slides.count, MAX_POST_MEDIA)
         XCTAssertFalse(vm.canAddSlide)
 
         vm.addSlide()
 
-        XCTAssertEqual(vm.slides.count, 10, "addSlide must be a no-op once canAddSlide is false")
+        XCTAssertEqual(vm.slides.count, MAX_POST_MEDIA, "addSlide must be a no-op once canAddSlide is false")
     }
 
     // MARK: - removeSlide
@@ -517,13 +517,13 @@ final class StoryComposerViewModelTests: XCTestCase {
     // text, decoded media, durations within bounds) into the ViewModel and
     // make them testable in isolation. For now we exercise the closest
     // available invariant: `canAddSlide` becomes false at the documented cap.
-    func test_canAddSlide_becomesFalseAtTenSlides() {
+    func test_canAddSlide_becomesFalseAtThePublicationBound() {
         let vm = makeSubject()
-        for _ in 0..<9 { vm.addSlide() }
+        for _ in 1..<MAX_POST_MEDIA { vm.addSlide() }
 
-        XCTAssertEqual(vm.slides.count, 10)
+        XCTAssertEqual(vm.slides.count, MAX_POST_MEDIA)
         XCTAssertFalse(vm.canAddSlide,
-                       "canAddSlide must report false once the 10-slide cap is reached")
+                       "canAddSlide must report false once the publication bound is reached")
     }
 
     // MARK: - Transitions du slide (C1/it.70 — état VM, plus @State View)

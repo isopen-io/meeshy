@@ -1,5 +1,6 @@
 package me.meeshy.sdk.model.composer
 
+import me.meeshy.sdk.model.MAX_POST_MEDIA
 import me.meeshy.sdk.model.PostComposerDraftSnapshot
 import me.meeshy.sdk.model.ReelComposition
 import me.meeshy.sdk.model.StoryAudioPlayerObject
@@ -23,7 +24,7 @@ object PostDraftScene {
     data class Opening(val snapshot: StoryComposerDraftSnapshot?, val adoptsPostDraft: Boolean)
 
     /** Le plafond de diapos d'une scène (miroir de `StorySlideDeck.MAX_SLIDES`). */
-    const val MAX_SLIDES: Int = 10
+    const val MAX_SLIDES: Int = MAX_POST_MEDIA
 
     fun opening(story: StoryComposerDraftSnapshot?, post: PostComposerDraftSnapshot?, slideId: (Int) -> String): Opening {
         if (post == null || !post.isWorthRestoring || story?.isAwaitingPublication == true) return Opening(story, adoptsPostDraft = false)

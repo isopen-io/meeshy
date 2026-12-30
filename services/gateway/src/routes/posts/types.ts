@@ -164,7 +164,7 @@ const StoryTextObjectSchema = z.object({
    * mention de texte à la première édition.
    *
    * `passthrough()` le laisserait déjà passer, mais NON BORNÉ : seul le
-   * garde-fou global de 256 KB l'arrêterait, et un champ que le serveur LIT
+   * garde-fou global de taille l'arrêterait, et un champ que le serveur LIT
    * mérite d'être validé comme les autres.
    */
   referenceUserId: z.string().regex(OBJECT_ID_REGEX).optional(),
@@ -213,11 +213,11 @@ export const StoryAudioObjectSchema = z.object({
   backgroundAudioVariants: z.array(z.unknown()).max(STORY_ARRAY_CAP).optional(),
 }).passthrough();
 
-/// Taille max sérialisée JSON acceptée pour `storyEffects` : 256 KB. Couvre
-/// largement le cas légitime (10 slides × 8 medias × thumbHash 100 chars +
-/// textes < 2KB) tout en empêchant qu'un attaquant farcisse un field inconnu
+/// Taille max sérialisée JSON acceptée pour `storyEffects` : 768 KB. Couvre
+/// largement le cas légitime (`CANVAS_SCENES_MAX` scènes d'un média et de
+/// quelques textes, #26893) tout en empêchant qu'un attaquant farcisse un field inconnu
 /// (allowed via passthrough) avec un blob géant.
-const STORY_EFFECTS_MAX_BYTES = 256 * 1024;
+export const STORY_EFFECTS_MAX_BYTES = 768 * 1024;
 
 export const StoryEffectsSchema = z.object({
   background: z.string().max(64).optional(),

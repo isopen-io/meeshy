@@ -20,6 +20,7 @@ import me.meeshy.sdk.media.MediaUploadItem
 import me.meeshy.sdk.mention.MentionSearch
 import me.meeshy.sdk.model.ApiPostComment
 import me.meeshy.sdk.model.CommentQuotedMedia
+import me.meeshy.sdk.model.MAX_POST_MEDIA
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.net.MeeshyConfig
 import me.meeshy.sdk.net.NetworkResult
@@ -107,10 +108,10 @@ class CommentQuotationFlowTest {
         job.cancel()
     }
 
-    @Test fun `le plafond du serveur refuse la onzieme piece`() = runTest {
+    @Test fun `le plafond du serveur refuse la piece de trop`() = runTest {
         val vm = viewModel()
-        repeat(10) { vm.attachMedia(MediaUploadItem(byteArrayOf(1), "p$it.jpg", "image/jpeg")) }
+        repeat(MAX_POST_MEDIA) { vm.attachMedia(MediaUploadItem(byteArrayOf(1), "p$it.jpg", "image/jpeg")) }
         vm.attachMedia(MediaUploadItem(byteArrayOf(1), "trop.jpg", "image/jpeg"))
-        assertThat(vm.state.value.attachments.pieces).hasSize(10)
+        assertThat(vm.state.value.attachments.pieces).hasSize(MAX_POST_MEDIA)
     }
 }

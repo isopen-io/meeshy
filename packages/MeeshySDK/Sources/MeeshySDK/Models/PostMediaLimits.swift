@@ -13,7 +13,7 @@ import Foundation
 /// > l'envoi n'en accepte est un contrôle qui ment — l'utilisateur en désigne
 /// > douze, le serveur en refuse le lot, et rien à l'écran ne l'avait dit.
 ///
-/// Le dépôt porte encore des `maxSelectionCount: 10` littéraux, écrits avant
-/// que cette constante existe ; ils disent la même chose par coïncidence, pas
-/// par construction. Les y ramener est un lot à part.
-public let MAX_POST_MEDIA = 10
+/// Une borne technique, celle d'un message, pas un plafond de produit (#26893) : on choisit autant de médias
+/// qu'on veut. Sélecteurs, panneau d'ajout, scènes et
+/// publications lisent tous cette constante.
+public nonisolated let MAX_POST_MEDIA = 199

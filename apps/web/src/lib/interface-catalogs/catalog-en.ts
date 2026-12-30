@@ -739,7 +739,7 @@ const en = {
   'story.studio.refusal.login': 'Log in',
   'story.studio.refusal.door.visual': 'Choose an image or a video.',
   'story.studio.refusal.door.sound': 'Choose an audio file.',
-  'story.studio.refusal.media-max': 'This publication already carries ten media — the gateway’s ceiling.',
+  'story.studio.refusal.media-max': 'This publication can’t take more media.',
   'story.studio.refusal.import-max': '{count} media not imported: a publication carries ten at most.',
   'story.studio.refusal.text-max': 'A scene carries at most {count} texts.',
   'story.studio.refusal.text-length': 'A text stops at {count} characters.',

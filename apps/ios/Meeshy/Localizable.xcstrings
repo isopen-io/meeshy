@@ -117571,43 +117571,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "بحد أقصى عشرة عناصر وسائط لكل منشور — لم تتم إضافة هذا العنصر"
+            "value": "لا يتسع هذا المنشور لمزيد من الوسائط — لم تتم إضافة هذا العنصر"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Höchstens zehn Medien pro Beitrag – dieses wurde nicht hinzugefügt"
+            "value": "Dieser Beitrag nimmt keine weiteren Medien auf – dieses wurde nicht hinzugefügt"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Up to ten media per post — this one wasn’t added"
+            "value": "This post can’t take more media — this one wasn’t added"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Máximo diez elementos multimedia por publicación: este no se añadió"
+            "value": "Esta publicación ya no admite más medios: este no se añadió"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dix médias au maximum par post — celui-ci n'a pas été ajouté"
+            "value": "Ce post ne prend plus de médias — celui-ci n'a pas été ajouté"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Massimo dieci contenuti multimediali per post: questo non è stato aggiunto"
+            "value": "Questo post non accetta altri contenuti: questo non è stato aggiunto"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "No máximo dez mídias por post — esta não foi adicionada"
+            "value": "Este post não aceita mais mídias — esta não foi adicionada"
           }
         }
       }
@@ -125927,43 +125927,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "عشرة مشاهد كحد أقصى — احذف واحدًا لإنشاء آخر"
+            "value": "لا يتسع هذا المنشور لمزيد من المشاهد — احذف واحدًا لإنشاء آخر"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Höchstens zehn Szenen — lösche eine, um eine neue zu erstellen"
+            "value": "Dieser Beitrag nimmt keine weiteren Szenen auf — lösche eine, um eine neue zu erstellen"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ten scenes at most — delete one to create another"
+            "value": "This post can’t take more scenes — delete one to create another"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diez escenas como máximo — elimina una para crear otra"
+            "value": "Esta publicación ya no admite más escenas — elimina una para crear otra"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dix scènes au maximum — supprimez-en une pour en créer une autre"
+            "value": "Cette publication ne prend plus de scènes — supprimez-en une pour en créer une autre"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Al massimo dieci scene — eliminane una per crearne un'altra"
+            "value": "Questa pubblicazione non accetta altre scene — eliminane una per crearne un'altra"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "No máximo dez cenas — exclua uma para criar outra"
+            "value": "Esta publicação não aceita mais cenas — exclua uma para criar outra"
           }
         }
       }
@@ -357122,43 +357122,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "يحمل المنشور 10 وسائط على الأكثر."
+            "value": "وسائط كثيرة جدًا لمنشور واحد."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ein Beitrag umfasst höchstens 10 Medien."
+            "value": "Zu viele Medien für einen Beitrag."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A post carries at most 10 media."
+            "value": "Too many media for one post."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Una publicación lleva como máximo 10 medios."
+            "value": "Demasiados medios para una publicación."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Une publication porte au plus 10 médias."
+            "value": "Trop de médias pour une publication."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un post porta al massimo 10 contenuti multimediali."
+            "value": "Troppi contenuti per una pubblicazione."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uma publicação leva no máximo 10 mídias."
+            "value": "Mídias demais para uma publicação."
           }
         }
       }

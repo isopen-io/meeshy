@@ -78,7 +78,7 @@ const fr = {
   'sendSheet.blocked.ok': 'Compris',
   'sendSheet.withheld.singlePhoto': 'Une photo seule ne fait pas un réel.',
   'sendSheet.withheld.notAReel': 'Ce contenu ne fait pas un réel.',
-  'sendSheet.withheld.tooMany': 'Une publication porte au plus 10 médias.',
+  'sendSheet.withheld.tooMany': 'Trop de médias pour une publication.',
   'sendSheet.withheld.flame': 'Une flamme ne se publie pas, ne s’enregistre pas et ne se copie pas.',
   'sendSheet.withheld.blurred': 'Un contenu flouté se transfère, flou compris, et rien d’autre ne sort.',
   'sendSheet.withheld.encrypted': 'Un message chiffré ne se publie pas.',

@@ -846,7 +846,7 @@
     <string name="share_withheld_flame">Una llama no se publica, no se guarda, no se copia.</string>
     <string name="share_withheld_not_a_reel">Este contenido no forma un reel.</string>
     <string name="share_withheld_single_photo">Una sola foto no forma un reel.</string>
-    <string name="share_withheld_too_many">Una publicación lleva como máximo 10 medios.</string>
+    <string name="share_withheld_too_many">Demasiados medios para una publicación.</string>
     <string name="share_zone_content">Lo que se envía</string>
     <string name="starred_back">Atrás</string>
     <string name="starred_empty_title">No hay mensajes favoritos</string>

@@ -20,9 +20,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.core.kernel.kept.KernelKeptOrigin
 import me.meeshy.core.kernel.vault.KernelPickEvent
 import me.meeshy.feature.kernel.R
+import me.meeshy.sdk.model.MAX_POST_MEDIA
 
 /** Ce qu'un envoi emporte du Kernel au plus, comme la sélection de médias du panneau d'iOS. */
-internal const val KERNEL_PICK_CAP = 10
+internal const val KERNEL_PICK_CAP = MAX_POST_MEDIA
 
 /**
  * My Kernel dans l'onglet du panneau d'ajout (#24444), miroir de `MyKernelPage` d'iOS : le même coffre que [KernelScreen],

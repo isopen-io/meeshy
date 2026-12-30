@@ -69,7 +69,7 @@ const es = {
   'sendSheet.blocked.ok': 'Entendido',
   'sendSheet.withheld.singlePhoto': 'Una sola foto no hace un reel.',
   'sendSheet.withheld.notAReel': 'Este contenido no hace un reel.',
-  'sendSheet.withheld.tooMany': 'Una publicación lleva como máximo 10 medios.',
+  'sendSheet.withheld.tooMany': 'Demasiados medios para una publicación.',
   'sendSheet.withheld.flame': 'Una llama no se publica, no se guarda y no se copia.',
   'sendSheet.withheld.blurred': 'Un contenido difuminado se reenvía, con su difuminado, y nada más sale.',
   'sendSheet.withheld.encrypted': 'Un mensaje cifrado no se publica.',

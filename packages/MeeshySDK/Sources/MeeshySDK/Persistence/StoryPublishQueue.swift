@@ -25,7 +25,9 @@ public actor StoryPublishQueue {
     /// user with an explicit "retry" or "delete draft" action.
     public nonisolated let publishFailed = SendablePassthrough<StoryPublishFailure>()
 
-    private static let maxQueueSize = 50
+    /// Une story part en un envoi par scène (#26893) : la file en tient une entière, sans quoi ses premières scènes
+    /// passeraient aux échecs.
+    static let maxQueueSize = MAX_POST_MEDIA + 50
     /// Budget seul : aucune porte temporelle entre deux passes, déclenchées par
     /// `observeConnection`, `setPublishHandler` et `retryFailedItem`.
     private static let retryPolicy = RetryPolicy.storyPublish
