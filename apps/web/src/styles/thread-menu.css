@@ -46,6 +46,30 @@
   animation: messageMenuBackdropIn 260ms ease-out;
 }
 
+/* LA SORTIE (#18324) — la copie muette que `playMenuExit` pose à la fermeture : le voile, le rail et la liste fondent
+   ensemble, sans rejouer leur entrée ; `inert`, elle ne prend pas le toucher qui suit. */
+.message-menu-leaving {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background-color: var(--longpress-veil-tint);
+  backdrop-filter: var(--longpress-veil-backdrop);
+  pointer-events: none;
+  animation: messageMenuBackdropOut var(--menu-exit-ms) ease-out forwards;
+}
+
+.message-menu-leaving .message-menu-rail,
+.message-menu-leaving .message-menu-rail-tile,
+.message-menu-leaving .message-menu-list {
+  animation: none;
+}
+
+@keyframes messageMenuBackdropOut {
+  to {
+    opacity: 0;
+  }
+}
+
 @keyframes messageMenuBackdropIn {
   from {
     opacity: 0;

@@ -1,5 +1,7 @@
+import { LAYER_MOTION_MS } from './layer-presence';
 import { PREVIEW_FADE_MS, PREVIEW_LIFT_MS } from './message-menu-metrics';
 import type { PreviewEdge } from './popover';
+import { prefersReducedMotion } from './reduced-motion';
 
 /**
  * L'APERÇU SE SOULÈVE DEPUIS SA RANGÉE, ET Y RETOURNE (#11206) — un FLIP :
@@ -143,4 +145,28 @@ export function playReturn(
       arrive();
     },
   };
+}
+
+/** Ce que la copie qui s'efface ne porte pas : l'aperçu, qui rejoint sa rangée, et la zone de tirage. */
+const LEAVING_DROPPED = '[data-message-menu-preview-host], [data-message-menu-piece-host], [data-message-menu-drag-surface]';
+
+const stripMarkers = (node: Element): void =>
+  [...node.attributes].filter(({ name }) => name === 'id' || name === 'role' || name === 'tabindex' || /^(data|aria)-/.test(name)).forEach(({ name }) => node.removeAttribute(name));
+
+/**
+ * LE VOILE, LE RAIL ET LA LISTE S'EFFACENT (#18324) — le menu, lui, se ferme tout de suite : ce qui l'a refermé peut
+ * ouvrir la couche suivante, et le geste d'après atteint le fil. Une COPIE muette et inerte joue le fondu de sortie
+ * (`.message-menu-leaving`, `thread-menu.css`). Sous « Réduire les animations », aucune copie : le retrait est immédiat.
+ */
+export function playMenuExit(menu: HTMLElement | null | undefined): void {
+  if (menu === null || menu === undefined || !menu.isConnected || prefersReducedMotion()) return;
+  const copy = menu.cloneNode(true) as HTMLElement;
+  copy.querySelectorAll(LEAVING_DROPPED).forEach((node) => node.remove());
+  [copy, ...copy.querySelectorAll('*')].forEach(stripMarkers);
+  copy.classList.replace('message-menu-backdrop', 'message-menu-leaving');
+  copy.setAttribute('aria-hidden', 'true');
+  copy.setAttribute('inert', '');
+  copy.style.setProperty('--menu-exit-ms', `${LAYER_MOTION_MS}ms`);
+  document.body.append(copy);
+  setTimeout(() => copy.remove(), LAYER_MOTION_MS);
 }

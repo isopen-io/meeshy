@@ -8,7 +8,7 @@ import { translateMessagePieces } from '@/lib/i18n-message-pieces-catalog';
 import { projectMessagePreview } from '@/lib/view/message-preview';
 import { armPreviewPlayback, previewTabTarget, type PreviewPlayback } from '@/lib/view/message-preview-playback';
 import { bubbleSpanOfRow, previewSurfaceOf, readingModeOfRow } from '@/lib/view/message-preview-surface';
-import { liftMotion, liftOffset, playLift, playReturn, type ReturnFlight } from '@/lib/view/message-menu-lift';
+import { liftMotion, liftOffset, playLift, playMenuExit, playReturn, type ReturnFlight } from '@/lib/view/message-menu-lift';
 import { veilRow } from '@/lib/view/row-veil';
 import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 import { piecePreviewBox, type PieceActionId, type PieceMenuItem } from '@/lib/view/message-piece';
@@ -353,7 +353,9 @@ export function MessageMenu({
   };
   const latest = useRef({ onClose, returnPreview });
   latest.current = { onClose, returnPreview };
+  const backdropRef = useRef<HTMLDivElement | null>(null);
   const [close] = useState(() => () => {
+    playMenuExit(backdropRef.current);
     if (returning.current === null) returning.current = latest.current.returnPreview();
     latest.current.onClose();
   });
@@ -697,7 +699,7 @@ export function MessageMenu({
   };
 
   return createPortal(
-    <div className="message-menu-backdrop" style={skin}>
+    <div ref={backdropRef} className="message-menu-backdrop" style={skin}>
       <div
         ref={roving.menuRef}
         role="menu"
