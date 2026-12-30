@@ -59,7 +59,7 @@ import { retractedNotificationOf, type RetractedNotification } from './retracted
 import { retractNotificationRows } from './retractNotificationRows';
 import { BadgeSyncDebouncer, sendBadgeSyncToIos } from './readElsewhereSync';
 import { accountDeviceLane, BULK_DEVICE_LANE, DeviceWorkQueue } from './deviceWorkLanes';
-import { PendingOriginalPushes, conversationBannersToRevoke, markPushDelivered } from './pendingOriginalPushes';
+import { PendingOriginalPushes, conversationBannersToRevoke, markPushDelivered, type CapturedOriginalPushes } from './pendingOriginalPushes';
 import { sendNotificationRevocationPushes } from './notificationRevocationPush';
 import { actorSubjectReplacementPushField, pushReachedADevice, reproducedPushData, staleBannerOf } from './reproducedNotificationPush';
 import { reproducedPushAudience } from './reproducedPushAudience';
@@ -168,6 +168,8 @@ type ReproducedNotificationPush = {
   readonly title: string;
   readonly subtitle?: string;
   readonly stale: RetractedNotification;
+  /** Envois d'origine capturés dès la construction de `stale`, avant toute attente (#14274). */
+  readonly pending: CapturedOriginalPushes;
 };
 
 export class NotificationService {
@@ -2793,10 +2795,11 @@ export class NotificationService {
 
     try {
       const readAt = new Date().toISOString();
-      // Envois en vol capturés avant la lecture en base (#14274, cf. helper).
-      const banners = contextKey === 'conversationId'
+      // Envois en vol capturés avant la lecture en base (#14274, cf. helper) :
+      // la capture voyage jusqu'à la révocation, au-delà de la mise à jour.
+      const { banners, pending: bannerPending } = contextKey === 'conversationId'
         ? await conversationBannersToRevoke(this.prisma, this.pendingOriginalPushes, userId, contextValue)
-        : [];
+        : { banners: [] as RetractedNotification[], pending: new Map<string, Promise<boolean>>() };
       const result = await (this.prisma as unknown as {
         $runCommandRaw: (cmd: Record<string, unknown>) => Promise<{ nModified?: number }>;
       }).$runCommandRaw({
@@ -2821,7 +2824,7 @@ export class NotificationService {
         this.announceReadBulk(userId, { kind: 'context', contextKey, contextValue });
         // Rafraîchir les compteurs côté client (cloche + badge) en temps réel.
         this.emitCountsUpdate(userId).catch(() => {});
-        if (banners.length > 0) this.revokeDeliveredPushes(banners, accountDeviceLane(userId));
+        if (banners.length > 0) this.revokeDeliveredPushes(banners, accountDeviceLane(userId), bannerPending);
       }
 
       return count;
@@ -3042,6 +3045,9 @@ export class NotificationService {
 
   /** Supprime une notification. `userId` EXIGÉ et porté par la relecture (#6166). */
   async deleteNotification(notificationId: string, userId: string): Promise<boolean> {
+    // Capture avant la relecture : l'envoi d'origine peut se solder pendant
+    // la relecture ou la suppression, l'entrée serait alors effacée (#14274).
+    const pending = this.pendingOriginalPushes.captureById(notificationId);
     try {
       // Fetch userId before deletion so we can emit counts update after
       const existing = await this.prisma.notification.findUnique({
@@ -3075,7 +3081,7 @@ export class NotificationService {
             context: existing.context,
             delivery: existing.delivery,
           }),
-        ]);
+        ], BULK_DEVICE_LANE, pending);
       }
 
       return true;
@@ -3106,6 +3112,9 @@ export class NotificationService {
    * lignes retirées.
    */
   async announceNotificationsRetracted(retracted: readonly RetractedNotification[]): Promise<void> {
+    // Capture AVANT la boucle d'émission : un envoi d'origine soldé pendant
+    // la boucle sortirait du registre avant l'enfilement (#14274).
+    const pending = this.pendingOriginalPushes.capture(retracted);
     const affectedUserIds = new Set<string>();
 
     for (const { id, userId } of retracted) {
@@ -3118,7 +3127,7 @@ export class NotificationService {
       });
     }
 
-    this.revokeDeliveredPushes(retracted);
+    this.revokeDeliveredPushes(retracted, BULK_DEVICE_LANE, pending);
 
     await settleWithConcurrency([...affectedUserIds], NOTIFICATION_FANOUT_CONCURRENCY, (userId) => this.emitCountsUpdate(userId));
   }
@@ -3165,6 +3174,7 @@ export class NotificationService {
 
     const affectedUserIds = new Set<string>();
     const revoked: RetractedNotification[] = [];
+    const revokedPending = new Map<string, Promise<boolean>>();
     const replacements: ReproducedNotificationPush[] = [];
 
     for (const { id, userId } of reproduced) {
@@ -3181,8 +3191,13 @@ export class NotificationService {
       // la remplacera, la révocation part. Ligne présente : le remplacement
       // l'annule lui-même, la révocation n'en est que le repli.
       const stale = staleBannerOf(id, userId, row);
+      // Capture dès la lecture de `stale`, avant l'émission, l'audience et
+      // l'envoi de remplacement : un envoi d'origine soldé pendant ces
+      // attentes sortirait du registre (#14274).
+      const stalePending = this.pendingOriginalPushes.capture([stale]);
       if (!row) {
         revoked.push(stale);
+        for (const [pendingId, promise] of stalePending) revokedPending.set(pendingId, promise);
         continue;
       }
 
@@ -3215,11 +3230,14 @@ export class NotificationService {
       );
 
       const audience = await reproducedPushAudience(row, this.mutedConversationOf(userId, row.type as NotificationType));
-      if (audience === 'replace') replacements.push({ row, title, subtitle: socketPayload.subtitle, stale });
-      if (audience === 'revoke') revoked.push(stale);
+      if (audience === 'replace') replacements.push({ row, title, subtitle: socketPayload.subtitle, stale, pending: stalePending });
+      if (audience === 'revoke') {
+        revoked.push(stale);
+        for (const [pendingId, promise] of stalePending) revokedPending.set(pendingId, promise);
+      }
     }
 
-    this.revokeDeliveredPushes(revoked);
+    this.revokeDeliveredPushes(revoked, BULK_DEVICE_LANE, revokedPending);
     this.deviceWork.schedule(() => this.pushReproducedNotifications(replacements));
 
     await settleWithConcurrency([...affectedUserIds], NOTIFICATION_FANOUT_CONCURRENCY, (userId) => this.emitCountsUpdate(userId));
@@ -3259,7 +3277,14 @@ export class NotificationService {
           });
           return false;
         });
-        if (!handled) await sendNotificationRevocationPushes({ pushService: this.pushService, revoked: [replacement.stale] });
+        if (!handled) {
+          // Repli par le même rendez-vous que les révocations (#14274) :
+          // attendre l'envoi d'origine capturé à l'annonce, sinon la
+          // révocation part avant la bannière, ou ne part pas si `stale`
+          // a lu `pushSent: false`.
+          const resolved = await this.pendingOriginalPushes.resolveRevoked([replacement.stale], replacement.pending);
+          await sendNotificationRevocationPushes({ pushService: this.pushService, revoked: resolved });
+        }
       });
     }
   }
@@ -3337,10 +3362,18 @@ export class NotificationService {
    * La moitié « appareil » d'une annonce de retrait : le socket n'atteint qu'un
    * appareil déjà là, le push de contrôle `notification_revoked` retire la
    * bannière de ceux qui ne le sont pas (`notificationRevocationPush`). Le
-   * module ne rejette jamais. Capture à l'enfilement, pas dans l'étape (#14274).
+   * module ne rejette jamais. L'appelant capture les envois d'origine AVANT
+   * sa première attente (relecture, suppression, boucle d'émission, mise à
+   * jour) et passe la capture ici : l'entrée du registre est effacée au
+   * règlement, une capture à l'enfilement raterait un envoi soldé entre-temps.
+   * Sans capture fournie, capture immédiate — repli pour un appelant sans
+   * attente intermédiaire.
    */
-  private revokeDeliveredPushes(revoked: readonly RetractedNotification[], lane = BULK_DEVICE_LANE): void {
-    const pending = this.pendingOriginalPushes.capture(revoked);
+  private revokeDeliveredPushes(
+    revoked: readonly RetractedNotification[],
+    lane = BULK_DEVICE_LANE,
+    pending: CapturedOriginalPushes = this.pendingOriginalPushes.capture(revoked),
+  ): void {
     this.deviceWork.schedule(async () => {
       const resolved = await this.pendingOriginalPushes.resolveRevoked(revoked, pending);
       await sendNotificationRevocationPushes({ pushService: this.pushService, revoked: resolved, bannerLedger: this.prisma });

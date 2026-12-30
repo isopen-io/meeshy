@@ -487,4 +487,114 @@ describe('NotificationService — la révocation ne précède jamais la bannièr
 
     expect(sendToUser).not.toHaveBeenCalled();
   });
+
+  it('témoin — la porte se résout pendant la suppression : la capture, prise avant la relecture, garde l’issue', async () => {
+    const gate = gateOriginalPush();
+    await expect(createFresh()).resolves.not.toBeNull();
+    expect(originalCalls()).toHaveLength(1);
+
+    prisma.notification.findUnique.mockResolvedValue({
+      userId: RECIPIENT_ID,
+      type: 'new_message',
+      context: { conversationId: CONVERSATION_ID },
+      delivery: { pushSent: false },
+    });
+    prisma.notification.delete.mockImplementation(async () => {
+      // L’envoi se solde (et l’entrée est effacée) avant la révocation.
+      gate.resolve(DELIVERED);
+      await tick(5);
+      return {};
+    });
+
+    await expect(service.deleteNotification(NOTIF_ID, RECIPIENT_ID)).resolves.toBe(true);
+    await service.flushPendingRevocations();
+
+    expect(callTypes()).toEqual(['new_message', 'notification_revoked']);
+    expect(revocationCalls()[0]?.payload.data.notificationIds).toBe(NOTIF_ID);
+  });
+
+  it('témoin — la porte se résout pendant la boucle d’émission : la capture, prise avant la boucle, garde l’issue', async () => {
+    const gate = gateOriginalPush();
+    await expect(createFresh()).resolves.not.toBeNull();
+
+    mockIO.emit.mockImplementation(async () => {
+      gate.resolve(DELIVERED);
+      await tick(5);
+    });
+
+    await expect(announceWithPushSent(false)).resolves.toBeUndefined();
+    await service.flushPendingRevocations();
+
+    expect(callTypes()).toEqual(['new_message', 'notification_revoked']);
+    expect(revocationCalls()[0]?.payload.data.notificationIds).toBe(NOTIF_ID);
+  });
+
+  it('témoin — la porte se résout pendant la mise à jour de lecture : la capture, prise avant la lecture en base, garde l’issue', async () => {
+    const gate = gateOriginalPush();
+    prisma.$runCommandRaw.mockImplementation(async (command: Record<string, unknown>) => {
+      if (command.find === 'Notification') return { cursor: { firstBatch: [] } };
+      const updates = command.updates as Array<{ u?: { $set?: { isRead?: boolean } } }> | undefined;
+      if (command.update === 'Notification' && updates?.[0]?.u?.$set?.isRead === true) {
+        gate.resolve(DELIVERED);
+        await tick(5);
+        return { nModified: 1 };
+      }
+      return {};
+    });
+
+    await expect(createFresh()).resolves.not.toBeNull();
+    expect(originalCalls()).toHaveLength(1);
+
+    await expect(service.markConversationNotificationsAsRead(RECIPIENT_ID, CONVERSATION_ID)).resolves.toBe(1);
+    await service.flushPendingRevocations();
+
+    expect(callTypes()).toEqual(['new_message', 'notification_revoked']);
+    expect(revocationCalls()[0]?.payload.data.notificationIds).toBe(NOTIF_ID);
+  });
+
+  it('repli de reproduction : un remplacement sans appareil attend l’envoi d’origine avant la révocation', async () => {
+    const gate = deferred<unknown>();
+    let originalSeen = false;
+    sendToUser.mockImplementation(async (options: PushCall) => {
+      if (options.payload.data.type === 'notification_revoked') return [];
+      if (!originalSeen) {
+        originalSeen = true;
+        return gate.promise;
+      }
+      return []; // Le remplacement n’atteint aucun appareil.
+    });
+
+    await expect(createFresh()).resolves.not.toBeNull();
+    expect(originalCalls()).toHaveLength(1);
+
+    prisma.notification.findUnique.mockResolvedValue({
+      id: NOTIF_ID,
+      userId: RECIPIENT_ID,
+      type: 'new_message',
+      priority: 'normal',
+      title: null,
+      subtitle: null,
+      content: 'Hello, version corrigée',
+      context: { conversationId: CONVERSATION_ID, messageId: MESSAGE_ID },
+      metadata: {},
+      isRead: false,
+      readAt: null,
+      createdAt: new Date(),
+      expiresAt: null,
+      delivery: { emailSent: false, pushSent: true },
+      actor: null,
+    });
+
+    await service.announceNotificationsReproduced([{ id: NOTIF_ID, userId: RECIPIENT_ID }]);
+    await waitUntil(() => pushCalls().length === 2, 'remplacement parti');
+    await tick();
+
+    expect(revocationCalls()).toHaveLength(0);
+
+    gate.resolve(DELIVERED);
+    await service.flushPendingRevocations();
+
+    expect(callTypes()).toEqual(['new_message', 'new_message', 'notification_revoked']);
+    expect(revocationCalls()[0]?.payload.data.notificationIds).toBe(NOTIF_ID);
+  });
 });
