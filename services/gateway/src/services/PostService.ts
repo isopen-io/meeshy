@@ -1790,6 +1790,7 @@ export class PostService {
       captionTranslations?: Prisma.InputJsonValue;
       language?: string;
       transcription?: Prisma.InputJsonValue;
+      audioKind?: string;
       uploaderId?: string;
     };
 
@@ -1839,6 +1840,7 @@ export class PostService {
           captionTranslations?: Prisma.JsonValue | null;
           language?: string | null;
           transcription?: Prisma.JsonValue | null;
+          audioKind?: string | null;
         }>;
 
         for (const [idx, m] of originalMedia.entries()) {
@@ -1871,6 +1873,7 @@ export class PostService {
             captionTranslations: (m.captionTranslations ?? undefined) as Prisma.InputJsonValue | undefined,
             language: m.language ?? undefined,
             transcription: (m.transcription ?? undefined) as Prisma.InputJsonValue | undefined,
+            audioKind: m.audioKind ?? undefined,
             // Le reposteur possède la copie : c'est LUI qui vient d'en écrire
             // les octets. Le schéma ne tolère `uploaderId` nul que pour les
             // lignes antérieures au champ, le temps du rattrapage.

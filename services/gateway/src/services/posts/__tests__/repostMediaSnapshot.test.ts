@@ -168,6 +168,15 @@ describe('repostPost — la ligne média copiée dit-elle la vérité sur ses oc
     expect(row?.transcription).toEqual({ text: 'On rentre demain', language: 'fr', durationMs: 12_500 });
   });
 
+  it('emporte la nature du son — un vocal republié reste un vocal, et rien ne s’invente (#21810)', async () => {
+    const voice = await snapshotRow(makeStory({ media: [makeSourceMedia({ mimeType: 'audio/mp4', audioKind: 'voice' })] }));
+    expect(voice?.audioKind).toBe('voice');
+
+    prisma.post.create.mockClear();
+    const undeclared = await snapshotRow(makeStory({ media: [makeSourceMedia({ mimeType: 'audio/mp4', audioKind: null })] }));
+    expect(undeclared?.audioKind).toBeUndefined();
+  });
+
   it('attribue la copie au reposteur — toute création nouvelle pose son uploadeur', async () => {
     const row = await snapshotRow(makeStory());
 
