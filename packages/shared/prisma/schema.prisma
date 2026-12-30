@@ -2823,8 +2823,10 @@ model CommunityMember {
   @@index([communityId, isActive, joinedAt])
   // Lectures par personne : « mes communautés », accès d'un post COMMUNITY, purge, export (#14227)
   @@index([userId, isActive])
-  // Une personne dans une communauté : contrôle d'accès, invitation, adhésion (#14227)
-  @@index([communityId, userId])
+  /// UNE ligne par personne et par communauté (#16696). L'index se pose par la migration
+  /// `2026-12-30-community-member-unique-pair.mongodb.js`, jamais par `db push` : tant qu'elle n'est pas jouée, seul
+  /// l'identifiant dérivé de `community-member-entry.ts` ferme la course. Ne pas lire par la clé composée avant.
+  @@unique([communityId, userId])
 }
 
 /// Demande d'entrée dans une communauté qui valide chaque entrée (#19429).
