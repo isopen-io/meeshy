@@ -4,7 +4,7 @@ import type { ApiResult } from '@/lib/api/http';
 import type { SentMessageAck } from '@/lib/api/messages';
 import { fakeIndexedDb } from '@/lib/share-incoming/idb-double';
 
-import { createSendQueue, idbSendQueueStorage, memorySendQueueStorage } from './send-queue';
+import { createSendQueue, idbSendQueueStorage, memorySendQueueStorage, SEND_QUEUE_DB_NAME } from './send-queue';
 import { planSend, type SendPayload, type SendTarget } from './send-sheet-plan';
 import type { SendSheetPorts } from './send-sheet-run';
 
@@ -111,7 +111,8 @@ describe('la file d’envoi', () => {
   test('un stockage qui échoue n’empêche pas l’envoi', async () => {
     const net = { online: true };
     const log: string[] = [];
-    const broken = { load: async () => Promise.reject(new Error('privé')), save: async () => Promise.reject(new Error('privé')) };
+    const refuse = async () => Promise.reject(new Error('privé'));
+    const broken = { load: refuse, add: refuse, update: refuse, remove: refuse };
     const queue = createSendQueue({ activeViewer: () => 'me', storage: broken, portsFor: async () => fakePorts(net, log) });
     await queue.resume();
     queue.submit(jobOf(text('Salut'), [conversation('c1')]), fakePorts(net, log));
@@ -226,5 +227,66 @@ describe('un envoi appartient au compte qui l’a fait', () => {
     await settle();
     expect(log).toEqual([]);
     expect(storage.current()).toEqual([]);
+  });
+});
+
+describe('plusieurs onglets partagent la file de l’appareil (#8682)', () => {
+  const twoTabs = () => {
+    const idb = fakeIndexedDb();
+    const net = { online: false };
+    const log: string[] = [];
+    const tab = () => {
+      const ports = fakePorts(net, log);
+      return { ports, queue: createSendQueue({ activeViewer: () => 'me', storage: idbSendQueueStorage(idb.factory), portsFor: async () => ports }) };
+    };
+    return { net, log, first: tab(), second: tab(), onDevice: async () => (await idbSendQueueStorage(idb.factory).load()).map((row) => row.payload) };
+  };
+  const calm = async () => {
+    for (let i = 0; i < 10; i += 1) await settle();
+  };
+
+  test('un envoi fait dans un onglet n’efface pas celui de l’autre', async () => {
+    const { first, second, onDevice } = twoTabs();
+    await Promise.all([first.queue.resume(), second.queue.resume()]);
+    first.queue.submit(jobOf(text('du premier'), [conversation('c1')]), first.ports);
+    second.queue.submit(jobOf(text('du second'), [conversation('c2')]), second.ports);
+    await calm();
+    expect(await onDevice()).toEqual(expect.arrayContaining([text('du premier'), text('du second')]));
+  });
+
+  test('déconnecté dans un onglet, le compte n’est ressuscité ni sur l’appareil ni au réseau par l’onglet resté ouvert', async () => {
+    const { net, log, first, second, onDevice } = twoTabs();
+    first.queue.submit(jobOf(text('secret'), [conversation('c1')]), first.ports);
+    await calm();
+    await second.queue.forget('me');
+    await first.queue.flush();
+    await calm();
+    expect(await onDevice()).toEqual([]);
+    net.online = true;
+    await first.queue.flush();
+    expect(log).toEqual([]);
+    expect(first.queue.jobs()).toEqual([]);
+  });
+
+  test('un envoi parti d’un onglet ne repart pas de l’autre', async () => {
+    const { net, log, first, second } = twoTabs();
+    first.queue.submit(jobOf(text('une fois'), [conversation('c1')]), first.ports);
+    await calm();
+    await second.queue.resume();
+    net.online = true;
+    await second.queue.flush();
+    await calm();
+    await first.queue.flush();
+    expect(log).toHaveLength(1);
+  });
+
+  test('la liste écrite par une version antérieure se reprend, une seule fois', async () => {
+    const idb = fakeIndexedDb();
+    idb.put(SEND_QUEUE_DB_NAME, 'jobs', 'all', [{ ...jobOf(text('ancien'), [conversation('c1')]), id: 'j1', createdAt: 1 }]);
+    const storage = idbSendQueueStorage(idb.factory);
+    expect((await storage.load()).map((row) => row.id)).toEqual(['j1']);
+    await storage.remove(['j1']);
+    expect(await storage.load()).toEqual([]);
+    expect([...idb.rowsOf(SEND_QUEUE_DB_NAME, 'jobs').keys()]).toEqual([]);
   });
 });

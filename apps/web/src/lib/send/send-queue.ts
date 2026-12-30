@@ -1,6 +1,6 @@
 import { whileHeld } from '@/lib/api/identity-bound';
 
-import { idbDeviceRecords } from './device-records';
+import { idbDeviceRows } from './device-records';
 import type { SendPayload, SendPlanEntry } from './send-sheet-plan';
 import { createSendRun, pendingKeysOf, type SendRun, type SendRunSnapshot, type SendSheetPorts } from './send-sheet-run';
 
@@ -19,6 +19,11 @@ import { createSendRun, pendingKeysOf, type SendRun, type SendRunSnapshot, type 
  *
  * Un envoi dont chaque cible est partie ou a été refusée pour de bon quitte le
  * stockage ; il reste en mémoire le temps que la feuille et le toast le lisent.
+ * **Une ligne par envoi** (#8682) : deux onglets partagent la file de
+ * l'appareil, et chacun n'écrit que les siens. Avant de jouer, l'appareil est
+ * relu : un envoi qu'un autre onglet a mené à bout, ou effacé avec son compte,
+ * quitte aussi cette mémoire.
+ *
  * Le stockage est un PORT : IndexedDB en vrai (`idbSendQueueStorage`), la
  * mémoire si l'appareil le refuse (fenêtre privée) — jamais une erreur.
  */
@@ -38,7 +43,10 @@ export type StoredSendJob = {
 
 export type SendQueueStorage = {
   readonly load: () => Promise<readonly StoredSendJob[]>;
-  readonly save: (jobs: readonly StoredSendJob[]) => Promise<void>;
+  readonly add: (job: StoredSendJob) => Promise<void>;
+  /** N'écrit que si l'envoi est ENCORE rangé : un autre onglet a pu l'effacer. */
+  readonly update: (job: StoredSendJob) => Promise<void>;
+  readonly remove: (ids: readonly string[]) => Promise<void>;
 };
 
 export type QueuedSend = {
@@ -69,8 +77,14 @@ export function memorySendQueueStorage(initial: readonly StoredSendJob[] = []): 
   let rows = initial;
   return {
     load: async () => rows,
-    save: async (jobs) => {
-      rows = jobs;
+    add: async (job) => {
+      rows = [...rows.filter((row) => row.id !== job.id), job];
+    },
+    update: async (job) => {
+      rows = rows.map((row) => (row.id === job.id ? job : row));
+    },
+    remove: async (ids) => {
+      rows = rows.filter((row) => !ids.includes(row.id));
     },
     current: () => rows,
   };
@@ -114,36 +128,56 @@ export function createSendQueue(params: {
   const schedule = params.schedule ?? defaultSchedule;
   const stored = new Map<string, StoredSendJob>();
   const live = new Map<string, LiveSend>();
+  /** Les envois vus sur l'appareil, et ceux que cet onglet en a retirés. */
+  const onDevice = new Set<string>();
+  const removed = new Set<string>();
   const listeners = new Set<() => void>();
   let chain: Promise<void> = Promise.resolve();
   let writing: Promise<void> = Promise.resolve();
-  let loaded: Promise<void> | null = null;
   let attempt = 0;
   let retryArmed = false;
 
   const notify = (): void => listeners.forEach((listener) => listener());
 
-  /* Les écritures s'enchaînent, et attendent la PREMIÈRE lecture : un envoi fait avant elle n'efface jamais ceux de l'appareil. */
-  const persist = (): void => {
-    writing = writing
-      .then(() => loadOnce())
-      .then(
-        () => params.storage.save([...stored.values()].sort((a, b) => a.createdAt - b.createdAt)).catch(() => undefined),
-        () => undefined,
-      );
+  /* Les écritures s'enchaînent ; un stockage qui refuse n'arrête jamais l'envoi. */
+  const write = (work: () => Promise<void>): Promise<void> => (writing = writing.then(work).catch(() => undefined));
+
+  const add = (job: StoredSendJob): void => {
+    stored.set(job.id, job);
+    void write(() => params.storage.add(job).then(() => void onDevice.add(job.id)));
   };
 
-  /* Un envoi écrit sans compte (avant #10948 bis) ne se joue sous aucun : il quitte l'appareil. */
-  function loadOnce(): Promise<void> {
-    loaded ??= params.storage
-      .load()
-      .catch(() => [] as readonly StoredSendJob[])
-      .then((rows) => {
-        rows.filter((row) => hasOwner(row) && !stored.has(row.id)).forEach((row) => stored.set(row.id, row));
-        if (rows.some((row) => !hasOwner(row))) persist();
+  const remove = (ids: readonly string[]): Promise<void> => {
+    ids.forEach((id) => {
+      stored.delete(id);
+      removed.add(id);
+    });
+    return ids.length === 0 ? writing : write(() => params.storage.remove(ids));
+  };
+
+  /* L'appareil fait foi. Un envoi écrit sans compte (avant #10948 bis) ne se joue sous aucun : il le quitte. */
+  const reconcile = async (): Promise<void> => {
+    const rows = await params.storage.load().catch(() => null);
+    if (rows === null) return;
+    void remove(rows.filter((row) => !hasOwner(row)).map((row) => row.id));
+    const present = new Set(rows.map((row) => row.id));
+    [...stored.keys()]
+      .filter((id) => onDevice.has(id) && !present.has(id))
+      .forEach((id) => {
+        stored.delete(id);
+        live.delete(id);
+        removed.add(id);
       });
-    return loaded;
-  }
+    rows
+      .filter((row) => hasOwner(row) && !removed.has(row.id))
+      .forEach((row) => {
+        onDevice.add(row.id);
+        if (!stored.has(row.id)) stored.set(row.id, row);
+      });
+  };
+
+  /* À son tour parmi les écritures : lue pendant un ajout, la liste ferait croire cet envoi effacé ailleurs. */
+  const readDevice = (): Promise<void> => write(reconcile);
 
   const mine = (queued: QueuedSend): boolean => queued.viewerId === params.activeViewer();
   const activeJobs = (): readonly LiveSend[] => [...live.values()].filter(mine);
@@ -151,9 +185,12 @@ export function createSendQueue(params: {
   const settle = (id: string, run: SendRun, snapshot: SendRunSnapshot): void => {
     const job = stored.get(id);
     if (job === undefined || live.get(id)?.run !== run) return;
-    if (pendingKeysOf(run.getState()).length === 0) stored.delete(id);
-    else stored.set(id, { ...job, snapshot });
-    persist();
+    if (pendingKeysOf(run.getState()).length === 0) void remove([id]);
+    else {
+      const progressed = { ...job, snapshot };
+      stored.set(id, progressed);
+      void write(() => params.storage.update(progressed));
+    }
     notify();
   };
 
@@ -222,7 +259,7 @@ export function createSendQueue(params: {
 
   /** Adopte les envois du compte actif que le stockage tient encore. */
   const wake = async (): Promise<void> => {
-    await loadOnce();
+    await readDevice();
     retireDeparted();
     const viewer = params.activeViewer();
     if (viewer === null) return;
@@ -244,8 +281,7 @@ export function createSendQueue(params: {
     submit: (job, ports) => {
       prune();
       const full: StoredSendJob = { ...job, id: newId(), createdAt: now() };
-      stored.set(full.id, full);
-      persist();
+      add(full);
       const queued = adopt(full, ports);
       notify();
       void enqueue(queued, () => queued.run.start()).then(armRetry);
@@ -254,12 +290,11 @@ export function createSendQueue(params: {
     resume: flush,
     flush,
     forget: async (viewerId) => {
-      await loadOnce();
-      [...stored.values()].filter((row) => row.viewerId === viewerId).forEach((row) => stored.delete(row.id));
+      await readDevice();
       [...live.values()].filter((queued) => queued.viewerId === viewerId).forEach((queued) => live.delete(queued.id));
-      persist();
+      const erased = remove([...stored.values()].filter((row) => row.viewerId === viewerId).map((row) => row.id));
       notify();
-      await writing;
+      await erased;
     },
     jobs: activeJobs,
     subscribe: (listener) => {
@@ -269,7 +304,9 @@ export function createSendQueue(params: {
   };
 }
 
-const SEND_QUEUE_KEY = 'all';
+const SEND_ROWS_PREFIX = 'send:';
+/** La liste entière sous une seule clé, telle qu'on l'écrivait avant #8682. */
+const LEGACY_LIST_KEY = 'all';
 
 export { SEND_QUEUE_DB_NAME, idbDeviceRecords, memoryDeviceRecords, type DeviceRecords } from './device-records';
 
@@ -279,15 +316,14 @@ const isStoredJob = (value: unknown): value is StoredSendJob => {
   return typeof row['id'] === 'string' && typeof row['createdAt'] === 'number' && Array.isArray(row['entries']) && typeof row['payload'] === 'object' && typeof row['language'] === 'string';
 };
 
-/** IndexedDB, un seul enregistrement : la liste des envois. Indisponible ⇒ rejet, que la file avale. */
+/** IndexedDB, un enregistrement par envoi. Indisponible ⇒ rejet, que la file avale. */
 export function idbSendQueueStorage(factory: IDBFactory | undefined = typeof indexedDB === 'undefined' ? undefined : indexedDB): SendQueueStorage {
   if (factory === undefined) return memorySendQueueStorage();
-  const records = idbDeviceRecords(factory);
+  const rows = idbDeviceRows(factory, { prefix: SEND_ROWS_PREFIX, legacyKey: LEGACY_LIST_KEY, idOf: (row) => (isStoredJob(row) ? row.id : null) });
   return {
-    load: async () => {
-      const value = await records.load(SEND_QUEUE_KEY);
-      return Array.isArray(value) ? value.filter(isStoredJob) : [];
-    },
-    save: (jobs) => records.save(SEND_QUEUE_KEY, jobs.length === 0 ? undefined : [...jobs]),
+    load: async () => (await rows.list()).filter(isStoredJob),
+    add: (job) => rows.add(job.id, job),
+    update: (job) => rows.update(job.id, job),
+    remove: rows.remove,
   };
 }
