@@ -597,4 +597,92 @@ describe('NotificationService — la révocation ne précède jamais la bannièr
     expect(callTypes()).toEqual(['new_message', 'new_message', 'notification_revoked']);
     expect(revocationCalls()[0]?.payload.data.notificationIds).toBe(NOTIF_ID);
   });
+
+  it('témoin — l’envoi se solde entre la lecture du producteur et l’annonce : la capture retrouve l’issue soldée', async () => {
+    // Un producteur externe (retract* hors NotificationService) lit
+    // `pushSent: false`, supprime la ligne, puis n’appelle l’annonce qu’après
+    // ces attentes. L’envoi se solde pendant cet intervalle : sans trace de
+    // l’issue, la capture de l’annonce ne trouve plus l’envoi et la
+    // révocation ne part jamais.
+    const gate = gateOriginalPush();
+    await expect(createFresh()).resolves.not.toBeNull();
+    expect(originalCalls()).toHaveLength(1);
+
+    gate.resolve(DELIVERED);
+    await tick(10);
+    expect(sendToUser).toHaveBeenCalledTimes(1);
+
+    await expect(announceWithPushSent(false)).resolves.toBeUndefined();
+    await service.flushPendingRevocations();
+
+    expect(callTypes()).toEqual(['new_message', 'notification_revoked']);
+    expect(revocationCalls()[0]?.payload.data.notificationIds).toBe(NOTIF_ID);
+  });
+
+  it('témoin — l’envoi se solde entre la lecture du producteur et l’annonce, en échec : aucune révocation', async () => {
+    const gate = gateOriginalPush();
+    await expect(createFresh()).resolves.not.toBeNull();
+
+    gate.reject(new Error('apns down'));
+    await tick(10);
+
+    await expect(announceWithPushSent(false)).resolves.toBeUndefined();
+    await service.flushPendingRevocations();
+
+    expect(sendToUser).toHaveBeenCalledTimes(1);
+    expect(revocationCalls()).toHaveLength(0);
+  });
+
+  it('témoin — reproduction relue pendant l’envoi : la décision est différée, le remplacement puis le repli partent après le push', async () => {
+    const gate = deferred<unknown>();
+    let originalSeen = false;
+    sendToUser.mockImplementation(async (options: PushCall) => {
+      if (options.payload.data.type === 'notification_revoked') return [];
+      if (!originalSeen) {
+        originalSeen = true;
+        return gate.promise;
+      }
+      return []; // Le remplacement n’atteint aucun appareil.
+    });
+
+    await expect(createFresh()).resolves.not.toBeNull();
+    expect(originalCalls()).toHaveLength(1);
+
+    const rowOf = (pushSent: boolean) => ({
+      id: NOTIF_ID,
+      userId: RECIPIENT_ID,
+      type: 'new_message',
+      priority: 'normal',
+      title: null,
+      subtitle: null,
+      content: 'Hello, version corrigée',
+      context: { conversationId: CONVERSATION_ID, messageId: MESSAGE_ID },
+      metadata: {},
+      isRead: false,
+      readAt: null,
+      createdAt: new Date(),
+      expiresAt: null,
+      delivery: { emailSent: false, pushSent },
+      actor: null,
+    });
+    let reads = 0;
+    prisma.notification.findUnique.mockImplementation(async () => {
+      reads += 1;
+      if (reads === 1) {
+        // L’envoi se solde pendant la relecture de l’annonce, avant la
+        // décision d’audience : la ligne relue porte encore `pushSent: false`.
+        gate.resolve(DELIVERED);
+        await tick(5);
+        return rowOf(false);
+      }
+      // La relecture de l’étape en file voit le flip `pushSent` déjà posé.
+      return rowOf(true);
+    });
+
+    await service.announceNotificationsReproduced([{ id: NOTIF_ID, userId: RECIPIENT_ID }]);
+    await service.flushPendingRevocations();
+
+    expect(callTypes()).toEqual(['new_message', 'new_message', 'notification_revoked']);
+    expect(revocationCalls()[0]?.payload.data.notificationIds).toBe(NOTIF_ID);
+  });
 });

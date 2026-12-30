@@ -3180,6 +3180,10 @@ export class NotificationService {
     for (const { id, userId } of reproduced) {
       affectedUserIds.add(userId);
 
+      // Capture AVANT toute attente : la relecture et l'émission peuvent
+      // solder l'envoi d'origine, et la ligne relue porte alors encore un
+      // `pushSent` périmé (#14274).
+      const stalePending = this.pendingOriginalPushes.captureById(id);
       const row = await this.prisma.notification.findUnique({ where: { id } }).catch(() => null);
       // Retirée entre la réécriture et l'annonce : le `notification:deleted`
       // reste dû — la ligne n'existe effectivement plus — mais il n'y a rien à
@@ -3191,10 +3195,6 @@ export class NotificationService {
       // la remplacera, la révocation part. Ligne présente : le remplacement
       // l'annule lui-même, la révocation n'en est que le repli.
       const stale = staleBannerOf(id, userId, row);
-      // Capture dès la lecture de `stale`, avant l'émission, l'audience et
-      // l'envoi de remplacement : un envoi d'origine soldé pendant ces
-      // attentes sortirait du registre (#14274).
-      const stalePending = this.pendingOriginalPushes.capture([stale]);
       if (!row) {
         revoked.push(stale);
         for (const [pendingId, promise] of stalePending) revokedPending.set(pendingId, promise);
@@ -3229,6 +3229,15 @@ export class NotificationService {
         )
       );
 
+      // Envoi d'origine encore en vol : la ligne relue ne sait pas encore
+      // si une bannière est partie (`pushSent` périmé) — l'audience jugée
+      // ici répondrait `none` et abandonnerait le texte d'avant. La décision
+      // est différée à l'étape en file, qui attend la capture avant de
+      // relire la ligne (#14274).
+      if (stalePending.size > 0) {
+        replacements.push({ row, title, subtitle: socketPayload.subtitle, stale, pending: stalePending });
+        continue;
+      }
       const audience = await reproducedPushAudience(row, this.mutedConversationOf(userId, row.type as NotificationType));
       if (audience === 'replace') replacements.push({ row, title, subtitle: socketPayload.subtitle, stale, pending: stalePending });
       if (audience === 'revoke') {
@@ -3325,7 +3334,17 @@ export class NotificationService {
     // révoquée au lieu d'être remplacée.
     const live = await this.prisma.notification.findUnique({ where: { id: row.id as string } });
     if (!live) return false;
-    const liveAudience = await reproducedPushAudience(live, this.mutedConversationOf(userId, live.type as NotificationType));
+    let liveAudience = await reproducedPushAudience(live, this.mutedConversationOf(userId, live.type as NotificationType));
+    if (liveAudience === 'none' && replacement.pending.size > 0) {
+      // `pushSent` de la relecture peut être périmé : l'envoi d'origine,
+      // capturé à l'annonce, n'est pas encore soldé. Attendre son issue,
+      // puis relire une fois — son flip précède son règlement (#14274).
+      // Les promesses capturées ne rejettent jamais.
+      await Promise.all([...replacement.pending.values()]);
+      const settledLive = await this.prisma.notification.findUnique({ where: { id: row.id as string } });
+      if (!settledLive) return false;
+      liveAudience = await reproducedPushAudience(settledLive, this.mutedConversationOf(userId, settledLive.type as NotificationType));
+    }
     if (liveAudience !== 'replace') return liveAudience === 'none';
     const results = await this.pushService!.sendToUser({
       userId,

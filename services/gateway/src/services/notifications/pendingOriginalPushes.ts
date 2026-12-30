@@ -7,13 +7,23 @@
  * l'écran verrouillé, ou révoquait avant l'arrivée de la bannière. Chaque
  * création inscrit donc son envoi ici, dès la ligne écrite et avant la
  * construction de la charge. La promesse se résout `true` si au moins un
- * appareil a reçu le push, `false` sinon, et jamais en rejet ; l'entrée est
- * effacée à la résolution — donc une révocation doit CAPTURER la promesse
- * synchroniquement, avant la première attente qui suit la lecture de
- * `pushSent` (suppression, boucle d'émission, mise à jour) : capturer à
- * l'enfilement, après ces attentes, ne trouve plus l'entrée si l'envoi s'est
- * soldé entre-temps, et la lecture périmée `pushSent: false` fait perdre la
- * révocation. Sans relecture en base (la ligne est déjà supprimée).
+ * appareil a reçu le push, `false` sinon, et jamais en rejet. Une révocation
+ * doit CAPTURER la promesse synchroniquement, avant la première attente qui
+ * suit la lecture de `pushSent` (suppression, boucle d'émission, mise à
+ * jour) : capturer à l'enfilement, après ces attentes, ne trouve plus
+ * l'entrée si l'envoi s'est soldé entre-temps, et la lecture périmée
+ * `pushSent: false` fait perdre la révocation. Sans relecture en base (la
+ * ligne est déjà supprimée).
+ *
+ * Les producteurs hors de ce service (famille `retract*`) lisent `pushSent`
+ * eux-mêmes, puis n'appellent l'annonce qu'après leurs attentes : aucune
+ * capture prise dans le service ne peut précéder leur lecture. L'issue
+ * soldée est donc RETENUE un court instant (`SETTLED_RETENTION_MS`) : une
+ * capture tardive retrouve la promesse déjà résolue et force `pushSent`
+ * depuis son issue, au lieu de conserver la lecture périmée. La rétention
+ * est bornée et purgée paresseusement — passé son délai, la garde
+ * `pushSent` de la ligne décide, comme pour un retrait servi par une autre
+ * passerelle.
  *
  * Registre par instance : un retrait servi par une autre passerelle ne voit
  * pas l'envoi en vol et retombe sur la garde `pushSent` de la ligne.
@@ -39,8 +49,37 @@ type PendingEntry = {
   readonly type: string | undefined;
 };
 
+type SettledEntry = {
+  readonly promise: Promise<boolean>;
+  readonly settledAt: number;
+};
+
+/**
+ * Durée de rétention d'une issue soldée. Les lectures des producteurs
+ * externes, la suppression et l'annonce sont des allers-retours locaux de
+ * base : une minute couvre largement l'intervalle lecture → annonce, sans
+ * retenir durablement les envois jamais retirés.
+ */
+export const SETTLED_ORIGINAL_PUSH_RETENTION_MS = 60_000;
+
 export class PendingOriginalPushes {
   private readonly entries = new Map<string, PendingEntry>();
+  private readonly settled = new Map<string, SettledEntry>();
+
+  constructor(private readonly now: () => number = Date.now) {}
+
+  /** Purge paresseuse : les issues expirées sortent à la prochaine opération. */
+  private pruneSettled(): void {
+    const at = this.now();
+    for (const [id, entry] of this.settled) {
+      if (at - entry.settledAt >= SETTLED_ORIGINAL_PUSH_RETENTION_MS) this.settled.delete(id);
+    }
+  }
+
+  /** L'envoi en vol, sinon l'issue soldée encore retenue — jamais une lecture périmée. */
+  private promiseFor(notificationId: string): Promise<boolean> | undefined {
+    return this.entries.get(notificationId)?.promise ?? this.settled.get(notificationId)?.promise;
+  }
 
   /**
    * Inscrit l'envoi d'une ligne fraîchement créée, avant socket et charge
@@ -57,6 +96,9 @@ export class PendingOriginalPushes {
     type: string | undefined,
   ): OriginalPushSettle | undefined {
     if (typeof notificationId !== 'string' || notificationId === '') return undefined;
+    this.pruneSettled();
+    // Une nouvelle inscription remplace toute issue retenue pour le même id.
+    this.settled.delete(notificationId);
     let resolvePending!: (delivered: boolean) => void;
     const promise = new Promise<boolean>((resolve) => { resolvePending = resolve; });
     const entry = { promise, userId, conversationId, type };
@@ -66,6 +108,9 @@ export class PendingOriginalPushes {
       if (settled) return;
       settled = true;
       if (this.entries.get(notificationId) === entry) this.entries.delete(notificationId);
+      // Retenu, pas effacé : une capture prise après le règlement (lecture
+      // d'un producteur externe, puis annonce) doit encore voir l'issue.
+      this.settled.set(notificationId, { promise, settledAt: this.now() });
       resolvePending(delivered);
     };
   }
@@ -88,29 +133,32 @@ export class PendingOriginalPushes {
   }
 
   /**
-   * Capture les envois en vol des lignes retirées. À appeler
-   * SYNCHRONIQUEMENT, dès que `pushSent` a été lu et avant toute attente :
-   * l'entrée est effacée au règlement, une capture tardive ne la retrouve
-   * plus et conserve la lecture périmée.
+   * Capture les envois des lignes retirées. À appeler SYNCHRONIQUEMENT,
+   * dès que `pushSent` a été lu et avant toute attente : une capture
+   * tardive ne retrouve qu'une issue encore retenue, et conserve la
+   * lecture périmée passé la rétention. En vol comme soldée, la promesse
+   * est la même — `resolveRevoked` attend l'une, lit l'autre.
    */
   capture(revoked: readonly RetractedNotification[]): CapturedOriginalPushes {
+    this.pruneSettled();
     const pending = new Map<string, Promise<boolean>>();
     for (const row of revoked) {
-      const entry = this.entries.get(row.id);
-      if (entry) pending.set(row.id, entry.promise);
+      const promise = this.promiseFor(row.id);
+      if (promise) pending.set(row.id, promise);
     }
     return pending;
   }
 
-  /** Capture l'envoi en vol d'une ligne désignée par son seul id, avant sa relecture. */
+  /** Capture l'envoi d'une ligne désignée par son seul id, avant sa relecture. */
   captureById(notificationId: string): CapturedOriginalPushes {
-    const entry = this.entries.get(notificationId);
-    return entry ? new Map([[notificationId, entry.promise]]) : new Map();
+    this.pruneSettled();
+    const promise = this.promiseFor(notificationId);
+    return promise ? new Map([[notificationId, promise]]) : new Map();
   }
 
   /**
-   * Force `pushSent` depuis l'issue des envois capturés ; sans entrée en
-   * vol, le `pushSent` reçu est conservé tel quel.
+   * Force `pushSent` depuis l'issue des envois capturés ; sans entrée
+   * capturée, le `pushSent` reçu est conservé tel quel.
    */
   async resolveRevoked(
     revoked: readonly RetractedNotification[],
