@@ -17,6 +17,9 @@ import {
 import { AUTHOR_INK_SURFACES, accentInkStyle } from '@/lib/view/author-ink';
 import { contrastRatio } from '@meeshy/shared/utils/author-ink';
 import { loadInterfaceCatalog, translate } from '@/lib/i18n-catalog';
+import { EXIT_ATTRIBUTE } from '@/lib/view/exit-presence';
+import { REORDER_FLIP_DURATION_MS } from '@/lib/view/list-reorder-flip';
+import { stubReducedMotion } from '@/test-support/match-media';
 import { withAutomaticTranslation } from '@/test-support/automatic-translation';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -81,8 +84,9 @@ const listOf = (items: readonly StarredMessageItem[]): StarredListData => ({
   pageParams: [undefined],
 });
 
+/** Les lignes de la liste : celle qui achève sa sortie (#18324) n'en est déjà plus une. */
 const rowIds = (el: HTMLElement): readonly string[] =>
-  Array.from(el.querySelectorAll('[data-starred-row]')).map((row) => row.getAttribute('data-starred-row') ?? '');
+  Array.from(el.querySelectorAll(`[data-starred-row]:not([${EXIT_ATTRIBUTE}])`)).map((row) => row.getAttribute('data-starred-row') ?? '');
 
 const row = (el: HTMLElement, id: string) => el.querySelector(`[data-starred-row="${id}"]`);
 
@@ -255,6 +259,70 @@ describe('retirer DEPUIS l’écran', () => {
       row(el, 'm1')?.querySelector<HTMLButtonElement>('button[data-starred-remove]')?.click();
     });
     expect(el.querySelector('[data-starred-empty]')).not.toBeNull();
+  });
+});
+
+describe('la ligne retirée sort en mouvement (#18324)', () => {
+  type Played = { readonly id: string | null; readonly frames: readonly Keyframe[] };
+  const withHeldAnimations = async (body: (played: readonly Played[]) => Promise<void>) => {
+    const proto = HTMLElement.prototype;
+    const own = Object.getOwnPropertyDescriptor(proto, 'animate');
+    const played: Played[] = [];
+    proto.animate = function hold(this: HTMLElement, frames: Keyframe[]) {
+      played.push({ id: this.getAttribute('data-starred-row'), frames });
+      return { finished: new Promise(() => undefined), cancel: () => undefined };
+    } as unknown as typeof proto.animate;
+    try {
+      await body(played);
+    } finally {
+      if (own === undefined) Reflect.deleteProperty(proto, 'animate');
+      else Object.defineProperty(proto, 'animate', own);
+    }
+  };
+  const remove = (el: HTMLElement, id: string) =>
+    act(async () => {
+      row(el, id)?.querySelector<HTMLButtonElement>('button[data-starred-remove]')?.click();
+    });
+
+  test('elle s’efface sur place, inerte, pendant que les suivantes remontent', async () => {
+    await withHeldAnimations(async (played) => {
+      const el = mountNow();
+      await settle();
+      const suivante = row(el, 'prot-2') as HTMLElement;
+      suivante.getBoundingClientRect = () => new DOMRect(16, rowIds(el).includes('m-amina') ? 280 : 140, 358, 120);
+      await remove(el, 'm-amina');
+      const leaving = row(el, 'm-amina') as HTMLElement;
+      expect(leaving.hasAttribute(EXIT_ATTRIBUTE)).toBe(true);
+      expect(leaving.hasAttribute('inert')).toBe(true);
+      expect(leaving.style.position).toBe('absolute');
+      expect(played.filter(({ id }) => id === 'prot-2').length).toBe(1);
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, REORDER_FLIP_DURATION_MS * 2 + 40));
+      });
+      expect(row(el, 'm-amina')).toBeNull();
+    });
+  });
+
+  test('la dernière s’efface aussi, l’état vide déjà là', async () => {
+    await withHeldAnimations(async () => {
+      appQueryClient.setQueryData(STARRED_LIST_QUERY_KEY, listOf(fixtureStarredRows().slice(0, 1)));
+      const el = mountNow();
+      await remove(el, 'm1');
+      expect(el.querySelector('[data-starred-empty]')).not.toBeNull();
+      expect(row(el, 'm1')?.hasAttribute(EXIT_ATTRIBUTE)).toBe(true);
+    });
+  });
+
+  test('sous « Réduire les animations », elle part tout de suite', async () => {
+    const rendre = stubReducedMotion(true);
+    try {
+      const el = mountNow();
+      await settle();
+      await remove(el, 'm-amina');
+      expect(row(el, 'm-amina')).toBeNull();
+    } finally {
+      rendre();
+    }
   });
 });
 
