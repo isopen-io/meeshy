@@ -122,8 +122,9 @@ export function PinnedTabs<T extends string>({
           </button>
         );
       })}
-      {/* UN SEUL FILET, qui glisse vers l'onglet choisi (#18331) ; la piste se retourne en arabe. */}
-      <span aria-hidden="true" className="pointer-events-none absolute inset-x-4 bottom-0 h-0.5 rtl:-scale-x-100">
+      {/* UN SEUL FILET, qui glisse vers l'onglet choisi (#18331). Sa piste se compte TOUJOURS depuis la gauche, puis se
+          retourne en arabe : sans `direction`, le filet partait déjà de la droite et le miroir le renvoyait à gauche. */}
+      <span aria-hidden="true" className="pointer-events-none absolute inset-x-4 bottom-0 h-0.5 rtl:-scale-x-100" style={{ direction: 'ltr' }}>
         <span
           {...{ [`data-${marker}-tab-indicator`]: '' }}
           className="block h-full px-2 transition-transform motion-reduce:transition-none"

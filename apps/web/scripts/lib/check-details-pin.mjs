@@ -4,7 +4,8 @@
  * `conversation-details-tabs.test.tsx` garde la structure ; la POSITION est un fait de navigateur. On mesure ce que voit
  * le lecteur, au téléphone et dans la fenêtre d'un ordinateur : la barre d'onglets se colle au haut de la zone qui
  * défile et n'en bouge plus d'un onglet à l'autre, le panneau commence juste dessous, la barre compacte prend la place
- * de l'en-tête, Fermer et Réglages restent à l'écran, et une seule zone défile.
+ * de l'en-tête, Fermer et Réglages restent à l'écran, une seule zone défile, et le filet souligne l'onglet ouvert — en
+ * arabe aussi, où la barre se lit de droite à gauche.
  *
  * `expect` est REMIS par l'hôte, jamais redéfini.
  */
@@ -16,6 +17,7 @@ const DOOR = '[data-thread-avatar-door="details"], [data-thread-title-details]';
 const VIEWPORTS = [
   { label: 'téléphone étroit', viewport: { width: 320, height: 640 } },
   { label: 'téléphone', viewport: { width: 390, height: 844 } },
+  { label: 'téléphone en arabe', viewport: { width: 390, height: 844 }, locale: 'ar' },
   { label: 'ordinateur', viewport: { width: 1280, height: 800 } },
 ];
 /** Arrondis sous-pixel : un pixel n'est pas un décollement. */
@@ -44,6 +46,19 @@ const measure = (page) =>
     };
   });
 
+/** Le filet glisse : on l'attend sous l'onglet choisi, et on rend l'écart s'il n'y arrive pas. */
+const underlined = async (page) => {
+  const gap = () => {
+    const middle = (selector) => {
+      const box = document.querySelector(`dialog[open] ${selector}`).getBoundingClientRect();
+      return box.left + box.width / 2;
+    };
+    return Math.abs(middle('[data-details-tab-indicator]') - middle('[data-details-tab][aria-selected="true"]'));
+  };
+  await page.waitForFunction(`(${gap})() <= ${TOLERANCE}`, undefined, { timeout: 1500 }).catch(() => undefined);
+  return page.evaluate(gap);
+};
+
 const scrollTo = (page, top) =>
   page.evaluate(async (value) => {
     const scroller = document.querySelector('dialog[open] [data-conversation-details]');
@@ -54,8 +69,8 @@ const scrollTo = (page, top) =>
 const compactSettles = (page, opacity) =>
   awaitCondition(page, (expected) => getComputedStyle(document.querySelector('dialog[open] .details-compact-bar')).opacity === expected, String(opacity));
 
-async function checkViewport({ browser, BASE, expect, label, viewport }) {
-  const context = await browser.newContext({ viewport, locale: 'fr-FR' });
+async function checkViewport({ browser, BASE, expect, label, viewport, locale = 'fr-FR' }) {
+  const context = await browser.newContext({ viewport, locale });
   const page = await context.newPage();
   try {
     await page.goto(`${BASE}${THREAD_PATH}`, { waitUntil: 'load' });
@@ -82,6 +97,8 @@ async function checkViewport({ browser, BASE, expect, label, viewport }) {
       expect(Math.abs(seen.panelGap) <= TOLERANCE, `fiche épinglée (${label}) : « ${tab} » s’ouvre sur son début, juste sous la barre (${seen.panelGap} px)`);
       expect(seen.compact === 1 && seen.close, `fiche épinglée (${label}) : sur « ${tab} », la barre compacte et Fermer restent à l’écran`);
       expect(seen.scrollers === 1 && seen.overflowX <= 0, `fiche épinglée (${label}) : sur « ${tab} », une seule zone défile (${seen.scrollers}), rien ne déborde (${seen.overflowX} px)`);
+      const off = await underlined(page);
+      expect(off <= TOLERANCE, `fiche épinglée (${label}) : le filet souligne « ${tab} » (${off} px)`);
     }
 
     await scrollTo(page, 0);
@@ -93,5 +110,5 @@ async function checkViewport({ browser, BASE, expect, label, viewport }) {
 }
 
 export async function checkDetailsPin({ browser, BASE, expect }) {
-  for (const { label, viewport } of VIEWPORTS) await checkViewport({ browser, BASE, expect, label, viewport });
+  for (const view of VIEWPORTS) await checkViewport({ browser, BASE, expect, ...view });
 }
