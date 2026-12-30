@@ -21,6 +21,8 @@ const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: b
 
 beforeAll(() => {
   ensureHappyDomRegistered({ url: 'http://localhost/me' });
+  /* LE TÉLÉPHONE : la largeur par défaut de happy-dom (1024) ouvre les trois colonnes, mesurées par `profile-wide.test.tsx`. */
+  (window as Window & { readonly happyDOM?: { readonly setViewport: (viewport: { width: number; height: number }) => void } }).happyDOM?.setViewport({ width: 390, height: 844 });
   globals.IS_REACT_ACT_ENVIRONMENT = true;
 });
 

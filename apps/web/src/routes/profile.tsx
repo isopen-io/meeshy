@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps } from 'react';
 import { useStore } from 'zustand/react';
 import { PROFILE_LANGUAGES_SECTION, useSectionFocusFromAddress } from '@/lib/view/use-section-focus';
 
@@ -69,6 +69,7 @@ import { MeeshySegmentedPages } from '@/components/kit/meeshy-segmented';
 import { VitrineEntry } from '@/routes/profile-vitrine-entry';
 import type { VitrinePreviewSheet as VitrinePreviewSheetType } from '@/routes/profile-vitrine-preview';
 import { preloadable } from '@/lib/view/preloadable';
+import { isWide, subscribeWide } from '@/lib/view/split-query';
 import { PROFILE_FIELD_LABELS } from '@/lib/view/profile-field-labels';
 import { ProfilePostsPanel } from '@/routes/user-profile-posts';
 
@@ -104,6 +105,10 @@ import { ProfilePostsPanel } from '@/routes/user-profile-posts';
 
 
 const actionDeps = appProfileActionDeps;
+
+/* SUR GRAND ÉCRAN, MES TROIS FACES CÔTE À CÔTE (#19345) : les colonnes Liens et Actions, à la demande — le téléphone n'en paie rien. */
+const ProfileWideColumns = lazy(() => import('@/routes/profile-wide-columns').then((m) => ({ default: m.ProfileWideColumns })));
+const WIDE_COLUMNS = 'mx-auto grid max-w-xl gap-6 pb-24 lg:max-w-7xl lg:grid-cols-[repeat(3,minmax(0,1fr))] lg:items-start';
 
 /* MON PARTAGE DE BATTERIE (#14147) ET MON TÉLÉPHONE INJOIGNABLE (#18737) : un seul chunk — les deux coupures pour tous, et ce que ce navigateur ne fait pas. */
 const MeDeviceSections = lazy(() => import('@/components/me-device-sections').then((m) => ({ default: m.MeDeviceSections })));
@@ -185,6 +190,7 @@ export default function ProfileScreen() {
   const mood = useMemo(() => (myId === undefined ? undefined : moodsByAuthor(moodsQuery.data ?? []).get(myId)), [moodsQuery.data, myId]);
   const [tab, selectTab, tabBase] = useProfileTab({ offered: MY_PROFILE_TABS, fallback: 'details' });
   useSectionFocusFromAddress(PROFILE_SECTIONS);
+  const wide = useSyncExternalStore(subscribeWide, isWide, () => false);
   const { announcement: gestureAnnouncement, onGesture, onShare, onComment, onRepost, repostConfirm, menu } = usePostGesture();
   const gestures = useMemo(() => ({ onGesture, onShare, onComment, onRepost, menu }), [onGesture, onShare, onComment, onRepost, menu]);
   const announcePosts = useCallback((text: string) => setNotice({ text }), []);
@@ -311,7 +317,9 @@ export default function ProfileScreen() {
         saveBlocked={profile !== undefined && draft !== null && Object.keys(draftIssues(profile, draft)).length > 0}
       />
       <main id="contenu" className="flex-1 overflow-y-auto px-4 pb-safe">
-        <div className="mx-auto grid max-w-xl gap-6 pb-24" style={{ paddingTop: PROFILE_TOP_RESERVE }}>
+        <div data-me-columns={wide ? '3' : '1'} className={WIDE_COLUMNS} style={{ paddingTop: PROFILE_TOP_RESERVE }}>
+          {/* LA VITRINE — le même nœud à toute largeur : franchir le seuil ne remonte ni ne relit rien. */}
+          <div data-me-face="vitrine" className="grid min-w-0 gap-6" {...(wide ? { role: 'region', 'aria-label': translate(language, 'userProfile.relation.face.vitrine') } : {})}>
           {online ? null : <ProfileOfflineNotice language={language} />}
           {identity === null ? (
             <ProfileHeroSkeleton />
@@ -418,15 +426,35 @@ export default function ProfileScreen() {
                         <ProfilePublicationsGrid language={language} authorId={myId} onAll={() => selectTab('posts')} />
                       </Suspense>
                     )}
-                    <SavedContentSection language={language} />
-                    <Suspense fallback={null}>
-                      <MeDeviceSections language={language} />
-                    </Suspense>
+                    {wide ? null : (
+                      <>
+                        <SavedContentSection language={language} />
+                        <Suspense fallback={null}>
+                          <MeDeviceSections language={language} />
+                        </Suspense>
+                      </>
+                    )}
                   </>
                 )}
               </ProfileTabPanel>
             )}
           </MeeshySegmentedPages>
+          </div>
+          {wide ? (
+            <Suspense fallback={null}>
+              <ProfileWideColumns
+                language={language}
+                actions={
+                  <>
+                    <SavedContentSection language={language} />
+                    <Suspense fallback={null}>
+                      <MeDeviceSections language={language} />
+                    </Suspense>
+                  </>
+                }
+              />
+            </Suspense>
+          ) : null}
         </div>
       </main>
       {(['avatar', 'banner'] as const).map((kind) => (
