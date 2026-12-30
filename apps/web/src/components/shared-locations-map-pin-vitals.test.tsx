@@ -39,13 +39,13 @@ const person = (): SharedLocationPerson => ({ name: 'Ada', initials: 'A', avatar
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 const unmounts: Array<() => void> = [];
 
-const pinOf = ({ client = new QueryClient(), at = location(), offline = false }: { readonly client?: QueryClient; readonly at?: SharedLocation; readonly offline?: boolean } = {}): HTMLElement => {
+const pinOf = ({ client = new QueryClient(), at = location(), offline = false, selectedId = null }: { readonly client?: QueryClient; readonly at?: SharedLocation; readonly offline?: boolean; readonly selectedId?: string | null } = {}): HTMLElement => {
   const container = document.createElement('div');
   document.body.appendChild(container);
   const root = createRoot(container);
   act(() =>
     root.render(
-      <SharedLocationsMapView language="fr" locations={[at]} view={VIEW} personOf={person} formatTime={() => '16:00'} status="ready" onZoom={() => undefined} onPan={() => undefined} onSelect={() => undefined} client={client} offline={offline} now={NOW} />,
+      <SharedLocationsMapView language="fr" locations={[at]} view={VIEW} personOf={person} formatTime={() => '16:00'} status="ready" onZoom={() => undefined} onPan={() => undefined} onSelect={() => undefined} client={client} offline={offline} selectedUserId={selectedId} now={NOW} />,
     ),
   );
   unmounts.push(() => {
@@ -93,6 +93,18 @@ describe('l’âge de la position, dès qu’elle n’est plus en direct', () =>
     expect(pin.textContent).toContain('il y a 12 min');
     expect(labelOf(pin)).toContain('· il y a 12 min');
     expect(labelOf(pin)).not.toContain('dernière position connue');
+  });
+});
+
+describe('la personne choisie', () => {
+  test('sa plaque dit déjà l’âge : l’épingle ne le montre plus, son nom le garde', () => {
+    const pin = pinOf({ at: location({ updatedAt: '2026-12-21T14:48:00Z' }), selectedId: ADA });
+    expect(pin.textContent).not.toContain('il y a');
+    expect(labelOf(pin)).toContain('· il y a 12 min');
+  });
+
+  test('hors ligne, l’épingle garde sa dernière position connue datée', () => {
+    expect(pinOf({ at: location({ updatedAt: '2026-12-21T14:48:00Z' }), selectedId: ADA, offline: true }).textContent).toContain('il y a 12 min');
   });
 });
 
