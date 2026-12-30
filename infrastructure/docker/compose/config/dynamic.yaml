@@ -116,6 +116,9 @@ http:
           - "Authorization"
         accessControlAllowCredentials: true
         addVaryHeader: true
+        # #26629 — un client sait quand rejouer : la passerelle revient en quelques secondes.
+        customResponseHeaders:
+          Retry-After: "5"
 
     gateway-unavailable-cors-staging:
       headers:
@@ -136,6 +139,9 @@ http:
           - "Authorization"
         accessControlAllowCredentials: true
         addVaryHeader: true
+        # #26629 — un client sait quand rejouer : la passerelle revient en quelques secondes.
+        customResponseHeaders:
+          Retry-After: "5"
 
   # #18920 — les routeurs de REPLI de la passerelle : même hôte, priorité 1 (2
   # pour le repli des adresses signées, plus bas ; le routeur Docker de la
