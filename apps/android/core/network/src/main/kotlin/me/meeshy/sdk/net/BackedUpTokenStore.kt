@@ -74,6 +74,8 @@ class BackedUpTokenStore(
         }
     }
 
+    override fun reviewBackup() = write {}
+
     private fun write(change: () -> Unit) {
         synchronized(lock) {
             change()
@@ -95,8 +97,9 @@ class BackedUpTokenStore(
 }
 
 /**
- * Le compte a-t-il demandé à rester connecté sur cet appareil ? « Rester connecté » décoché (#14058) : aucune
- * sauvegarde hors de l'app, et celle qui existait est effacée.
+ * La session de ce compte peut-elle revenir seule après une réinstallation ? Non quand « Rester connecté » est décoché
+ * (#14058), ni tant que l'appareil porte des codes de chats (#26891) : aucune sauvegarde hors de l'app, et celle qui
+ * existait est effacée.
  */
 fun interface SessionBackupConsent {
     fun allows(userId: String): Boolean

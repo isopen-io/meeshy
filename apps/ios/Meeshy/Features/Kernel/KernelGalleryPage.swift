@@ -223,9 +223,14 @@ private struct KernelGalleryTaps: ViewModifier {
             content
                 .onTapGesture(count: 2, perform: onZoom)
                 .onTapGesture(perform: onTap)
-                .accessibilityAction(named: Text(String(localized: "a11y.main.gallery.zoomToggle", bundle: .main)), onZoom)
+                .accessibilityAction(named: Text(String(localized: "a11y.main.gallery.zoomToggle", bundle: .main))) { onZoom() }
+                .accessibilityAction(named: Self.fullScreen) { onTap() }
         } else {
-            content.onTapGesture(perform: onTap)
+            content
+                .onTapGesture(perform: onTap)
+                .accessibilityAction(named: Self.fullScreen) { onTap() }
         }
     }
+
+    private static var fullScreen: Text { Text(String(localized: "a11y.post.media.open.hint", bundle: .main)) }
 }

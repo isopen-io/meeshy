@@ -69,10 +69,10 @@ final class KernelChatsShelfTests: XCTestCase {
 
     // MARK: - Ranger
 
-    private func makeMove(_ state: @escaping @MainActor () async throws -> KernelStatus, moves: Bool = true)
+    private func makeMove(_ state: @escaping @MainActor () async throws -> KernelStatus)
         -> (sut: ConversationKernelMove, moved: () -> [String]) {
         var moved: [String] = []
-        let sut = ConversationKernelMove(status: state, move: { id in moved.append(id); return moves })
+        let sut = ConversationKernelMove(status: state, move: { id in moved.append(id); return true })
         return (sut, { moved })
     }
 
@@ -80,41 +80,48 @@ final class KernelChatsShelfTests: XCTestCase {
         try MeeshyCoders.decoder(.api).decode(KernelStatus.self, from: Data(json.utf8))
     }
 
-    func test_run_withAKernel_movesTheChat() async throws {
+    /// Le code du chat se demande avant tout rangement (#26897).
+    func test_readiness_withAKernel_asksTheCode_andMovesNothing() async throws {
         let active = try KernelVaultModelTests.status(failures: 0, before: 3)
         let (sut, moved) = makeMove({ active })
 
-        let outcome = await sut.run("c1")
+        let readiness = await sut.readiness()
 
-        XCTAssertEqual(outcome, .moved)
-        XCTAssertEqual(moved(), ["c1"])
+        XCTAssertEqual(readiness, .asksCode)
+        XCTAssertEqual(moved(), [])
     }
 
     /// Sans Kernel, le chat reste où il est : on ne l'enferme pas dans un coffre qui n'existe pas.
-    func test_run_withoutAKernel_movesNothing_andAsksForOne() async throws {
+    func test_readiness_withoutAKernel_asksForOne_andNoCode() async throws {
         let none = try status(#"{"state":"NONE","supportedFolders":["KEPT"]}"#)
         let (sut, moved) = makeMove({ none })
 
-        let outcome = await sut.run("c1")
+        let readiness = await sut.readiness()
 
-        XCTAssertEqual(outcome, .needsKernel)
+        XCTAssertEqual(readiness, .needsKernel)
         XCTAssertEqual(moved(), [])
     }
 
-    func test_run_whenTheServerDoesNotAnswer_movesNothing_andSaysSo() async {
+    func test_readiness_whenTheServerDoesNotAnswer_saysSo_andAsksNoCode() async {
         let (sut, moved) = makeMove({ throw URLError(.notConnectedToInternet) })
 
-        let outcome = await sut.run("c1")
+        let readiness = await sut.readiness()
 
-        XCTAssertEqual(outcome, .failed)
+        XCTAssertEqual(readiness, .failed)
         XCTAssertEqual(moved(), [])
     }
 
-    func test_run_whenTheDeviceRefusesToWriteIt_saysSo() async throws {
-        let active = try KernelVaultModelTests.status(failures: 0, before: 3)
+    /// Du balayage au rangement : la feuille du code entre les deux, dont seul le succès range.
+    func test_theSwipe_presentsTheCodeSheet_andOnlyItsSuccessMoves() throws {
+        let rows = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationListView+RowBuilder.swift"))
+        XCTAssertTrue(rows.contains("keepInKernel: { ConversationKernelMove.begin($0, mode: $lockSheetMode, sheet: $sheetTargets.lockSheet) { conversationViewModel.shelves.scope.showsProtected } }"))
 
-        let outcome = await makeMove({ active }, moves: false).sut.run("c1")
+        let sheets = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationListView+Presentations.swift"))
+        XCTAssertTrue(sheets.contains("if case .moveToKernel = lockSheetMode { return ConversationKernelMove.finish("))
 
-        XCTAssertEqual(outcome, .failed)
+        let move = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Kernel/ConversationKernelMove.swift"))
+        XCTAssertTrue(move.contains("guard sheet.wrappedValue == nil, isShown() else { return }"))
+        XCTAssertTrue(move.contains("mode.wrappedValue = .moveToKernel"))
+        XCTAssertTrue(move.contains("ConversationLockManager.shared.moveToKernelBehindCode($0)"))
     }
 }

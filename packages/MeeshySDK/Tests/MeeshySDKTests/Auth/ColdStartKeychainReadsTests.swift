@@ -342,6 +342,45 @@ final class ColdStartSessionRestoreKeychainTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(returned.lastActiveAt, left.lastActiveAt, "le compte rouvert en dernier passe devant")
     }
 
+    // MARK: - Fermer les sessions gardées (#26891)
+
+    func test_closingStoredSessions_leavesEveryAccountListed_andNoneReopens() async throws {
+        let other = "64f000000000000000000b22"
+        let keychain = try storedSession(headAccount: head())
+        let accounts = [head(), SavedAccount(id: other, username: "noe", displayName: "Noé", avatarURL: nil,
+                                             lastActiveAt: Date(timeIntervalSince1970: 500))]
+        keychain.seed(AuthStorageKeys.savedAccounts, String(decoding: try JSONEncoder().encode(accounts), as: UTF8.self))
+        keychain.seed(AuthStorageKeys.token(for: other), "tok-noe")
+        keychain.seed(AuthStorageKeys.sessionToken(for: other), "sess-noe")
+        keychain.seed(AuthStorageKeys.legacyToken, "tok-global-ancien")
+        AuthManager.shared.keychain = keychain
+
+        StoredSessions.close()
+        await AuthManager.shared.checkExistingSession()
+
+        XCTAssertFalse(AuthManager.shared.isAuthenticated)
+        XCTAssertNil(AuthManager.shared.persistedActiveUserId)
+        XCTAssertEqual(Set(AuthManager.shared.savedAccounts.map(\.id)), [Self.userId, other])
+        for userId in [Self.userId, other] {
+            XCTAssertNil(keychain.value(of: AuthStorageKeys.token(for: userId)))
+            XCTAssertNil(keychain.value(of: AuthStorageKeys.sessionToken(for: userId)))
+            XCTAssertFalse(AuthManager.shared.hasPreservedSession(for: userId))
+        }
+        XCTAssertNil(keychain.value(of: AuthStorageKeys.legacyToken))
+    }
+
+    func test_closingStoredSessions_neverTouchesAnOpenSession() async throws {
+        let keychain = try storedSession(headAccount: head())
+        AuthManager.shared.keychain = keychain
+        await AuthManager.shared.checkExistingSession()
+        XCTAssertTrue(AuthManager.shared.isAuthenticated)
+
+        StoredSessions.close()
+
+        XCTAssertTrue(AuthManager.shared.isAuthenticated)
+        XCTAssertEqual(keychain.value(of: AuthStorageKeys.token(for: Self.userId)), "tok-lea")
+    }
+
     func test_swappingTheKeychain_forgetsTheRememberedActiveUser() throws {
         AuthManager.shared.keychain = CountingKeychainStore([PersistedActiveUser.key: "first"])
         XCTAssertEqual(AuthManager.shared.persistedActiveUserId, "first")

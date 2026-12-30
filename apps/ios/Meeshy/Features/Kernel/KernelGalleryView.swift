@@ -77,7 +77,7 @@ struct KernelGalleryView: View {
             zoomFocus?.show(now)
         }
         .onDisappear { opened = nil }
-        .accessibilityAction(.escape) { dismiss() }
+        .dismissOnEscape { dismiss() }
         .modifier(KernelPrivacyShield())
     }
 
@@ -120,7 +120,7 @@ struct KernelGalleryView: View {
             case .togglePlayback: engine.isPlaying ? engine.pause() : engine.play()
             }
         }
-        if door == .longPress { HapticFeedback.medium() }
+        StageEntryFeedback.feel(door)
         meeshyWithMotion(.rise, reduceMotion: reduceMotion) { presentation = presentation.after(door) }
     }
 

@@ -1199,6 +1199,8 @@ final class MessageExitOfferTests: XCTestCase {
             "Components/ComposerFilesPage.swift": 1,
             "Features/Kernel/SourcesConversations.swift": 1,
             "Features/Kernel/KernelKeepSheet.swift": 1,
+            // Un élément de MON coffre, copié vers MA photothèque (#26895) : la loi de sortie a joué à l'ajout.
+            "Features/Kernel/KernelItemFlows.swift": 1,
             // Ce qu'une AUTRE app a partagé vers Meeshy, rangé dans MON coffre (#26192) : aucun contenu de conversation.
             "Services/ShareRelayConsumer.swift": 1,
             // Mon espace Meeshy (#22820) : mes publications (une copie de story sort sans nom d'auteur), et les pièces de `GET /attachments/search`, où la passerelle

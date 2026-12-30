@@ -104,6 +104,7 @@ extension MeeshyApp {
     static func sessionChanged(isAuthenticated isAuth: Bool) {
         let context = sessionTransitionContext(isAuthenticated: isAuth)
         if isAuth {
+            ReinstalledSessionGate().noteSessionOpened()
             SessionTransitionPlan.opening(context).forEach(performOpeningStep)
         } else {
             SessionTransitionPlan.closing(context).forEach(performClosingStep)
