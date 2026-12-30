@@ -26,12 +26,57 @@ export type WrittenReceipt = {
   /** L'horloge de cette passerelle, prise juste avant l'écriture. */
   readonly startedAt: Date;
   /**
-   * La position du curseur AVANT l'écriture (`null` : aucune ligne). `undefined`
-   * quand elle n'a pas pu être lue : `changedNothing` retombe alors sur
-   * l'horloge, comme avant.
+   * L'instantané du curseur AVANT l'écriture : le front lu par les routes
+   * (`CursorFront`) ou la position de #14033 (`CursorPosition`, `null` :
+   * aucune ligne). `undefined` quand l'instantané a été pris mais est
+   * illisible : rien ne prouve alors que rien n'a changé. Absent de l'objet :
+   * aucun instantané n'a été pris, et le repli horloge d'avant tranche.
    */
-  readonly cursorBefore?: CursorPosition | null;
+  readonly cursorBefore?: CursorPosition | CursorFront | null;
 };
+
+/** Le front du curseur : où s'arrête chacun de ses deux fronts, et quand il s'y est arrêté. */
+export type CursorFront = {
+  readonly lastDeliveredAt: Date | null;
+  readonly lastDeliveredMessageId: string | null;
+  readonly lastReadAt: Date | null;
+  readonly lastReadMessageId: string | null;
+};
+
+/**
+ * Le front du curseur avant une écriture. `undefined` quand il est illisible : l'appelant
+ * ne peut alors pas prouver que l'écriture n'a rien changé, et l'accusé se diffuse.
+ */
+export async function snapshotCursorFront(
+  ctx: ReceiptContext,
+  reader: Pick<WrittenReceipt, 'conversationId' | 'participantId'>,
+): Promise<CursorFront | undefined> {
+  try {
+    const cursor = await ctx.prisma.conversationReadCursor.findUnique({
+      where: {
+        conversation_participant_cursor: { participantId: reader.participantId, conversationId: reader.conversationId },
+      },
+      select: { lastDeliveredAt: true, lastDeliveredMessageId: true, lastReadAt: true, lastReadMessageId: true },
+    });
+    return {
+      lastDeliveredAt: cursor?.lastDeliveredAt ?? null,
+      lastDeliveredMessageId: cursor?.lastDeliveredMessageId ?? null,
+      lastReadAt: cursor?.lastReadAt ?? null,
+      lastReadMessageId: cursor?.lastReadMessageId ?? null,
+    };
+  } catch (error) {
+    logger.warn('Curseur illisible autour d’un accusé : il se diffuse', { conversationId: reader.conversationId, error });
+    return undefined;
+  }
+}
+
+const sameInstant = (a: Date | null, b: Date | null): boolean =>
+  (a === null && b === null) || (a !== null && b !== null && a.getTime() === b.getTime());
+
+const sameFront = (before: CursorFront, after: CursorFront, field: 'delivered' | 'read'): boolean =>
+  field === 'delivered'
+    ? sameInstant(before.lastDeliveredAt, after.lastDeliveredAt) && before.lastDeliveredMessageId === after.lastDeliveredMessageId
+    : sameInstant(before.lastReadAt, after.lastReadAt) && before.lastReadMessageId === after.lastReadMessageId;
 
 /**
  * La position d'un curseur, jamais son horloge : une avance se juge à ce que
@@ -102,31 +147,47 @@ const samePosition = (a: CursorPosition | null, b: CursorPosition | null): boole
 const namedBy = ({ type, targeted }: Pick<WrittenReceipt, 'type' | 'targeted'>): readonly string[] | undefined =>
   type === 'received' ? undefined : targeted;
 
+/** La position porte une `version`, le front non : c'est ce qui les distingue à la lecture. */
+const isCursorPosition = (
+  value: CursorPosition | CursorFront | null,
+): value is CursorPosition | null => value === null || 'version' in value;
+
 /**
  * Rien de figé ne veut pas dire rien de changé : relire après « marquer non lu » avance le curseur sur des messages
- * déjà gravés lus. La position lue avant l'écriture tranche : inchangée, il n'a pas bougé. L'horloge ne sert que de
- * repli quand cette position n'a pas pu être lue — à la milliseconde, une avance de l'écriture précédente se confond
- * avec celle-ci. Illisible après l'écriture, il vaut « changé » : l'accusé se diffuse comme avant.
+ * déjà gravés lus. On compare donc l'instantané d'avant l'écriture à celui d'après, jamais l'écriture à une horloge :
+ * deux accusés dans la même milliseconde se confondraient, et le second rediffuserait ce que le premier a dit.
+ * Le front ne juge que ses propres fronts (lecture : livraison et lecture, sinon livraison seule) ; la position,
+ * elle, juge tout ce qu'elle lit — identifiants, dates des messages et version. Illisible, avant comme après, il
+ * vaut « changé » : l'accusé se diffuse comme avant. Sans instantané pris, le repli horloge d'avant tranche.
  */
 async function changedNothing(ctx: ReceiptContext, receipt: WrittenReceipt): Promise<boolean> {
   if (receipt.markedCount !== 0) return false;
-  if (receipt.cursorBefore !== undefined) {
+  if (!('cursorBefore' in receipt)) {
+    try {
+      const cursor = await ctx.prisma.conversationReadCursor.findUnique({
+        where: {
+          conversation_participant_cursor: { participantId: receipt.participantId, conversationId: receipt.conversationId },
+        },
+        select: { lastDeliveredAt: true, lastReadAt: true },
+      });
+      const advances = receipt.type === 'read' ? [cursor?.lastDeliveredAt, cursor?.lastReadAt] : [cursor?.lastDeliveredAt];
+      return !advances.some((at) => at && at >= receipt.startedAt);
+    } catch (error) {
+      logger.warn('Curseur illisible après un accusé : il se diffuse', { conversationId: receipt.conversationId, error });
+      return false;
+    }
+  }
+  const cursorBefore = receipt.cursorBefore;
+  if (cursorBefore === undefined) return false;
+  if (isCursorPosition(cursorBefore)) {
     const after = await captureCursorPosition(ctx, receipt);
-    return after !== undefined && samePosition(receipt.cursorBefore, after);
+    return after !== undefined && samePosition(cursorBefore, after);
   }
-  try {
-    const cursor = await ctx.prisma.conversationReadCursor.findUnique({
-      where: {
-        conversation_participant_cursor: { participantId: receipt.participantId, conversationId: receipt.conversationId },
-      },
-      select: { lastDeliveredAt: true, lastReadAt: true },
-    });
-    const advances = receipt.type === 'read' ? [cursor?.lastDeliveredAt, cursor?.lastReadAt] : [cursor?.lastDeliveredAt];
-    return !advances.some((at) => at && at >= receipt.startedAt);
-  } catch (error) {
-    logger.warn('Curseur illisible après un accusé : il se diffuse', { conversationId: receipt.conversationId, error });
-    return false;
-  }
+  const after = await snapshotCursorFront(ctx, receipt);
+  if (!after) return false;
+  return receipt.type === 'read'
+    ? sameFront(cursorBefore, after, 'delivered') && sameFront(cursorBefore, after, 'read')
+    : sameFront(cursorBefore, after, 'delivered');
 }
 
 /** Best-effort : un accroc Socket.IO ne fait jamais échouer un marquage déjà écrit en base. */
@@ -165,8 +226,8 @@ export async function receiveOnReading(
   ctx: ReceiptContext,
   reader: Pick<WrittenReceipt, 'conversationId' | 'participantId' | 'userId' | 'isAnonymous'>
 ): Promise<void> {
+  const cursorBefore = await snapshotCursorFront(ctx, reader);
   const startedAt = new Date();
-  const cursorBefore = await captureCursorPosition(ctx, reader);
   const markedCount = await ctx.readStatusService.markMessagesAsReceived(reader.participantId, reader.conversationId);
   if (markedCount === 0 && !(await maySayOwed(ctx.privacyPreferencesService, reader))) return;
   await announceReceipt(ctx, { ...reader, type: 'received', markedCount, startedAt, cursorBefore });
