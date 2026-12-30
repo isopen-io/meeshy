@@ -31,7 +31,7 @@
     <string name="security_lock_subtitle_change_verify">Inserisci il tuo PIN principale attuale</string>
     <string name="security_lock_subtitle_confirm_master">Inserisci di nuovo il PIN principale per confermare</string>
     <string name="security_lock_subtitle_confirm_new">Conferma il tuo nuovo PIN principale</string>
-    <string name="security_lock_subtitle_create_master">Scegli un PIN principale di 6 cifre per proteggere i tuoi blocchi</string>
+    <string name="security_lock_subtitle_create_master">Scegli un PIN principale di 6 cifre. Se lo dimentichi, non si può recuperare.</string>
     <string name="security_lock_subtitle_new_master">Scegli un nuovo PIN principale di 6 cifre</string>
     <string name="security_lock_subtitle_remove_master">Inserisci il PIN principale per confermare l\'eliminazione</string>
     <string name="security_lock_subtitle_unlock_all">Inserisci il PIN principale per sbloccare tutte le conversazioni</string>

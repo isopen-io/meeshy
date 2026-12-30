@@ -259,7 +259,7 @@ struct ConversationLockSheet: View {
     private var subtitleText: String? {
         switch mode {
         case .setupMasterPin:
-            if step == 0 { return String(localized: "conversation.lock.subtitle.chooseMasterPin", defaultValue: "Choisissez un code PIN principal à 6 chiffres pour sécuriser vos verrous", bundle: .main) }
+            if step == 0 { return String(localized: "conversation.lock.subtitle.chooseMasterPin", defaultValue: "Choisissez un code PIN principal à 6 chiffres. Oublié, il ne se récupère pas.", bundle: .main) }
             return nil
         case .openProtections:
             return String(localized: "conversation.lock.subtitle.enterMasterPin", defaultValue: "Saisissez votre code PIN principal", bundle: .main)

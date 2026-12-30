@@ -256,7 +256,7 @@ final class ConversationPreviewLockTests: XCTestCase {
         XCTAssertEqual(lock, .locked)
     }
 
-    func test_removeLock_andLogout_clearTheMirror() throws {
+    func test_removeLock_clearsTheMirror_andASessionExitLeavesIt() throws {
         let mirror = try makeMirror()
         let file = try makeMirrorFile()
         let sut = makeMirroredLockManager(mirror: mirror, file: file, purged: PurgedBanners())
@@ -267,7 +267,10 @@ final class ConversationPreviewLockTests: XCTestCase {
         XCTAssertEqual(mirror.stringArray(forKey: NSELockedConversationMirror.legacyDefaultsKey), ["b"])
         XCTAssertEqual(NSELockedConversationMirror.readFile(at: file), .ids(["b"]))
 
-        sut.resetForLogout()
+        sut.sessionDidExit()
+        XCTAssertEqual(NSELockedConversationMirror.readFile(at: file), .ids(["b"]), "les bannières restent masquées")
+
+        sut.removeLock(conversationId: "b")
         XCTAssertEqual(mirror.stringArray(forKey: NSELockedConversationMirror.legacyDefaultsKey), [])
         XCTAssertEqual(NSELockedConversationMirror.readFile(at: file), .ids([]), "« aucun verrou » est un savoir")
     }

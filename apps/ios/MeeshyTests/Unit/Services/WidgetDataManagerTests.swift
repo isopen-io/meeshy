@@ -771,8 +771,7 @@ final class WidgetDataManagerTests: XCTestCase {
         XCTAssertEqual(try publishedPreviews(from: defaults), ["Mot de passe: 1234"])
     }
 
-    /// Sans compte connecté (la déconnexion lève tous les verrous), un
-    /// changement de verrou ne republie rien.
+    /// Sans compte connecté, un changement de verrou ne republie rien.
     func test_republishForContentLocks_withoutAConnectedAccount_publishesNothing() throws {
         let suite = "group.test.meeshy.widgetlock.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

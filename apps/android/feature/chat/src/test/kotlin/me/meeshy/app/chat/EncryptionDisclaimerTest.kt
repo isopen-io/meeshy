@@ -39,6 +39,25 @@ class EncryptionDisclaimerTest {
     }
 
     @Test
+    fun `a mode the server can read never promises that nobody can`() {
+        listOf("server", "hybrid", "SERVER", "inconnu").forEach { mode ->
+            assertThat(
+                EncryptionDisclaimer.shouldShow(
+                    encryptionMode = mode,
+                    hasOlderMessages = false,
+                    isLoadingInitial = false,
+                ),
+            ).isFalse()
+        }
+    }
+
+    @Test
+    fun `the ui state stays silent on a conversation encrypted by the server`() {
+        val state = ChatUiState(encryptionMode = "server", hasMoreOlder = false, showSkeleton = false)
+        assertThat(state.showEncryptionDisclaimer).isFalse()
+    }
+
+    @Test
     fun `older messages still above hide the notice`() {
         assertThat(
             EncryptionDisclaimer.shouldShow(

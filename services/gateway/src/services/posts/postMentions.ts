@@ -4,6 +4,7 @@ import { collectMentionableText } from './mentionableText';
 import { retractMentionNotifications } from './retractMentionNotifications';
 import { NOT_DELETED } from './softDelete';
 import { reachablePostMentions, type PostMentionReachPrisma } from './postMentionReach';
+import { notePairInteraction, type PairInteractionDb } from '../relations/pairInteractionRecorder';
 
 /**
  * Le contenu mentionnant, tel que la résolution le lit. Structural et minimal :
@@ -43,7 +44,7 @@ export type PostMentionType = 'POST' | 'STORY' | 'MOOD' | 'STATUS' | 'REEL';
  * délégués générés portent des surcharges que rien de recopié à la main ne
  * satisfait.
  */
-export type PostMentionPrisma = Pick<PrismaClient, 'postMention' | 'notification' | 'user'> & PostMentionReachPrisma;
+export type PostMentionPrisma = Pick<PrismaClient, 'postMention' | 'notification' | 'user'> & PostMentionReachPrisma & PairInteractionDb;
 
 /**
  * Les trois méthodes de `MentionService` que la résolution appelle, en
@@ -204,6 +205,7 @@ export async function resolvePostMentions(params: PostMentionParams): Promise<Re
     if (mentionedUserIds.length === 0) return NO_MENTIONS;
 
     await persistByDisplay(mentionService, params.post.id, modes);
+    noteNewlyMentionedInteractions(params.prisma, params.post.authorId, mentionedUserIds);
     notifyNewlyMentioned(params, mentionedUserIds);
 
     return { mentionedUserIds, newlyMentionedUserIds: mentionedUserIds, reconciled: true };
@@ -315,6 +317,7 @@ export async function reconcilePostMentions(params: PostMentionParams): Promise<
       [...modes.entries()].filter(([id]) => newlyMentionedUserIds.includes(id))
     );
     await persistByDisplay(mentionService, params.post.id, newModes);
+    noteNewlyMentionedInteractions(prisma, params.post.authorId, newlyMentionedUserIds);
 
     // Le mode de ceux qui RESTENT. `createPostMentions` ne peut pas le poser :
     // il `create` et avale le P2002 de la ligne déjà là, donc le nouveau mode
@@ -528,6 +531,22 @@ async function updateChangedDisplays(
         data: { display: mode },
       });
     }
+  }
+}
+
+/**
+ * Les cercles (#13932) : nommer quelqu'un compte pour la paire — une
+ * `mention` par ENTRANT seulement, jamais pour un mentionné conservé.
+ * Point unique pour la création et l'édition ; fire-and-forget.
+ */
+function noteNewlyMentionedInteractions(
+  prisma: PostMentionPrisma,
+  authorId: string,
+  newlyMentionedUserIds: readonly string[]
+): void {
+  if (!prisma.pairInteractionDay) return;
+  for (const otherId of newlyMentionedUserIds) {
+    notePairInteraction(prisma, { actorId: authorId, otherId, nature: 'mention' });
   }
 }
 

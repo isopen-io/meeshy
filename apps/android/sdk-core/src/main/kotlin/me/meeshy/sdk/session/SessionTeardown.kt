@@ -12,8 +12,6 @@ import me.meeshy.sdk.chat.ConversationDraftStore
 import me.meeshy.sdk.feedback.FeedbackToastCenter
 import me.meeshy.sdk.friend.BlockCache
 import me.meeshy.sdk.friend.FriendshipCache
-import me.meeshy.sdk.lock.ConversationLockStore
-import me.meeshy.sdk.model.lock.ConversationLockExitRule
 import me.meeshy.sdk.model.session.LogoutPurgePolicy
 import me.meeshy.sdk.model.session.PurgeCause
 import me.meeshy.sdk.notification.NotificationRepository
@@ -33,9 +31,10 @@ import timber.log.Timber
  * on the SAME process would see the first account's pending friend requests,
  * blocked users and unread notifications until it happened to revalidate them.
  *
- * Les codes des chats, eux, ne partent qu'avec la dernière session gardée ([ConversationLockExitRule], #20761) : un compte
- * gardé se rouvre sans mot de passe, donc quitter le compte ne doit pas ouvrir ses chats protégés. Ce qu'un code avait déjà
- * ouvert, en mémoire, se referme à chaque sortie.
+ * Les codes des chats, eux, ne partent avec AUCUNE session, pas même la dernière que l'appareil garde (#20761, #26829) : se
+ * reconnecter, téléphone en main, ne doit pas ouvrir les chats protégés. Leur coffre
+ * ([me.meeshy.sdk.lock.ConversationLockStore]) n'est donc pas d'ici. Ce qu'un code avait déjà ouvert, en mémoire, se
+ * referme à chaque sortie ([me.meeshy.sdk.lock.ConversationUnlockSessionStore], un [PerAccountCache]).
  *
  * [wipe] is called by [me.meeshy.sdk.auth.AuthRepository.logout] before the caller
  * treats the session as ended, so a subsequent login never races a still-running
@@ -65,19 +64,12 @@ public interface SessionTeardown {
         wipe()
         return true
     }
-
-    /**
-     * La session GARDÉE d'un compte qui n'est pas actif vient de quitter l'appareil (compte retiré du sélecteur, éviction) :
-     * si l'appareil n'en garde plus aucune, les codes des chats partent aussi. Ne touche à rien d'autre.
-     */
-    public fun keptSessionClosed() {}
 }
 
 public class DefaultSessionTeardown(
     private val database: MeeshyDatabase,
     private val categorySnapshotStore: CategorySnapshotStore,
     private val conversationDraftStore: ConversationDraftStore,
-    private val conversationLockStore: ConversationLockStore,
     private val storyComposerDraftStore: StoryComposerDraftStore,
     private val friendshipCache: FriendshipCache,
     private val notificationRepository: NotificationRepository,
@@ -88,7 +80,6 @@ public class DefaultSessionTeardown(
     private val fence: AccountFence? = null,
     private val feedbackToasts: FeedbackToastCenter? = null,
     private val lostSends: LostSendsNotifier? = null,
-    private val keptSessions: KeptAccountSessions = KeptAccountSessions { emptySet() },
 ) : SessionTeardown {
 
     /**
@@ -148,13 +139,6 @@ public class DefaultSessionTeardown(
         runCatching { DatabaseRecovery.clearStaleCorruptionMarker(database.openHelper.writableDatabase) }
     }
 
-    override fun keptSessionClosed() = wipeLocksOfNoKeptAccount()
-
-    /** Relu ici, une fois les jetons du compte quitté effacés ou endormis : c'est ce qui reste qui décide. */
-    private fun wipeLocksOfNoKeptAccount() {
-        if (ConversationLockExitRule.wipesLocks(keptSessions.ids())) conversationLockStore.resetForLogout()
-    }
-
     private suspend fun clearAll() {
         feedbackToasts?.clear()
         // Room's clearAllTables() is a blocking call — never on the caller's dispatcher.
@@ -164,7 +148,6 @@ public class DefaultSessionTeardown(
         TranslationLayer.of(database).clear()
         categorySnapshotStore.clearAll()
         conversationDraftStore.clearAll()
-        wipeLocksOfNoKeptAccount()
         storyComposerDraftStore.clear()
         friendshipCache.clear()
         notificationRepository.clear()

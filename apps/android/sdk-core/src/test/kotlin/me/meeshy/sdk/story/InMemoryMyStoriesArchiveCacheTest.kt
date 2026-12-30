@@ -18,7 +18,6 @@ class InMemoryMyStoriesArchiveCacheTest {
             database = mockk(relaxed = true),
             categorySnapshotStore = mockk(relaxed = true),
             conversationDraftStore = mockk(relaxed = true),
-            conversationLockStore = mockk(relaxed = true),
             storyComposerDraftStore = mockk(relaxed = true),
             friendshipCache = mockk(relaxed = true),
             notificationRepository = mockk(relaxed = true),

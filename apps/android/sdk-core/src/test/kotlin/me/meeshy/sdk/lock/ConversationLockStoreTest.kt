@@ -57,15 +57,6 @@ class ConversationLockStoreTest {
     }
 
     @Test
-    fun `resetForLogout remet les deux flux a zero`() = eachStore { sut ->
-        sut.setMasterPin("123456")
-        sut.setLock("c1", "1111")
-        sut.resetForLogout()
-        assertThat(sut.masterPinConfigured.value).isFalse()
-        assertThat(sut.lockCount.value).isEqualTo(0)
-    }
-
-    @Test
     fun `le coffre chiffre amorce ses flux depuis l'etat persiste`() {
         val vault = InMemorySecureStore()
         EncryptedConversationLockStore(vault).apply { setMasterPin("123456"); setLock("c1", "1111") }

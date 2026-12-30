@@ -12,7 +12,7 @@
  * Toute forme dont il ne sait rien JETTE.
  */
 import { findManyIn, matchesMongoWhere, type MongoDocument } from './mongo-where';
-import { findFirstHonouringWhere } from './find-first-honouring-where';
+import { findFirstHonouringWhere, projectDocument } from './find-first-honouring-where';
 import { relationStore } from './user-relation-store';
 
 type Row = MongoDocument;
@@ -23,6 +23,50 @@ const unsupported = (what: string): never => {
 
 const dayOf = (row: Row): number => (row.day as Date).getTime();
 
+const COUNTER_COLUMNS = [
+  'byLowMessage', 'byLowReaction', 'byLowPostView', 'byLowComment', 'byLowShare',
+  'byLowStoryReply', 'byLowMention', 'byLowCall', 'byLowAudio',
+  'byHighMessage', 'byHighReaction', 'byHighPostView', 'byHighComment', 'byHighShare',
+  'byHighStoryReply', 'byHighMention', 'byHighCall', 'byHighAudio',
+] as const;
+
+type SourceFindManyArgs = {
+  readonly where?: Row;
+  readonly orderBy?: { readonly id: 'asc' };
+  readonly take?: number;
+  readonly cursor?: { readonly id: string };
+  readonly skip?: number;
+  readonly select?: Record<string, unknown>;
+  readonly include?: Record<string, unknown>;
+};
+
+/** `findMany` d'une source du rattrapage : `where`, tri `id` asc, curseur + `skip`, projection. Toute autre forme jette. */
+const sourceFindMany = (rows: readonly Row[], label: string) => ({
+  findMany: (args: SourceFindManyArgs): Promise<Row[]> => {
+    const unknown = Object.keys(args).filter((key) => !['where', 'orderBy', 'take', 'cursor', 'skip', 'select', 'include'].includes(key));
+    if (unknown.length > 0) throw new Error(`double ${label}: argument non supporté « ${unknown.join(', ')} »`);
+    if (args.orderBy !== undefined && (Object.keys(args.orderBy).length !== 1 || args.orderBy.id !== 'asc')) {
+      throw new Error(`double ${label}: orderBy non supporté`);
+    }
+    if (args.cursor !== undefined && (Object.keys(args.cursor).length !== 1 || typeof args.cursor.id !== 'string')) {
+      throw new Error(`double ${label}: curseur non supporté`);
+    }
+    if ((args.take !== undefined && typeof args.take !== 'number') || (args.skip !== undefined && typeof args.skip !== 'number')) {
+      throw new Error(`double ${label}: take/skip non supportés`);
+    }
+    const ordered = rows.filter((row) => matchesMongoWhere(row, args.where)).sort((a, b) => String(a.id).localeCompare(String(b.id)));
+    let from = 0;
+    if (args.cursor) {
+      const index = ordered.findIndex((row) => row.id === args.cursor?.id);
+      if (index < 0) throw new Error(`double ${label}: curseur introuvable « ${args.cursor.id} »`);
+      from = index + (args.skip ?? 0);
+    }
+    const page = ordered.slice(from, args.take === undefined ? undefined : from + args.take);
+    if (args.select === undefined && args.include === undefined) return Promise.resolve(page.map((row) => ({ ...row })));
+    return Promise.resolve(page.map((row) => projectDocument(row, { select: args.select, include: args.include })));
+  },
+});
+
 export function pairInteractionStore(
   seed: {
     days?: readonly Row[];
@@ -32,6 +76,15 @@ export function pairInteractionStore(
     conversations?: readonly Row[];
     /** `UserPreferences` : { userId, privacy } — le document JSON des réglages. */
     preferences?: readonly Row[];
+    messages?: readonly Row[];
+    reactions?: readonly Row[];
+    postReactions?: readonly Row[];
+    commentReactions?: readonly Row[];
+    postViews?: readonly Row[];
+    postComments?: readonly Row[];
+    posts?: readonly Row[];
+    callSessions?: readonly Row[];
+    callParticipants?: readonly Row[];
     racesOnFirstCreate?: boolean;
     failCreate?: Error;
   } = {},
@@ -43,6 +96,15 @@ export function pairInteractionStore(
     notifications: [...(seed.notifications ?? [])].map((r) => ({ ...r })) as Row[],
     conversations: [...(seed.conversations ?? [])].map((r) => ({ ...r })) as Row[],
     preferences: [...(seed.preferences ?? [])].map((r) => ({ ...r })) as Row[],
+    messages: [...(seed.messages ?? [])].map((r) => ({ ...r })) as Row[],
+    reactions: [...(seed.reactions ?? [])].map((r) => ({ ...r })) as Row[],
+    postReactions: [...(seed.postReactions ?? [])].map((r) => ({ ...r })) as Row[],
+    commentReactions: [...(seed.commentReactions ?? [])].map((r) => ({ ...r })) as Row[],
+    postViews: [...(seed.postViews ?? [])].map((r) => ({ ...r })) as Row[],
+    postComments: [...(seed.postComments ?? [])].map((r) => ({ ...r })) as Row[],
+    posts: [...(seed.posts ?? [])].map((r) => ({ ...r })) as Row[],
+    callSessions: [...(seed.callSessions ?? [])].map((r) => ({ ...r })) as Row[],
+    callParticipants: [...(seed.callParticipants ?? [])].map((r) => ({ ...r })) as Row[],
     races: seed.racesOnFirstCreate === true,
     sequence: 0,
   };
@@ -81,6 +143,34 @@ export function pairInteractionStore(
       const page = ordered.slice(from, args.take === undefined ? undefined : from + args.take);
       const keys = args.select ? Object.keys(args.select) : null;
       return Promise.resolve(page.map((row) => (keys ? Object.fromEntries(keys.map((k) => [k, row[k]])) : { ...row })));
+    },
+    /** SET du rattrapage (#14033) : la ligne existante est remplacée, jamais incrémentée ; l'unique (paire, jour) est respectée. */
+    upsert: (args: {
+      where: { userLowId_userHighId_day: { userLowId: string; userHighId: string; day: Date } };
+      create: Row; update: Row;
+    }): Promise<Row> => {
+      const unknown = Object.keys(args).filter((key) => !['where', 'create', 'update'].includes(key));
+      if (unknown.length > 0 || Object.keys(args.where).length !== 1) unsupported(`upsert.${unknown.join(',') || 'where'}`);
+      const key = args.where.userLowId_userHighId_day;
+      if (typeof key.userLowId !== 'string' || typeof key.userHighId !== 'string' || !(key.day instanceof Date)) unsupported('upsert.where');
+      for (const [name, data] of [['update', args.update], ['create', args.create]] as const) {
+        const expected = name === 'update' ? [...COUNTER_COLUMNS, 'expiresAt'] : [...COUNTER_COLUMNS, 'userLowId', 'userHighId', 'day', 'expiresAt'];
+        if (Object.keys(data).length !== expected.length || expected.some((column) => !(column in data))) unsupported(`upsert.${name}`);
+        for (const column of COUNTER_COLUMNS) {
+          if (typeof data[column] !== 'number') unsupported(`upsert.${name}.${column}`);
+        }
+        if (!(data.expiresAt instanceof Date)) unsupported(`upsert.${name}.expiresAt`);
+      }
+      if (args.create.userLowId !== key.userLowId || args.create.userHighId !== key.userHighId
+        || !(args.create.day instanceof Date) || args.create.day.getTime() !== key.day.getTime()) unsupported('upsert.create');
+      const found = findKey(key);
+      if (found) {
+        Object.assign(found, args.update);
+        return Promise.resolve({ ...found });
+      }
+      const row: Row = { id: nextId(), ...args.create };
+      state.days.push(row);
+      return Promise.resolve({ ...row });
     },
   };
 
@@ -130,7 +220,18 @@ export function pairInteractionStore(
   };
 
   return {
-    prisma: { ...base.prisma, pairInteractionDay, user, conversation, participant, userPreferences },
+    prisma: {
+      ...base.prisma, pairInteractionDay, user, conversation, participant, userPreferences,
+      message: sourceFindMany(state.messages, 'message'),
+      reaction: sourceFindMany(state.reactions, 'reaction'),
+      postReaction: sourceFindMany(state.postReactions, 'postReaction'),
+      commentReaction: sourceFindMany(state.commentReactions, 'commentReaction'),
+      postView: sourceFindMany(state.postViews, 'postView'),
+      postComment: sourceFindMany(state.postComments, 'postComment'),
+      post: sourceFindMany(state.posts, 'post'),
+      callSession: sourceFindMany(state.callSessions, 'callSession'),
+      callParticipant: sourceFindMany(state.callParticipants, 'callParticipant'),
+    },
     participantReads: participant.calls,
     days: (): readonly Row[] => state.days.map((r) => ({ ...r })),
     relations: base.relations,
