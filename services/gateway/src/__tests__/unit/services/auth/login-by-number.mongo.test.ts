@@ -5,7 +5,7 @@
  * @jest-environment node
  */
 import bcrypt from 'bcrypt';
-import { UserLockedError } from '../../../../errors/custom-errors';
+import { PasswordNotSetError, UserLockedError } from '../../../../errors/custom-errors';
 import { AuthService } from '../../../../services/AuthService';
 import { hashPassword } from '../../../../utils/password-hash';
 import { describeWithMongod } from '../../../helpers/mongod-suite';
@@ -83,11 +83,14 @@ describeWithMongod('se connecter par un numéro que plusieurs comptes portent, s
       expect([(await lockOf('faux-5')).failedLoginAttempts, (await lockOf('verifie-5')).failedLoginAttempts]).toEqual([1, 1]);
     });
 
-    it('un porteur sans mot de passe ne change pas le refus que reçoit le titulaire', async () => {
+    it('quand rien ne s’ouvre et qu’un des comptes n’a pas de mot de passe, le refus le dit', async () => {
       await unverified('sans-6', '+33611510006', 3, { password: null });
       await world.account('verifie-6', '+33611510006', { password });
 
-      expect(await opened('0611510006', 'faux')).toBeNull();
+      await expect(login('0611510006', 'faux')).rejects.toBeInstanceOf(PasswordNotSetError);
+
+      expect([(await lockOf('sans-6')).failedLoginAttempts, (await lockOf('verifie-6')).failedLoginAttempts]).toEqual([0, 1]);
+      expect(await opened('0611510006', PASSWORD)).toBe('verifie-6');
     });
   });
 
