@@ -78,10 +78,13 @@ jest.mock('../../../services/posts/postVisibility', () => ({
       id: postId, authorId: 'author-1', visibility: 'PUBLIC', visibilityUserIds: [],
       isQuote: false, repostOfId: null, originalRepostOfId: null,
     })),
+  // Le droit d'ENTRER, qui juge aussi l'échéance (#20576) : couvert avec le vrai
+  // module par `src/__tests__/unit/socketio/PostReactionHandler.postRoomAccess.test.ts`.
+  resolveRoomTarget: jest.fn<(_p: unknown, postId: string) => Promise<unknown>>(),
 }));
 
 const { validateSocketEvent } = require('../../../middleware/validation');
-const { resolveConsumptionTarget } = require('../../../services/posts/postVisibility');
+const { resolveConsumptionTarget, resolveRoomTarget } = require('../../../services/posts/postVisibility');
 
 // ─── Constants ───────────────────────────────────────────────────────────────
 
@@ -221,11 +224,11 @@ describe('PostReactionHandler', () => {
       success: true,
       data,
     }));
-    (resolveConsumptionTarget as jest.Mock<any>).mockImplementation((_prisma: unknown, postId: string) =>
+    [resolveConsumptionTarget, resolveRoomTarget].forEach((resolve) => (resolve as jest.Mock<any>).mockImplementation((_prisma: unknown, postId: string) =>
       Promise.resolve({
         id: postId, authorId: 'author-1', visibility: 'PUBLIC', visibilityUserIds: [],
         isQuote: false, repostOfId: null, originalRepostOfId: null,
-      }));
+      })));
   });
 
   // ── handleAddReaction ────────────────────────────────────────────────────
@@ -698,11 +701,11 @@ describe('PostReactionHandler', () => {
     });
 
     it('returns error when the post cannot be resolved (absent, deleted, or denied — refus indistinct)', async () => {
-      // `post:join` route désormais par `resolveConsumptionTarget` (review
+      // `post:join` route désormais par `resolveRoomTarget` (review
       // task-9, important #1) : absent/supprimé/refusé sont tous le même
       // `null` — jamais de code distinct qui divulguerait l'existence d'un
       // post restreint.
-      (resolveConsumptionTarget as jest.Mock<any>).mockResolvedValueOnce(null);
+      (resolveRoomTarget as jest.Mock<any>).mockResolvedValueOnce(null);
       const { handler } = buildHandler();
       const socket = makeSocket();
       const callback = jest.fn<any>();
@@ -726,7 +729,7 @@ describe('PostReactionHandler', () => {
 
     it('joins the RESOLVED target room (simple repost redirects to its root)', async () => {
       const ROOT_ID = 'root-post-1';
-      (resolveConsumptionTarget as jest.Mock<any>).mockResolvedValueOnce({
+      (resolveRoomTarget as jest.Mock<any>).mockResolvedValueOnce({
         id: ROOT_ID, authorId: 'author-1', visibility: 'PUBLIC', visibilityUserIds: [],
         isQuote: false, repostOfId: null, originalRepostOfId: null,
       });
@@ -742,7 +745,7 @@ describe('PostReactionHandler', () => {
     });
 
     it('returns error on exception', async () => {
-      (resolveConsumptionTarget as jest.Mock<any>).mockRejectedValueOnce(new Error('db error'));
+      (resolveRoomTarget as jest.Mock<any>).mockRejectedValueOnce(new Error('db error'));
       const { handler } = buildHandler();
       const socket = makeSocket();
       const callback = jest.fn<any>();
