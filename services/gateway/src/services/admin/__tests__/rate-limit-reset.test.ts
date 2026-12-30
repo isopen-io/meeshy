@@ -185,10 +185,11 @@ describe('resetRateLimits — ce qui prouve l’identité de l’acteur reste (#
   ];
 
   it('sur son propre compte, seul l’usage ordinaire repart', async () => {
-    const { store, live } = memoryStore([...guarded, `ratelimit:bring:day:${ACTOR_ID}`]);
+    const identity = [`fastify-rate-limit-POST/api/v1/users/me/change-phone-${ACTOR_ID}`, 'fastify-rate-limit-global:9.9.9.9'];
+    const { store, live } = memoryStore([...guarded, ...identity, `ratelimit:bring:day:${ACTOR_ID}`, `fastify-rate-limit-POST/api/v1/posts-social:write:${ACTOR_ID}`]);
     const report = await resetRateLimits({ store, scope: { kind: 'user', subject: actor, actor } });
-    expect(report).toEqual({ deleted: 1, families: { bring: 1 }, truncated: false });
-    expect([...live].sort()).toEqual([...guarded].sort());
+    expect(report).toEqual({ deleted: 2, families: { bring: 1, http: 1 }, truncated: false });
+    expect([...live].sort()).toEqual([...guarded, ...identity].sort());
   });
 
   it('une adresse seule ne remet à zéro aucun essai', async () => {

@@ -3,7 +3,8 @@ import { isIP } from 'node:net';
  * LA REMISE À ZÉRO DES LIMITES DE DÉBIT (#24173), montée sous `/api/v1/admin/rate-limits`.
  *
  * - `POST /users/:userId/reset` — les limites d'UN compte de rang inférieur, ou du sien :
- *   les clés qui portent son id, son e-mail ou son téléphone ; celles d'une adresse IP
+ *   les clés qui portent son id, son e-mail ou son téléphone VÉRIFIÉS (#26876 : un contact
+ *   à vérifier ne désigne pas encore son titulaire) ; celles d'une adresse IP
  *   seulement si `ip` est donnée (une clé d'adresse ne porte aucun identifiant de compte).
  *   Ce qui touche à l'identité de l'acteur reste toujours.
  * - `POST /reset` — les limites de l'application, sauf les essais de mot de passe et de code,
@@ -76,9 +77,21 @@ type AuditLogPort = {
 const auditLogOf = (request: FastifyRequest): AuditLogPort =>
   (request.server as unknown as { prisma: { adminAuditLog: AuditLogPort } }).prisma.adminAuditLog;
 
-type Account = { readonly id: string; readonly email: string | null; readonly phoneNumber: string | null; readonly role: string };
+type Account = {
+  readonly id: string;
+  readonly email: string | null;
+  readonly emailVerifiedAt: Date | null;
+  readonly phoneNumber: string | null;
+  readonly phoneVerifiedAt: Date | null;
+  readonly role: string;
+};
 type AccountPort = { readonly findUnique: (args: unknown) => Promise<Account | null> };
-const ACCOUNT_SELECT = { id: true, email: true, phoneNumber: true, role: true } as const;
+const ACCOUNT_SELECT = { id: true, email: true, emailVerifiedAt: true, phoneNumber: true, phoneVerifiedAt: true, role: true } as const;
+
+const provenContacts = ({ email, emailVerifiedAt, phoneNumber, phoneVerifiedAt }: Account) => ({
+  email: emailVerifiedAt ? email : null,
+  phoneNumber: phoneVerifiedAt ? phoneNumber : null,
+});
 
 function actorIdOf(request: FastifyRequest): string | null {
   return (request as UnifiedAuthRequest).authContext?.registeredUser?.id ?? null;
@@ -150,7 +163,7 @@ export function buildAdminRateLimitRoutes(deps: AdminRateLimitDeps) {
         onRequest: adminGate,
         schema: {
           description:
-            "Remet à zéro les limites de débit d'UN compte : les clés qui portent son id, son e-mail ou son téléphone, et celles de `ip` si elle est donnée. Rang d'administration (BIGBOSS, ADMIN), au-dessus de celui du compte visé ; journalisé avant l'effacement. #24173.",
+            "Remet à zéro les limites de débit d'UN compte : les clés qui portent son id, son e-mail ou son téléphone vérifiés, et celles de `ip` si elle est donnée. Rang d'administration (BIGBOSS, ADMIN), au-dessus de celui du compte visé ; journalisé avant l'effacement. #24173.",
           tags: ['admin'],
           summary: "Reset a user's rate limits (admin)",
           security: [{ bearerAuth: [] }],
@@ -189,7 +202,7 @@ export function buildAdminRateLimitRoutes(deps: AdminRateLimitDeps) {
           reply,
           scope: {
             kind: 'user',
-            subject: { userId: user.id, email: user.email, phoneNumber: user.phoneNumber, ip: body.data.ip ?? null },
+            subject: { userId: user.id, ...provenContacts(user), ip: body.data.ip ?? null },
             actor: { userId: actor.id, email: actor.email, phoneNumber: actor.phoneNumber, ip: request.ip },
           },
           audit: {

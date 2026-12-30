@@ -5,7 +5,8 @@
  * - `identity` : le reste de ce qui entoure une identité (connexion, codes envoyés, demandes de récupération).
  * - `usage` : la cadence d'une fonction ordinaire.
  *
- * Un compteur absent de la table se lit comme un essai : oublié ici, il n'est jamais effacé à tort.
+ * Un compteur absent de la table se lit comme un essai : oublié ici, il n'est jamais effacé à tort. Une limite de
+ * route HTTP se classe par son chemin ; un chemin absent de `HTTP_USAGE` se lit comme touchant à l'identité.
  * `rate-limit-classification.test.ts` relève tous ceux du code et exige que chacun soit classé.
  */
 
@@ -30,6 +31,8 @@ const ATTEMPTS: readonly string[] = [
 
 const IDENTITY: readonly string[] = [
   'auth:global',
+  // Voulu (#26876) : la remise à zéro générale rend la connexion à une adresse qui l'a épuisée. Les essais de
+  // chaque compte se comptent ailleurs, en base (`User.lockedUntil`), et son verrou tient quoi qu'on efface ici.
   'auth:login',
   'auth:register',
   'auth:password-reset',
@@ -91,6 +94,57 @@ const USAGE: readonly string[] = [
 /** Les routes HTTP où se présente un mot de passe ou un code. */
 const HTTP_ATTEMPT_PATH = /\/(?:auth|kernel)\/|verify|confirm|password|two-factor|2fa/;
 
+/** Les routes HTTP d'une fonction ordinaire, par le début de leur chemin sous le préfixe de l'API. */
+const HTTP_USAGE: readonly string[] = [
+  'admin/agent',
+  'admin/game',
+  'affiliate',
+  'calls',
+  'communities',
+  'conversations',
+  'e2ee',
+  'gifs',
+  'invitations',
+  'lens',
+  'link-preview',
+  'links',
+  'me/agent',
+  'me/categories',
+  'me/consents',
+  'me/engagement',
+  'me/game',
+  'me/meesh',
+  'me/onboarding',
+  'me/preferences',
+  'me/terms',
+  'pack-assets',
+  'packs',
+  'people',
+  'posts',
+  'publishers',
+  'signal',
+  'social',
+  'sounds',
+  'static',
+  'sticker-packs',
+  'stickers',
+  'stories',
+  'tracking-links',
+  'translation-quality',
+  'translation-requests',
+  'users/:userId/game',
+  'users/identities',
+  'users/search',
+];
+
+/** `@fastify/rate-limit` range une route sous `<MÉTHODE><chemin>-<clé>` ; `GET /me` seul est la lecture de son profil. */
+const HTTP_USAGE_PATH = new RegExp(`^[A-Z]+/api/v\\d+/(?:me-|(?:${HTTP_USAGE.join('|')})[/-])`);
+
+const httpKind = (rest: string): CounterKind => {
+  if (HTTP_ATTEMPT_PATH.test(rest)) return 'attempt';
+  return HTTP_USAGE_PATH.test(rest) ? 'usage' : 'identity';
+};
+
 const matches = (name: string, entries: readonly string[]): boolean =>
   entries.some((entry) => name === entry || name.startsWith(`${entry}:`));
 
@@ -104,6 +158,6 @@ export const isClassified = (name: string): boolean => listedKind(name) !== null
 
 /** Ce que protège la clé `rest`, rangée sous l'espace de noms `namespace`. */
 export function counterKind(namespace: string, rest: string): CounterKind {
-  if (namespace === 'fastify-rate-limit-') return HTTP_ATTEMPT_PATH.test(rest) ? 'attempt' : 'identity';
+  if (namespace === 'fastify-rate-limit-') return httpKind(rest);
   return listedKind(rest) ?? 'attempt';
 }

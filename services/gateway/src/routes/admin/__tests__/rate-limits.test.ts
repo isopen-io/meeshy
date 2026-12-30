@@ -22,8 +22,10 @@ jest.mock('../../../utils/logger-enhanced', () => ({
 
 const ACTOR_ID = '507f1f77bcf86cd799439011';
 const TARGET_ID = '507f1f77bcf86cd799439022';
-const TARGET = { id: TARGET_ID, email: 'cible@meeshy.me', phoneNumber: '+33600000000', role: 'USER' };
-const ACTOR = { id: ACTOR_ID, email: 'acteur@meeshy.me', phoneNumber: '+33611111111', role: 'ADMIN' };
+type StoredAccount = { id: string; email: string; emailVerifiedAt: Date | null; phoneNumber: string; phoneVerifiedAt: Date | null; role: string };
+const VERIFIED = { emailVerifiedAt: new Date(0), phoneVerifiedAt: new Date(0) };
+const TARGET: StoredAccount = { id: TARGET_ID, email: 'cible@meeshy.me', phoneNumber: '+33600000000', role: 'USER', ...VERIFIED };
+const ACTOR: StoredAccount = { id: ACTOR_ID, email: 'acteur@meeshy.me', phoneNumber: '+33611111111', role: 'ADMIN', ...VERIFIED };
 
 function memoryStore(keys: readonly string[]) {
   const live = new Set(keys);
@@ -39,17 +41,20 @@ function memoryStore(keys: readonly string[]) {
   return { store, live, patterns };
 }
 
-type Options = { role?: string | null; keys?: readonly string[]; storeAbsent?: boolean; auditFails?: boolean; user?: typeof TARGET | null };
+type Options = { role?: string | null; keys?: readonly string[]; storeAbsent?: boolean; auditFails?: boolean; user?: StoredAccount | null; actor?: StoredAccount };
 
-async function buildApp({ role = 'ADMIN', keys = [], storeAbsent = false, auditFails = false, user = TARGET }: Options = {}) {
+async function buildApp({ role = 'ADMIN', keys = [], storeAbsent = false, auditFails = false, user = TARGET, actor = ACTOR }: Options = {}) {
   const memory = memoryStore(keys);
   const auditCreate = jest.fn<(args: unknown) => Promise<{ id: string }>>(async () => {
     if (auditFails) throw new Error('mongo down');
     return { id: 'audit-1' };
   });
   const auditUpdate = jest.fn<(args: unknown) => Promise<unknown>>(async () => ({}));
-  const findUnique = jest.fn<(args: unknown) => Promise<typeof TARGET | null>>(async (args) =>
-    (args as { where: { id: string } }).where.id === ACTOR_ID ? { ...ACTOR, role: role ?? 'USER' } : user);
+  const findUnique = jest.fn<(args: unknown) => Promise<Partial<StoredAccount> | null>>(async (args) => {
+    const { where, select } = args as { where: { id: string }; select: Record<string, true> };
+    const row = where.id === ACTOR_ID ? { ...actor, role: role ?? 'USER' } : user;
+    return row && Object.fromEntries(Object.entries(row).filter(([column]) => select[column]));
+  });
   const app: FastifyInstance = Fastify({ logger: false });
   app.decorate('prisma', { adminAuditLog: { create: auditCreate, update: auditUpdate }, user: { findUnique } } as never);
   app.decorate('authenticate', async (request: FastifyRequest) => {
@@ -128,6 +133,26 @@ describe('POST /users/:userId/reset', () => {
   it('une clé d’identité qui porte l’acteur reste, quel que soit le compte visé', async () => {
     const shared = 'ratelimit:auth:phone-code:verify:phone:+33611111111';
     const { app, live } = await buildApp({ keys: [shared], user: { ...TARGET, phoneNumber: ACTOR.phoneNumber } });
+    await app.inject({ method: 'POST', url: `/users/${TARGET_ID}/reset`, payload: {} });
+    expect([...live]).toEqual([shared]);
+  });
+
+  it.each([
+    ['une adresse', { emailVerifiedAt: null }, 'ratelimit:password-reset:email:cible@meeshy.me'],
+    ['un numéro', { phoneVerifiedAt: null }, 'ratelimit:auth:phone-code:verify:phone:+33600000000'],
+  ])('%s jamais vérifié ne désigne pas le compte : ses compteurs restent, ceux du compte repartent', async (_label, unverified, key) => {
+    const { app, live } = await buildApp({ keys: [key, `ratelimit:bring:day:${TARGET_ID}`], user: { ...TARGET, ...unverified } });
+    await app.inject({ method: 'POST', url: `/users/${TARGET_ID}/reset`, payload: {} });
+    expect([...live]).toEqual([key]);
+
+    const proven = await buildApp({ keys: [key] });
+    await proven.app.inject({ method: 'POST', url: `/users/${TARGET_ID}/reset`, payload: {} });
+    expect(proven.live.size).toBe(0);
+  });
+
+  it('ce qui touche à l’acteur reste, ses contacts fussent-ils encore à vérifier', async () => {
+    const shared = 'ratelimit:auth:phone-code:verify:phone:+33611111111';
+    const { app, live } = await buildApp({ keys: [shared], user: { ...TARGET, phoneNumber: ACTOR.phoneNumber }, actor: { ...ACTOR, phoneVerifiedAt: null } });
     await app.inject({ method: 'POST', url: `/users/${TARGET_ID}/reset`, payload: {} });
     expect([...live]).toEqual([shared]);
   });
