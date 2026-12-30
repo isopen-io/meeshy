@@ -79,7 +79,7 @@ internal fun KernelChatList(chats: KernelChatsActions) {
 /** Une ligne : un seul élément pour un lecteur d'écran, qui la sort du Kernel sans balayer. */
 @Composable
 private fun SweptChat(row: KernelChatRow, chats: KernelChatsActions, onTakeOut: () -> Unit) {
-    val label = stringResource(R.string.kernel_chats_takeOut)
+    val label = stringResource(R.string.kernel_takeOut)
     val conversation = row.conversation
     val name = conversation?.displayTitle(chats.readerId) ?: stringResource(R.string.kernel_chats_unread)
     val unread = conversation?.unreadCount ?: 0

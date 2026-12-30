@@ -83,7 +83,7 @@ enum KernelKeptCopy {
     static var newer: String { String(localized: "kernel.kept.newer", defaultValue: "Mets Meeshy à jour pour le lire") }
     static var unreadable: String { String(localized: "kernel.kept.unreadable", defaultValue: "Message illisible") }
     static var deleteQuestion: String {
-        String(localized: "kernel.kept.delete.question", defaultValue: "Supprimer définitivement ce message du Kernel ? Sans récupération possible.")
+        String(localized: "kernel.kept.delete.question", defaultValue: "Enlever ce message du Kernel ? Ta copie sera perdue.")
     }
 
     /// Ce qu'une ligne dit d'un message sans texte.

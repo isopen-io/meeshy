@@ -6,7 +6,7 @@ import SwiftUI
 /// FILTRENT un seul contenu — Récents (toutes les photos et vidéos), puis un
 /// type —, « Réglages » épinglée, et « Sortir ». Tout ce que le code ouvre se
 /// déchiffre d'un coup (#23824) : passer d'une puce à l'autre ne relit rien.
-/// Un appui long ouvre la sélection multiple (#23821) ; choisir envoie sans
+/// Un appui long ouvre le menu de l'élément (#26895), d'où part la sélection multiple ; choisir envoie sans
 /// confirmation (#23822). Une galerie pour les
 /// médias, une visionneuse pour les documents (#26894).
 struct KernelHomeView: View {
@@ -22,6 +22,7 @@ struct KernelHomeView: View {
     @State private var viewing: KernelEntry?
     @State private var gallery: KernelGalleryOpening?
     @State private var selection = KernelSelection()
+    @State private var asked: KernelItemRequest?
     @State private var exporting: KernelExport?
     @State private var refusal: String?
     /// Les publications et les communautés relues en direct, en mémoire : elles partent avec cet écran, donc avec les clés.
@@ -72,6 +73,8 @@ struct KernelHomeView: View {
         })
         .modifier(MediaZoomScope())
         .modifier(KernelExportFlow(asked: $exporting))
+        .modifier(KernelItemFlows(asked: $asked, model: model, deliver: deliver, onDelivered: { revealBar?() }))
+        .environment(\.kernelItemMenu, KernelItemMenu(picking: deliver != nil, onAction: act))
         .modifier(KernelRefusalAlert(message: $refusal))
         .task(id: decodeKey) {
             await model.decodeEverything()
@@ -196,6 +199,17 @@ struct KernelHomeView: View {
         case .view, .previewToSend:
             gallery = KernelGalleryOpening(from: entry, in: model, words: search?.words)
             if gallery == nil { viewing = entry }
+        }
+    }
+
+    /// Le menu d'un élément (#26895) : ce que l'accueil sait faire lui-même, le reste par ses parcours.
+    private func act(_ action: KernelItemAction, on entry: KernelEntry) {
+        switch action {
+        case .place: if let deliver { send(entry, opened: nil, to: deliver) }
+        case .select: hold(entry)
+        case .export: exporting = KernelExport([entry], from: model)
+        case .edit where cap == 0: HapticFeedback.warning()
+        case .edit, .send, .scene, .savePhotos, .delete: asked = KernelItemRequest(action: action, entry: entry)
         }
     }
 

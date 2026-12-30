@@ -54,7 +54,7 @@ struct KernelKeptRowHost: ViewModifier {
             .sheet(item: $reading) { entry in KernelKeptReaderView(model: model, entry: entry, deletes: deletes) }
             .adaptiveOnChange(of: pendingDelete?.id) { _, asked in model.reunion?.spare([asked].compactMap(\.self)) }
             .alert(question, isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } })) {
-                Button(KernelHomeCopy.delete, role: .destructive) {
+                Button(KernelItemCopy.takeOut, role: .destructive) {
                     guard let entry = pendingDelete else { return }
                     pendingDelete = nil
                     Task { await model.deleteKept(entry) }
@@ -149,7 +149,7 @@ struct KernelKeptShelfView<Rows: View>: View {
     }
 }
 
-/// La tenue commune d'une ligne gardée, et sa suppression quand elle est permise.
+/// La tenue commune d'une ligne gardée, et son retrait du Kernel quand il est permis.
 struct KernelKeptRowActions: ViewModifier {
     let onDelete: (() -> Void)?
 
@@ -158,10 +158,8 @@ struct KernelKeptRowActions: ViewModifier {
             .listRowInsets(EdgeInsets())
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
-            .modifier(KernelSwipeDelete(onDelete: onDelete))
-            .accessibilityActions {
-                if let onDelete { Button(KernelHomeCopy.delete, action: onDelete) }
-            }
+            .modifier(KernelSwipeDelete(onDelete: onDelete, takesOut: true))
+            .modifier(KernelTakeOutMenu(onTakeOut: onDelete))
     }
 }
 

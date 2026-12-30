@@ -152,7 +152,7 @@ internal fun KernelBookmarkList(
     asked?.let { entry ->
         ComposerConfirmationDialog(
             title = stringResource(if (isCommunities) R.string.kernel_bookmark_community_delete_question else R.string.kernel_bookmark_delete_question),
-            destructiveLabel = stringResource(R.string.kernel_delete),
+            destructiveLabel = stringResource(R.string.kernel_takeOut),
             onDestructive = {
                 asked = null
                 actions.delete(entry)

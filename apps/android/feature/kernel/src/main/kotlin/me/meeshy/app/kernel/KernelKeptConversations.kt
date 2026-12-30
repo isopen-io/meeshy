@@ -100,7 +100,7 @@ private fun KeptMessageRow(entry: KernelKeptEntry, now: Long, onOpen: (() -> Uni
 internal fun KernelKeptDeleteQuestion(onDelete: () -> Unit, onDismiss: () -> Unit) {
     ComposerConfirmationDialog(
         title = stringResource(R.string.kernel_kept_delete_question),
-        destructiveLabel = stringResource(R.string.kernel_delete),
+        destructiveLabel = stringResource(R.string.kernel_takeOut),
         onDestructive = onDelete,
         safeLabel = stringResource(R.string.kernel_selection_cancel),
         onSafe = onDismiss,

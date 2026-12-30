@@ -197,6 +197,11 @@ function deleteQuestion(text: KernelText, gone: readonly KernelEntry[]): string 
   return text.say(link.kind === 'post' ? 'kernel.bookmark.delete.question' : 'kernel.bookmark.community.delete.question');
 }
 
+/** Ce qui peut appartenir à quelqu'un d'autre s'enlève du Kernel ; seul un fichier se supprime. */
+function deleteVerb(text: KernelText, gone: readonly KernelEntry[]): string {
+  return text.say(gone.length > 0 && gone.every(({ kept }) => kept !== undefined) ? 'kernel.takeOut' : 'kernel.delete');
+}
+
 /** Ce qu'on a coché, dans l'ordre ; `null` hors sélection. */
 function useSelection() {
   const [selection, setSelection] = useState<ReadonlySet<string> | null>(null);
@@ -249,7 +254,7 @@ function useDeletion(vault: KernelVault, { onProblem, onStart, onDone }: { reado
   };
   const question =
     gone === null ? null : (
-      <ConfirmDialog name="kernel-delete" title={deleteQuestion(text, gone)} cancelLabel={text.say('kernel.selection.cancel')} confirmLabel={text.say('kernel.delete')} tone="destructive" busy={isDeleting} onConfirm={() => void erase(gone)} onCancel={() => setGone(null)} />
+      <ConfirmDialog name="kernel-delete" title={deleteQuestion(text, gone)} cancelLabel={text.say('kernel.selection.cancel')} confirmLabel={deleteVerb(text, gone)} tone="destructive" busy={isDeleting} onConfirm={() => void erase(gone)} onCancel={() => setGone(null)} />
     );
   return { ask: setGone, question };
 }

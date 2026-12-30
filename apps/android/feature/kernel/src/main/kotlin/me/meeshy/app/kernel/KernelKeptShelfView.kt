@@ -167,7 +167,7 @@ internal fun KeptEmpty(icon: ImageVector, text: String) {
 @Composable
 internal fun KernelKeptRow(onDelete: (() -> Unit)?, content: @Composable () -> Unit) {
     if (onDelete == null) return content()
-    val label = stringResource(R.string.kernel_delete)
+    val label = stringResource(R.string.kernel_takeOut)
     SweptToDelete(onDelete) {
         Column(
             modifier = Modifier.semantics(mergeDescendants = true) {

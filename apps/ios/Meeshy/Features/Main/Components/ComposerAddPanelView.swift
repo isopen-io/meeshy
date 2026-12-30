@@ -516,6 +516,7 @@ struct ComposerAddPanelSheet: View {
             .padding(.top, MeeshySpacing.md)
             .presentationDetents([.medium, .large], selection: $detent)
             .presentationDragIndicator(.visible)
+            .environment(\.kernelPickPlace, seed.destination)
             .environment(\.composerPanelNeeds) { needed in if needed >= .large { detent = .large } }
             .modifier(ComposerCapabilityWatch(drawer: $drawer, shown: selection, offer: seed.offer, serves: { _ in wiring.onAdd != nil }))
             // Tout est posé quand la grille a vidé sa sélection : la feuille se referme.

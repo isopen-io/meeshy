@@ -1,0 +1,158 @@
+import MeeshySDK
+import MeeshyUI
+import SwiftUI
+
+/// **Ce que l'appui long propose sur un élément du Kernel** (#26895).
+nonisolated enum KernelItemAction: String, CaseIterable, Sendable {
+    /// Poser là où le panneau est ouvert : le message, le commentaire, la scène.
+    case place
+    case edit, send, scene, select, savePhotos, export, delete
+}
+
+/// Où va ce qu'on choisit, quand le Kernel est ouvert pour choisir.
+nonisolated enum KernelItemMenuLaw {
+    static func actions(picking: Bool, mimeType: String) -> [KernelItemAction] {
+        KernelItemAction.allCases.filter { action in
+            switch action {
+            case .place: picking
+            case .edit: retouches(mimeType)
+            case .send: !picking
+            case .scene: !picking && ComposableAttachment.form(mimeType: mimeType) != nil
+            case .savePhotos: isPhotoOrVideo(mimeType)
+            case .select, .export, .delete: true
+            }
+        }
+    }
+
+    private static func isPhotoOrVideo(_ mimeType: String) -> Bool {
+        mimeType.hasPrefix("image/") || mimeType.hasPrefix("video/")
+    }
+
+    /// Une image animée retouchée perdrait son mouvement.
+    static func retouches(_ mimeType: String) -> Bool {
+        isPhotoOrVideo(mimeType) && mimeType != "image/gif"
+    }
+}
+
+/// Une action demandée sur un élément.
+struct KernelItemRequest: Identifiable, Equatable {
+    let id = UUID()
+    let action: KernelItemAction
+    let entry: KernelEntry
+
+    static func == (lhs: KernelItemRequest, rhs: KernelItemRequest) -> Bool { lhs.id == rhs.id }
+}
+
+/// Le menu que l'accueil du Kernel remet à ses tuiles et à ses lignes ; sans lui, l'appui long sélectionne.
+struct KernelItemMenu {
+    let picking: Bool
+    let onAction: (KernelItemAction, KernelEntry) -> Void
+}
+
+private struct KernelItemMenuKey: EnvironmentKey {
+    static let defaultValue: KernelItemMenu? = nil
+}
+
+private struct KernelPickPlaceKey: EnvironmentKey {
+    static let defaultValue = ComposerAddPanelSeed.Destination.conversation
+}
+
+extension EnvironmentValues {
+    var kernelItemMenu: KernelItemMenu? {
+        get { self[KernelItemMenuKey.self] }
+        set { self[KernelItemMenuKey.self] = newValue }
+    }
+
+    /// Où va ce qu'on choisit dans le panneau qui montre le Kernel.
+    var kernelPickPlace: ComposerAddPanelSeed.Destination {
+        get { self[KernelPickPlaceKey.self] }
+        set { self[KernelPickPlaceKey.self] = newValue }
+    }
+}
+
+/// Toucher ouvre ou coche ; l'appui long ouvre le menu. En sélection, il n'y a plus de menu : l'appui long coche.
+struct KernelItemTouch: ViewModifier {
+    let entry: KernelEntry
+    let isSelecting: Bool
+    let onTouch: () -> Void
+    let onHold: () -> Void
+    @Environment(\.kernelItemMenu) private var menu
+    @Environment(\.kernelPickPlace) private var place
+
+    func body(content: Content) -> some View {
+        content
+            .modifier(OpensCard(onHold: menu == nil || isSelecting ? onHold : nil, onOpen: onTouch))
+            .contextMenu { if !isSelecting { buttons } }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityActions {
+                if menu == nil || isSelecting { Button(KernelHomeCopy.select, action: onHold) } else { buttons }
+            }
+    }
+
+    @ViewBuilder private var buttons: some View {
+        if let menu {
+            ForEach(KernelItemMenuLaw.actions(picking: menu.picking, mimeType: entry.manifest.mimeType), id: \.self) { action in
+                Button(role: action == .delete ? .destructive : nil) { menu.onAction(action, entry) } label: {
+                    Label(KernelItemCopy.label(action, place: place), systemImage: KernelItemCopy.symbol(action))
+                }
+            }
+        }
+    }
+}
+
+/// Enlever du Kernel une entité qui peut appartenir à quelqu'un d'autre : l'original ne change pas (#26895).
+struct KernelTakeOutMenu: ViewModifier {
+    let onTakeOut: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        content
+            .contextMenu {
+                if let onTakeOut {
+                    Button(role: .destructive, action: onTakeOut) { Label(KernelItemCopy.takeOut, systemImage: KernelItemCopy.takeOutSymbol) }
+                }
+            }
+            .accessibilityActions {
+                if let onTakeOut { Button(KernelItemCopy.takeOut, action: onTakeOut) }
+            }
+    }
+}
+
+enum KernelItemCopy {
+    static let takeOutSymbol = "tray.and.arrow.up"
+    static var takeOut: String { String(localized: "kernel.takeOut", defaultValue: "Enlever du Kernel") }
+
+    static func label(_ action: KernelItemAction, place: ComposerAddPanelSeed.Destination) -> String {
+        switch action {
+        case .place: self.place(place)
+        case .edit: String(localized: "kernel.item.edit", defaultValue: "Modifier puis envoyer")
+        case .send: String(localized: "kernel.item.send", defaultValue: "Envoyer à…")
+        case .scene: String(localized: "kernel.item.scene", defaultValue: "Ajouter à une scène")
+        case .select: KernelHomeCopy.select
+        case .savePhotos: String(localized: "kernel.item.savePhotos", defaultValue: "Enregistrer dans la galerie")
+        case .export: KernelExportCopy.export
+        case .delete: KernelHomeCopy.delete
+        }
+    }
+
+    private static func place(_ place: ComposerAddPanelSeed.Destination) -> String {
+        switch place {
+        case .conversation: String(localized: "kernel.item.place.message", defaultValue: "Ajouter au message")
+        case .comment: String(localized: "kernel.item.place.comment", defaultValue: "Ajouter au commentaire")
+        case .scene: String(localized: "kernel.item.place.scene", defaultValue: "Ajouter à la scène")
+        case .publication: String(localized: "kernel.item.place.publication", defaultValue: "Ajouter à la publication")
+        }
+    }
+
+    static func symbol(_ action: KernelItemAction) -> String {
+        switch action {
+        case .place: "plus.circle"
+        case .edit: "slider.horizontal.3"
+        case .send: "paperplane"
+        case .scene: "rectangle.portrait.badge.plus"
+        case .select: "checkmark.circle"
+        case .savePhotos: "square.and.arrow.down"
+        case .export: "square.and.arrow.up"
+        case .delete: "trash"
+        }
+    }
+}
