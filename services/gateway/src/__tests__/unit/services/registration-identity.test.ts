@@ -9,6 +9,7 @@
  * @jest-environment node
  */
 
+import { readsAsPhoneNumber } from '../../../utils/login-identifier';
 import { describe, it, expect, jest } from '@jest/globals';
 
 import {
@@ -206,6 +207,19 @@ describe('generateUsername — un pseudo LIBRE, en une requête', () => {
 
       expect(findFirst).toHaveBeenCalledTimes(3);
       expect(pseudo).toMatch(/^lena-vogel\d{4}$/);
+    });
+
+    it.each(['061234', '061150', '0033612345'])('ne rend jamais un pseudo qui se lit comme un numéro (« %s »)', async (racine) => {
+      const { lookup, findFirst } = annuaire(tousPris(racine));
+      (findFirst as unknown as jest.Mock).mockResolvedValue({ id: 'toujours-pris' });
+
+      for (let essai = 0; essai < 20; essai += 1) {
+        const pseudo = await generateUsername(lookup, { email: `${racine}@example.com` });
+
+        expect(pseudo).toMatch(new RegExp(`^${racine}_?\\d{4}$`));
+        expect(pseudo.length).toBeLessThanOrEqual(16);
+        expect(readsAsPhoneNumber(pseudo)).toBe(false);
+      }
     });
   });
 });

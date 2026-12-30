@@ -125,8 +125,9 @@ export async function generateUsername(
     if (!collision && !pseudoIndisponible(tire)) return tire;
   }
 
-  // Les trois tirages ont collisionné. On rend quand même un candidat : c'est
+  // Aucun des trois tirages n'est libre. On rend quand même un candidat : c'est
   // l'unicité de la BASE qui arbitre en dernier ressort, et un échec y est un
   // refus honnête plutôt qu'une boucle sans fin sur un chemin de requête.
-  return `${base}${quatreChiffres()}`;
+  const dernier = `${base}${quatreChiffres()}`;
+  return pseudoIndisponible(dernier) ? `${base.slice(0, RACINE_AVEC_SUFFIXE - 1)}_${quatreChiffres()}` : dernier;
 }
