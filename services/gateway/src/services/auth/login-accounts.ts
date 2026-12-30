@@ -73,12 +73,14 @@ const NO_LOCK: LoginLockState = { attempts: 0, lockedUntil: null };
  * comparaisons partent ensemble, pour qu'un refus dure autant avec deux comptes
  * qu'avec un seul.
  *
- * Le premier compte juste SOUS le seuil du verrou s'ouvre. Il n'en ferme aucun
- * autre : ceux essayés avant lui gardent leur essai compté tant qu'il reste sous
- * ce seuil, les autres essais se rendent, ils n'ont pas eu lieu.
+ * Le premier compte juste, sans verrou et SOUS le seuil s'ouvre. Il n'en ferme
+ * aucun autre : ceux essayés avant lui gardent leur essai compté tant qu'il
+ * reste sous ce seuil, les autres essais se rendent, ils n'ont pas eu lieu.
  *
- * Sans lui, le premier compte juste AU seuil s'ouvre comme s'il était désigné
- * seul, et l'essai compte comme un échec sur tous les autres.
+ * Sans lui, le premier compte juste et sans verrou s'ouvre AU seuil comme s'il
+ * était désigné seul, et l'essai compte comme un échec sur tous les autres. Un
+ * compte fermé ne passe donc devant aucun autre (#26875) : il n'est rendu que
+ * si le mot de passe n'ouvre que des comptes fermés.
  */
 export async function openWithPassword<Account extends { readonly id: string; readonly password: string | null }>(
   prisma: PrismaClient,
@@ -91,11 +93,14 @@ export async function openWithPassword<Account extends { readonly id: string; re
       account,
       attempt,
       atThreshold: attempt !== null && attempt.attempts >= MAX_FAILED_LOGIN_ATTEMPTS,
+      locked: Boolean(attempt?.lockedUntil),
       matches: attempt !== null && await verifyPassword(password, account.password),
     };
   }));
-  const underThreshold = trials.findIndex(({ matches, atThreshold }) => matches && !atThreshold);
-  const first = underThreshold !== -1 ? underThreshold : trials.findIndex(({ matches }) => matches);
+  const underThreshold = trials.findIndex(({ matches, locked, atThreshold }) => matches && !locked && !atThreshold);
+  const unlocked = trials.findIndex(({ matches, locked }) => matches && !locked);
+  const right = trials.findIndex(({ matches }) => matches);
+  const first = [underThreshold, unlocked, right].find((rank) => rank !== -1) ?? -1;
 
   const settled = await Promise.all(trials.map(async ({ account, attempt, atThreshold }, rank) => {
     if (!attempt) return null;

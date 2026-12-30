@@ -249,4 +249,59 @@ describeWithMongod('se connecter par un numéro que plusieurs comptes portent, s
       expect(await opened('0611510019', OWN_PASSWORD)).toBe('seul-19');
     });
   });
+
+  describe('un compte fermé n’en retient aucun autre', () => {
+    const closed = (failedLoginAttempts: number, lockedReason: string) => ({
+      failedLoginAttempts,
+      lockedReason,
+      lockedUntil: new Date(Date.now() + 10 * 60_000),
+    });
+    const byLogin = () => closed(5, 'FAILED_LOGIN');
+    const byReset = () => closed(0, 'PASSWORD_RESET_ABUSE');
+
+    it.each([
+      ['après ses essais', 'essayé en premier', '22', byLogin, 9, 1],
+      ['après ses essais', 'essayé en second', '23', byLogin, 1, 9],
+      ['par la réinitialisation', 'essayé en premier', '24', byReset, 9, 1],
+      ['par la réinitialisation', 'essayé en second', '25', byReset, 1, 9],
+    ])('à mot de passe égal, fermé %s et %s, il laisse s’ouvrir celui qui est au seuil', async (_why, _rank, suffix, lock, closedDays, openDays) => {
+      const held = lock();
+      await unverified(`ferme-${suffix}`, `+336115100${suffix}`, closedDays, held);
+      await unverified(`ouvert-${suffix}`, `+336115100${suffix}`, openDays, { failedLoginAttempts: 4 });
+
+      expect(await opened(`06115100${suffix}`, OWN_PASSWORD)).toBe(`ouvert-${suffix}`);
+
+      expect(await lockOf(`ouvert-${suffix}`)).toEqual({ failedLoginAttempts: 0, lockedUntil: null });
+      expect((await lockOf(`ferme-${suffix}`)).lockedUntil).toEqual(held.lockedUntil);
+    });
+
+    it.each([
+      ['premier', '26', 9, 1],
+      ['second', '27', 1, 9],
+    ])('fermé par la réinitialisation et essayé en %s, il laisse s’ouvrir celui qui est sous le seuil', async (_rank, suffix, closedDays, openDays) => {
+      await unverified(`ferme-${suffix}`, `+336115100${suffix}`, closedDays, byReset());
+      await unverified(`ouvert-${suffix}`, `+336115100${suffix}`, openDays);
+
+      expect(await opened(`06115100${suffix}`, OWN_PASSWORD)).toBe(`ouvert-${suffix}`);
+    });
+
+    it('quand tous ceux que le mot de passe ouvre sont fermés, il le dit', async () => {
+      await unverified('ferme-28', '+33611510028', 9, byLogin());
+      await unverified('ferme-28b', '+33611510028', 1, byReset());
+
+      await expect(login('0611510028', OWN_PASSWORD)).rejects.toBeInstanceOf(UserLockedError);
+    });
+
+    it.each([
+      ['premier', '29', 9, 1],
+      ['second', '30', 1, 9],
+    ])('essayé en %s, il laisse compter l’échec de l’autre, jusqu’au verrou', async (_rank, suffix, closedDays, otherDays) => {
+      await unverified(`ferme-${suffix}`, `+336115100${suffix}`, closedDays, byReset());
+      await unverified(`autre-${suffix}`, `+336115100${suffix}`, otherDays, { password, failedLoginAttempts: 4 });
+
+      await expect(login(`06115100${suffix}`, OWN_PASSWORD)).rejects.toBeInstanceOf(UserLockedError);
+
+      expect(await lockOf(`autre-${suffix}`)).toEqual({ failedLoginAttempts: 5, lockedUntil: expect.any(Date) });
+    });
+  });
 });
