@@ -3,6 +3,8 @@ package me.meeshy.app.chat
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.ApiParticipant
+import me.meeshy.sdk.model.ServedProfileDecor
+import me.meeshy.sdk.model.ServedProfileDecorItem
 import org.junit.Test
 
 class ChatHeaderAvatarDoorTest {
@@ -61,6 +63,21 @@ class ChatHeaderAvatarDoorTest {
         assertThat(state.avatarUrl).isEqualTo("g.png")
         assertThat(state.peerUsername).isNull()
         assertThat(state.otherConversationsUnread).isEqualTo(4)
+    }
+
+    @Test
+    fun `l'en-tete porte le contour du pair d'un direct, celui d'aucun membre d'un groupe (#26878)`() {
+        val ring = ServedProfileDecorItem(pack = "contours", item = "anneau")
+        val members = listOf(
+            ApiParticipant(id = "p1", userId = "me", username = "moi", profileDecor = ServedProfileDecor(avatarRing = ring.copy(item = "le-mien"))),
+            ApiParticipant(id = "p2", userId = "u2", username = "fatima", profileDecor = ServedProfileDecor(avatarRing = ring)),
+        )
+        fun ringOf(type: String, participants: List<ApiParticipant>) = ChatHeaderController
+            .headerStateOf(ApiConversation(id = "c1", type = type, participants = participants), totalUnread = 0, readerId = "me").avatarRing
+
+        assertThat(ringOf("direct", members)).isEqualTo(ring)
+        assertThat(ringOf("direct", members.map { it.copy(profileDecor = null) })).isNull()
+        assertThat(ringOf("group", members)).isNull()
     }
 
     @Test
