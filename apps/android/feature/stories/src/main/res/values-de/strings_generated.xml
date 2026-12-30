@@ -163,7 +163,7 @@
     <string name="composer_selection_selected_text">Text ausgewählt</string>
     <string name="composer_selection_selected_video">Video ausgewählt</string>
     <string name="composer_slide_rail">Szenen der Veröffentlichung</string>
-    <string name="composer_slide_rail_capReached">Dieser Beitrag nimmt keine weiteren Szenen auf — lösche eine, um eine neue zu erstellen</string>
+    <string name="composer_slide_rail_capReached">Beitrag voll – lösche eine Szene, um eine neue zu erstellen</string>
     <string name="composer_slide_rail_delete">Szene %1$d löschen</string>
     <string name="composer_slide_rail_position">Szene %1$d von %2$d</string>
     <string name="composer_socle_audience">Publikum</string>

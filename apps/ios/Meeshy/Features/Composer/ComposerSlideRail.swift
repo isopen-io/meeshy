@@ -446,7 +446,7 @@ enum ComposerSlideRailCopy {
     /// Le refus du `(+)` de trop (#5009) — dit, jamais tu.
     static var capReached: String {
         String(localized: "composer.slide.rail.capReached",
-               defaultValue: "Cette publication ne prend plus de scènes — supprimez-en une pour en créer une autre",
+               defaultValue: "Publication pleine — supprimez une scène pour en créer une autre",
                bundle: .main)
     }
 

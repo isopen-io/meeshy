@@ -7,7 +7,8 @@ import SwiftUI
 /// type —, « Réglages » épinglée, et « Sortir ». Tout ce que le code ouvre se
 /// déchiffre d'un coup (#23824) : passer d'une puce à l'autre ne relit rien.
 /// Un appui long ouvre la sélection multiple (#23821) ; choisir envoie sans
-/// confirmation (#23822). UNE visionneuse pour tout l'accueil.
+/// confirmation (#23822). Une galerie pour les
+/// médias, une visionneuse pour les documents (#26894).
 struct KernelHomeView: View {
     @ObservedObject var model: KernelVaultModel
     var mode: KernelRootView.Mode = .browse
@@ -17,7 +18,9 @@ struct KernelHomeView: View {
     @State private var shown: KernelHomeChip?
     @Environment(\.kernelOpensOn) private var opensOn
     @State private var settings = false
+    /// Un document ouvert ; photos, vidéos et sons s'ouvrent dans la galerie.
     @State private var viewing: KernelEntry?
+    @State private var gallery: KernelGalleryOpening?
     @State private var selection = KernelSelection()
     @State private var exporting: KernelExport?
     @State private var refusal: String?
@@ -64,6 +67,10 @@ struct KernelHomeView: View {
         .sheet(item: $viewing) { entry in
             KernelViewerView(model: model, entry: entry, onSend: sendFromViewer(entry))
         }
+        .modifier(ZoomCover(item: $gallery, route: MediaZoomRoute(source: { MediaZoomLaw.id(.kernel, $0.id) }, surface: .kernel)) { opening in
+            KernelGalleryView(model: model, opening: opening, onSend: sendFromGallery)
+        })
+        .modifier(MediaZoomScope())
         .modifier(KernelExportFlow(asked: $exporting))
         .modifier(KernelRefusalAlert(message: $refusal))
         .task(id: decodeKey) {
@@ -186,7 +193,9 @@ struct KernelHomeView: View {
     private func touch(_ entry: KernelEntry) {
         switch KernelEntryTouch.resolve(picking: deliver != nil, selecting: selection.isActive) {
         case .toggle: if !selection.toggle(entry.id) { HapticFeedback.warning() }
-        case .view, .previewToSend: viewing = entry
+        case .view, .previewToSend:
+            gallery = KernelGalleryOpening(from: entry, in: model, words: search?.words)
+            if gallery == nil { viewing = entry }
         }
     }
 
@@ -208,12 +217,20 @@ struct KernelHomeView: View {
     /// L'aperçu a déjà déchiffré le contenu : l'envoi ne le relit pas.
     private func sendFromViewer(_ entry: KernelEntry) -> ((Data?) -> Void)? {
         guard let deliver else { return nil }
-        return { data in
-            guard cap != 0 else { return HapticFeedback.warning() }
-            viewing = nil
-            model.send([entry], decoded: data.map { [entry.id: $0] } ?? [:], deliver: deliver)
-            revealBar?()
-        }
+        return { data in send(entry, opened: data, to: deliver) }
+    }
+
+    private var sendFromGallery: ((KernelEntry, Data?) -> Void)? {
+        guard let deliver else { return nil }
+        return { entry, data in send(entry, opened: data, to: deliver) }
+    }
+
+    private func send(_ entry: KernelEntry, opened data: Data?, to deliver: @escaping @MainActor (KernelPickEvent) -> Void) {
+        guard cap != 0 else { return HapticFeedback.warning() }
+        viewing = nil
+        gallery = nil
+        model.send([entry], decoded: data.map { [entry.id: $0] } ?? [:], deliver: deliver)
+        revealBar?()
     }
 
     private func sendSelection() {

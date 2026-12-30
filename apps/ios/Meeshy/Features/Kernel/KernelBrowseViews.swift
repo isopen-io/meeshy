@@ -2,11 +2,11 @@ import MeeshySDK
 import MeeshyUI
 import SwiftUI
 
-/// La trame des tuiles du Kernel, chargées ou en attente ; sa marge s'aligne sur les puces au-dessus (#22848).
+/// La trame des tuiles du Kernel, chargées ou en attente : celle de toutes les grilles de médias (#26894).
 enum KernelTileGrid {
-    static let spacing: CGFloat = 2
-    static let margin: CGFloat = MeeshySpacing.lg
-    static let columns = [GridItem(.adaptive(minimum: 96), spacing: spacing)]
+    static let spacing = MediaGridLayout.spacing
+    static let margin = MediaGridLayout.margin
+    static let columns = MediaGridLayout.columns
 }
 
 /// Une grille de tuiles déchiffrées (#23820) : toucher ouvre ou coche, l'appui long ouvre la sélection (#23821).
@@ -26,6 +26,7 @@ struct KernelEntryGrid: View {
                 KernelSealedTile(entry: entry, isSelecting: selection.isActive, number: selection.number(of: entry.id))
                     .contentShape(Rectangle())
                     .modifier(OpensCard(onHold: { onHold(entry) }) { onTouch(entry) })
+                    .modifier(MediaZoomSource(id: MediaZoomLaw.id(.kernel, entry.id)))
                     .accessibilityAddTraits(.isButton)
                     .accessibilityAction(named: KernelHomeCopy.select) { onHold(entry) }
                     .onAppear { if entry.id == entries.last?.id { onReachEnd() } }
@@ -195,10 +196,9 @@ struct KernelSealedTile: View {
     }
 
     @ViewBuilder private var durationBadge: some View {
-        if let ms = entry.manifest.durationMs {
-            MeeshyBadge(.time(MediaFormat.duration(Double(ms) / 1000)), leading: .systemImage("play.fill"),
-                        surface: .glass, size: .s18)
-                .padding(MeeshySpacing.xs)
+        if entry.manifest.mimeType.hasPrefix("video/") {
+            MediaDurationPill(seconds: entry.manifest.durationMs.map { Double($0) / 1000 })
+                .padding(MediaDurationPill.inset)
         }
     }
 

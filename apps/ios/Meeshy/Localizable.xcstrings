@@ -125927,43 +125927,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "لا يتسع هذا المنشور لمزيد من المشاهد — احذف واحدًا لإنشاء آخر"
+            "value": "المنشور ممتلئ — احذف مشهدًا لإنشاء آخر"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dieser Beitrag nimmt keine weiteren Szenen auf — lösche eine, um eine neue zu erstellen"
+            "value": "Beitrag voll – lösche eine Szene, um eine neue zu erstellen"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This post can’t take more scenes — delete one to create another"
+            "value": "This post is full — delete a scene to create another"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Esta publicación ya no admite más escenas — elimina una para crear otra"
+            "value": "Publicación llena — elimina una escena para crear otra"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cette publication ne prend plus de scènes — supprimez-en une pour en créer une autre"
+            "value": "Publication pleine — supprimez une scène pour en créer une autre"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Questa pubblicazione non accetta altre scene — eliminane una per crearne un'altra"
+            "value": "Pubblicazione piena — elimina una scena per crearne un'altra"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Esta publicação não aceita mais cenas — exclua uma para criar outra"
+            "value": "Publicação cheia — exclua uma cena para criar outra"
           }
         }
       }
