@@ -97,14 +97,15 @@ export async function writeTeamContacts<T>(
 ): Promise<T> {
   const { prisma } = deps;
   const { userId, changes: requested, email: nextEmail, phoneNumber } = contacts;
-  const commit = (phoneStaysVerified: boolean) => inContactTurn(userId, () => withRetry(() => prisma.$transaction(async (tx) => {
+  const commit = (verifiedNumber: string | null) => inContactTurn(userId, () => withRetry(() => prisma.$transaction(async (tx) => {
     const changes = await teamContactChanges(tx, userId, { email: nextEmail, phoneNumber });
     const { email, phone } = changes;
     const announce = await noticesFor(deps, tx, { ...contacts, changes });
+    const phoneStaysVerified = verifiedNumber !== null && phone?.wasVerified === true && !(await numberHeldElsewhere(tx, verifiedNumber, userId));
     const now = new Date();
     const written = await write(tx, {
       ...(email ? { emailVerifiedAt: email.wasVerified ? now : null, pendingEmail: null, pendingEmailVerificationToken: null, pendingEmailVerificationExpiry: null } : {}),
-      ...(phone ? { phoneVerifiedAt: phoneStaysVerified && phone.wasVerified ? now : null, pendingPhoneNumber: null, pendingPhoneVerificationCode: null, pendingPhoneVerificationExpiry: null } : {}),
+      ...(phone ? { phoneVerifiedAt: phoneStaysVerified ? now : null, pendingPhoneNumber: null, pendingPhoneVerificationCode: null, pendingPhoneVerificationExpiry: null } : {}),
     });
     if (email) {
       await revokePasswordResetTokensForEmailChange(tx, userId);
@@ -118,8 +119,8 @@ export async function writeTeamContacts<T>(
   })));
 
   const { written, announce } = !requested.phone?.wasVerified || !phoneNumber || !isInternational(phoneNumber)
-    ? await commit(false)
-    : await withPhoneNumberLock(phoneNumber, async () => commit(!(await numberHeldElsewhere(prisma, phoneNumber, userId))));
+    ? await commit(null)
+    : await withPhoneNumberLock(phoneNumber, () => commit(phoneNumber));
   await announce();
   return written;
 }

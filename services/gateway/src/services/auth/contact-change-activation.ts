@@ -106,11 +106,10 @@ export async function activateContactChange(
   return { kind: 'activated', user: activation.user };
 }
 
-/** Un numéro vérifié n'a qu'un titulaire : la question et l'écriture tiennent sous le verrou du numéro (#26845). */
+/** Un numéro vérifié n'a qu'un titulaire : la question se pose sous le verrou du numéro, et dans la transaction qui l'écrit (#26845). */
 async function activateNumber(prisma: PrismaClient, change: ContactChange & Pick<PendingRequest, 'storedSecret'>): Promise<WrittenActivation> {
   try {
-    return await withPhoneNumberLock(change.value, async () =>
-      (await numberHeldElsewhere(prisma, change.value, change.holder.id)) ? { kind: 'value-taken' } : writeActivation(prisma, change));
+    return await withPhoneNumberLock(change.value, () => writeActivation(prisma, change));
   } catch (error) {
     if (error instanceof PhoneNumberBusy) return { kind: 'value-taken' };
     if (error instanceof PhoneNumberLockUnavailable) return { kind: 'phone-check-unavailable' };
@@ -124,6 +123,7 @@ async function writeActivation(prisma: PrismaClient, change: ContactChange & Pic
     // Dans la MÊME écriture, révoquer ce que l'ancien contact a reçu pour
     // réinitialiser le compte (#6661).
     const written = await inContactTurn(holder.id, () => withRetry(() => prisma.$transaction(async (tx) => {
+      if (channel === 'phone' && (await numberHeldElsewhere(tx, value, holder.id))) return null;
       const now = new Date();
       const user = await tx.user.update({
         where: stillPending({ channel, userId: holder.id, value, storedSecret }),
@@ -134,7 +134,7 @@ async function writeActivation(prisma: PrismaClient, change: ContactChange & Pic
       // Lues ICI, avec l'écriture : un autre changement peut les effacer dès qu'elle est validée.
       return { user, addresses: contactChangeToAnnounce(change) ? await addressesToInform(tx, change) : [] };
     })));
-    return { kind: 'activated', ...written };
+    return written ? { kind: 'activated', ...written } : { kind: 'value-taken' };
   } catch (error) {
     if (prismaCodeOf(error) === REQUEST_GONE) return { kind: 'request-gone' };
     if (prismaCodeOf(error) === VALUE_TAKEN) return { kind: 'value-taken' };

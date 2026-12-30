@@ -6,6 +6,9 @@
  * @jest-environment node
  */
 import { createHash } from 'crypto';
+import { activateContactChange } from '../../../../services/auth/contact-change-activation';
+import { CONTACT_HOLDER_SELECT } from '../../../../services/auth/contact-replacement';
+import { inContactTurn } from '../../../../services/auth/contact-turns';
 import { proveEmailClaim } from '../../../../services/auth/email-claim';
 import { hashEmailCode } from '../../../../services/auth/email-code';
 import { verifyPhoneCode } from '../../../../services/auth/phone-verification';
@@ -50,6 +53,30 @@ describeWithMongod('un numéro vérifié n’a qu’un titulaire, sur un MongoDB
     expect(await world.row('preuve-nouveau')).toBeNull();
     expect(await world.holders('+33611000002')).toEqual(['preuve-a']);
     expect(await world.holders('+33611000003')).toEqual(['preuve-b']);
+  });
+
+  it('un verrou perdu en attendant son tour ne donne pas un second titulaire', async () => {
+    const value = '+33611000020';
+    const change = async (username: string) => {
+      const { id } = await world.account(username, null);
+      await world.prisma.user.update({ where: { id }, data: { pendingPhoneNumber: value, pendingPhoneVerificationCode: 'secret' } });
+      const holder = await world.prisma.user.findUniqueOrThrow({ where: { id }, select: CONTACT_HOLDER_SELECT });
+      return { id, activate: () => activateContactChange({ prisma: world.prisma }, { channel: 'phone', holder, value, storedSecret: 'secret', proof: 'none', language: 'fr' }) };
+    };
+    const slow = await change('tour-lent');
+    const quick = await change('tour-rapide');
+    let endTurn = (): void => undefined;
+    const busy = inContactTurn(slow.id, () => new Promise<void>((resolve) => { endTurn = resolve; }));
+
+    const waiting = slow.activate();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await getCacheStore().del(phoneNumberLockKey(value));
+    expect((await quick.activate()).kind).toBe('activated');
+    endTurn();
+    await busy;
+
+    expect((await waiting).kind).toBe('value-taken');
+    expect(await world.holders(value)).toEqual(['tour-rapide']);
   });
 
   it('une preuve refusée pour son numéro sert encore au bon', async () => {

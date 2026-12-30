@@ -2,7 +2,8 @@
  * CE QUE CHAQUE COMPTEUR PROTÈGE (#26844) : la table unique que la remise à zéro des limites consulte.
  *
  * - `attempt` : les essais d'un mot de passe ou d'un code. La remise à zéro générale les garde.
- * - `identity` : le reste de ce qui entoure une identité (connexion, codes envoyés, demandes de récupération).
+ * - `identity` : le reste de ce qui entoure une identité (connexion, codes envoyés, demandes de récupération), et ce qui
+ *   protège les autres (invitations envoyées, clés de chiffrement lues).
  * - `usage` : la cadence d'une fonction ordinaire.
  *
  * Un compteur absent de la table se lit comme un essai : oublié ici, il n'est jamais effacé à tort. Une limite de
@@ -45,6 +46,8 @@ const IDENTITY: readonly string[] = [
   'auth:verification-status',
   'account:deletion-resolve',
   'account-from-email',
+  // La lecture des clés de chiffrement d'autrui.
+  'e2ee',
   'kernel:deposit',
   'magic-link',
   'password-reset',
@@ -61,7 +64,6 @@ const USAGE: readonly string[] = [
   'contact-exchange',
   'contacts',
   'dir',
-  'e2ee',
   'me:battery',
   'me:call',
   'me:hs1',
@@ -102,9 +104,7 @@ const HTTP_USAGE: readonly string[] = [
   'calls',
   'communities',
   'conversations',
-  'e2ee',
   'gifs',
-  'invitations',
   'lens',
   'link-preview',
   'links',
@@ -122,7 +122,6 @@ const HTTP_USAGE: readonly string[] = [
   'people',
   'posts',
   'publishers',
-  'signal',
   'social',
   'sounds',
   'static',

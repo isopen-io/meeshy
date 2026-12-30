@@ -85,13 +85,21 @@ type Account = {
   readonly phoneVerifiedAt: Date | null;
   readonly role: string;
 };
-type AccountPort = { readonly findUnique: (args: unknown) => Promise<Account | null> };
+type AccountPort = {
+  readonly findUnique: (args: unknown) => Promise<Account | null>;
+  readonly findFirst: (args: unknown) => Promise<{ readonly id: string } | null>;
+};
 const ACCOUNT_SELECT = { id: true, email: true, emailVerifiedAt: true, phoneNumber: true, phoneVerifiedAt: true, role: true } as const;
 
-const provenContacts = ({ email, emailVerifiedAt, phoneNumber, phoneVerifiedAt }: Account) => ({
-  email: emailVerifiedAt ? email : null,
-  phoneNumber: phoneVerifiedAt ? phoneNumber : null,
-});
+/** Les contacts qui désignent CE compte : vérifiés, ou encore à vérifier mais portés par aucun autre compte actif. */
+async function ownContacts(users: AccountPort, { id, email, emailVerifiedAt, phoneNumber, phoneVerifiedAt }: Account) {
+  const alone = async (contact: { readonly email: string } | { readonly phoneNumber: string }) =>
+    (await users.findFirst({ where: { ...contact, isActive: true, id: { not: id } }, select: { id: true } })) === null;
+  return {
+    email: email && (emailVerifiedAt || (await alone({ email }))) ? email : null,
+    phoneNumber: phoneNumber && (phoneVerifiedAt || (await alone({ phoneNumber }))) ? phoneNumber : null,
+  };
+}
 
 function actorIdOf(request: FastifyRequest): string | null {
   return (request as UnifiedAuthRequest).authContext?.registeredUser?.id ?? null;
@@ -163,7 +171,7 @@ export function buildAdminRateLimitRoutes(deps: AdminRateLimitDeps) {
         onRequest: adminGate,
         schema: {
           description:
-            "Remet à zéro les limites de débit d'UN compte : les clés qui portent son id, son e-mail ou son téléphone vérifiés, et celles de `ip` si elle est donnée. Rang d'administration (BIGBOSS, ADMIN), au-dessus de celui du compte visé ; journalisé avant l'effacement. #24173.",
+            "Remet à zéro les limites de débit d'UN compte : les clés qui portent son id, son e-mail ou son téléphone (à vérifier : seulement si aucun autre compte actif ne les porte), et celles de `ip` si elle est donnée. Rang d'administration (BIGBOSS, ADMIN), au-dessus de celui du compte visé ; journalisé avant l'effacement. #24173.",
           tags: ['admin'],
           summary: "Reset a user's rate limits (admin)",
           security: [{ bearerAuth: [] }],
@@ -202,7 +210,7 @@ export function buildAdminRateLimitRoutes(deps: AdminRateLimitDeps) {
           reply,
           scope: {
             kind: 'user',
-            subject: { userId: user.id, ...provenContacts(user), ip: body.data.ip ?? null },
+            subject: { userId: user.id, ...(await ownContacts(users, user)), ip: body.data.ip ?? null },
             actor: { userId: actor.id, email: actor.email, phoneNumber: actor.phoneNumber, ip: request.ip },
           },
           audit: {

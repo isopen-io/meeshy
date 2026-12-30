@@ -46,13 +46,13 @@ describe('le relevé des compteurs', () => {
 
   it.each([
     ['usage', [
-      'POST/api/v1/posts-social:write:U', 'GET/api/v1/calls/:callId-calls:read:U', 'POST/api/v1/invitations/email-invitations:email:U', 'GET/api/v1/me-me:U',
+      'POST/api/v1/posts-social:write:U', 'GET/api/v1/calls/:callId-calls:read:U', 'GET/api/v1/me-me:U',
       'PATCH/api/v1/me/preferences-U', 'POST/api/v1/me/game/chest/claim-U', 'GET/api/v1/link-preview-U', 'GET/api/v1/users/:userId/game/showcase-U', 'GET/api/v1/users/search-U',
-      'POST/api/v1/e2ee/devices/self/verifications-U',
     ]],
     ['identity', [
       'POST/api/v1/users/me/change-email-U', 'POST/api/v1/users/me/change-phone-U', 'POST/api/v1/users/me/contact-changes-U', 'POST/api/v1/users/me/contact-changes/:channel/resend-U',
       'POST/api/v1/users/me/resend-email-change-verification-U', 'PUT/api/v1/me/birth-date-U', 'global:1.2.3.4', 'POST/api/v1/une-route-inconnue-U', 'GET/api/v1/postscriptum-U', 'POST/ailleurs/api/v1/posts-U',
+      'POST/api/v1/invitations/email-invitations:email:U', 'GET/api/v1/signal/keys/:userId-U', 'POST/api/v1/e2ee/devices/self/verifications-U',
     ]],
     ['attempt', ['POST/api/v1/users/me/verify-email-change-U', 'POST/api/v1/users/me/contact-changes/:channel/verify-U', 'POST/api/v1/me/kernel/code/trial-U', 'POST/api/v1/auth/revoke-all-sessions-U']],
   ] as const)('une limite HTTP se classe par sa route : %s', (kind, keys) => {

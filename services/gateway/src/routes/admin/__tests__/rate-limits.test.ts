@@ -41,9 +41,9 @@ function memoryStore(keys: readonly string[]) {
   return { store, live, patterns };
 }
 
-type Options = { role?: string | null; keys?: readonly string[]; storeAbsent?: boolean; auditFails?: boolean; user?: StoredAccount | null; actor?: StoredAccount };
+type Options = { role?: string | null; keys?: readonly string[]; storeAbsent?: boolean; auditFails?: boolean; user?: StoredAccount | null; actor?: StoredAccount; sharedContact?: boolean };
 
-async function buildApp({ role = 'ADMIN', keys = [], storeAbsent = false, auditFails = false, user = TARGET, actor = ACTOR }: Options = {}) {
+async function buildApp({ role = 'ADMIN', keys = [], storeAbsent = false, auditFails = false, user = TARGET, actor = ACTOR, sharedContact = false }: Options = {}) {
   const memory = memoryStore(keys);
   const auditCreate = jest.fn<(args: unknown) => Promise<{ id: string }>>(async () => {
     if (auditFails) throw new Error('mongo down');
@@ -55,8 +55,9 @@ async function buildApp({ role = 'ADMIN', keys = [], storeAbsent = false, auditF
     const row = where.id === ACTOR_ID ? { ...actor, role: role ?? 'USER' } : user;
     return row && Object.fromEntries(Object.entries(row).filter(([column]) => select[column]));
   });
+  const findFirst = jest.fn(async () => (sharedContact ? { id: '507f1f77bcf86cd799439033' } : null));
   const app: FastifyInstance = Fastify({ logger: false });
-  app.decorate('prisma', { adminAuditLog: { create: auditCreate, update: auditUpdate }, user: { findUnique } } as never);
+  app.decorate('prisma', { adminAuditLog: { create: auditCreate, update: auditUpdate }, user: { findUnique, findFirst } } as never);
   app.decorate('authenticate', async (request: FastifyRequest) => {
     if (role === null) return;
     Object.assign(request, {
@@ -140,14 +141,16 @@ describe('POST /users/:userId/reset', () => {
   it.each([
     ['une adresse', { emailVerifiedAt: null }, 'ratelimit:password-reset:email:cible@meeshy.me'],
     ['un numéro', { phoneVerifiedAt: null }, 'ratelimit:auth:phone-code:verify:phone:+33600000000'],
-  ])('%s jamais vérifié ne désigne pas le compte : ses compteurs restent, ceux du compte repartent', async (_label, unverified, key) => {
-    const { app, live } = await buildApp({ keys: [key, `ratelimit:bring:day:${TARGET_ID}`], user: { ...TARGET, ...unverified } });
+  ])('%s à vérifier qu’un autre compte porte ne désigne pas celui-ci : ses compteurs restent, ceux du compte repartent', async (_label, unverified, key) => {
+    const { app, live } = await buildApp({ keys: [key, `ratelimit:bring:day:${TARGET_ID}`], user: { ...TARGET, ...unverified }, sharedContact: true });
     await app.inject({ method: 'POST', url: `/users/${TARGET_ID}/reset`, payload: {} });
     expect([...live]).toEqual([key]);
 
-    const proven = await buildApp({ keys: [key] });
-    await proven.app.inject({ method: 'POST', url: `/users/${TARGET_ID}/reset`, payload: {} });
-    expect(proven.live.size).toBe(0);
+    for (const own of [{ user: TARGET, sharedContact: true }, { user: { ...TARGET, ...unverified } }]) {
+      const served = await buildApp({ keys: [key], ...own });
+      await served.app.inject({ method: 'POST', url: `/users/${TARGET_ID}/reset`, payload: {} });
+      expect(served.live.size).toBe(0);
+    }
   });
 
   it('ce qui touche à l’acteur reste, ses contacts fussent-ils encore à vérifier', async () => {
