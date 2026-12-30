@@ -132,7 +132,9 @@ const makeHarness = (account: Row) => {
     },
     passwordHistory: { findMany: jest.fn(async (_args: Row) => []) },
     securityEvent: { create: jest.fn(async (_args: { data: Row }) => ({})), findFirst: jest.fn(async () => null) },
-    $transaction: jest.fn(async (work: (client: typeof tx) => Promise<unknown>) => work(tx))
+    /* Le code SMS et le jeton qu'il ouvre s'écrivent ensemble : la transaction voit aussi ces tables. */
+    $transaction: jest.fn(async (work: (client: typeof tx) => Promise<unknown>): Promise<unknown> =>
+      work({ ...prisma, ...tx, passwordResetToken: { ...prisma.passwordResetToken, ...tx.passwordResetToken } } as never))
   };
   const cache = {
     get: jest.fn(async (_key: string) => null),

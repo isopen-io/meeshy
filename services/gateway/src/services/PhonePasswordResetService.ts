@@ -25,6 +25,7 @@ import { GeoIPService } from './GeoIPService';
 import { normalizePhoneWithCountry } from '../utils/normalize';
 import { enhancedLogger } from '../utils/logger-enhanced';
 import { unsetOrNull } from '../utils/prisma-unset';
+import { withRetry } from '../utils/write-conflict-retry';
 import { isContactRecoveryHeld } from './auth/contact-replacement';
 import { informOfPhoneRecoveryLimit, type RecoveryNotifier } from './auth/phone-recovery-notice';
 import { claimPhoneRecovery } from './auth/phone-recovery-quota';
@@ -515,33 +516,36 @@ export class PhonePasswordResetService {
       // (#10475) : deux vérifications concurrentes du même code passaient
       // toutes deux la lecture de l'étape 2 et émettaient chacune un jeton de
       // réinitialisation. `usedAt` d'un jeton frais est ABSENT : `unsetOrNull`.
-      const completed = await this.prisma.phonePasswordResetToken.updateMany({
-        where: { id: token.id, isRevoked: false, verificationStep: 'CODE_PENDING', ...unsetOrNull('usedAt') },
-        data: {
-          usedAt: new Date(),
-          verificationStep: 'COMPLETED'
-        }
-      });
-      if (completed.count !== 1) {
+      // Le jeton qu'il ouvre s'écrit dans la MÊME transaction : un changement de
+      // numéro concurrent révoque ce jeton SMS (`revokeRecoveryForPhoneChange`),
+      // donc l'un des deux se rejoue, et rien ne s'ouvre après le changement.
+      const resetToken = crypto.randomBytes(32).toString('base64url');
+      const resetTokenHash = crypto.createHash('sha256').update(resetToken).digest('hex');
+      const opened = await withRetry(() => this.prisma.$transaction(async (tx) => {
+        const completed = await tx.phonePasswordResetToken.updateMany({
+          where: { id: token.id, isRevoked: false, verificationStep: 'CODE_PENDING', ...unsetOrNull('usedAt') },
+          data: {
+            usedAt: new Date(),
+            verificationStep: 'COMPLETED'
+          }
+        });
+        if (completed.count !== 1) return false;
+        await tx.passwordResetToken.create({
+          data: {
+            userId: token.userId,
+            tokenHash: resetTokenHash,
+            expiresAt: new Date(Date.now() + 15 * 60 * 1000), // 15 min
+            ipAddress,
+            userAgent
+          }
+        });
+        return true;
+      }));
+      if (!opened) {
         return { success: false, error: 'token_expired' };
       }
 
-      // 6. Generate password reset token (same format as email reset)
-      const resetToken = crypto.randomBytes(32).toString('base64url');
-      const resetTokenHash = crypto.createHash('sha256').update(resetToken).digest('hex');
-
-      // 7. Create password reset token in database
-      await this.prisma.passwordResetToken.create({
-        data: {
-          userId: token.userId,
-          tokenHash: resetTokenHash,
-          expiresAt: new Date(Date.now() + 15 * 60 * 1000), // 15 min
-          ipAddress,
-          userAgent
-        }
-      });
-
-      // 8. Log security event
+      // 6. Log security event
       await this.logSecurityEvent(token.userId, 'PHONE_RESET_SUCCESS', 'MEDIUM', {
         tokenId: token.id,
         method: 'phone',
