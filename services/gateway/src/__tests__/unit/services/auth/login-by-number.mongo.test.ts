@@ -5,6 +5,7 @@
  * @jest-environment node
  */
 import bcrypt from 'bcrypt';
+import { UserLockedError } from '../../../../errors/custom-errors';
 import { AuthService } from '../../../../services/AuthService';
 import { hashPassword } from '../../../../utils/password-hash';
 import { describeWithMongod } from '../../../helpers/mongod-suite';
@@ -98,7 +99,7 @@ describeWithMongod('se connecter par un numéro que plusieurs comptes portent, s
       for (let count = 0; count < 12; count += 1) expect(await opened('0611510007', PASSWORD)).toBe('titulaire-7');
 
       expect((await lockOf('0611510007')).lockedUntil).toBeNull();
-      expect(await opened('0611510007@example.com', OWN_PASSWORD)).toBe('0611510007');
+      expect(await opened('0611510007', OWN_PASSWORD)).toBe('0611510007');
     });
 
     it('quatre connexions simultanées, deux fois de suite, non plus', async () => {
@@ -124,7 +125,7 @@ describeWithMongod('se connecter par un numéro que plusieurs comptes portent, s
     });
   });
 
-  describe('quand la saisie désigne plusieurs comptes, un essai qui atteint le seuil ne compte jamais comme juste', () => {
+  describe('au seuil d’essais, quand la saisie désigne plusieurs comptes', () => {
     const changePassword = async (username: string, next: string) =>
       world.prisma.user.updateMany({ where: { username }, data: { password: await hashPassword(next) } });
     const failures = (username: string, failedLoginAttempts: number) =>
@@ -134,20 +135,35 @@ describeWithMongod('se connecter par un numéro que plusieurs comptes portent, s
       await world.account(holder, phoneNumber, { password });
     };
 
-    it('le premier compte ne s’ouvre plus par cette saisie, et la réponse est celle d’un mot de passe faux', async () => {
+    it('un compte sous le seuil s’ouvre en priorité sur un compte au seuil', async () => {
       await pair('0611510011', '+33611510011', 'titulaire-11');
-      for (const next of ['Aa1!aaaaaaaa', 'Bb2!bbbbbbbb', 'Cc3!cccccccc', 'Dd4!dddddddd']) {
+      for (const next of ['Aa1!aaaaaaaa', 'Bb2!bbbbbbbb', 'Cc3!cccccccc', 'Dd4!dddddddd', 'Ee5!eeeeeeee', OWN_PASSWORD]) {
         await changePassword('titulaire-11', next);
         expect(await opened('0611510011', next)).toBe('titulaire-11');
       }
 
-      await changePassword('titulaire-11', OWN_PASSWORD);
-      expect(await opened('0611510011', OWN_PASSWORD)).toBe('titulaire-11');
       expect(await lockOf('0611510011')).toEqual({ failedLoginAttempts: 4, lockedUntil: null });
+    });
 
-      await changePassword('titulaire-11', PASSWORD);
-      expect(await opened('0611510011', OWN_PASSWORD)).toBeNull();
-      expect(await lockOf('0611510011')).toEqual({ failedLoginAttempts: 5, lockedUntil: expect.any(Date) });
+    it.each([
+      ['premier', '20', 'vise-20', 'autre-20'],
+      ['second', '21', 'autre-21', 'vise-21'],
+    ])('un compte ouvert au seuil laisse un échec compté sur l’autre, essayé en %s, jusqu’au verrou', async (_rank, suffix, first, second) => {
+      const number = `+336115100${suffix}`;
+      const [watched, other] = [`vise-${suffix}`, `autre-${suffix}`];
+      await world.account(first, number, { password: ownPassword });
+      await unverified(second, number, 1);
+
+      const states = [];
+      for (const next of ['Aa1!aaaaaaaa', 'Bb2!bbbbbbbb', 'Cc3!cccccccc', 'Dd4!dddddddd', 'Ee5!eeeeeeee']) {
+        await changePassword(other, next);
+        await failures(other, 4);
+        expect(await opened(`06115100${suffix}`, next)).toBe(other);
+        const { failedLoginAttempts, lockedUntil } = await lockOf(watched);
+        states.push([failedLoginAttempts, lockedUntil !== null]);
+      }
+
+      expect(states).toEqual([[1, false], [2, false], [3, false], [4, false], [5, true]]);
     });
 
     it('un mot de passe faux au même rang laisse le même état', async () => {
@@ -159,36 +175,37 @@ describeWithMongod('se connecter par un numéro que plusieurs comptes portent, s
       expect(await lockOf('0611510012')).toEqual({ failedLoginAttempts: 5, lockedUntil: expect.any(Date) });
     });
 
-    it('au seuil sur les deux comptes, aucun des deux mots de passe n’ouvre', async () => {
+    it('un mot de passe juste ouvre son compte au seuil, et compte un échec sur l’autre', async () => {
       await pair('0611510013', '+33611510013', 'titulaire-13');
-      for (const typed of [OWN_PASSWORD, PASSWORD]) {
-        await world.prisma.user.updateMany({ where: { username: { in: ['0611510013', 'titulaire-13'] } }, data: { failedLoginAttempts: 4, lockedUntil: null, lockedReason: null } });
+      await failures('0611510013', 4);
 
-        expect(await opened('0611510013', typed)).toBeNull();
+      expect(await opened('0611510013', OWN_PASSWORD)).toBe('0611510013');
 
-        expect((await lockOf('0611510013')).lockedUntil).not.toBeNull();
-        expect((await lockOf('titulaire-13')).lockedUntil).not.toBeNull();
-      }
+      expect(await lockOf('0611510013')).toEqual({ failedLoginAttempts: 0, lockedUntil: null });
+      expect(await lockOf('titulaire-13')).toEqual({ failedLoginAttempts: 1, lockedUntil: null });
     });
 
-    it('la règle vaut aussi pour le second compte, sans rien changer au premier', async () => {
+    it('le second compte s’ouvre au seuil lui aussi', async () => {
       await pair('0611510014', '+33611510014', 'titulaire-14');
       await failures('titulaire-14', 4);
 
       expect(await opened('0611510014', OWN_PASSWORD)).toBe('0611510014');
       expect(await lockOf('titulaire-14')).toEqual({ failedLoginAttempts: 4, lockedUntil: null });
 
-      expect(await opened('0611510014', PASSWORD)).toBeNull();
-      expect((await lockOf('titulaire-14')).lockedUntil).not.toBeNull();
+      expect(await opened('0611510014', PASSWORD)).toBe('titulaire-14');
+      expect(await lockOf('0611510014')).toEqual({ failedLoginAttempts: 1, lockedUntil: null });
     });
 
-    it('elle vaut entre deux comptes qui portent le même numéro', async () => {
+    it('au seuil sur les deux comptes, chaque mot de passe ouvre le sien et ferme l’autre', async () => {
       await unverified('porteur-15', '+33611510015', 9);
       await world.account('titulaire-15', '+33611510015', { password });
-      await failures('porteur-15', 4);
+      for (const [typed, opens, closes] of [[OWN_PASSWORD, 'porteur-15', 'titulaire-15'], [PASSWORD, 'titulaire-15', 'porteur-15']] as const) {
+        await world.prisma.user.updateMany({ where: { username: { in: ['porteur-15', 'titulaire-15'] } }, data: { failedLoginAttempts: 4, lockedUntil: null, lockedReason: null } });
 
-      expect(await opened('0611510015', OWN_PASSWORD)).toBeNull();
-      expect((await lockOf('porteur-15')).lockedUntil).not.toBeNull();
+        expect(await opened('0611510015', typed)).toBe(opens);
+
+        expect(await lockOf(closes)).toEqual({ failedLoginAttempts: 5, lockedUntil: expect.any(Date) });
+      }
     });
 
     it('les mots de passe se comparent quand même tous', async () => {
@@ -201,10 +218,11 @@ describeWithMongod('se connecter par un numéro que plusieurs comptes portent, s
       expect(compared).toHaveBeenCalledTimes(2);
     });
 
-    it('la même saisie ouvre de nouveau le compte à la fin du verrou', async () => {
+    it('un compte fermé le dit à son mot de passe juste, et la même saisie l’ouvre à la fin du verrou', async () => {
       await pair('0611510017', '+33611510017', 'titulaire-17');
       await failures('0611510017', 4);
-      expect(await opened('0611510017', OWN_PASSWORD)).toBeNull();
+      expect(await opened('0611510017', 'faux')).toBeNull();
+      await expect(login('0611510017', OWN_PASSWORD)).rejects.toBeInstanceOf(UserLockedError);
 
       await world.prisma.user.updateMany({ where: { username: '0611510017' }, data: { lockedUntil: new Date(Date.now() - 1000) } });
 

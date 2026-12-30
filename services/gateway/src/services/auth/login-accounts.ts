@@ -66,19 +66,19 @@ type PasswordTrial<Account> = {
 const NO_LOCK: LoginLockState = { attempts: 0, lockedUntil: null };
 
 /**
- * Essaie le mot de passe sur chaque compte, et rend le premier qu'il ouvre.
+ * Essaie le mot de passe sur chaque compte, et rend celui qu'il ouvre.
  *
  * Chaque essai se réserve sur son compte AVANT la comparaison : le plafond vaut
  * aussi pour des essais simultanés, et au plafond plus rien n'est comparé. Les
  * comparaisons partent ensemble, pour qu'un refus dure autant avec deux comptes
- * qu'avec un seul. Un essai juste se rend, ceux qui le suivaient aussi : ils
- * n'ont pas eu lieu.
+ * qu'avec un seul.
  *
- * Une connexion réussie ne ferme jamais un autre compte : ceux qu'elle essaie
- * d'abord gardent leur essai compté, sous le seuil du verrou seulement.
+ * Le premier compte juste SOUS le seuil du verrou s'ouvre. Il n'en ferme aucun
+ * autre : ceux essayés avant lui gardent leur essai compté tant qu'il reste sous
+ * ce seuil, les autres essais se rendent, ils n'ont pas eu lieu.
  *
- * Quand la saisie désigne plusieurs comptes, un essai qui atteint ce seuil ne
- * compte jamais comme juste : comparé pour la durée, il a le sort d'un faux.
+ * Sans lui, le premier compte juste AU seuil s'ouvre comme s'il était désigné
+ * seul, et l'essai compte comme un échec sur tous les autres.
  */
 export async function openWithPassword<Account extends { readonly id: string; readonly password: string | null }>(
   prisma: PrismaClient,
@@ -87,16 +87,20 @@ export async function openWithPassword<Account extends { readonly id: string; re
 ): Promise<PasswordTrial<Account>> {
   const trials = await Promise.all(accounts.map(async (account) => {
     const attempt = await reserveLoginAttempt(prisma, account.id);
-    const matches = attempt !== null && await verifyPassword(password, account.password);
-    return { account, attempt, right: matches && (accounts.length === 1 || attempt.attempts < MAX_FAILED_LOGIN_ATTEMPTS) };
+    return {
+      account,
+      attempt,
+      atThreshold: attempt !== null && attempt.attempts >= MAX_FAILED_LOGIN_ATTEMPTS,
+      matches: attempt !== null && await verifyPassword(password, account.password),
+    };
   }));
-  const first = trials.findIndex(({ right }) => right);
+  const underThreshold = trials.findIndex(({ matches, atThreshold }) => matches && !atThreshold);
+  const first = underThreshold !== -1 ? underThreshold : trials.findIndex(({ matches }) => matches);
 
-  const settled = await Promise.all(trials.map(async ({ account, attempt }, rank) => {
+  const settled = await Promise.all(trials.map(async ({ account, attempt, atThreshold }, rank) => {
     if (!attempt) return null;
-    const opens = first !== -1;
-    if (opens && (rank >= first || attempt.attempts >= MAX_FAILED_LOGIN_ATTEMPTS)) return releaseLoginAttempt(prisma, account.id);
-    if (opens) return attempt;
+    if (rank === first) return releaseLoginAttempt(prisma, account.id);
+    if (underThreshold !== -1) return rank > first || atThreshold ? releaseLoginAttempt(prisma, account.id) : attempt;
     return { ...attempt, lockedUntil: await recordFailedLoginAttempt(prisma, account.id, attempt) };
   }));
 
