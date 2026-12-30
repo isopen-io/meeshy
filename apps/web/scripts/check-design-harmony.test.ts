@@ -454,9 +454,14 @@ describe("les replis d'un jeton de charte défini — un filet de contraste, jam
 
   test('le repli est exempté à la ligne, pas retiré (le filet de contraste reste)', () => {
     expect(read('components/battery-panel.tsx')).toContain('var(--color-ios-on-brand, #fff)');
-    expect(read('components/profile-relation-face.tsx')).toContain('var(--color-ios-fill, rgba(127,127,127,.14))');
     expect(read('components/vitrine-preview.tsx')).toContain('var(--color-ios-fill, rgba(127,127,127,.14))');
-    for (const rel of files) expect(read(rel)).toContain('harmony-exempt:');
+    for (const rel of ['components/battery-panel.tsx', 'components/vitrine-preview.tsx']) expect(read(rel)).toContain('harmony-exempt:');
+  });
+
+  test('la face Actions n’a plus de repli depuis que l’échelle des cercles vit dans sa feuille (#19339) : plus aucune exemption non plus', () => {
+    const source = read('components/profile-relation-face.tsx');
+    expect(source).not.toMatch(/rgba?\(|#[0-9a-f]{3,8}['")]/iu);
+    expect(source).not.toContain('harmony-exempt:');
   });
 });
 

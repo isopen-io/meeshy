@@ -139,7 +139,7 @@ function VitrineSteps({ language, level, counts }: { readonly language: Interfac
   const titleId = useId();
   return (
     <section data-vitrine-steps="" aria-labelledby={titleId} className="grid gap-3">
-      <h3 id={titleId} className="text-caption font-bold uppercase tracking-wide" style={{ color: 'var(--color-ios-ink-secondary)' }}>
+      <h3 id={titleId} className="text-caption font-bold uppercase tracking-wide" style={{ color: 'var(--color-ios-ink-2)' }}>
         {translate(language, 'userProfile.vitrine.entry.hint')}
       </h3>
       <ol className="grid gap-3">
@@ -152,12 +152,12 @@ function VitrineSteps({ language, level, counts }: { readonly language: Interfac
               <p className="flex items-baseline gap-2">
                 <strong className="text-body font-bold">{relationLevelLabel(language, step.level)}</strong>
                 {counts[step.level] === undefined ? null : (
-                  <span data-vitrine-count="" className="text-caption tabular-nums" style={{ color: 'var(--color-ios-ink-secondary)' }}>
+                  <span data-vitrine-count="" className="text-caption tabular-nums" style={{ color: 'var(--color-ios-ink-2)' }}>
                     {new Intl.NumberFormat(language).format(counts[step.level] ?? 0)}
                   </span>
                 )}
               </p>
-              <p className="text-caption" style={{ color: 'var(--color-ios-ink-secondary)' }}>
+              <p className="text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
                 {step.adds.length === 0 ? '—' : step.adds.map((row) => translate(language, row.labelKey)).join(', ')}
               </p>
             </div>
