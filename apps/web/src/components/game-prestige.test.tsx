@@ -1,11 +1,14 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
+import { act } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { levelThreshold } from '@meeshy/shared/utils/game/levels';
 
 import { ALL_LEVEL_STEPS, gameBlockWithExtrasFixture } from '@/lib/api/game-fixture';
+import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { stubReducedMotion } from '@/test-support/match-media';
 
 import { GamePrestige, type GamePrestigeProps } from './game-prestige';
 import { GLORY_POINTS } from '@meeshy/shared/utils/game/glory';
@@ -114,6 +117,7 @@ describe('la proposition au niveau 100', () => {
     expect(host.querySelector('[data-game-prestige-confirm-go]')?.getAttribute('data-kind')).toBe('glass');
     await click(host.querySelector('[data-game-prestige-confirm-stay]'));
     expect(passes).toBe(0);
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, LAYER_MOTION_MS + 30)));
     expect(host.querySelector('[data-game-prestige-confirm]')).toBeNull();
   });
 
@@ -177,6 +181,8 @@ describe('le focus suit le geste du Prestige (#25400)', () => {
     const host = await mount(<GamePrestige {...props()} />);
     await click(host.querySelector('[data-game-prestige-go]'));
     await click(host.querySelector('[data-game-prestige-confirm-stay]'));
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, LAYER_MOTION_MS + 30)));
+    expect(document.activeElement).not.toBe(document.body);
     expect(document.activeElement).toBe(host.querySelector('[data-game-prestige-go]'));
   });
 
@@ -185,5 +191,30 @@ describe('le focus suit le geste du Prestige (#25400)', () => {
     await click(host.querySelector('[data-game-prestige-go]'));
     await click(host.querySelector('[data-game-prestige-confirm-go]'));
     expect(document.activeElement?.getAttribute('role')).toBe('status');
+  });
+});
+
+describe('la confirmation se referme en mouvement (#18328)', () => {
+  test('« Rester » garde la confirmation montée, en sortie, puis la démonte', async () => {
+    let passes = 0;
+    const host = await mount(<GamePrestige {...props(undefined, 1, { onPass: () => (passes += 1) })} />);
+    await click(host.querySelector('[data-game-prestige-go]'));
+    await click(host.querySelector('[data-game-prestige-confirm-stay]'));
+    expect(host.querySelector('[data-game-prestige-confirm]')).not.toBeNull();
+    expect(passes).toBe(0);
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, LAYER_MOTION_MS + 30)));
+    expect(host.querySelector('[data-game-prestige-confirm]')).toBeNull();
+  });
+
+  test('sous réduction des animations, « Rester » démonte aussitôt', async () => {
+    const restore = stubReducedMotion(true);
+    try {
+      const host = await mount(<GamePrestige {...props()} />);
+      await click(host.querySelector('[data-game-prestige-go]'));
+      await click(host.querySelector('[data-game-prestige-confirm-stay]'));
+      expect(host.querySelector('[data-game-prestige-confirm]')).toBeNull();
+    } finally {
+      restore();
+    }
   });
 });

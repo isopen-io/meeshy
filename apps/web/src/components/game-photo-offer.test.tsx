@@ -61,4 +61,11 @@ describe('GamePhotoOffer', () => {
     await click(host.querySelector('[data-photo-offer-later]'));
     expect(asked).toEqual(['start:flame:7', 'later:flame:7']);
   });
+
+  test('les deux gestes portent PRESS (#18328)', async () => {
+    const host = await mount(<GamePhotoOffer moment={moment} {...noop} />);
+    for (const marker of ['data-photo-offer-start', 'data-photo-offer-later']) {
+      expect(host.querySelector(`[${marker}]`)?.className).toContain('game-press');
+    }
+  });
 });

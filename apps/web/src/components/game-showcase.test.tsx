@@ -5,15 +5,18 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { GameTrophiesBlock } from '@meeshy/shared/types/game';
 
 import { gameBlockWithExtrasFixture } from '@/lib/api/game-fixture';
+import { REORDER_FLIP_DURATION_MS, REORDER_FLIP_EASING } from '@/lib/view/list-reorder-flip';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { stubReducedMotion } from '@/test-support/match-media';
+import { stubPrototype } from '@/test-support/prototype-patch';
 
 import { GameShowcase, shelfOrder, type GameShowcaseProps } from './game-showcase';
-import { GameTrophyShelf } from './game-trophy-shelf';
+import { GameTrophyShelf, type ShelfEntry } from './game-trophy-shelf';
 import { GameVisibilityPicker } from './game-visibility-picker';
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-const { mount, unmountAll, click } = createActMounter();
+const { mount, unmountAll, click, rerender } = createActMounter();
 
 beforeAll(() => {
   ensureHappyDomRegistered({ url: 'http://localhost/me/progression/vitrine' });
@@ -172,6 +175,63 @@ describe('l’étagère', () => {
     );
     expect(html).not.toContain('<button');
     expect(html).toContain('aria-hidden="true"');
+  });
+});
+
+describe('le réordonnancement de l’étagère glisse en FLIP (#18328)', () => {
+  const ROW = 100;
+  const entry = (key: string): ShelfEntry => ({
+    key,
+    view: { kind: 'flame', title: `Coupe ${key}`, plate: key.toUpperCase() },
+    caption: 'Obtenu en octobre 2026',
+  });
+  const entriesOf = (keys: readonly string[]): ShelfEntry[] => keys.map(entry);
+
+  type Played = { readonly key: string | null; readonly keyframes: Keyframe[]; readonly options?: KeyframeAnimationOptions | undefined };
+  let played: Played[] = [];
+  const restores: Array<() => void> = [];
+
+  const stubGeometry = () => {
+    restores.push(
+      stubPrototype(Element.prototype, 'getBoundingClientRect', function rect(this: HTMLElement) {
+        const index = [...(this.parentElement?.children ?? [])].indexOf(this);
+        const top = index < 0 ? 0 : index * ROW;
+        return { top, bottom: top + ROW, height: ROW, left: 0, right: 320, width: 320, x: 0, y: top, toJSON: () => ({}) } as DOMRect;
+      }),
+    );
+    restores.push(
+      stubPrototype(Element.prototype, 'animate', function animate(this: HTMLElement, keyframes: Keyframe[] | PropertyIndexedKeyframes | null, options?: KeyframeAnimationOptions) {
+        played.push({ key: this.getAttribute('data-game-trophy'), keyframes: Array.isArray(keyframes) ? keyframes : [], options });
+        return { cancel: () => {}, finished: Promise.resolve() } as unknown as Animation;
+      }),
+    );
+  };
+
+  afterEach(() => {
+    restores.splice(0).forEach((restore) => restore());
+    played = [];
+  });
+
+  test('une coupe remontée d’un cran part de sa place d’avant, avec les constantes FLIP', async () => {
+    stubGeometry();
+    const host = await mount(<GameTrophyShelf entries={entriesOf(['a', 'b', 'c'])} />);
+    expect(played).toEqual([]);
+    await rerender(host, <GameTrophyShelf entries={entriesOf(['b', 'a', 'c'])} />);
+    const moved = played.find((play) => play.key === 'b');
+    expect(moved?.keyframes[0]?.transform).toBe(`translate(0px, ${ROW}px)`);
+    expect(moved?.keyframes.at(-1)?.transform).toBe('none');
+    expect(moved?.options?.duration).toBe(REORDER_FLIP_DURATION_MS);
+    expect(moved?.options?.easing).toBe(REORDER_FLIP_EASING);
+    expect(played.map((play) => play.key).sort()).toEqual(['a', 'b']);
+  });
+
+  test('sous réduction des animations, le nouvel ordre s’applique sans mouvement', async () => {
+    restores.push(stubReducedMotion(true));
+    stubGeometry();
+    const host = await mount(<GameTrophyShelf entries={entriesOf(['a', 'b', 'c'])} />);
+    await rerender(host, <GameTrophyShelf entries={entriesOf(['b', 'a', 'c'])} />);
+    expect(played).toEqual([]);
+    expect([...host.querySelectorAll('li[data-game-trophy]')].map((li) => li.getAttribute('data-game-trophy'))).toEqual(['b', 'a', 'c']);
   });
 });
 

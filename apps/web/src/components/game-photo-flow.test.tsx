@@ -4,6 +4,7 @@ import { act } from 'react';
 import type { PhotoSource } from '@/lib/game-photo/compose';
 import type { PhotoEnv } from '@/lib/game-photo/env';
 import { startMoment, type PhotoMoment } from '@/lib/game-photo/moments';
+import type { KeepOutcome, KeptPhoto, Notebook } from '@/lib/game-photo/notebook';
 import type { PhotoFiles } from '@/lib/game-photo/render';
 import { loadGameCatalog } from '@/lib/i18n-game-catalog';
 import { afterExit, by, choose, env, rank, scene, settle, setupGamePhotoFlowTests, takeFrame, type FlowLog } from '@/test-support/game-photo-flow-harness';
@@ -1101,5 +1102,73 @@ describe('le déroulé entre et sort en mouvement', () => {
     expect(log.closed).toEqual([]);
     await afterExit();
     expect(log.closed).toEqual([{ deferred: false }]);
+  });
+});
+
+describe('« Garder » écrit une seule fois, et les gestes répondent (#18328)', () => {
+  /** Un carnet dont l’écriture attend la main du témoin : le double toucher arrive pendant l’écriture. */
+  const slowKeep = () => {
+    const bench = env();
+    let release: (() => void) | null = null;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const writes: { moment: PhotoMoment; photo: KeptPhoto }[] = [];
+    const wrapped: PhotoEnv = {
+      ...bench.env,
+      notebook: {
+        ...bench.env.notebook,
+        keep: async (moment: PhotoMoment, photo: KeptPhoto) => {
+          writes.push({ moment, photo });
+          await gate;
+          return 'kept' as KeepOutcome;
+        },
+      },
+    };
+    return { ...bench, env: wrapped, writes, release: () => release?.() };
+  };
+
+  const toResult = async () => {
+    const bench = slowKeep();
+    const host = await open(rank, bench.env, bench.log);
+    await click(choose(host, 'card'));
+    await settle();
+    return { ...bench, host };
+  };
+
+  test('un double toucher sur « Garder » écrit une seule fois, avec un seul avis « gardée »', async () => {
+    const { host, writes, release } = await toResult();
+    const keepButton = by(host, 'data-photo-keep');
+    await click(keepButton);
+    await click(by(host, 'data-photo-keep'));
+    release();
+    await settle();
+    await settle();
+    expect(writes).toHaveLength(1);
+    expect(host.textContent?.split('Gardée dans ta Chronique').length - 1).toBe(1);
+  });
+
+  test('« Garder » est désactivé pendant l’écriture, puis reste désactivé une fois gardée', async () => {
+    const { host, release } = await toResult();
+    await click(by(host, 'data-photo-keep'));
+    expect((by(host, 'data-photo-keep') as HTMLButtonElement | null)?.disabled).toBe(true);
+    release();
+    await settle();
+    await settle();
+    expect((by(host, 'data-photo-keep') as HTMLButtonElement | null)?.disabled).toBe(true);
+    expect(host.textContent).toContain('Gardée dans ta Chronique');
+  });
+
+  test('les boutons du résultat et la case du cadre portent PRESS', async () => {
+    const { env: e, log } = env();
+    const host = await open(rank, e, log);
+    await click(choose(host, 'selfie'));
+    await settle();
+    expect(takeFrame(host)?.className).toContain('game-press');
+    await click(takeFrame(host));
+    await settle();
+    for (const marker of ['data-photo-share', 'data-photo-keep']) {
+      expect(by(host, marker)?.className).toContain('game-press');
+    }
   });
 });
