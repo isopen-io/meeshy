@@ -31,7 +31,7 @@ import { SignupInviterHero } from '@/components/signup-inviter-hero';
 import { SignupPhoneGlass, phoneRefusalMessage } from '@/components/signup-phone-glass';
 import { getLanguageInfo } from '@meeshy/shared/utils/languages';
 
-import { auth, isNumberMissing, isPhoneConflict, isVerificationRequired, type PhoneOwnerInfo, type RegisterBody, type RegisterResponseData } from '@/lib/api/auth';
+import { auth, isPhoneConflict, isVerificationRequired, type PhoneOwnerInfo, type RegisterBody, type RegisterResponseData } from '@/lib/api/auth';
 import type { ApiResult } from '@/lib/api/http';
 import { keepChoice as deviceKeepChoice, type KeepChoice } from '@/lib/api/keep-choice';
 import { type Country } from '@/lib/countries';
@@ -365,7 +365,7 @@ export default function SignupScreen({
       return;
     }
     keepChoice(keepSignedIn);
-    if (proof !== null && lastTransfer.current !== null && isNumberMissing(result.data)) {
+    if (result.data.phoneTransferFailed === true && lastTransfer.current !== null) {
       setNotMoved(lastTransfer.current.screen);
       return;
     }

@@ -74,11 +74,12 @@ const CONFLICT: ApiResult<RegisterResponseData> = {
   },
 };
 
-const createdWith = (phoneNumber: string | null): ApiResult<RegisterResponseData> => {
-  const user = { id: 'u-9', username: 'ada', displayName: 'Ada', phoneNumber };
-  return { ok: true, status: 200, data: { user, token: 'jwt-9', sessionToken: 'sess-9', expiresIn: 86400 } };
+const createdWith = (extra: { readonly phoneTransferFailed?: boolean } = {}): ApiResult<RegisterResponseData> => {
+  const user = { id: 'u-9', username: 'ada', displayName: 'Ada' };
+  return { ok: true, status: 200, data: { user, token: 'jwt-9', sessionToken: 'sess-9', expiresIn: 86400, ...extra } };
 };
-const CREATED = createdWith('+33612345678');
+const CREATED = createdWith();
+const CREATED_WITHOUT_NUMBER = createdWith({ phoneTransferFailed: true });
 
 function render(node: ReactNode): HTMLDivElement {
   container = document.createElement('div');
@@ -277,7 +278,7 @@ describe('ce que la reprise change, et ce qu’elle a donné', () => {
   });
 
   test('compte créé sans le numéro : l’écran le dit et mène au profil', async () => {
-    const { el } = await conflictedSignup([CONFLICT, createdWith(null)]);
+    const { el } = await conflictedSignup([CONFLICT, CREATED_WITHOUT_NUMBER]);
     await completeTransfer(el);
     await settleUntil(() => el.querySelector('[data-phone-not-moved]') !== null);
     expect(text(el)).toContain('Votre compte est créé, mais ce numéro n’a pas pu être repris.');
@@ -288,8 +289,16 @@ describe('ce que la reprise change, et ce qu’elle a donné', () => {
     expect(window.location.pathname).toBe('/me');
   });
 
-  test('« Continuer » poursuit l’arrivée ; numéro repris, rien n’interrompt', async () => {
-    const lost = await conflictedSignup([CONFLICT, createdWith(null)]);
+  test('la passerelle ne dit rien d’un échec : l’arrivée se poursuit, sans phrase', async () => {
+    const { el } = await conflictedSignup([CONFLICT, CREATED]);
+    await completeTransfer(el);
+    await settleUntil(() => window.location.pathname !== '/signup');
+    expect(el.querySelector('[data-phone-not-moved]')).toBeNull();
+    expect(window.location.pathname).toBe('/onboarding');
+  });
+
+  test('« Continuer » poursuit l’arrivée', async () => {
+    const lost = await conflictedSignup([CONFLICT, CREATED_WITHOUT_NUMBER]);
     await completeTransfer(lost.el);
     await settleUntil(() => lost.el.querySelector('[data-phone-not-moved]') !== null);
     await act(async () => {

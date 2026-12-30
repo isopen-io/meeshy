@@ -141,13 +141,15 @@ export type RegisterBody = {
 /** La branche « compte créé » (`register.ts:383-388`) — l'inscription CRÉE une
  * session (#4264), à la même forme qu'un login réussi. */
 type RegisterSuccessData = {
-  readonly user: SessionUser & { readonly phoneNumber?: string | null };
+  readonly user: SessionUser;
   readonly token: string;
   readonly sessionToken: string;
   readonly expiresIn: number;
   /** #8288 — le jeton d'attente (#8083) : la carte de l'inscription apprend
    * que le lien a été ouvert ailleurs. Absent d'une passerelle antérieure. */
   readonly pendingSessionToken?: string;
+  /** Le compte est né SANS le numéro qu'il devait reprendre (#6650, #26845). Absent : rien à dire. */
+  readonly phoneTransferFailed?: boolean;
 };
 
 /** La branche « conflit de numéro » (`register.ts:301-331`) — AUCUN compte
@@ -175,9 +177,6 @@ export type PhoneConflictData = {
  * deux formes sont décodées.
  */
 export type RegisterResponseData = RegisterSuccessData | PhoneConflictData | VerificationRequiredData;
-
-/** Le compte est-il né SANS le numéro qu'il devait reprendre (#26845) ? Le profil servi fait foi. */
-export const isNumberMissing = (data: RegisterSuccessData): boolean => (data.user.phoneNumber ?? '') === '';
 
 /** Le discriminant entre les deux branches de succès de `register()` — exporté
  * pour que l'écran d'inscription (`routes/signup.tsx`) n'ait pas à connaître
