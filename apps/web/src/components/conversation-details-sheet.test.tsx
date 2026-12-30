@@ -112,6 +112,13 @@ const settle = () =>
     await new Promise((resolve) => setTimeout(resolve, 10));
   });
 
+/** Ouvre un onglet de la fiche (#17909) : un seul panneau est monté à la fois. */
+const ouvreOnglet = async (onglet: 'media' | 'stats' | 'options') => {
+  const bouton = () => document.querySelector<HTMLButtonElement>(`[data-details-tab="${onglet}"]`);
+  for (let tries = 0; tries < 100 && bouton() === null; tries += 1) await settle();
+  act(() => bouton()?.click());
+};
+
 const monteFeuille = async (options: {
   readonly conversation?: Conversation;
   readonly replies: Readonly<Record<string, ApiResult<unknown> | 'pending'>>;
@@ -256,6 +263,7 @@ describe('ConversationDetailsSheet — quitter et supprimer (#7837, #7285)', () 
 
   test('en groupe : « Quitter » à côté du partage, « Supprimer pour moi » en bas, chacun à 44 px au moins', async () => {
     await monteFeuille({ replies: { [MEMBERS]: 'pending' }, onRequestDeparture: () => {} });
+    await ouvreOnglet('options');
     expect(departures().map((b) => [b.dataset.conversationDeparture, b.textContent])).toEqual([
       ['leave', 'Quitter'],
       ['delete', 'Supprimer pour moi'],
@@ -267,6 +275,7 @@ describe('ConversationDetailsSheet — quitter et supprimer (#7837, #7285)', () 
   test('toucher l’un ou l’autre DEMANDE le geste, qui sera confirmé — il ne part jamais d’un seul toucher', async () => {
     const asked: DepartureKind[] = [];
     await monteFeuille({ replies: { [MEMBERS]: 'pending' }, onRequestDeparture: (kind) => asked.push(kind) });
+    await ouvreOnglet('options');
     act(() => departures()[0]?.click());
     act(() => departures()[1]?.click());
     expect(asked).toEqual(['leave', 'delete']);
@@ -280,6 +289,7 @@ describe('ConversationDetailsSheet — quitter et supprimer (#7837, #7285)', () 
       onRequestDeparture: (kind) => asked.push(kind),
     });
     await settle();
+    await ouvreOnglet('options');
     expect(departures().map((b) => b.dataset.conversationDeparture)).toEqual(['delete', 'obsolete']);
     act(() => departures()[1]?.click());
     expect(asked).toEqual(['obsolete']);
@@ -293,6 +303,7 @@ describe('ConversationDetailsSheet — quitter et supprimer (#7837, #7285)', () 
       onRequestDeparture: (kind) => asked.push(kind),
     });
     await settle();
+    await ouvreOnglet('options');
     expect(departures().map((b) => [b.dataset.conversationDeparture, b.textContent])).toEqual([
       ['leave', 'Quitter'],
       ['delete', 'Supprimer pour moi'],
@@ -307,6 +318,7 @@ describe('ConversationDetailsSheet — quitter et supprimer (#7837, #7285)', () 
     departureStore.setState({ obsoleteRefused: [] });
     await monteFeuille({ conversation: direct, replies: { [MEMBERS]: 'pending' }, onRequestDeparture: () => {} });
     await settle();
+    await ouvreOnglet('options');
     expect(departures().map((b) => b.dataset.conversationDeparture)).toEqual(['delete', 'obsolete']);
 
     act(() => markObsoleteRefused(direct.id));
@@ -318,6 +330,7 @@ describe('ConversationDetailsSheet — quitter et supprimer (#7837, #7285)', () 
   test('un modérateur ne rend pas obsolète', async () => {
     await monteFeuille({ replies: { [MEMBERS]: 'pending' }, onRequestDeparture: () => {} });
     await settle();
+    await ouvreOnglet('options');
     expect(departures().map((b) => b.dataset.conversationDeparture)).toEqual(['leave', 'delete']);
   });
 
@@ -341,6 +354,7 @@ describe('ConversationDetailsSheet — les statistiques (#7835)', () => {
       session: { status: 'authenticated', user: { id: 'u-moi', username: 'moi', displayName: 'Moi Même' }, token: 'jwt', sessionToken: 's', expiresAt: Number.MAX_SAFE_INTEGER },
     } as Parameters<typeof sessionStore.setState>[0]);
     const { calls } = await monteFeuille({ replies: REPLIES });
+    await ouvreOnglet('stats');
     for (let tries = 0; tries < 100 && container.querySelector('[data-conversation-stats-counters]') === null; tries += 1) await settle();
     expect(container.querySelector('[data-conversation-stat="messages"]')?.textContent).toContain('3');
     expect(calls().some((call) => `${call.method} ${call.path}` === STATS)).toBe(true);

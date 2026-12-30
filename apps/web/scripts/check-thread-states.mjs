@@ -26,6 +26,7 @@ import { checkAudioFullscreen, checkMiniPlayerParity } from './lib/check-audio-f
 import { checkAudioFullscreenNarrow } from './lib/check-audio-narrow.mjs';
 import { checkMessageStates } from './lib/check-message-states.mjs';
 import { checkMoreSheet } from './lib/check-more-sheet.mjs';
+import { checkDetailsPin } from './lib/check-details-pin.mjs';
 import { checkStackedLayers } from './lib/check-stacked-layers.mjs';
 import { checkMenuBubbleAnchor } from './lib/check-menu-bubble-anchor.mjs';
 import { checkLocationCard } from './lib/check-location-card.mjs';
@@ -765,6 +766,9 @@ await checkMoreSheet({ browser, BASE, expect });
 
 /* 6.13 bis — deux couches empilées : chaque retour en ferme UNE, le dernier quitte le fil (#7561) — `lib/check-stacked-layers.mjs`. */
 await checkStackedLayers({ browser, BASE, expect });
+
+/* 6.13 ter — la fiche d'une conversation défile d'un bloc, ses onglets restent collés en haut (#17909) — `lib/check-details-pin.mjs`. */
+await checkDetailsPin({ browser, BASE, expect });
 
 /* 6.14 — en Bulles, le menu s'ancre sous sa bulle (#12635) — `lib/check-menu-bubble-anchor.mjs`. */
 await checkMenuBubbleAnchor({ browser, BASE, expect });

@@ -78,7 +78,7 @@ export function ConversationOptionsSection({
 
   return (
     <section aria-labelledby={headingId} className="px-4 pb-6" data-conversation-options>
-      <h4 id={headingId} className="pb-2 text-caption font-semibold uppercase" style={{ color: 'var(--color-ios-ink-2)' }}>
+      <h4 id={headingId} className="offscreen">
         {t('conversationManage.options.section')}
       </h4>
       <div className="overflow-hidden rounded-card" style={{ backgroundColor: 'var(--color-ios-card)' }}>

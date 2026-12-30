@@ -1,0 +1,33 @@
+/* LA BARRE COMPACTE DE LA FICHE D'UNE CONVERSATION (#17909) — deux couches au même endroit : le titre de la feuille au
+   repos, puis le visage, le nom et le type une fois l'en-tête passé dessous. `data-shown` est posé par un écouteur
+   passif (`use-details-scroll.ts`) : aucun rendu à la cadence du défilement. */
+
+.details-compact {
+  display: grid;
+  align-items: center;
+}
+
+.details-compact-rest,
+.details-compact-bar {
+  grid-area: 1 / 1;
+  min-inline-size: 0;
+}
+
+.details-compact-bar {
+  opacity: 0;
+}
+
+.details-compact[data-shown] .details-compact-rest {
+  opacity: 0;
+}
+
+.details-compact[data-shown] .details-compact-bar {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .details-compact-rest,
+  .details-compact-bar {
+    transition: opacity 180ms linear;
+  }
+}

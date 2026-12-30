@@ -143,7 +143,7 @@ export function ConversationSettingsSection({
 
   return (
     <section aria-labelledby={headingId} className="px-4 pb-6" data-conversation-settings>
-      <h4 id={headingId} className="pb-2 text-caption font-semibold uppercase" style={{ color: 'var(--color-ios-ink-2)' }}>
+      <h4 id={headingId} className="offscreen">
         {t('conversationManage.settings.section')}
       </h4>
 

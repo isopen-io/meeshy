@@ -26,3 +26,7 @@ export const entityBannerHeight = (surface: EntityBannerSurface, width = 0): num
 /** De combien l'avatar d'empreinte `avatar` mord sur le bas de la bannière qu'il chevauche. */
 export const entityBannerAvatarOverlap = (avatar: number): number =>
   resolveEntityBanner({ surface: 'card', width: 0, avatar }).avatarOverlap;
+
+/** Le fond d'une bannière sans image : la teinte de l'entité, qui s'assombrit en diagonale. */
+export const bannerBackground = (accent: string): string =>
+  `linear-gradient(135deg, color-mix(in srgb, ${accent} 80%, var(--color-media-backdrop)), color-mix(in srgb, ${accent} 40%, var(--color-media-backdrop)))`;

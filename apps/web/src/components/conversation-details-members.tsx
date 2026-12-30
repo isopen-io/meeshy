@@ -149,9 +149,9 @@ export function ConversationMembersSection({
   };
 
   return (
-    <section ref={sectionRef} aria-labelledby={headingId} className="pb-6" data-conversation-details-members-section>
-      <div className="flex items-center justify-between gap-2 px-4 pb-2">
-        <h4 id={headingId} className="text-caption font-semibold uppercase" style={{ color: 'var(--color-ios-ink-2)' }}>
+    <section ref={sectionRef} aria-labelledby={headingId} className="scroll-mt-12 pb-6" data-conversation-details-members-section>
+      <div className="flex items-center justify-end gap-2 px-4">
+        <h4 id={headingId} className="offscreen">
           {translate(language, 'conversation.details.members.section')}
         </h4>
         {manage.addMembers && manageReady ? (

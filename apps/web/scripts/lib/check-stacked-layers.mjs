@@ -65,7 +65,9 @@ export async function checkStackedLayers({ browser, BASE, expect }) {
     await door.first().click();
     if (!(await awaitSheets(page, { details: 1, viewer: 0 }))) return expect(false, 'couches empilées : les détails de la conversation s’ouvrent');
 
-    /* La bande des médias arrive après l'ouverture de la feuille : on attend sa première vignette. */
+    /* La bande des médias vit dans l'onglet « Médias » de la fiche (#17909) et arrive après lui : on attend sa première vignette. */
+    await awaitCondition(page, () => document.querySelector('dialog[open] [data-details-tab="media"]') !== null);
+    await page.locator('dialog[open] [data-details-tab="media"]').first().click();
     await awaitCondition(page, () => document.querySelector('dialog[open] [data-media-hub-tile]') !== null);
     const tile = page.locator('dialog[open] [data-media-hub-tile]').first();
     if ((await tile.count()) === 0) return expect(false, 'couches empilées : la bande des médias des détails porte une vignette');

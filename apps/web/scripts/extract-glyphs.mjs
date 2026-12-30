@@ -878,6 +878,28 @@ emit({
   role: "LE JEU du menu d'une ligne de conversation (#10593, #11211) : detail, renommage, favori, rangement, blocage, invitation, membres, administration, depart, charge avec la liste, jamais dans le socle.",
 });
 
+/**
+ * LE JEU DE LA FICHE D'UNE CONVERSATION (#17909) — miroir de `ConversationInfoSheet.swift` :
+ *
+ * | iOS | phosphor |
+ * |---|---|
+ * | `chart.bar.fill` (onglet Stats) | `chart-bar` |
+ * | `slider.horizontal.3` (onglet Options) | `sliders-horizontal` |
+ * | `gearshape.fill` (Reglages, flottant) | `gear` |
+ * | `rectangle.portrait.and.arrow.right` (Quitter) | `sign-out` |
+ * | `trash.fill` (Supprimer pour moi) | `trash` |
+ *
+ * `users` (onglet Membres) et `image` (onglet Medias) restent au SOCLE.
+ */
+const CONVERSATION_DETAILS = ['chart-bar', 'sliders-horizontal', 'gear', 'sign-out', 'trash'];
+
+emit({
+  ids: CONVERSATION_DETAILS,
+  output: join(HERE, '../src/components/glyphs-conversation-details.ts'),
+  constant: 'CONVERSATION_DETAILS_GLYPHS',
+  role: "LE JEU de la fiche d'une conversation (#17909) : ses onglets, ses reglages et ses departs, charge avec elle, jamais dans le socle.",
+});
+
 const STARRED = ['star', 'star-fill', 'chats-circle'];
 
 emit({

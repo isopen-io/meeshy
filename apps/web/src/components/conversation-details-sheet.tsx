@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useId, useMemo, useState } from 'react';
 import { useStore } from 'zustand/react';
 
 import { ADMIN_PERMISSIONS_QUERY_KEY, type AdminIdentity } from '@/lib/api/admin';
@@ -14,7 +14,7 @@ import type { Conversation } from '@/lib/api/types';
 import { departureKindsOf, departureStore, type DepartureKind } from '@/lib/conversation-departure';
 import { useGamePrefs } from '@/lib/game/preferences';
 import { conversationStore, effectiveFlagsOf } from '@/lib/conversation-store';
-import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
+import { translate } from '@/lib/i18n-catalog';
 import { translateConversationManage } from '@/lib/i18n-conversation-manage-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { personSettingsDepsOf } from '@/lib/relations/person-settings-reads';
@@ -27,11 +27,12 @@ import type { PortailPartage } from '@/lib/view/invitation';
 import { canCreateShareLink } from '@/lib/view/share-link-eligibility';
 import type { StoryRingOf } from '@/lib/view/use-author-story-rings';
 import { useConversationManageCatalog } from '@/lib/view/use-conversation-manage-catalog';
+import { useDetailsScroll } from '@/lib/view/use-details-scroll';
 import { encryptionModeSwitchGesture } from '@/lib/view/conversation-encryption-switch-gesture';
 import { plaintextDirectGesture } from '@/lib/view/plaintext-direct-gesture';
 import { href, navigate } from '@/routes/route-table';
 
-import { ConversationDetailsAvatar } from './conversation-details-avatar';
+import { ConversationDetailsCompactTitle, ConversationDetailsHeader } from './conversation-details-header';
 import { ConversationMembersSection } from './conversation-details-members';
 import { ConversationBannedMembersSection } from './conversation-banned-members';
 import { ConversationAppearanceEntry } from './conversation-appearance-entry';
@@ -39,11 +40,13 @@ import type { AppearanceReadingMode } from '@/lib/reading-mode/appearance-readin
 import { ConversationMediaSection } from './conversation-media-section';
 import { ConversationPinnedSection } from './conversation-pinned-section';
 import { ConversationOptionsSection } from './conversation-options-section';
-import { ConversationSettingsSection } from './conversation-settings-section';
 import { Glyph, GlyphSvg } from './glyph';
-import { CALLS_GLYPHS } from './glyphs-calls';
-import { SETTINGS_GLYPHS } from './glyphs-settings';
+import { CONVERSATION_DETAILS_GLYPHS } from './glyphs-conversation-details';
+import { PinnedTabs, pinnedTabId, pinnedTabPanelId, type PinnedTab } from './pinned-tabs';
 import { Sheet } from './sheet';
+
+/** LES RÉGLAGES DU GROUPE, À LA DEMANDE (#17909) — derrière la roue de l'en-tête, pour qui en a le rang. */
+const ConversationSettingsSheet = lazy(() => import('./conversation-settings-sheet').then((m) => ({ default: m.ConversationSettingsSheet })));
 
 /**
  * LA SECTION « STATISTIQUES », À LA DEMANDE (#7835) — ni ses calculs ni son
@@ -87,20 +90,17 @@ const ConversationUnwellSection = lazy(() => import('./unwell-panel').then((m) =
 const ConversationStepsSection = lazy(() => import('./steps-panel').then((m) => ({ default: m.ConversationStepsSection })));
 
 /**
- * **LES DÉTAILS D'UNE CONVERSATION** (#7829) — premier incrément de
- * `ConversationInfoSheet.swift` : l'EN-TÊTE (photo, nom, description, type,
- * nombre de membres), l'action « Partager un lien », la section « Médias »
- * (#7834, #8103 — l'aperçu et l'entrée vers l'écran « Médias, liens et
- * documents »), la section « Statistiques » (#7835, réservée à un membre
- * inscrit : la passerelle la refuse à un visiteur sans compte, la feuille ne
- * la demande donc pas) et l'onglet « Membres », que celui qui en a le rang
- * GÈRE (#10613 : promouvoir, rétrograder, expulser, bannir, ajouter —
- * `conversation-details-members.tsx`). Les réglages du groupe (#7836 : photo,
- * titre, description, permissions — `conversation-settings-section.tsx`) et les
- * options du lecteur (nom personnel, épingler, sourdine, archiver —
- * `conversation-options-section.tsx`) suivent ; « Quitter » et « Supprimer pour
- * moi » sont portés (#7837, #7285). Les mots de la gestion vivent dans leur
- * propre catalogue, chargé avec la feuille (`i18n-conversation-manage-catalog.ts`).
+ * **LES DÉTAILS D'UNE CONVERSATION** (#7829, #17909) — `ConversationInfoSheet.swift` : un seul bloc qui défile.
+ * L'EN-TÊTE (bannière, visage, nom, type, membres), les actions « Partager un lien » et « Quitter », la sécurité et
+ * les épinglés s'en vont avec le contenu ; la barre d'ONGLETS s'épingle en haut, sous la barre compacte de la feuille :
+ *
+ * - « Membres » : la liste, que celui qui en a le rang GÈRE (#10613), et les bannis ;
+ * - « Médias » : l'aperçu et l'entrée vers « Médias, liens et documents » (#7834, #8103) ;
+ * - « Stats » (#7835), réservées à un compte : la passerelle les refuse à un visiteur, la fiche ne les demande pas ;
+ * - « Options » : ce que le lecteur règle pour lui (#7836), le fond et la couleur, « Supprimer pour moi » (#7285).
+ *
+ * Fermer et la roue des réglages du groupe (`conversation-settings-sheet.tsx`) ne défilent jamais. Les mots de la
+ * gestion vivent dans leur propre catalogue, chargé avec la feuille (`i18n-conversation-manage-catalog.ts`).
  *
  * Une FEUILLE du fil, pas une adresse (D-118) : comme sur iOS, elle se pose
  * au-dessus du fil qui garde son défilement, le retour matériel la referme
@@ -111,15 +111,7 @@ const ConversationStepsSection = lazy(() => import('./steps-panel').then((m) => 
  * dans la liste) se peignent à l'ouverture ; la page de la passerelle les
  * remplace quand elle arrive. Le squelette ne paraît que si le cache est VIDE.
  */
-type TypeKey = Extract<InterfaceCatalogKey, `conversation.details.type.${string}`>;
-
-const TYPE_KEYS: Readonly<Record<Conversation['type'], TypeKey>> = {
-  direct: 'conversation.details.type.direct',
-  group: 'conversation.details.type.group',
-  public: 'conversation.details.type.public',
-  global: 'conversation.details.type.global',
-  broadcast: 'conversation.details.type.broadcast',
-};
+type DetailsTab = 'members' | 'media' | 'stats' | 'options';
 
 type ShareState = { readonly busy: boolean; readonly feedback: string | null };
 
@@ -194,7 +186,6 @@ export function ConversationDetailsSheet({
   const countLabel = translate(language, total === 1 ? 'conversation.details.members.one' : 'conversation.details.members.other', {
     count: `${total}${capped ? '+' : ''}`,
   });
-  const description = conversation.description?.trim() ?? '';
 
   /**
    * LES STATISTIQUES (#7835) — un compte INSCRIT seulement : `GET
@@ -202,14 +193,12 @@ export function ConversationDetailsSheet({
    * `allowAnonymous: false`). Pour eux, rien n'est demandé ni montré.
    */
   const signedIn = useStore(sessionStore, (state) => state.session.status === 'authenticated') || deps.source === 'fixtures';
-  const canViewStats = signedIn;
   const { hidden: gameHidden } = useGamePrefs();
   const askGroupChallenge = mayAskGroupChallenge({ type: conversation.type, signedIn, gameHidden });
   const batteryPeer = peerOf(conversation, viewerId);
   const batteryPeerId = batteryPeer?.userId ?? batteryPeer?.user?.id ?? undefined;
   /* #26646 — ce que je règle pour elle se lit une fois pour toutes les sections. */
   const personDeps = personSettingsDepsOf(deps);
-  const createdOn = createdOnOf(conversation.createdAt, language);
 
   /* #12966 — la conversation non chiffrée à côté d'un tête-à-tête chiffré : la feuille se referme, le fil s'ouvre. */
   const plaintextDirect = plaintextDirectGesture({
@@ -249,6 +238,23 @@ export function ConversationDetailsSheet({
     onRequestDeparture === undefined ? [] : [...departureKindsOf(conversation), ...(mayObsolete ? (['obsolete'] as const) : [])];
   const closing = departures.filter((kind) => kind !== 'leave');
   const canLeave = departures.includes('leave');
+
+  /* LES ONGLETS (#17909) — les mots de gestion arrivent avec la fiche ; sans eux, « Membres » et « Médias » ont ceux de l'interface. */
+  const tabsId = useId();
+  const { scrollerRef, nameRef, compactRef, tabsRef, panelRef, showPanelStart } = useDetailsScroll();
+  const offersOptions = manageReady && (signedIn || closing.length > 0);
+  const tabs = detailsTabs({ language, manageReady, signedIn, offersOptions });
+  const [chosen, setChosen] = useState<DetailsTab>('members');
+  const active = tabs.some(({ id }) => id === chosen) ? chosen : 'members';
+  /* « Inviter » ouvre l'ajout à l'arrivée, pas à chaque retour sur « Membres ». */
+  const [entry, setEntry] = useState(focus);
+  const openTab = (tab: DetailsTab) => {
+    showPanelStart();
+    setEntry(undefined);
+    setChosen(tab);
+  };
+  const maySettle = manageReady && management.editIdentity;
+  const [settling, setSettling] = useState(false);
   const canShare = canCreateShareLink(conversation);
   const [share, setShare] = useState<ShareState>({ busy: false, feedback: null });
   const onShare = async () => {
@@ -263,33 +269,40 @@ export function ConversationDetailsSheet({
   };
 
   return (
-    <Sheet title={translate(language, 'conversation.details.title')} bodyAs="div" onClose={onClose}>
-      <div className="flex-1 overflow-y-auto" data-conversation-details>
-        <header className="flex flex-col items-center gap-2 px-4 pt-4 pb-6 text-center">
-          <ConversationDetailsAvatar conversation={conversation} viewerId={viewerId} title={title} accent={accent} />
-          <h3 className="text-section font-bold" style={{ color: 'var(--color-ios-ink)' }} data-conversation-details-name>
-            {title}
-          </h3>
-          {description === '' ? null : (
-            <p className="text-body" style={{ color: 'var(--color-ios-ink-2)' }} data-conversation-details-description>
-              {description}
-            </p>
-          )}
-          <p className="text-caption" style={{ color: 'var(--color-ios-ink-2)' }} data-conversation-details-meta>
-            {translate(language, TYPE_KEYS[conversation.type])} · {countLabel}
-          </p>
-          {manageReady && createdOn !== null ? (
-            <p className="text-caption" style={{ color: 'var(--color-ios-ink-2)' }} data-conversation-details-created>
-              {translateConversationManage(language, 'conversationManage.header.created_on', { date: createdOn })}
-            </p>
-          ) : null}
-          {manageReady && muted ? (
-            <p className="flex items-center gap-1 text-caption font-semibold" style={{ color: 'var(--color-ios-ink-2)' }} data-conversation-details-muted>
-              <Glyph name="bellSlash" size={14} />
-              {translateConversationManage(language, 'conversationManage.header.muted')}
-            </p>
-          ) : null}
-        </header>
+    <Sheet
+      title={translate(language, 'conversation.details.title')}
+      headline={<ConversationDetailsCompactTitle conversation={conversation} viewerId={viewerId} title={title} accent={accent} language={language} barRef={compactRef} />}
+      {...(maySettle
+        ? {
+            accessory: (
+              <button
+                type="button"
+                onClick={() => setSettling(true)}
+                aria-label={translateConversationManage(language, 'conversationManage.settings.section')}
+                data-conversation-details-settings
+                className="grid shrink-0 place-items-center rounded-chip focus-visible:outline-2 focus-visible:-outline-offset-2"
+                style={{ minHeight: 44, minWidth: 44, color: 'var(--color-ios-ink-2)', outlineColor: 'var(--accent)' }}
+              >
+                <GlyphSvg glyph={CONVERSATION_DETAILS_GLYPHS.gear} size={22} />
+              </button>
+            ),
+          }
+        : {})}
+      bodyAs="div"
+      onClose={onClose}
+    >
+      <div ref={scrollerRef} className="relative flex-1 overflow-y-auto" data-conversation-details>
+        <ConversationDetailsHeader
+          conversation={conversation}
+          viewerId={viewerId}
+          title={title}
+          accent={accent}
+          language={language}
+          countLabel={countLabel}
+          manageReady={manageReady}
+          muted={muted}
+          nameRef={nameRef}
+        />
 
         {canShare || canLeave ? (
           <div className="flex flex-col items-center gap-2 px-4 pb-6">
@@ -345,67 +358,116 @@ export function ConversationDetailsSheet({
           {...(onJumpToMessage === undefined ? {} : { onJumpToMessage })}
         />
 
-        <ConversationMediaSection
-          conversationId={conversation.id}
-          viewerId={viewerId}
-          accent={accent}
-          deps={deps}
-          {...(onJumpToMessage === undefined ? {} : { onJumpToMessage })}
-          {...(canJumpTo === undefined ? {} : { canJumpTo })}
-        />
-
         {askGroupChallenge ? (
           <Suspense fallback={null}>
             <ConversationGroupChallengeSection conversationId={conversation.id} deps={deps} />
           </Suspense>
         ) : null}
 
-        {canViewStats ? (
-          <Suspense fallback={null}>
-            <ConversationStatsSection conversationId={conversation.id} deps={deps} />
-          </Suspense>
-        ) : null}
-
-        <ConversationMembersSection
-          conversation={conversation}
-          members={members}
-          pending={query.isPending}
-          failed={query.isError}
-          onRetry={() => void query.refetch()}
-          hasMore={query.hasNextPage === true}
-          loadingMore={query.isFetchingNextPage}
-          onMore={() => void query.fetchNextPage()}
-          viewerId={viewerId}
-          accent={accent}
-          deps={deps}
-          language={language}
-          manageReady={manageReady}
-          {...(focus === undefined ? {} : { focus })}
-          {...(storyRingOf === undefined ? {} : { storyRingOf })}
+        <PinnedTabs
+          label={translate(language, 'conversation.details.title')}
+          tabs={tabs}
+          active={active}
+          onChange={openTab}
+          idBase={tabsId}
+          accent="var(--accent)"
+          marker="details"
+          barRef={tabsRef}
         />
+        <div
+          ref={panelRef}
+          role="tabpanel"
+          id={pinnedTabPanelId(tabsId, active)}
+          aria-labelledby={pinnedTabId(tabsId, active)}
+          data-details-panel={active}
+          className="min-h-full pt-4"
+        >
+          {active === 'members' ? (
+            <>
+              <ConversationMembersSection
+                conversation={conversation}
+                members={members}
+                pending={query.isPending}
+                failed={query.isError}
+                onRetry={() => void query.refetch()}
+                hasMore={query.hasNextPage === true}
+                loadingMore={query.isFetchingNextPage}
+                onMore={() => void query.fetchNextPage()}
+                viewerId={viewerId}
+                accent={accent}
+                deps={deps}
+                language={language}
+                manageReady={manageReady}
+                {...(entry === undefined ? {} : { focus: entry })}
+                {...(storyRingOf === undefined ? {} : { storyRingOf })}
+              />
+              {manageReady && management.liftBans ? (
+                <ConversationBannedMembersSection conversationId={conversation.id} accent={accent} deps={deps} language={language} />
+              ) : null}
+            </>
+          ) : null}
 
-        {manageReady && management.liftBans ? (
-          <ConversationBannedMembersSection conversationId={conversation.id} accent={accent} deps={deps} language={language} />
-        ) : null}
+          {active === 'media' ? (
+            <ConversationMediaSection
+              conversationId={conversation.id}
+              viewerId={viewerId}
+              accent={accent}
+              deps={deps}
+              {...(onJumpToMessage === undefined ? {} : { onJumpToMessage })}
+              {...(canJumpTo === undefined ? {} : { canJumpTo })}
+            />
+          ) : null}
 
-        {manageReady && management.editIdentity ? (
-          <ConversationSettingsSection conversation={conversation} title={title} accent={accent} deps={deps} language={language} management={management} />
-        ) : null}
+          {active === 'stats' ? (
+            <Suspense fallback={null}>
+              <ConversationStatsSection conversationId={conversation.id} deps={deps} />
+            </Suspense>
+          ) : null}
 
-        {manageReady && signedIn ? <ConversationOptionsSection conversation={conversation} viewerId={viewerId} deps={deps} language={language} /> : null}
+          {active === 'options' && signedIn ? (
+            <>
+              <ConversationOptionsSection conversation={conversation} viewerId={viewerId} deps={deps} language={language} />
+              <ConversationAppearanceEntry conversation={conversation} accent={accent} deps={deps} language={language} readingMode={readingMode} />
+            </>
+          ) : null}
 
-        {signedIn ? <ConversationAppearanceEntry conversation={conversation} accent={accent} deps={deps} language={language} readingMode={readingMode} /> : null}
-
-        {closing.length > 0 ? (
-          <div className="flex flex-wrap justify-center gap-2 px-4 pb-8">
-            {closing.map((kind) => (
-              <DepartureButton key={kind} kind={kind} language={language} onPress={() => onRequestDeparture?.(kind)} />
-            ))}
-          </div>
-        ) : null}
+          {closing.length > 0 && (active === 'options' || !offersOptions) ? (
+            <div className="flex flex-wrap justify-center gap-2 px-4 pb-8">
+              {closing.map((kind) => (
+                <DepartureButton key={kind} kind={kind} language={language} onPress={() => onRequestDeparture?.(kind)} />
+              ))}
+            </div>
+          ) : null}
+        </div>
       </div>
+      {settling && maySettle ? (
+        <Suspense fallback={null}>
+          <ConversationSettingsSheet conversation={conversation} title={title} accent={accent} deps={deps} language={language} management={management} onClose={() => setSettling(false)} />
+        </Suspense>
+      ) : null}
     </Sheet>
   );
+}
+
+/** Les onglets que ce lecteur a : « Stats » et « Options » demandent un compte, « Options » porte aussi les départs. */
+function detailsTabs({
+  language,
+  manageReady,
+  signedIn,
+  offersOptions,
+}: {
+  readonly language: ReturnType<typeof currentInterfaceLanguage>;
+  readonly manageReady: boolean;
+  readonly signedIn: boolean;
+  readonly offersOptions: boolean;
+}): readonly PinnedTab<DetailsTab>[] {
+  const own = (key: 'members' | 'media' | 'stats' | 'options') => translateConversationManage(language, `conversationManage.tab.${key}`);
+  return [
+    { id: 'members', label: manageReady ? own('members') : translate(language, 'conversation.details.members.section'), icon: <Glyph name="users" size={18} /> },
+    { id: 'media', label: manageReady ? own('media') : translate(language, 'conversation.details.media.section'), icon: <Glyph name="image" size={18} /> },
+    ...(signedIn && manageReady ? [{ id: 'stats' as const, label: own('stats'), icon: <GlyphSvg glyph={CONVERSATION_DETAILS_GLYPHS.chartBar} size={18} /> }] : []),
+    ...(offersOptions ? [{ id: 'options' as const, label: own('options'), icon: <GlyphSvg glyph={CONVERSATION_DETAILS_GLYPHS.slidersHorizontal} size={18} /> }] : []),
+  ];
 }
 
 /**
@@ -437,21 +499,13 @@ function DepartureButton({
       }}
     >
       <span aria-hidden className="grid place-items-center">
-        <GlyphSvg glyph={kind === 'leave' ? SETTINGS_GLYPHS.signOut : CALLS_GLYPHS.trash} size={18} />
+        <GlyphSvg glyph={kind === 'leave' ? CONVERSATION_DETAILS_GLYPHS.signOut : CONVERSATION_DETAILS_GLYPHS.trash} size={18} />
       </span>
       {kind === 'obsolete'
         ? translateConversationManage(language, 'conversationManage.obsolete')
         : translate(language, kind === 'leave' ? 'conversation.departure.leave' : 'conversation.departure.delete')}
     </button>
   );
-}
-
-/** « Créé le … » (iOS `conversation.info.created-on`) — la date dans la langue d'interface, ou rien si elle est illisible. */
-function createdOnOf(createdAt: Date | string | undefined, language: string): string | null {
-  if (createdAt === undefined) return null;
-  const date = createdAt instanceof Date ? createdAt : new Date(createdAt);
-  if (Number.isNaN(date.getTime())) return null;
-  return new Intl.DateTimeFormat(language, { day: 'numeric', month: 'long', year: 'numeric' }).format(date);
 }
 
 /**

@@ -10,6 +10,7 @@ import { searchTermOf, type CommunityConversation, type CommunityPage, type Comm
  */
 
 export { compactCount } from '@/lib/view/compact-count';
+export { bannerBackground } from '@/lib/view/entity-banner';
 
 /**
  * La teinte d'une communauté — miroir `APICommunity.toCommunity()`, qui la
@@ -20,9 +21,6 @@ export { compactCount } from '@/lib/view/compact-count';
 export function communityAccent(name: string): string {
   return colorForName(name);
 }
-
-export const bannerBackground = (accent: string): string =>
-  `linear-gradient(135deg, color-mix(in srgb, ${accent} 80%, var(--color-media-backdrop)), color-mix(in srgb, ${accent} 40%, var(--color-media-backdrop)))`;
 
 export function conversationTitleOf(conversation: Pick<CommunityConversation, 'title' | 'identifier'>, untitled: string): string {
   return conversation.title ?? conversation.identifier ?? untitled;
