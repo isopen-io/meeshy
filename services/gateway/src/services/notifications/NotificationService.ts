@@ -182,6 +182,37 @@ export class NotificationService {
   private emailService?: EmailService;
   private readonly sequenceService: SequenceService;
 
+  /**
+   * Envois d'origine en vol, par id de notification (#14274) : la promesse se
+   * résout `true` si au moins un appareil a reçu le push, `false` sinon, et
+   * jamais en rejet. Une révocation qui lit `pushSent: false` pendant que
+   * l'envoi est encore en cours attend cette promesse au lieu de conclure
+   * qu'il n'y a pas de bannière à retirer.
+   */
+  private readonly pendingOriginalPushes = new Map<string, Promise<boolean>>();
+
+  /**
+   * Enregistre l'envoi d'origine d'une ligne fraîchement créée, avant la
+   * construction de la charge et l'emit socket : un retrait servi entre la
+   * création et l'appel `sendToUser` doit déjà voir l'envoi en vol. Rend le
+   * règlement de l'envoi, ou `undefined` sans service push.
+   */
+  private trackOriginalPush(notificationId: string): ((delivered: boolean) => void) | undefined {
+    if (!this.pushService || typeof notificationId !== 'string' || notificationId === '') return undefined;
+    let resolvePending!: (delivered: boolean) => void;
+    const pending = new Promise<boolean>((resolve) => { resolvePending = resolve; });
+    this.pendingOriginalPushes.set(notificationId, pending);
+    let settled = false;
+    return (delivered: boolean) => {
+      if (settled) return;
+      settled = true;
+      if (this.pendingOriginalPushes.get(notificationId) === pending) {
+        this.pendingOriginalPushes.delete(notificationId);
+      }
+      resolvePending(delivered);
+    };
+  }
+
   constructor(
     private prisma: PrismaClient,
     private io?: ServerEmitIOWithRooms
@@ -951,6 +982,11 @@ export class NotificationService {
         } as any, // Cast global pour compilation avant régénération Prisma
       });
 
+      // #14274 — l'envoi en vol est inscrit dès la ligne écrite, avant socket
+      // et charge push : un retrait immédiat attendra son issue, pas le
+      // `pushSent` encore `false` de la ligne fraîche.
+      const settleOriginalPush = this.trackOriginalPush(notification.id);
+
       const formatted = this.formatNotification(notification);
 
       // Build the APN/FCM push header ONCE and reuse it for both the Socket.IO
@@ -1190,11 +1226,14 @@ export class NotificationService {
             ...(notifPrefs ? { preferences: notifPrefs } : {}),
           }).then(async (results) => {
             await this.markPushDelivered(notification.id, results);
+            settleOriginalPush?.(pushReachedADevice(results));
           }).catch(err => {
             notificationLogger.error('Push notification failed', { error: err, userId: params.userId });
+            settleOriginalPush?.(false);
           });
         } catch (err) {
           // non-blocking
+          settleOriginalPush?.(false);
         }
       }
 
@@ -3363,7 +3402,36 @@ export class NotificationService {
    * module ne rejette jamais.
    */
   private revokeDeliveredPushes(revoked: readonly RetractedNotification[], lane = BULK_DEVICE_LANE): void {
-    this.queueDeviceWork(() => sendNotificationRevocationPushes({ pushService: this.pushService, revoked, bannerLedger: this.prisma }), lane);
+    // Capture à l'enfilement, pas dans l'étape : une file occupée ne doit pas
+    // faire perdre la trace d'un envoi soldé entre-temps. L'étape attend
+    // ensuite ces promesses en parallèle — jamais de relecture en base, la
+    // ligne est déjà supprimée.
+    const pending = new Map<string, Promise<boolean>>();
+    for (const row of revoked) {
+      const entry = this.pendingOriginalPushes.get(row.id);
+      if (entry) pending.set(row.id, entry);
+    }
+    this.queueDeviceWork(async () => {
+      const resolved = await this.waitForOriginalPushes(revoked, pending);
+      await sendNotificationRevocationPushes({ pushService: this.pushService, revoked: resolved, bannerLedger: this.prisma });
+    }, lane);
+  }
+
+  /**
+   * Force `pushSent` depuis l'issue des envois d'origine en vol ; sans entrée
+   * en vol, le `pushSent` reçu est conservé tel quel (#14274).
+   */
+  private async waitForOriginalPushes(
+    revoked: readonly RetractedNotification[],
+    pending: ReadonlyMap<string, Promise<boolean>>,
+  ): Promise<RetractedNotification[]> {
+    if (pending.size === 0) return [...revoked];
+    const outcomes = await Promise.all(
+      revoked.map((row) => pending.get(row.id) ?? Promise.resolve(row.pushSent)),
+    );
+    return revoked.map((row, index) =>
+      pending.has(row.id) ? { ...row, pushSent: outcomes[index] ?? false } : row,
+    );
   }
 
   /**
