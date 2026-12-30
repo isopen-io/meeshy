@@ -119,7 +119,7 @@ export function createAccountCacheShelf(storage: SafeStorage): AccountCacheShelf
  * Les bases que `account-databases.ts` nettoie ligne à ligne, nommées ici pour le jour où il ne se charge pas :
  * une déconnexion hors ligne les supprime ENTIÈRES plutôt que de laisser quoi que ce soit du compte (#8682).
  */
-export const ACCOUNT_DATABASE_NAMES = ['meeshy-tus', 'meeshy-people', 'meeshy-delivered'] as const;
+export const ACCOUNT_DATABASE_NAMES = ['meeshy-tus', 'meeshy-people', 'meeshy-delivered', 'meeshy-interrupted'] as const;
 
 type RowsEraser = (userId: string, factory: IDBFactory) => Promise<void>;
 

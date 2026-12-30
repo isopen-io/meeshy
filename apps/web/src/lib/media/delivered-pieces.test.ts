@@ -26,7 +26,11 @@ const photo = { id: 'att-1', fileUrl: 'https://cdn/a.jpg', mimeType: 'image/jpeg
 const signIn = (session: SessionStoreApi, id: string): void =>
   session.getState().establish({ user: { id, username: id }, token: `jwt-${id}`, sessionToken: `s-${id}`, expiresIn: 86_400 });
 
-const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+/** L'effacement se charge à la demande : l'attendre lui, et non un délai que son premier chargement dépasse. */
+const settle = async () => {
+  await import('@/lib/api/account-databases');
+  await new Promise((resolve) => setTimeout(resolve, 5));
+};
 
 function device() {
   const idb = fakeIndexedDb();

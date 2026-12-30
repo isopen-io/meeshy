@@ -94,7 +94,8 @@ function entryOf(stored: unknown): GallerySavedEntry | null {
   return { path: typeof path === 'string' && path !== '' ? path : null };
 }
 
-function transact<T>(
+/** UNE transaction sur la base `database`, qui rend `fallback` plutôt que de lever. */
+export function savedRowsTransaction<T>(
   { factory, database }: { readonly factory: IDBFactory; readonly database: string },
   mode: IDBTransactionMode,
   work: (store: IDBObjectStore) => IDBRequest,
@@ -141,18 +142,18 @@ export function idbGallerySavedRegistry(
   if (factory === undefined) return NULL_GALLERY_SAVED_REGISTRY;
   const place = { factory, database };
   return {
-    lookup: (digest) => transact(place, 'readonly', (store) => store.get(digest), (request) => entryOf(request.result), null),
+    lookup: (digest) => savedRowsTransaction(place, 'readonly', (store) => store.get(digest), (request) => entryOf(request.result), null),
     mark: (digest, path) => {
       const stored: StoredEntry = { savedAt: Date.now(), path };
-      return transact(place, 'readwrite', (store) => store.put(stored, digest), () => undefined, undefined);
+      return savedRowsTransaction(place, 'readwrite', (store) => store.put(stored, digest), () => undefined, undefined);
     },
-    forget: (digest) => transact(place, 'readwrite', (store) => store.delete(digest), () => undefined, undefined),
+    forget: (digest) => savedRowsTransaction(place, 'readwrite', (store) => store.delete(digest), () => undefined, undefined),
   };
 }
 
 /** Retire d'une base du registre les lignes que `gone` désigne. */
 export const dropSavedRows = (place: { readonly factory: IDBFactory; readonly database: string }, gone: (key: string) => boolean): Promise<void> =>
-  transact(
+  savedRowsTransaction(
     place,
     'readwrite',
     (store) => {

@@ -16,6 +16,7 @@ import { createSessionStore, type SessionStoreApi } from './session';
 import { sweepTusCheckpoints, TUS_CHECKPOINT_DB_NAME, TUS_CHECKPOINT_STORE_NAME, tusFingerprint } from './tus-checkpoint';
 import { GALLERY_SAVED_STORE_NAME } from '@/lib/gallery/saved-registry';
 import { DELIVERED_DB_NAME } from '@/lib/media/delivered-pieces';
+import { INTERRUPTED_DB_NAME } from '@/lib/media/interrupted-downloads';
 import { KNOWN_PEOPLE_DB_NAME } from '@/lib/people/known-people-records';
 import { fakeIndexedDb } from '@/lib/share-incoming/idb-double';
 import { SW_ACCOUNT_CACHE_NAMES } from '@/lib/sw-caches';
@@ -315,7 +316,7 @@ describe('l’étagère est bornée et se vide à la fin d’un compte', () => {
     }
   });
 
-  test('fin d’A hors ligne, l’effaceur ne se charge pas ⇒ ses trois bases partent entières (#8682)', async () => {
+  test('fin d’A hors ligne, l’effaceur ne se charge pas ⇒ ses bases partent entières (#8682)', async () => {
     const deleted: string[] = [];
     const indexedDb = { deleteDatabase: (name: string) => deleted.push(name) } as unknown as IDBFactory;
 
@@ -329,7 +330,7 @@ describe('l’étagère est bornée et se vide à la fin d’un compte', () => {
     });
     await new Promise((resolve) => setTimeout(resolve, 0));
 
-    expect(deleted.sort()).toEqual([DELIVERED_DB_NAME, KNOWN_PEOPLE_DB_NAME, TUS_CHECKPOINT_DB_NAME].sort());
+    expect(deleted.sort()).toEqual([DELIVERED_DB_NAME, INTERRUPTED_DB_NAME, KNOWN_PEOPLE_DB_NAME, TUS_CHECKPOINT_DB_NAME].sort());
   });
 
   /* Une déconnexion EXPLICITE vaut suppression par l'utilisateur (#13416) : la règle « rien ne s'efface
