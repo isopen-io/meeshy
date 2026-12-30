@@ -50,7 +50,10 @@ import { threadRowKeyOf } from './use-arrival-motion';
  * abandonne à la PREMIÈRE intention de l'utilisateur (mêmes écouteurs que
  * `pin-to-bottom.ts`). Le saut vers le séparateur, lui, suit le même
  * patron que `jumpToMessage` (citation, `lib/view/use-thread-jump.ts`) : une seule
- * image suffit pour un index déjà dans la fenêtre virtualisée.
+ * image suffit pour un index déjà dans la fenêtre virtualisée. Et il se pose
+ * au MILIEU, comme sur l'iPhone (`revealFrozenUnreadSeparator`,
+ * `.centeredVertically`) : aligné en haut, il naissait sous l'en-tête
+ * flottant (#26856).
  */
 /**
  * Les intentions qui relâchent l'ancrage d'ouverture. `pointerdown` couvre la souris et le stylet, que `touchstart`
@@ -97,12 +100,21 @@ export function useThreadOpenScroll(input: {
   readonly nearBottom?: boolean;
   /** #25129 — mon envoi ramène toujours en bas. */
   readonly viewerId?: string;
+  /**
+   * #26856 — LES RANGÉES SONT-ELLES À L'ÉCRAN ? `false` en Résumé, qui n'en monte aucune : l'ouverture ATTEND qu'elles
+   * paraissent au lieu de se perdre dans un virtualiseur éteint. La préférence de lecture se lit après le premier
+   * rendu, donc un fil de plus de quinze non-lus gardé en Focal naît en Résumé et n'y reste qu'un instant.
+   */
+  readonly rowsShown?: boolean;
+  /** #26856 — une sortie du Résumé vers un message précis est en route : elle vaut ouverture, rien ne la reprend. */
+  readonly jumpPending?: boolean;
 }): void {
-  const { scroller, conversationId, placed, unreadBoundary, ready, virtualizer, onProgrammaticScroll, anchorMessageId = null, onAnchor, followTail = true, nearBottom = true, viewerId = '' } = input;
+  const { scroller, conversationId, placed, unreadBoundary, ready, virtualizer, onProgrammaticScroll, anchorMessageId = null, onAnchor, followTail = true, nearBottom = true, viewerId = '', rowsShown = true, jumpPending = false } = input;
   const tail = placed[placed.length - 1]?.message;
   const tailKey = tail === undefined ? undefined : threadRowKeyOf(tail);
   const openedFor = useRef<string | null>(null);
   const knownKeys = useRef<ReadonlySet<string>>(new Set());
+  const rowsWereShown = useRef(rowsShown);
 
   /* #26055 — le fil déjà ouvert, son adresse nomme un message : on y va aussi. */
   useEffect(() => {
@@ -111,14 +123,16 @@ export function useThreadOpenScroll(input: {
   }, [anchorMessageId]);
 
   useEffect(() => {
+    const revealed = rowsShown && !rowsWereShown.current;
+    rowsWereShown.current = rowsShown;
     const el = scroller.current;
-    if (!ready || el === null || tail === undefined || tailKey === undefined) return;
+    if (!ready || !rowsShown || el === null || tail === undefined || tailKey === undefined) return;
 
     const isInitialOpen = openedFor.current !== conversationId;
     openedFor.current = conversationId;
     const tailIsNew = !knownKeys.current.has(tailKey);
     knownKeys.current = new Set(placed.map((row) => threadRowKeyOf(row.message)));
-    if (!isInitialOpen && !followTail) return;
+    if (isInitialOpen ? jumpPending : revealed || !followTail) return;
 
     const decision = threadOpenScrollDecision({
       isInitialOpen,
@@ -136,7 +150,7 @@ export function useThreadOpenScroll(input: {
     }
     if (decision.kind === 'jump-to-separator') {
       onProgrammaticScroll();
-      virtualizer.scrollToIndex(decision.index, { align: 'start' });
+      virtualizer.scrollToIndex(decision.index, { align: 'center' });
       return;
     }
 
@@ -154,10 +168,10 @@ export function useThreadOpenScroll(input: {
         el.removeEventListener(event, release);
       }
     };
-    // Volontairement sur la seule QUEUE du fil (#6972) — PLUS `ready`, qui
-    // ne bascule qu'UNE fois par fil (voir son doc-comment ci-dessus) : se
+    // Volontairement sur la seule QUEUE du fil (#6972) — PLUS `rowsShown`
+    // (#26856) et `ready`, qui ne bascule qu'UNE fois par fil (voir son doc-comment ci-dessus) : se
     // ré-ancrer à chaque rendu empêcherait l'utilisateur de remonter son
     // historique.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tailKey, ready]);
+  }, [tailKey, ready, rowsShown]);
 }

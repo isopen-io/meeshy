@@ -115,7 +115,8 @@ export async function checkPinnedBandKeyboard({ browser, base, constate }) {
 
   await kbdPage.evaluate(() => document.querySelector('header > a[data-list-map]')?.focus());
   const scrollTopAvantTab = await kbdPage.evaluate(() => document.getElementById('contenu')?.scrollTop ?? null);
-  const tuilesDeLaBande = await kbdPage.evaluate(() => document.querySelectorAll('[data-rail="pinned"] a[data-story-author]').length);
+  /* LIENS ET BOUTONS : un contact qui n'a posé qu'une humeur a sa tuile, rendue par un bouton (#26856). */
+  const tuilesDeLaBande = await kbdPage.evaluate(() => document.querySelectorAll('[data-rail="pinned"] [data-story-author]').length);
   constate(tuilesDeLaBande > 0, 'la bande épinglée ne porte aucune tuile tabulable — la chaîne clavier ne peut pas être mesurée');
 
   const arret = () =>

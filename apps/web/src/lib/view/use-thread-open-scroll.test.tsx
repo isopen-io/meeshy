@@ -57,6 +57,9 @@ function Hote({
   trap,
   nearBottom,
   viewerId,
+  rowsShown,
+  jumpPending,
+  aligns,
 }: {
   readonly ready: boolean;
   readonly unreadBoundary: UnreadBoundarySnapshot;
@@ -68,11 +71,15 @@ function Hote({
   readonly trap?: (element: HTMLElement) => void;
   readonly nearBottom?: boolean;
   readonly viewerId?: string;
+  readonly rowsShown?: boolean;
+  readonly jumpPending?: boolean;
+  readonly aligns?: (string | undefined)[];
 }) {
   const scroller = useRef<HTMLElement | null>(null);
   const virtualizer = useRef<Pick<Virtualizer<HTMLElement, Element>, 'scrollToIndex'>>({
-    scrollToIndex: (index: number) => {
+    scrollToIndex: (index: number, options?: { readonly align?: string }) => {
       jumps.push({ index });
+      aligns?.push(options?.align);
     },
   });
 
@@ -89,6 +96,8 @@ function Hote({
     ...(followTail !== undefined ? { followTail } : {}),
     ...(nearBottom !== undefined ? { nearBottom } : {}),
     ...(viewerId !== undefined ? { viewerId } : {}),
+    ...(rowsShown !== undefined ? { rowsShown } : {}),
+    ...(jumpPending !== undefined ? { jumpPending } : {}),
     ...(anchor !== undefined ? { anchorMessageId: anchor.messageId, onAnchor: (id: string) => anchor.anchored.push(id) } : {}),
   });
 
@@ -337,5 +346,51 @@ describe('useThreadOpenScroll — hors ouverture, la queue se suit près du bas 
     await nextFrames();
 
     expect(pins.count).toBe(1);
+  });
+});
+
+/**
+ * #26856 — LE RÉSUMÉ NE MONTE AUCUNE RANGÉE, DONC IL NE CONSOMME PAS L'OUVERTURE. La préférence de lecture se lit
+ * APRÈS le premier rendu : un fil de 26 non-lus gardé en Focal naissait en Résumé le temps d'un rendu, le saut partait
+ * vers un virtualiseur éteint, et le fil restait tout en haut de sa fenêtre.
+ */
+describe('useThreadOpenScroll — l’ouverture attend que les rangées soient montrées (#26856)', () => {
+  const nextFrames = () =>
+    new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+
+  test('né en Résumé puis rendu en rangées : le saut au séparateur a lieu à ce moment-là, une fois', async () => {
+    const jumps: Jump[] = [];
+    const host = await mounter.mount(<Hote ready rowsShown={false} unreadBoundary={BOUNDARY} jumps={jumps} />);
+    expect(jumps).toEqual([]);
+
+    await mounter.rerender(host, <Hote ready rowsShown unreadBoundary={BOUNDARY} jumps={jumps} />);
+    await mounter.rerender(host, <Hote ready rowsShown unreadBoundary={BOUNDARY} jumps={jumps} />);
+    expect(jumps).toEqual([{ index: 1 }]);
+  });
+
+  test('sortir du Résumé vers un message précis : ce saut-là gagne, le séparateur ne le reprend pas', async () => {
+    const jumps: Jump[] = [];
+    const host = await mounter.mount(<Hote ready rowsShown={false} unreadBoundary={BOUNDARY} jumps={jumps} />);
+    await mounter.rerender(host, <Hote ready rowsShown jumpPending unreadBoundary={BOUNDARY} jumps={jumps} />);
+    await mounter.rerender(host, <Hote ready rowsShown jumpPending={false} unreadBoundary={BOUNDARY} jumps={jumps} />);
+    expect(jumps).toEqual([]);
+  });
+
+  test('un aller-retour par le Résumé, fil déjà ouvert : rien ne défile', async () => {
+    const jumps: Jump[] = [];
+    const pins = { count: 0 };
+    const host = await mounter.mount(<Hote ready rowsShown unreadBoundary={BOUNDARY} jumps={jumps} pins={pins} />);
+    expect(pins.count).toBe(1);
+    await mounter.rerender(host, <Hote ready rowsShown={false} unreadBoundary={BOUNDARY} jumps={jumps} pins={pins} />);
+    await mounter.rerender(host, <Hote ready rowsShown unreadBoundary={BOUNDARY} jumps={jumps} pins={pins} />);
+    await nextFrames();
+    expect(jumps).toEqual([{ index: 1 }]);
+    expect(pins.count).toBe(1);
+  });
+
+  test('le séparateur s’ouvre au MILIEU de l’écran, comme sur l’iPhone, jamais sous l’en-tête', async () => {
+    const aligns: (string | undefined)[] = [];
+    await mounter.mount(<Hote ready unreadBoundary={BOUNDARY} jumps={[]} aligns={aligns} />);
+    expect(aligns).toEqual(['center']);
   });
 });

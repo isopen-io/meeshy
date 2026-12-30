@@ -3718,6 +3718,14 @@ compagnon (même milestone)** :
    de bord retire aussi le séparateur au cas où D-L2 sert le plus : une
    conversation réellement jamais ouverte.
 
+**Précisé le 2026-12-30 (#26856).** Le séparateur se pose au MILIEU de l'écran,
+comme sur l'iPhone (`revealFrozenUnreadSeparator`, `.centeredVertically`) :
+aligné en haut, il naissait sous l'en-tête flottant. Et l'ouverture attend que
+les rangées soient montrées (`rowsShown`) : la préférence de lecture se lit
+après le premier rendu, donc un fil de plus de quinze non-lus gardé en Focal
+naissait en Résumé, et son saut se perdait. Une sortie du Résumé vers un
+message précis (`jumpPending`) vaut ouverture : le séparateur ne la reprend pas.
+
 Dimensions mûres : 6 (cohérence — même teinte primaire que le reste du
 prisme de lecture), 7 (ouverture sans geste), 9 (sept langues), 11 (loi
 UNIQUE `unreadBoundaryOf`/`threadOpenScrollDecision`, témoins dédiés).
