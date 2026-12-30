@@ -131,8 +131,60 @@ describeWithMongod('l’adresse d’avant une attente, sur un MongoDB réel', ()
     expect((await kept(id)).at(-1)).toBe(current);
   });
 
+  it('les changements de contact d’un même compte s’écrivent l’un après l’autre, par l’équipe comme par la personne', async () => {
+    const id = await account();
+    await prisma.user.update({ where: { id }, data: { pendingEmail: SECOND, pendingEmailVerificationToken: 'secret' } });
+    const holder = await prisma.user.findUniqueOrThrow({ where: { id }, select: CONTACT_HOLDER_SELECT });
+    const writing = { now: 0, most: 0 };
+    const $transaction = async (work: (tx: unknown) => Promise<unknown>) => {
+      writing.now += 1;
+      writing.most = Math.max(writing.most, writing.now);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      return prisma.$transaction(work as never).finally(() => { writing.now -= 1; });
+    };
+    const watched = new Proxy(prisma, { get: (target, key) => (key === '$transaction' ? $transaction : Reflect.get(target, key)) });
+    const team = new UserManagementService(watched);
+    const confirm = () => activateContactChange({ prisma: watched }, { channel: 'email', holder, value: SECOND, storedSecret: 'secret', proof: 'password', language: 'fr' });
+
+    const outcomes = await Promise.allSettled([1, 2, 3, 4].flatMap(() => [team.updateUser(id, { email: THIRD }), confirm()]));
+    await settled();
+
+    expect(outcomes.filter(({ status }) => status === 'rejected')).toEqual([]);
+    expect(writing.most).toBe(1);
+  });
+
+  it('deux adresses confirmées coup sur coup : chacune prévient toutes celles d’avant', async () => {
+    const id = await account();
+    const gate = () => {
+      let open: () => void = () => undefined;
+      const opened = new Promise<void>((resolve) => { open = resolve; });
+      const findFirst = async (args: Parameters<PrismaClient['securityEvent']['findFirst']>[0]) => {
+        await opened;
+        return prisma.securityEvent.findFirst(args);
+      };
+      const held = { $transaction: prisma.$transaction.bind(prisma), $runCommandRaw: prisma.$runCommandRaw.bind(prisma), securityEvent: { findFirst } };
+      return { open, prisma: held as unknown as PrismaClient };
+    };
+    const confirm = async (through: PrismaClient, value: string, proof: ContactProof) => {
+      await prisma.user.update({ where: { id }, data: { pendingEmail: value, pendingEmailVerificationToken: 'secret' } });
+      const holder = await prisma.user.findUniqueOrThrow({ where: { id }, select: CONTACT_HOLDER_SELECT });
+      expect((await activateContactChange({ prisma: through }, { channel: 'email', holder, value, storedSecret: 'secret', proof, language: 'fr' })).kind).toBe('activated');
+    };
+    const [first, second] = [gate(), gate()];
+
+    await confirm(first.prisma, SECOND, 'seniority');
+    await confirm(second.prisma, THIRD, 'password');
+    first.open();
+    await settled();
+    second.open();
+    await settled();
+
+    expect(mockInformed.sort()).toEqual([FIRST, FIRST, SECOND].sort());
+    expect(await kept(id)).toEqual([null, null]);
+  });
+
   const PHONE = '+33612345678';
-  it.each([
+  const numberChanges: ReadonlyArray<readonly [string, (id: string) => Promise<void>]> = [
     ['par la personne', async (id: string) => {
       await prisma.user.update({ where: { id }, data: { pendingPhoneNumber: PHONE, pendingPhoneVerificationCode: 'secret' } });
       const holder = await prisma.user.findUniqueOrThrow({ where: { id }, select: CONTACT_HOLDER_SELECT });
@@ -140,7 +192,18 @@ describeWithMongod('l’adresse d’avant une attente, sur un MongoDB réel', ()
       expect(kind).toBe('activated');
     }],
     ['par l’équipe', async (id: string) => { await new UserManagementService(prisma).updateUser(id, { phoneNumber: PHONE }); }],
-  ])('un numéro changé %s n’efface pas l’adresse que l’avis d’un changement d’adresse va lire', async (_label, changeNumber) => {
+  ];
+
+  it.each(numberChanges)('un numéro changé %s efface l’adresse d’une attente finie', async (_label, changeNumber) => {
+    const id = await account();
+    await replace(id, SECOND, 'seniority');
+    await later(49);
+    await changeNumber(id);
+    await settled();
+    expect(await kept(id)).toEqual([null, null]);
+  });
+
+  it.each(numberChanges)('un numéro changé %s n’efface pas l’adresse que l’avis d’un changement d’adresse va lire', async (_label, changeNumber) => {
     const id = await account();
     await replace(id, SECOND, 'seniority');
     mockInformed.length = 0;

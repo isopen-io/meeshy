@@ -276,6 +276,11 @@ const unsetKeptAddresses = (prisma: RawCommands, userId: string, until: Date) =>
   }],
 });
 
+/** Les adresses gardées par des attentes déjà finies : plus personne ne s'en sert, à tout moment. */
+export async function eraseEndedHoldAddresses(prisma: RawCommands, userId: string, now: Date = new Date()): Promise<void> {
+  await unsetKeptAddresses(prisma, userId, holdWindowStart(now));
+}
+
 /**
  * L'adresse d'avant ne se garde que le temps de l'attente ; l'événement, lui,
  * reste. À appeler à la fin d'un changement d'ADRESSE, jamais d'un numéro, une
@@ -302,7 +307,7 @@ export async function isContactRecoveryHeld(
   account: { readonly userId: string; readonly channel: ContactChannel },
   now: Date = new Date(),
 ): Promise<boolean> {
-  deferAfterResponse(async () => { await unsetKeptAddresses(prisma, account.userId, holdWindowStart(now)); }, 'kept-address-erasure');
+  deferAfterResponse(() => eraseEndedHoldAddresses(prisma, account.userId, now), 'kept-address-erasure');
   try {
     return isHeld(await lastContactChange(prisma, account, now));
   } catch (error) {

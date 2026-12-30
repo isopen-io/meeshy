@@ -5,6 +5,7 @@ import { withRetry } from '../../utils/write-conflict-retry';
 import { recipientLanguage } from '../../utils/recipient-language';
 import { prepareTeamContactNotices, type ContactNotifier } from '../auth/contact-change-activation';
 import { CONTACT_HOLDER_SELECT, recordTeamContactChange, type ContactChannel } from '../auth/contact-replacement';
+import { inContactTurn } from '../auth/contact-turns';
 import { readDeclaredPhone } from '../auth/declared-phone';
 import { numberHeldElsewhere, withPhoneNumberLock } from '../auth/phone-number-lock';
 
@@ -96,7 +97,7 @@ export async function writeTeamContacts<T>(
 ): Promise<T> {
   const { prisma } = deps;
   const { userId, changes: requested, email: nextEmail, phoneNumber } = contacts;
-  const commit = (phoneStaysVerified: boolean) => withRetry(() => prisma.$transaction(async (tx) => {
+  const commit = (phoneStaysVerified: boolean) => inContactTurn(userId, () => withRetry(() => prisma.$transaction(async (tx) => {
     const changes = await teamContactChanges(tx, userId, { email: nextEmail, phoneNumber });
     const { email, phone } = changes;
     const announce = await noticesFor(deps, tx, { ...contacts, changes });
@@ -114,7 +115,7 @@ export async function writeTeamContacts<T>(
       await recordTeamContactChange(tx, { userId, channel: 'phone', now });
     }
     return { written, announce };
-  }));
+  })));
 
   const { written, announce } = !requested.phone?.wasVerified || !phoneNumber || !isInternational(phoneNumber)
     ? await commit(false)

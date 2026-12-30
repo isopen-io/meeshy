@@ -174,13 +174,24 @@ describeWithMongod('un contact changé par l’équipe, sur un MongoDB réel', (
       ['la même adresse', { email: NEW_EMAIL }],
       ['le même numéro', { phoneNumber: NEW_PHONE }],
       ['un numéro retiré', { phoneNumber: null }],
-    ])('%s, quatre fois en même temps : un changement, un avis', async (_, payload) => {
+    ])('%s, huit fois en même temps : un changement, un avis, aucune erreur', async (_, payload) => {
       const holder = await account();
-      const answers = await Promise.all([1, 2, 3, 4].map(() => write(holder.id, payload)));
+      const answers = await Promise.all(Array.from({ length: 8 }, () => write(holder.id, payload)));
       await settled();
-      expect(answers.map(({ statusCode }) => statusCode)).toEqual([200, 200, 200, 200]);
+      expect(answers.map(({ statusCode }) => statusCode)).toEqual(Array.from({ length: 8 }, () => 200));
       expect(await stored(holder.id)).toMatchObject(payload);
       expect([notices.length, mockAlerts.length, await prisma.securityEvent.count({ where: { userId: holder.id } })]).toEqual([1, 1, 1]);
+    });
+
+    it('le même code validé huit fois en même temps par la personne : un changement, un avis, aucune erreur', async () => {
+      const holder = await account({ pendingPhoneNumber: NEW_PHONE, pendingPhoneVerificationCode: hashCode('123456'), pendingPhoneVerificationExpiry: new Date(Date.now() + HOUR), password: null });
+      await prisma.userSession.create({ data: { userId: holder.id, sessionToken: 'jeton', createdAt: new Date(Date.now() - 72 * HOUR), expiresAt: new Date(Date.now() + HOUR) } as never });
+      const session = await prisma.userSession.findFirstOrThrow({ where: { userId: holder.id } });
+      caller = { id: holder.id, role: 'USER', sessionId: session.id };
+      const answers = await Promise.all(Array.from({ length: 8 }, () => app.inject({ method: 'POST', url: '/users/me/verify-phone-change', payload: { code: '123456' } })));
+      await settled();
+      expect(answers.map(({ statusCode }) => statusCode).filter((status) => status !== 400).sort()).toEqual([200]);
+      expect([notices.length, await prisma.securityEvent.count({ where: { userId: holder.id } })]).toEqual([1, 1]);
     });
 
     it('pendant une attente, l’adresse vérifiée d’avant l’apprend aussi', async () => {
