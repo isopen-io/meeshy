@@ -83,7 +83,7 @@ export const STORY_TRAY: readonly StoryTrayPost[] = [
     expiresAt: hoursFromNow(15),
     viewCount: 3,
     isViewedByMe: false,
-    author: { id: 'u-ines', username: 'ines', firstName: 'Inès', lastName: 'Baraka' },
+    author: { id: 'u-ines', username: 'ines', firstName: 'Inès', lastName: 'Baraka', avatar: portraitStandIn('#f472b6', '#9d174d') },
     media: [{ id: 'm2', thumbnailUrl: '', mimeType: 'image/jpeg' }],
   },
   {
@@ -93,7 +93,7 @@ export const STORY_TRAY: readonly StoryTrayPost[] = [
     expiresAt: hoursFromNow(17),
     viewCount: 5,
     isViewedByMe: false,
-    author: { id: 'u-ines', username: 'ines', firstName: 'Inès', lastName: 'Baraka' },
+    author: { id: 'u-ines', username: 'ines', firstName: 'Inès', lastName: 'Baraka', avatar: portraitStandIn('#f472b6', '#9d174d') },
     media: [{ id: 'm3', thumbnailUrl: '', mimeType: 'image/svg+xml' }],
   },
   {
@@ -470,7 +470,7 @@ export const STORY_FEED: readonly StoryFeedPost[] = [
     expiresAt: hoursFromNow(15),
     viewCount: 3,
     isViewedByMe: false,
-    author: { id: 'u-ines', username: 'ines', firstName: 'Inès', lastName: 'Baraka' },
+    author: { id: 'u-ines', username: 'ines', firstName: 'Inès', lastName: 'Baraka', avatar: portraitStandIn('#f472b6', '#9d174d') },
     content: 'Hello from the park!',
     originalLanguage: 'en',
     translations: { fr: { text: 'Bonjour depuis le parc !' } },
@@ -482,7 +482,7 @@ export const STORY_FEED: readonly StoryFeedPost[] = [
     expiresAt: hoursFromNow(17),
     viewCount: 5,
     isViewedByMe: false,
-    author: { id: 'u-ines', username: 'ines', firstName: 'Inès', lastName: 'Baraka' },
+    author: { id: 'u-ines', username: 'ines', firstName: 'Inès', lastName: 'Baraka', avatar: portraitStandIn('#f472b6', '#9d174d') },
     content: 'Le lac, ce matin.',
     originalLanguage: 'fr',
     media: [{ id: 'm3', url: STORY_PHOTO_STAND_IN, thumbnailUrl: STORY_PHOTO_STAND_IN, mimeType: 'image/svg+xml' }],
@@ -568,7 +568,7 @@ export const STATUS_MOODS: readonly StatusMoodPost[] = [
     id: 'st-humeur-ines',
     authorId: 'u-ines',
     moodEmoji: '🎉',
-    author: { id: 'u-ines', username: 'ines', firstName: 'Inès', lastName: 'Baraka' },
+    author: { id: 'u-ines', username: 'ines', firstName: 'Inès', lastName: 'Baraka', avatar: portraitStandIn('#f472b6', '#9d174d') },
   },
   /** LE STATUT SEUL (#6182) — aucune story : la pastille n'a que son humeur. */
   {
@@ -576,6 +576,6 @@ export const STATUS_MOODS: readonly StatusMoodPost[] = [
     authorId: 'u-nour',
     createdAt: hoursAgo(9),
     moodEmoji: '🌙',
-    author: { id: 'u-nour', username: 'nour', firstName: 'Nour', lastName: 'Haddad' },
+    author: { id: 'u-nour', username: 'nour', displayName: 'Nour', avatar: portraitStandIn('#60a5fa', '#1e3a8a') },
   },
 ];
