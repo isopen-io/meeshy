@@ -11,7 +11,7 @@ extension MeeshyChart {
         case .bars: bars(values: values, marked: marked)
         case .line: line(values: values, marked: marked, size: size)
         case .donut: donut(values: values)
-        case .funnel: funnel(values: values)
+        case .funnel: funnel(values: values, width: size.width)
         case .breakdown: breakdown(values: values)
         case .strip: strip(values: values)
         case .bubbles: bubbles(values: values, size: size)
@@ -79,17 +79,14 @@ extension MeeshyChart {
         .frame(maxWidth: .infinity)
     }
 
-    private func funnel(values: [Double]) -> some View {
+    /// Un étage prend sa part de la largeur, jamais moins que le libellé le plus long : tous tiennent dans leur étage, et
+    /// un étage plus petit ne paraît jamais plus large qu'un plus grand.
+    private func funnel(values: [Double], width: CGFloat) -> some View {
         let scale = MeeshyChartScale.normalized(values)
         let hops = MeeshyChartRecipe.shownHops(points.map(\.hop))
         return VStack(spacing: MeeshySpacing.xs) {
             ForEach(Array(scale.enumerated()), id: \.offset) { index, fraction in
-                RoundedRectangle(cornerRadius: MeeshyRadius.sm, style: .continuous)
-                    .fill(color(of: index).opacity(max(1 - Double(index) * 0.2, 0.3)))
-                    .frame(maxWidth: .infinity)
-                    .frame(height: CGFloat(MeeshyChartRecipe.funnelStageHeight) - MeeshySpacing.xs)
-                    .scaleEffect(x: max(CGFloat(fraction), 0.08), y: 1)
-                    .overlay(Text(verbatim: points[index].label).meeshyScaledFont(MeeshyFont.smallSize, weight: .semibold).foregroundStyle(Color.white))
+                stage(index, share: CGFloat(fraction) * width)
                 if hops[index], let hop = points[index].hop {
                     funnelHop(hop)
                 }
@@ -97,14 +94,38 @@ extension MeeshyChart {
         }
     }
 
+    private func stage(_ index: Int, share: CGFloat) -> some View {
+        let tint = color(of: index)
+        let ink = MeeshyChartRecipe.stageInk(tint: MeeshyKitRGB(color: tint), index: index, isDark: colorScheme == .dark)
+        return ZStack {
+            ForEach(points) { stageLabel($0.label).hidden() }
+            stageLabel(points[index].label).foregroundStyle(ink.color)
+        }
+        .padding(.horizontal, MeeshySpacing.md)
+        .frame(minWidth: share)
+        .frame(height: CGFloat(MeeshyChartRecipe.stageHeight(textSize: stageTextSize)) - MeeshySpacing.xs)
+        .background(RoundedRectangle(cornerRadius: MeeshyRadius.sm, style: .continuous)
+            .fill(tint.opacity(MeeshyChartRecipe.stageDensity(index))))
+        .frame(maxWidth: .infinity)
+    }
+
+    private func stageLabel(_ text: String) -> some View {
+        Text(verbatim: text)
+            .meeshyScaledFont(MeeshyFont.smallSize, weight: .semibold)
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
+    }
+
     private func funnelHop(_ text: String) -> some View {
         HStack(spacing: MeeshySpacing.xs) {
             Image(systemName: "chevron.down").meeshyScaledFont(MeeshyFont.footnoteSize, weight: .bold)
             Text(verbatim: text).meeshyScaledFont(MeeshyFont.smallSize, weight: .semibold)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
         }
         .foregroundStyle(.secondary)
         .frame(maxWidth: .infinity)
-        .frame(height: CGFloat(MeeshyChartRecipe.funnelHopHeight) - MeeshySpacing.xs)
+        .frame(height: CGFloat(MeeshyChartRecipe.hopHeight(textSize: stageTextSize)) - MeeshySpacing.xs)
     }
 
     private func breakdown(values: [Double]) -> some View {

@@ -43,8 +43,48 @@ final class ReferralPageTests: XCTestCase {
         let hero = try XCTUnwrap(page(code: "ref_AISSA").hero)
         XCTAssertEqual(hero.code, "ref_AISSA")
         XCTAssertEqual(hero.url?.absoluteString, "https://meeshy.test/signup/affiliate/ref_AISSA")
-        XCTAssertEqual(hero.displayLink, "meeshy.test/signup/affiliate/ref_AISSA")
+        XCTAssertEqual(hero.link, "https://meeshy.test/signup/affiliate/ref_AISSA")
     }
+
+    /// Le billet dit le code, pas l'adresse : coupée juste avant le code, elle n'apprenait rien (#26889). Le lien reste
+    /// celui du QR et de « Partager ».
+    func test_heroTicket_showsTheCode_withoutItsAddress() throws {
+        let source = try String(contentsOf: Self.appSource.appendingPathComponent("Features/Links/Views/AffiliateView+Referral.swift"),
+                                encoding: .utf8)
+        let ticket = try XCTUnwrap(source.range(of: "MeeshyTicket("))
+        let stub = try XCTUnwrap(source.range(of: "stub:", range: ticket.upperBound..<source.endIndex))
+        let face = source[ticket.upperBound..<stub.lowerBound]
+        XCTAssertTrue(face.contains("figure: hero.code"), String(face))
+        XCTAssertFalse(face.localizedCaseInsensitiveContains("link"), "le lien ne se lit ni ne se dit sur le billet : \(face)")
+        XCTAssertFalse(face.contains("url"), String(face))
+        let actions = String(source[stub.lowerBound...])
+        XCTAssertTrue(actions.contains("MeeshyCodeCard(payload: hero.url?.absoluteString"), "le QR porte le lien")
+        XCTAssertTrue(actions.contains("hero.url.map { ShareableLink(url: $0) }"), "« Partager » porte le lien")
+    }
+
+    // MARK: - La page tutoie (#26889)
+
+    func test_referralPages_sayTuInEveryLanguageThatDistinguishes() throws {
+        let data = try Data(contentsOf: Self.appSource.appendingPathComponent("Localizable.xcstrings"))
+        let root = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let strings = try XCTUnwrap(root["strings"] as? [String: [String: Any]])
+        let formal = ["fr": "(?i)\\b(vous|votre|vos|vôtres?)\\b", "de": "\\b(Sie|Ihr|Ihre[nmrs]?|Ihnen)\\b",
+                      "es": "(?i)\\b(usted|su|sus)\\b", "it": "\\b(Lei|[Ss]uo|[Ss]ua|[Ss]uoi|[Ss]ue)\\b"]
+        let keys = strings.keys.filter { key in ["affiliate.", "referral.", "contacts.affiliates."].contains { key.hasPrefix($0) } }
+        XCTAssertGreaterThan(keys.count, 40, "le catalogue de la page a été trouvé")
+        for key in keys {
+            let localizations = strings[key]?["localizations"] as? [String: Any] ?? [:]
+            for (language, pattern) in formal {
+                guard let entry = localizations[language] else { continue }
+                let text = String(decoding: try JSONSerialization.data(withJSONObject: entry), as: UTF8.self)
+                XCTAssertNil(text.range(of: pattern, options: .regularExpression), "\(key) [\(language)] : \(text)")
+            }
+        }
+    }
+
+    private static let appSource = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        .appendingPathComponent("Meeshy")
 
     func test_hero_withCampaigns_neverShowsTheirCode() {
         XCTAssertEqual(page(code: "ref_AISSA", tokens: [token(), token(id: "t2", code: "aff_ETE")]).hero, page(code: "ref_AISSA").hero)
@@ -86,6 +126,13 @@ final class ReferralPageTests: XCTestCase {
     func test_funnel_isAbsent_whenTheGatewayServesNoVisitsOrNoRegistrations() {
         XCTAssertNil(page(stats: AffiliateStats(totalReferrals: 3)).funnel)
         XCTAssertNil(page(stats: AffiliateStats(visits: 4)).funnel)
+    }
+
+    /// Un compte neuf : les trois chiffres au-dessus disent déjà zéro (#26889).
+    func test_funnel_isAbsent_withoutAnyVisit_andShowsFromTheFirstOne() {
+        XCTAssertNil(page(stats: AffiliateStats(visits: 0, registrations: 0, active: 0)).funnel)
+        XCTAssertEqual(page(stats: AffiliateStats(visits: 1, registrations: 0, active: 0)).funnel,
+                       ReferralPage.Funnel(visits: 1, registrations: 0, active: 0))
     }
 
     func test_funnel_withoutMeasuredActivity_hasTwoStagesAndNoRetention() {
@@ -228,6 +275,40 @@ final class ReferralPageTests: XCTestCase {
         await sut.loadReferralCode()
         XCTAssertEqual(sut.page.hero?.code, "ref_AISSA")
         XCTAssertFalse(sut.codeIsUnavailable)
+    }
+
+    /// Pendant la lecture, la page attend : ni code ni échec, au premier essai comme à la reprise.
+    func test_loadCode_whileReading_showsNeitherACodeNorAFailure() async {
+        let service = MockAffiliateService()
+        service.fetchReferralCodeResult = .failure(StubError.refused)
+        let (sut, _, _) = makeSUT(service: service)
+        let waiting = WaitingLog()
+        service.onFetchReferralCode = { waiting.seen.append(sut.page.hero == nil && !sut.codeIsUnavailable) }
+
+        await sut.loadReferralCode()
+        XCTAssertTrue(sut.codeIsUnavailable)
+        await sut.loadReferralCode()
+
+        XCTAssertEqual(waiting.seen, [true, true])
+    }
+
+    func test_networkReturns_readsAgainTheCodeThatCouldNotBeRead() async {
+        let service = MockAffiliateService()
+        service.fetchReferralCodeResult = .failure(StubError.refused)
+        let (sut, _, _) = makeSUT(service: service)
+        await sut.loadReferralCode()
+        service.fetchReferralCodeResult = .success("ref_AISSA")
+
+        await sut.networkChanged(isOffline: true)
+        XCTAssertNil(sut.page.hero, "couper le réseau ne relit rien")
+        XCTAssertEqual(service.fetchReferralCodeCallCount, 1)
+
+        await sut.networkChanged(isOffline: false)
+        XCTAssertEqual(sut.page.hero?.code, "ref_AISSA")
+        XCTAssertFalse(sut.codeIsUnavailable)
+
+        await sut.networkChanged(isOffline: false)
+        XCTAssertEqual(service.fetchReferralCodeCallCount, 2, "un code affiché ne se redemande pas")
     }
 
     func test_pageCache_keepsTheCodeOfEachAccountApart() throws {
@@ -444,4 +525,11 @@ private final class MemoryAffiliateStore: AffiliatePageCacheProviding {
     func cachedReferralCode() -> String? { referralCode }
 
     func saveReferralCode(_ code: String) { referralCode = code }
+}
+
+/// Ce que la page montrait à chaque lecture en cours.
+@MainActor
+private final class WaitingLog {
+    nonisolated deinit {}
+    var seen: [Bool] = []
 }

@@ -98,6 +98,12 @@ final class AffiliateViewModel: ObservableObject {
         }
     }
 
+    /// Au retour du réseau, un code qui n'avait pas pu se lire se relit seul ; un code affiché ne se redemande pas.
+    func networkChanged(isOffline: Bool?) async {
+        guard isOffline == false, codeIsUnavailable else { return }
+        await loadReferralCode()
+    }
+
     private func loadCachedReferrals() async {
         let cached = await sources.store.cachedReferrals()
         guard !cached.isEmpty else { return }

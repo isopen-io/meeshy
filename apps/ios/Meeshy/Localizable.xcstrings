@@ -28528,7 +28528,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ceux qui s'inscrivent par votre lien de parrainage apparaissent ici."
+            "value": "Ceux qui s'inscrivent par ton lien de parrainage apparaissent ici."
           }
         },
         "it": {
@@ -86682,7 +86682,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ceux qui s'inscrivent par votre lien de parrainage vous sont rattachés."
+            "value": "Ceux qui s'inscrivent par ton lien de parrainage te sont rattachés."
           }
         },
         "en": {
@@ -400114,53 +400114,7 @@
         }
       }
     },
-    "referral.hero.a11y": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "رمزك، %1$@، %2$@"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dein Code, %1$@, %2$@"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your code, %1$@, %2$@"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tu código, %1$@, %2$@"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ton code, %1$@, %2$@"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Il tuo codice, %1$@, %2$@"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Seu código, %1$@, %2$@"
-          }
-        }
-      }
-    },
+
     "referral.figure.referrals": {
       "extractionState": "manual",
       "localizations": {

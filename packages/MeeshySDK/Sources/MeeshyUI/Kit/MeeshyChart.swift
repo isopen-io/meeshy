@@ -25,7 +25,8 @@ public struct MeeshyChart<Center: View>: View {
     let animatesEntry: Bool
     let center: Center
 
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorScheme) var colorScheme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
     @State private var hasAppeared = false
@@ -66,7 +67,13 @@ public struct MeeshyChart<Center: View>: View {
 
     var recipe: MeeshyChartRecipe {
         MeeshyChartRecipe.resolve(kind: kind, size: size, pointCount: points.count,
-                                  hopCount: kind == .funnel ? MeeshyChartRecipe.shownHops(points.map(\.hop)).filter { $0 }.count : 0)
+                                  hopCount: kind == .funnel ? MeeshyChartRecipe.shownHops(points.map(\.hop)).filter { $0 }.count : 0,
+                                  textSize: stageTextSize)
+    }
+
+    /// Le corps des libellés d'un entonnoir au réglage de texte du lecteur.
+    var stageTextSize: Double {
+        Double(MeeshyFont.scaledPointSize(MeeshyFont.smallSize, at: dynamicTypeSize))
     }
 
     var accent: Color { tint ?? MeeshyColors.brandPrimary }
