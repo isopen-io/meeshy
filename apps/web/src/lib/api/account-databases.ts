@@ -1,5 +1,6 @@
 import { eraseSavedRows } from '@/lib/gallery/saved-registry';
 import { forgetDeliveredTo } from '@/lib/media/delivered-pieces';
+import { INTERRUPTED_DB_NAME } from '@/lib/media/interrupted-downloads';
 import { forgetKnownPeopleOf } from '@/lib/people/known-people-records';
 
 import type { ACCOUNT_DATABASE_NAMES } from './account-caches';
@@ -21,8 +22,7 @@ const ERASERS: Readonly<Record<AccountDatabase, (userId: string, factory: IDBFac
   'meeshy-tus': (userId, factory) => forgetTusCheckpointsOf(`u:${userId}`, factory),
   'meeshy-people': forgetKnownPeopleOf,
   'meeshy-delivered': forgetDeliveredTo,
-  /* Le module des téléchargements n'entre pas au précache pour son seul effacement (#25664) ; ses clés commencent par le compte. */
-  'meeshy-interrupted': (userId, factory) => eraseSavedRows({ factory, database: 'meeshy-interrupted' }, (key) => key.startsWith(`${userId}:`)),
+  'meeshy-interrupted': (userId, factory) => eraseSavedRows({ factory, database: INTERRUPTED_DB_NAME }, (key) => key.startsWith(`${userId}:`)),
 };
 
 /** Chargé au geste (`account-caches.ts`). */
