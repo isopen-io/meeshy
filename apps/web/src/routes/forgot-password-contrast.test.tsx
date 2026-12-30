@@ -17,7 +17,7 @@ import ForgotPasswordScreen from './forgot-password';
 const { mount } = kitMount();
 const AA = 4.5;
 const HALO = 'color-mix(in srgb, var(--ios-indigo-500) 18%, transparent)';
-const CSS = readFileSync(join(import.meta.dir, '../styles/kit-segmented.css'), 'utf8');
+const CSS = readFileSync(join(import.meta.dirname, '../styles/kit-segmented.css'), 'utf8');
 
 const declarationsOf = (selector: string): Record<string, string> => {
   const start = CSS.indexOf(`${selector} {`);
