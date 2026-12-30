@@ -53,7 +53,7 @@ describe('PostService.republishStory', () => {
     expect(data.expiresAt.getTime()).toBe(data.createdAt.getTime() + ttlMs);
   });
 
-  it('zeroes engagement — counters, embedded mirrors AND relation rows', async () => {
+  it('zeroes engagement — counters, embedded mirrors AND relation rows, sans le Json legacy', async () => {
     await service.republishStory(STORY_ID, AUTHOR);
 
     const data = (prisma.post.update as jest.Mock).mock.calls[0][0].data as Record<string, unknown>;
@@ -62,7 +62,10 @@ describe('PostService.republishStory', () => {
     expect(data.likeCount).toBe(0);
     expect(data.impressionCount).toBe(0);
     expect(data.reactionSummary).toEqual({});
-    expect(data.reactions).toEqual([]);
+    // #7423 — la remise à zéro du Json legacy `Post.reactions` disparaît :
+    // la source de vérité est la table `PostReaction`, effacée ci-dessous
+    // par `deleteMany`, et l’agrégat est remis à zéro par `reactionSummary`.
+    expect(data).not.toHaveProperty('reactions');
     expect(data.storyViews).toEqual([]);
     expect(prisma.postView.deleteMany).toHaveBeenCalledWith({ where: { postId: STORY_ID } });
     expect(prisma.postReaction.deleteMany).toHaveBeenCalledWith({ where: { postId: STORY_ID } });

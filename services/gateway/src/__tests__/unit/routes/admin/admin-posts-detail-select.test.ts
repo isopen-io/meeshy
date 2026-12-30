@@ -51,13 +51,13 @@ function makeMockPrisma() {
   };
 }
 
-function buildApp(prisma: ReturnType<typeof makeMockPrisma>): FastifyInstance {
+function buildApp(prisma: ReturnType<typeof makeMockPrisma>, role = 'ADMIN'): FastifyInstance {
   const app = Fastify({ logger: false });
   app.decorate('prisma', prisma);
   app.decorate('authenticate', async (request: any) => {
     request.authContext = {
       isAuthenticated: true,
-      registeredUser: { id: VALID_ID, role: 'ADMIN', username: 'admin' },
+      registeredUser: { id: VALID_ID, role, username: 'admin' },
     };
   });
   app.register(adminPostRoutes);
@@ -80,7 +80,7 @@ describe('GET /admin/posts/:postId — select explicite à la racine (#4166 crit
     await app.close();
   });
 
-  it('le select couvre les 42 colonnes scalaires ACTUELLES de Post — rien de servi ne disparaît', async () => {
+  it('le select couvre les colonnes scalaires ACTUELLES de Post — rien de servi ne disparaît, l’agrégat de réactions compris', async () => {
     const prisma = makeMockPrisma();
     const app = buildApp(prisma);
     await app.ready();
@@ -90,13 +90,16 @@ describe('GET /admin/posts/:postId — select explicite à la racine (#4166 crit
     const call = prisma.post.findUnique.mock.calls[0][0] as { select: Record<string, unknown> };
     // Champs les plus exposés au risque de "toute colonne part
     // automatiquement" : les Json lourds et les compteurs les plus récents.
+    // L’agrégat `reactionSummary`/`reactionCount` reste servi (#7423) :
+    // seule la valeur gelée `reactions` quitte le select (cas ci-dessous).
     expect(call.select).toMatchObject({
       id: true,
       content: true,
       metadata: true,
       translations: true,
       storyEffects: true,
-      reactions: true,
+      reactionSummary: true,
+      reactionCount: true,
       storyViews: true,
       postOpenCount: true,
       qualifiedViewCount: true,
@@ -105,6 +108,53 @@ describe('GET /admin/posts/:postId — select explicite à la racine (#4166 crit
       contentEditedAt: true,
       updatedAt: true,
     });
+  });
+
+  it('#7423 — le Json legacy `reactions` ne sort plus de la fiche, sans liste PostReaction de remplacement', async () => {
+    const prisma = makeMockPrisma();
+    const app = buildApp(prisma);
+    await app.ready();
+
+    const res = await app.inject({ method: 'GET', url: `/posts/${VALID_ID}` });
+
+    expect(res.statusCode).toBe(200);
+    const call = prisma.post.findUnique.mock.calls[0][0] as { select: Record<string, unknown> };
+    // La valeur GELÉE au dernier like REST antérieur à #7406 ne doit plus
+    // être sélectionnée : un réacteur parti depuis ne peut plus réapparaître.
+    expect(call.select).not.toHaveProperty('reactions');
+    // La modération lit l’agrégat, pas les lignes : aucune liste bornée
+    // de `PostReaction` n’est ajoutée à la fiche.
+    expect(call.select).not.toHaveProperty('postReactions');
+    expect(call.select).toMatchObject({ reactionSummary: true, reactionCount: true });
+
+    await app.close();
+  });
+
+  it('#7423 — 404 inchangé quand le post est introuvable', async () => {
+    const prisma = makeMockPrisma();
+    prisma.post.findUnique.mockResolvedValue(null);
+    const app = buildApp(prisma);
+    await app.ready();
+
+    const res = await app.inject({ method: 'GET', url: `/posts/${VALID_ID}` });
+
+    expect(res.statusCode).toBe(404);
+    expect(prisma.post.findUnique).toHaveBeenCalledTimes(1);
+
+    await app.close();
+  });
+
+  it('#7423 — 403 inchangé pour un rôle sans accès admin', async () => {
+    const prisma = makeMockPrisma();
+    const app = buildApp(prisma, 'USER');
+    await app.ready();
+
+    const res = await app.inject({ method: 'GET', url: `/posts/${VALID_ID}` });
+
+    expect(res.statusCode).toBe(403);
+    expect(prisma.post.findUnique).not.toHaveBeenCalled();
+
+    await app.close();
   });
 
   it('les relations comments/views portent chacune leur propre take (bornées, comme avant #4166)', async () => {

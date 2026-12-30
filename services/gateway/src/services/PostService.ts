@@ -1204,7 +1204,6 @@ export class PostService {
           reactionCount: 0,
           likeCount: 0,
           reactionSummary: {},
-          reactions: [],
           storyViews: [],
         },
       });

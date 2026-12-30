@@ -160,9 +160,9 @@ const { transcription: _omitTranscription, translations: _omitTranslations, ...a
  * ajoutée au modèle `Post` part[ir] automatiquement » (texte de l'issue) —
  * et le schéma de réponse de cette route est `additionalProperties: true`
  * (une vue d'inspection admin, pas un contrat client fermé, cf.
- * `mediaSelect` ci-dessus), donc RIEN ne filtrait ce qui sort. Les 42 champs
+ * `mediaSelect` ci-dessus), donc RIEN ne filtrait ce qui sort. Les champs
  * scalaires ci-dessous sont la totalité de ceux que `schema.prisma` déclare
- * aujourd'hui sur `Post` : ce n'est PAS une réduction (le champ le plus
+ * aujourd'hui sur `Post`, sauf le legacy `reactions` (#7423) : ce n'est PAS une réduction (le champ le plus
  * lourd, `Post.metadata`, reste servi — décision de détail, pas de liste) —
  * c'est le même contenu, rendu EXPLICITE. Un champ futur du modèle
  * n'apparaîtra plus ici tout seul ; il faudra l'y ajouter, comme pour tout
@@ -192,7 +192,6 @@ const adminPostDetailSelect = {
   expiresAt: true,
   reactionSummary: true,
   reactionCount: true,
-  reactions: true,
   storyViews: true,
   likeCount: true,
   commentCount: true,
