@@ -107,17 +107,19 @@ extension DiskCacheStore {
         let fileKey = Self.fileKey(for: urlString)
         do {
             let headResponse: URLResponse? = await head?.response.value ?? nil
-            let response: URLResponse
-            switch try download.prepareContinuation() {
-            case .complete:
-                guard let headResponse else { throw DiskCacheError.notCached(urlString) }
-                response = headResponse
-            case .resume(let offset):
-                var continued = request
-                continued.setValue(ProgressiveResumeLaw.rangeHeader(from: offset, length: nil), forHTTPHeaderField: "Range")
-                continued.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
-                if offset > 0 { continued.setValue(download.validator, forHTTPHeaderField: "If-Range") }
-                response = try await fileDownloader.stream(continued, profile: profile, into: download, resumingAt: offset, progress: progress)
+            let (_, response) = try await MediaAddressRenewal(session: urlSession).answer(to: request) { request -> (Void, URLResponse) in
+                switch try download.prepareContinuation() {
+                case .complete:
+                    guard let headResponse else { throw DiskCacheError.notCached(urlString) }
+                    return ((), headResponse)
+                case .resume(let offset):
+                    var continued = request
+                    continued.setValue(ProgressiveResumeLaw.rangeHeader(from: offset, length: nil), forHTTPHeaderField: "Range")
+                    continued.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+                    if offset > 0 { continued.setValue(download.validator, forHTTPHeaderField: "If-Range") }
+                    let answer = try await fileDownloader.stream(continued, profile: profile, into: download, resumingAt: offset, progress: progress)
+                    return ((), answer)
+                }
             }
             guard let http = response as? HTTPURLResponse else {
                 throw DiskCacheError.notCached(urlString)
