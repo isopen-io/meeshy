@@ -110,9 +110,9 @@ export async function signOutOfThisDevice(): Promise<void> {
   const current = sessionStore.getState().session;
   const userId = current.status === 'authenticated' ? current.user.id : null;
   if (current.status === 'authenticated') accountVault.noteActive(current.user);
-  await logout().catch(() => undefined);
-  if (userId === null) return;
-  /* Son cache de requêtes, rangé par `clearSession()` le temps de la
-     déconnexion, part avec le reste (#8674). */
-  forgetAccountLocally(userId);
+  /* `logout()` retire la session d'abord, d'un trait ; la purge suit sans attendre le réseau (#8682), et son
+     cache de requêtes, rangé par `clearSession()` le temps de la déconnexion, part avec le reste (#8674). */
+  const closing = logout().catch(() => undefined);
+  if (userId !== null) forgetAccountLocally(userId);
+  await closing;
 }

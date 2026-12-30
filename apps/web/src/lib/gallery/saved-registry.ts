@@ -149,3 +149,17 @@ export function idbGallerySavedRegistry(
     forget: (digest) => transact(place, 'readwrite', (store) => store.delete(digest), () => undefined, undefined),
   };
 }
+
+/** Retire d'une base du registre les lignes que `gone` désigne. */
+export const dropSavedRows = (place: { readonly factory: IDBFactory; readonly database: string }, gone: (key: string) => boolean): Promise<void> =>
+  transact(
+    place,
+    'readwrite',
+    (store) => {
+      const keys = store.getAllKeys();
+      keys.onsuccess = () => keys.result.filter((key) => gone(String(key))).forEach((key) => store.delete(key));
+      return keys;
+    },
+    () => undefined,
+    undefined,
+  );

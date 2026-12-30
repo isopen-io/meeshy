@@ -1,15 +1,14 @@
 import { sessionStore, type SessionStoreApi } from '@/lib/api/session';
-import { idbGallerySavedRegistry } from '@/lib/gallery/saved-registry';
+import { dropSavedRows, idbGallerySavedRegistry } from '@/lib/gallery/saved-registry';
 
 /**
  * CE QUE MEESHY A LIVRÉ À UN COMPTE (#25951) — téléchargement ou feuille de
  * partage. La question « Enregistrer une copie ? » en dépend hors de la galerie.
  *
  * Sur un navigateur partagé, un compte n'apprend pas ce qu'un autre a
- * enregistré : la clé porte le COMPTE, et la base entière part
- * - à sa déconnexion, forcée comprise (`account-caches.ts#forgetAccountCaches`,
- *   qui recopie son nom) ;
- * - au changement de compte, que ce chemin-là ne voit pas (`bindDeliveredPieces`).
+ * enregistré : la clé porte le COMPTE. Ses lignes partent à sa
+ * déconnexion, forcée comprise (`account-caches.ts#forgetAccountCaches`), et la
+ * base entière au changement de compte, que ce chemin-là ne voit pas (`bindDeliveredPieces`).
  *
  * Sans compte (invité, visiteur), rien n'est lu ni écrit.
  */
@@ -42,6 +41,10 @@ export function deliveredPieces({ session = sessionStore, factory = browserFacto
     },
   };
 }
+
+/** Le compte finit sur l'appareil : ses lignes partent, celles des autres restent (#8682). */
+export const forgetDeliveredTo = (account: string, factory: IDBFactory): Promise<void> =>
+  dropSavedRows({ factory, database: DELIVERED_DB_NAME }, (key) => key.startsWith(`${account}:`));
 
 /** Posé avec les crochets du cache de l'application (`app-cache-hooks.ts`). */
 export function bindDeliveredPieces({ session = sessionStore, factory = browserFactory() }: Place = {}): () => void {
