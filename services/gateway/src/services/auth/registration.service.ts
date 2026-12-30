@@ -49,7 +49,6 @@ import {
   normalizeUsername,
   capitalizeName,
   normalizeDisplayName,
-  normalizePhoneWithCountry,
 } from '../../utils/normalize';
 import { SecuritySanitizer } from '../../utils/sanitize.js';
 import { searchTokensFor } from '../../utils/search-tokens';
@@ -66,6 +65,7 @@ import { RegistrationRefusal } from './registration-refusal';
 import { EMAIL_DOMAIN_NOT_ALLOWED_MESSAGE, isEmailDomainRefused } from './email-domain-guard';
 import { claimPlaceholderEmail, maskedEmailOwner, retireEarlierClaims } from './email-claim';
 import { withPhoneNumberLock } from './phone-number-lock';
+import { DEFAULT_PHONE_COUNTRY, readDeclaredPhone } from './declared-phone';
 import { hashEmailCode, verificationTtlMinutes } from './email-code';
 import { EMAIL_LINK_PATHS, emailSecretLink } from '../../utils/email-secret-link';
 
@@ -73,9 +73,6 @@ const logger = enhancedLogger.child({ module: 'RegistrationService' });
 
 /** Combien de pseudos de rechange accompagnent un refus `USERNAME_TAKEN`. */
 const SUGGESTIONS_RENDUES = 3;
-
-/** Le pays par défaut quand ni la saisie ni la géolocalisation n'en donnent un. */
-const PAYS_PAR_DEFAUT = 'FR';
 
 
 /**
@@ -266,14 +263,10 @@ export function telephoneDeLInscription(
     return { phoneNumber: null, phoneCountryCode: null };
   }
 
-  const paysParDefaut = data.phoneCountryCode || requestContext?.geoData?.country || PAYS_PAR_DEFAUT;
-  const resultat = normalizePhoneWithCountry(data.phoneNumber, paysParDefaut);
+  const telephone = readDeclaredPhone({ phoneNumber: data.phoneNumber, phoneCountryCode: data.phoneCountryCode }, requestContext);
+  if (!telephone) throw new RegistrationRefusal('PHONE_INVALID', 'Numéro de téléphone invalide');
 
-  if (!resultat || !resultat.isValid) {
-    throw new RegistrationRefusal('PHONE_INVALID', 'Numéro de téléphone invalide');
-  }
-
-  return { phoneNumber: resultat.phoneNumber, phoneCountryCode: resultat.countryCode };
+  return telephone;
 }
 
 /**
@@ -342,7 +335,7 @@ async function conflitDeNumero(
       maskedUsername: maskUsername(proprietaire.username),
       maskedEmail: maskEmail(proprietaire.email),
       phoneNumber: telephone.phoneNumber,
-      phoneCountryCode: telephone.phoneCountryCode || PAYS_PAR_DEFAUT,
+      phoneCountryCode: telephone.phoneCountryCode || DEFAULT_PHONE_COUNTRY,
     },
   };
 }

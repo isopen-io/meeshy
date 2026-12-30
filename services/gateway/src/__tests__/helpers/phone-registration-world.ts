@@ -32,6 +32,8 @@ const HOLDER_FIELDS = {
 type SentCode = { readonly to: string; readonly code: string };
 export type SentMail = { readonly to: string; readonly alertType: string; readonly label?: string; readonly details: string; readonly language?: string };
 export type SentAlert = { readonly userId: string; readonly type: string; readonly priority?: string; readonly title?: string; readonly content: string; readonly lang?: string };
+/** D'où part la requête : l'adresse IP, et les en-têtes de l'appareil. */
+export type Origin = { readonly remoteAddress?: string; readonly headers?: Readonly<Record<string, string>> };
 /** Qui appelle : le compte, et la session ouverte sur son appareil. */
 export type Caller = { readonly userId: string; readonly sessionId?: string };
 type Proof = { readonly transferId: string; readonly token: string };
@@ -86,8 +88,8 @@ export async function phoneRegistrationWorld() {
   registerPhoneTransferRoutes(context);
   await app.ready();
 
-  const post = (url: string, payload: Readonly<Record<string, unknown>>, caller?: Caller) =>
-    app.inject({ method: 'POST', url, payload, headers: caller ? { 'x-test-caller': JSON.stringify(caller) } : {} });
+  const post = (url: string, payload: Readonly<Record<string, unknown>>, caller?: Caller, { headers, ...origin }: Origin = {}) =>
+    app.inject({ method: 'POST', url, payload, ...origin, headers: { ...headers, ...(caller ? { 'x-test-caller': JSON.stringify(caller) } : {}) } });
 
   return {
     prisma,
@@ -124,7 +126,7 @@ export async function phoneRegistrationWorld() {
       });
       return { userId, sessionId: session.id };
     },
-    register: (username: string, extra: Readonly<Record<string, unknown>> = {}) =>
+    register: (username: string, extra: Readonly<Record<string, unknown>> = {}, origin: Origin = {}) =>
       post('/register', {
         username,
         email: `${username}@example.com`,
@@ -133,7 +135,7 @@ export async function phoneRegistrationWorld() {
         lastName: 'Personne',
         phoneCountryCode: 'FR',
         ...extra,
-      }),
+      }, undefined, origin),
     prove: async (phoneNumber: string): Promise<Proof> => {
       const opened = await post('/phone-transfer/initiate-registration', {
         phoneNumber,
