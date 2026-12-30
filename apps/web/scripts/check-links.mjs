@@ -193,15 +193,18 @@ try {
 
       // ------------------------------------------------ 1. le hub, et plus l'écran d'attente
       await page.goto(`${BASE}/links`, { waitUntil: 'load' });
-      await page.waitForSelector('[data-created-family="affiliate"]');
+      await page.waitForSelector('[data-links-created-all]');
       const menus = await page.waitForSelector('.floating-menus', { timeout: 8000 }).then(() => true, () => false);
       await page.waitForTimeout(300);
       check(menus, `${label} : les disques flottants sont posés sur le hub — l'atteignabilité se mesure contre eux`);
       check((await page.$('text=Cet écran arrive bientôt.')) === null, `${label} : l'écran d'attente a disparu`);
       check((await textOf(page, 'header h1')) === 'Mes liens', `${label} : le titre du hub`);
+      check((await page.$$('[data-created-link]')).length === 2, `${label} : au repos, « Tous » montre ses deux billets les plus récents`);
+      await capture(page, `hub-${slug}`);
+      await page.click('[data-links-created-all] button');
       const created = await page.$$eval('[data-created-family]', (els) => [...new Set(els.map((el) => el.getAttribute('data-created-family')))].sort());
       check(JSON.stringify(created) === JSON.stringify(['affiliate', 'community', 'share', 'tracking']), `${label} : « Liens créés » mêle les quatre familles (#19341) — ${JSON.stringify(created)}`);
-      await capture(page, `hub-${slug}`);
+      await page.evaluate(() => document.querySelector('main')?.scrollTo(0, 0));
       assertReach(label, 'le hub', await reachAtRest(page, { controls: 'header a, header button, [data-links-profile] button', texts: 'header h1, [data-links-profile] [data-kit-ticket-code]' }), {
         controls: 3,
         texts: 2,

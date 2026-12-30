@@ -39,12 +39,11 @@ describe('le billet du lien de profil', () => {
     expect(bare).not.toContain('data-links-profile-action="send"');
   });
 
-  test('avec les visites servies, le billet porte le compteur du mois et du jour', () => {
+  test('avec les visites servies, le billet porte le compteur du mois ; celui du jour attend dans la feuille du QR', () => {
     const html = renderToStaticMarkup(<LinksProfileTicket language="fr" username="aissa" onCopy={noop} onOpenCode={noop} onSend={noop} visits={{ today: 57, month: 1719 }} />).replace(/\s/gu, ' ');
     expect(html).toContain('1 719');
-    expect(html).toContain('57');
-    expect(html).toContain('visites');
-    expect(html).toMatch(/aujourd/iu);
+    expect(html).toContain('1 719 visites ce mois');
+    expect(html).not.toMatch(/aujourd/iu);
   });
 
   test('sans visites servies, aucun chiffre n’est inventé', () => {
@@ -81,6 +80,9 @@ describe('mes adresses', () => {
   test('une adresse masquée sur la fiche reste dans la liste de son propriétaire', () => {
     const html = renderToStaticMarkup(<LinksAddresses language="fr" addresses={[address({ isShown: false })]} />);
     expect(html).toContain('Site');
+    expect(html).toMatch(/aria-label="Site, [^"]*, Masquée sur ma fiche"/u);
+    expect(html.replace(/<[^>]*>/gu, ' ')).not.toContain('Masquée');
+    expect(html).toContain('data-address-hidden');
   });
 });
 

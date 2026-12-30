@@ -5,8 +5,8 @@ import type { MyShareLink } from '@/lib/api/links';
 import { displayNameOf, joinUrlOf } from '@/lib/links/view';
 
 /**
- * **« LIENS CRÉÉS »** (#19341, planche `Moi-Liens`) — les quatre familles projetées en billets, dans l'ordre des
- * filtres. Pur, sans réseau. Une famille pas encore lue (`null`) ne compte pas ; un chiffre que le serveur ne sert
+ * **« LIENS CRÉÉS »** (#19341, planche `Moi-Liens`) — les quatre familles projetées en billets, du plus récent au
+ * plus ancien. Pur, sans réseau. Une famille pas encore lue (`null`) ne compte pas ; un chiffre que le serveur ne sert
  * pas reste `null`, jamais zéro.
  */
 export const CREATED_FAMILIES = ['share', 'tracking', 'community', 'affiliate'] as const;
@@ -28,6 +28,7 @@ export type CreatedLinkTicket = {
   readonly figure: number | null;
   readonly maxUses: number | null;
   readonly expiresAt: string | null;
+  readonly createdAt: string | null;
   readonly target: CreatedLinkTarget;
 };
 
@@ -47,6 +48,7 @@ const ofShare = (origin: string) => (link: MyShareLink): CreatedLinkTicket => ({
   figure: link.currentUses,
   maxUses: link.maxUses,
   expiresAt: link.expiresAt,
+  createdAt: link.createdAt,
   target: { to: 'shareLink', params: { link: link.linkId } },
 });
 
@@ -59,6 +61,7 @@ const ofTracking = (origin: string) => (link: MyTrackingLink): CreatedLinkTicket
   figure: link.totalClicks,
   maxUses: null,
   expiresAt: link.expiresAt,
+  createdAt: link.createdAt,
   target: { to: 'myTrackingLink', params: { token: link.token } },
 });
 
@@ -71,6 +74,7 @@ const ofCommunity = (origin: string) => (link: CommunityLink): CreatedLinkTicket
   figure: link.memberCount,
   maxUses: null,
   expiresAt: null,
+  createdAt: link.createdAt,
   target: { to: 'communityLink', params: { community: link.id } },
 });
 
@@ -83,8 +87,16 @@ const ofAffiliate = (origin: string) => (token: AffiliateToken): CreatedLinkTick
   figure: token.referrals,
   maxUses: token.maxUses,
   expiresAt: token.expiresAt,
+  createdAt: token.createdAt,
   target: { to: 'affiliateLinks' },
 });
+
+const createdTime = ({ createdAt }: CreatedLinkTicket): number => (createdAt === null ? Number.NEGATIVE_INFINITY : Date.parse(createdAt));
+
+const byRecency = (a: CreatedLinkTicket, b: CreatedLinkTicket): number => {
+  const [left, right] = [createdTime(a), createdTime(b)];
+  return left === right ? 0 : right > left ? 1 : -1;
+};
 
 export function buildCreatedList(sources: CreatedLinkSources, filter: CreatedLinkFilter, origin: string): readonly CreatedLinkTicket[] {
   const all: readonly CreatedLinkTicket[] = [
@@ -92,6 +104,6 @@ export function buildCreatedList(sources: CreatedLinkSources, filter: CreatedLin
     ...(sources.tracking ?? []).map(ofTracking(origin)),
     ...(sources.community ?? []).map(ofCommunity(origin)),
     ...(sources.affiliate ?? []).map(ofAffiliate(origin)),
-  ];
+  ].sort(byRecency);
   return filter === 'all' ? all : all.filter((ticket) => ticket.family === filter);
 }

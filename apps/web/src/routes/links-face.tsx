@@ -52,6 +52,7 @@ export function LinksFace({ language }: { readonly language: InterfaceLanguage }
   const addresses = useQuery({ ...myAddressesQueryOptions(apiDeps), enabled }, appQueryClient);
   const sharing = useUrlSharing(language);
   const [codeOpen, setCodeOpen] = useState(false);
+  const [allShown, setAllShown] = useState(false);
   const [filter, setFilter] = useState<CreatedLinkFilter>('all');
   const closeCode = useCallback(() => setCodeOpen(false), []);
 
@@ -105,13 +106,15 @@ export function LinksFace({ language }: { readonly language: InterfaceLanguage }
           filter={filter}
           onFilter={setFilter}
           figureOf={figureOf}
+          expanded={allShown}
+          onExpand={() => setAllShown(true)}
           isPending={enabled && shownReads.some((read) => read.isPending)}
           isError={failedReads.length > 0}
           onRetry={() => failedReads.forEach((read) => void read.refetch())}
           retrying={failedReads.some((read) => read.isFetching)}
         />
       </div>
-      {handle !== null && codeOpen ? <LinksCodeSheet language={language} url={profileShortUrl(handle)} onClose={closeCode} /> : null}
+      {handle !== null && codeOpen ? <LinksCodeSheet language={language} url={profileShortUrl(handle)} visitsToday={visits.data?.today} onClose={closeCode} /> : null}
       <LiveAnnouncement text={sharing.announcer.text} tone={sharing.announcer.tone} marker="links" />
     </>
   );

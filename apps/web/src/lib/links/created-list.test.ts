@@ -57,7 +57,7 @@ const community = (overrides: Partial<CommunityLink> = {}): CommunityLink => ({
   isPrivate: false,
   role: 'admin',
   memberCount: 248,
-  createdAt: '2026-05-10T12:00:00.000Z',
+  createdAt: '2026-08-20T12:00:00.000Z',
   joinLinkPaused: false,
   ...overrides,
 });
@@ -78,11 +78,16 @@ const affiliate = (overrides: Partial<AffiliateToken> = {}): AffiliateToken => (
 const ALL = { share: [share()], tracking: [tracking()], community: [community()], affiliate: [affiliate()] };
 
 describe('buildCreatedList — les quatre familles', () => {
-  test('« Tous » donne les quatre billets, dans l’ordre des filtres', () => {
+  test('« Tous » donne les quatre billets', () => {
     const tickets = buildCreatedList(ALL, 'all');
     expect(tickets.map((ticket) => ticket.family)).toEqual(['share', 'tracking', 'community', 'affiliate']);
     expect(tickets.map((ticket) => ticket.title)).toEqual(['Invitation', 'Rentrée 2026', 'Meeshy Paris', 'Invitation amis']);
     expect(tickets.map((ticket) => ticket.url)).toEqual(['https://meeshy.me/chat/mshy_l1', 'https://meeshy.me/l/rentree', 'https://meeshy.me/communities/mshy_meeshy-paris?via=link', 'https://meeshy.me/signup/affiliate/AmisDeJC']);
+  });
+
+  test('« Tous » se lit du plus récent au plus ancien ; une date absente vient en dernier', () => {
+    const tickets = buildCreatedList({ share: [share({ createdAt: '2026-06-01T00:00:00.000Z' })], tracking: [tracking()], community: [community({ createdAt: null })], affiliate: [affiliate({ createdAt: '2026-10-01T00:00:00.000Z' })] }, 'all');
+    expect(tickets.map((ticket) => ticket.family)).toEqual(['affiliate', 'tracking', 'share', 'community']);
   });
 
   test('chaque billet porte le chiffre que son serveur sert', () => {

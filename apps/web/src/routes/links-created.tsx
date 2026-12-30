@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 
+import { MeeshyButton } from '@/components/kit/meeshy-button';
 import { MeeshyChipRow } from '@/components/kit/meeshy-chip-row';
 import { MeeshyMeter } from '@/components/kit/meeshy-meter';
 import { MeeshySectionHeader } from '@/components/kit/meeshy-section-header';
@@ -19,7 +20,11 @@ import { Link } from '@/routes/route-table';
  * filtrent, un billet ouvre son lien. Retoucher la puce choisie rétablit « Tous ». Une famille choisie montre d'abord
  * sa carte (`LinkFamilyCard`) : ce qu'elle fait, sa liste complète, son « + ». Sans aucun lien, les quatre cartes
  * tiennent lieu d'état vide : elles disent quoi créer, et l'ouvrent.
+ *
+ * **« Tous » se lit d'abord en deux billets**, les plus récents, puis « Tout voir » ; un filtre montre toute sa famille.
  */
+
+const PREVIEW = 2;
 
 export type FamilyFigure = { readonly value: string; readonly caption: string };
 
@@ -65,11 +70,12 @@ function CreatedTicket({ language, ticket }: { readonly language: InterfaceLangu
   const code = addressHost(ticket.url);
   const label = [ticket.title, spec.title(language), code, figure === null ? null : `${figure.value} ${figure.caption}`, state, expiry].filter((part) => part !== null).join(', ');
   const capped = ticket.maxUses !== null && ticket.figure !== null ? { value: ticket.figure, total: ticket.maxUses } : null;
+  const amount = figure === null ? null : capped === null ? figure.value : `${format.format(capped.value)} / ${format.format(capped.total)}`;
   const stub =
     capped === null && expiry === null ? undefined : (
       <div className="grid gap-1.5">
         {capped === null ? null : (
-          <MeeshyMeter value={capped.value} total={capped.total} label={ticket.title} valueText={`${format.format(capped.value)} / ${format.format(capped.total)}`} tint={spec.tint} />
+          <MeeshyMeter value={capped.value} total={capped.total} label={ticket.title} {...(figure === null ? {} : { valueText: `${amount} ${figure.caption}` })} tint={spec.tint} />
         )}
         {expiry === null ? null : (
           <span className="text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
@@ -88,7 +94,7 @@ function CreatedTicket({ language, ticket }: { readonly language: InterfaceLangu
           glyph={spec.glyph}
           tint={spec.tint}
           {...(state === null ? {} : { kind: 'struck', statusLabel: state })}
-          {...(figure === null ? {} : { figure: figure.value, figureCaption: figure.caption })}
+          {...(figure === null || capped !== null ? {} : { figure: figure.value, figureCaption: figure.caption })}
           {...(stub === undefined ? {} : { stub })}
         />
       </TicketLink>
@@ -102,6 +108,8 @@ export function LinksCreated({
   filter,
   onFilter,
   figureOf,
+  expanded,
+  onExpand,
   isPending,
   isError,
   onRetry,
@@ -113,6 +121,9 @@ export function LinksCreated({
   readonly filter: CreatedLinkFilter;
   readonly onFilter: (next: CreatedLinkFilter) => void;
   readonly figureOf?: ((family: CreatedFamily) => FamilyFigure | undefined) | undefined;
+  /** Toute la liste de « Tous », ou ses deux billets les plus récents. */
+  readonly expanded: boolean;
+  readonly onExpand: () => void;
   readonly isPending: boolean;
   readonly isError: boolean;
   readonly onRetry: () => void;
@@ -120,6 +131,8 @@ export function LinksCreated({
 }) {
   const title = translateLinkFamilies(language, 'links.created.title');
   const isEmpty = tickets.length === 0;
+  const isFolded = !expanded && filter === 'all' && tickets.length > PREVIEW + 1;
+  const shown = isFolded ? tickets.slice(0, PREVIEW) : tickets;
   const settled = !isEmpty || (!isPending && !isError);
   const cards = filter !== 'all' ? [filter] : isEmpty && settled ? HUB_FAMILIES : [];
   return (
@@ -141,8 +154,8 @@ export function LinksCreated({
         </div>
       )}
       {!isEmpty ? (
-        <ul className="grid gap-3">
-          {tickets.map((ticket) => (
+        <ul className="grid grid-cols-[minmax(0,1fr)] gap-3">
+          {shown.map((ticket) => (
             <CreatedTicket key={`${ticket.family}:${ticket.id}`} language={language} ticket={ticket} />
           ))}
         </ul>
@@ -153,6 +166,11 @@ export function LinksCreated({
       ) : isError ? (
         <div data-links-created-error="">
           <LinksLoadError language={language} onRetry={onRetry} retrying={retrying} />
+        </div>
+      ) : null}
+      {isFolded ? (
+        <div data-links-created-all="" className="justify-self-center">
+          <MeeshyButton kind="text" size={36} tint="var(--color-ios-brand)" title={translateLinkFamilies(language, 'linkFamilies.affiliate.referrals.all')} onPress={onExpand} />
         </div>
       ) : null}
     </section>

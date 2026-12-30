@@ -9,7 +9,7 @@ import { SECTION_TITLE_CLASS } from '@/routes/links-parts';
 /**
  * **MES ADRESSES** (#18880) — la rangée de billets compacts : chacun ouvre son site hors de
  * l'application. La section n'existe que si le serveur en sert au moins une. Une adresse masquée
- * sur la fiche reste ici, dite en toutes lettres : son propriétaire la retrouve.
+ * sur la fiche reste ici, marquée d'un œil barré que le nom du lien dit en mots : son propriétaire la retrouve.
  */
 export function LinksAddresses({ language, addresses }: { readonly language: InterfaceLanguage; readonly addresses: readonly MyAddress[] | null }) {
   if (addresses === null || addresses.length === 0) return null;
@@ -23,7 +23,7 @@ export function LinksAddresses({ language, addresses }: { readonly language: Int
         {addresses.map((address) => (
           <li key={address.id} data-links-address={address.id} className="w-44 shrink-0 snap-start">
             <a href={address.url} target="_blank" rel="noopener noreferrer" aria-label={`${address.title}, ${addressHost(address.url)}${address.isShown ? '' : `, ${hidden}`}`} className="block">
-              <AddressTicket title={address.title} url={address.url} glyph={address.glyph} {...(address.isShown ? {} : { statusLabel: hidden })} />
+              <AddressTicket title={address.title} url={address.url} glyph={address.glyph} isHidden={!address.isShown} />
             </a>
           </li>
         ))}

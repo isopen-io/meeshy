@@ -87,6 +87,15 @@ describe('la feuille du QR agrandi', () => {
     expect(sheet?.querySelector('[data-sheet-title]')?.textContent).toBe('Mon QR de profil');
   });
 
+  test('elle dit les visites du jour quand le serveur les sert, et rien sinon', async () => {
+    const today = () => document.querySelector('[data-links-code-today]')?.textContent ?? null;
+    await mount(<LinksCodeSheet language="fr" url="https://meeshy.me/@aissa" onClose={() => undefined} />);
+    expect(today()).toBeNull();
+    unmountAll();
+    await mount(<LinksCodeSheet language="fr" url="https://meeshy.me/@aissa" visitsToday={57} onClose={() => undefined} />);
+    expect(today()).toBe('57 aujourd’hui');
+  });
+
   test('un lien prête son propre nom à la feuille', async () => {
     await mount(<LinksCodeSheet language="fr" url="https://meeshy.me/chat/mshy_l1" label="Nova Club" onClose={() => undefined} />);
     expect(document.querySelector('dialog[data-links-code-sheet] [data-sheet-title]')?.textContent).toBe('Nova Club');

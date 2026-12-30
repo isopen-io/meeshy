@@ -9,6 +9,7 @@ import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadInviteCatalog } from '@/lib/i18n-invite-catalog';
 import { loadLinkFamiliesCatalog, translateLinkFamilies } from '@/lib/i18n-link-families-catalog';
 import { SUPPORTED_INTERFACE_LANGUAGES } from '@/lib/inline-interface-language-bootstrap.js';
+import verbosity from '../../verbosity-budgets.json';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { controlledBy } from '@/test-support/perceivable-text';
@@ -91,17 +92,24 @@ describe('le hub /links', () => {
     const host = await mount(<LinksScreen />);
     const families = () => new Set([...host.querySelectorAll('[data-created-family]')].map((row) => row.getAttribute('data-created-family')));
     const press = () => click(host.querySelector<HTMLButtonElement>('[data-kit-chip="tracking"]'));
-    expect([...families()]).toEqual(['share', 'tracking', 'community', 'affiliate']);
+    await click(host.querySelector<HTMLButtonElement>('[data-links-created-all] button'));
+    expect([...families()].sort()).toEqual(['affiliate', 'community', 'share', 'tracking']);
     await press();
     expect([...families()]).toEqual(['tracking']);
     await press();
-    expect([...families()]).toEqual(['share', 'tracking', 'community', 'affiliate']);
+    expect([...families()].sort()).toEqual(['affiliate', 'community', 'share', 'tracking']);
   });
 
   test('en données d’essai, le lecteur a une identité : son billet, ses visites et ses adresses se voient', async () => {
     const host = await mount(<LinksScreen />);
     expect(host.querySelector('[data-links-profile]')?.textContent).toContain('visites ce mois');
     expect(host.querySelectorAll('[data-links-address]').length).toBeGreaterThan(0);
+  });
+
+  test('au repos, l’écran tient dans son budget de mots', async () => {
+    const host = await mount(<LinksScreen />);
+    const words = seen(host).flatMap((line) => line.split(' ')).length;
+    expect(words).toBeLessThanOrEqual(verbosity.views.links.total);
   });
 });
 
