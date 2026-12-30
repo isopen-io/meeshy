@@ -56,7 +56,7 @@ const FORMER = 'u-former';
 const STRANGER = 'u-stranger';
 
 const community = (overrides: Partial<CommunityRow> = {}): CommunityRow => ({
-  id: 'comm-1',
+  id: '507f1f77bcf86cd799430201',
   identifier: 'mshy_club',
   isPrivate: false,
   createdBy: CREATOR,

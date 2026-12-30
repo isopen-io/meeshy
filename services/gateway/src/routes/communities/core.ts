@@ -29,6 +29,7 @@ import { viewerJoinRequestState, viewerJoinRetryAt } from './join-request-state'
 import { scheduleCommunityJoinRequestedFrom } from '../../services/community-join-request-broadcast';
 import { activeMembershipOf, COMMUNITY_ACTIVE_COUNTS, communityConversationSchema, communityDetailInclude, communityForViewer, COMMUNITY_NOT_FOUND, flattenCommunityCounts, hiddenFromViewer } from './serialization';
 import { hasMinimumMemberRole, MemberRole } from '@meeshy/shared/types/role-types';
+import { isValidObjectId } from '@meeshy/shared/utils/object-id';
 import { CerclesAchievements } from '../../services/achievements/CerclesAchievements';
 import { EngagementService } from '../../services/engagement/EngagementService';
 import type { CommunityEngagementOptions } from './types';
@@ -298,7 +299,7 @@ export async function registerCoreRoutes(
 
       // #8876 — une communauté désactivée n'existe plus pour un lecteur public.
       const community =
-        (await fastify.prisma.community.findFirst({ where: { id, ...openCommunities }, include })) ??
+        (isValidObjectId(id) ? await fastify.prisma.community.findFirst({ where: { id, ...openCommunities }, include }) : null) ??
         (await fastify.prisma.community.findFirst({ where: { identifier: id, ...openCommunities }, include }));
 
       if (!community) {

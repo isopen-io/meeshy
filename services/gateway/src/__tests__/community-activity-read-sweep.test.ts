@@ -53,6 +53,15 @@ const isLawSpread = (node: ts.ObjectLiteralElementLike): boolean => {
   return ts.isIdentifier(target) && LAW_NAMES.has(target.text);
 };
 
+/** Un `OR` de premier niveau, direct ou étalé sous condition : `...(x ? { OR } : {})`, `...(x && { OR })`. */
+const bringsOr = (node: ts.Node): boolean => {
+  if (ts.isObjectLiteralExpression(node)) return node.properties.some(bringsOr);
+  if (ts.isSpreadAssignment(node) || ts.isParenthesizedExpression(node) || ts.isAsExpression(node)) return bringsOr(node.expression);
+  if (ts.isConditionalExpression(node)) return bringsOr(node.whenTrue) || bringsOr(node.whenFalse);
+  if (ts.isBinaryExpression(node)) return bringsOr(node.left) || bringsOr(node.right);
+  return (ts.isPropertyAssignment(node) || ts.isShorthandPropertyAssignment(node)) && nameOf(node) === 'OR';
+};
+
 /** `unsetOrNull('leftAt')` : la même date, écrite sans clé. */
 const namesStateColumn = (node: ts.Node): boolean =>
   ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'unsetOrNull' &&
@@ -69,7 +78,7 @@ const scanSource = (file: string, text: string): { readonly filters: number; rea
 
   const inspect = (node: ts.Node, state: { readonly ours: boolean; readonly filtering: boolean }): void => {
     const laws = ts.isObjectLiteralExpression(node) ? node.properties.filter(isLawSpread).length : 0;
-    if (ts.isObjectLiteralExpression(node) && laws > 0 && laws + node.properties.filter((p) => nameOf(p) === 'OR').length > 1) {
+    if (ts.isObjectLiteralExpression(node) && laws > 0 && laws + node.properties.filter(bringsOr).length > 1) {
       report(node, 'OR écrasé');
     }
     if (ts.isPropertyAssignment(node) || ts.isShorthandPropertyAssignment(node)) {
@@ -175,6 +184,10 @@ describe('« actif » ne s’écrit que par sa source unique dans un filtre de c
     expect(reasonsOf(`prisma.community.findMany({ where: { AND: [openCommunities], OR: [{ name }] } });`)).toEqual([]);
     expect(reasonsOf(`prisma.communityMember.findMany({ where: { ...activeMembershipOf(userId), OR: [{ role }] } });`)).toEqual(['OR écrasé']);
     expect(reasonsOf(`prisma.communityMember.findMany({ where: { ...activeMembershipOf(userId), ...activeMembers } });`)).toEqual(['OR écrasé']);
+    expect(reasonsOf(`prisma.communityMember.findMany({ where: { ...activeMembers, ...(role ? { OR: [{ role }] } : {}) } });`)).toEqual(['OR écrasé']);
+    expect(reasonsOf(`prisma.communityMember.findMany({ where: { ...activeMembers, ...(role && { OR: [{ role }] }) } });`)).toEqual(['OR écrasé']);
+    expect(reasonsOf(`prisma.communityMember.findMany({ where: { ...activeMembers, ...(role ? { role } : {}) } });`)).toEqual([]);
+    expect(reasonsOf(`prisma.communityMember.findMany({ where: { ...activeMembers, ...(role ? { AND: [{ OR: [{ role }] }] } : {}) } });`)).toEqual([]);
   });
 
   it.each([
