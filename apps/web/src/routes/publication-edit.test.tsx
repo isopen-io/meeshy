@@ -11,6 +11,7 @@ import { newTextLayer } from '@/lib/stories/studio-text';
 import { PublicationEditView } from '@/routes/publication-edit';
 import { layerMarkerOf } from '@/lib/view/layer-entry';
 import { ROUTES } from '@/routes/route-table';
+import { stubGlobal } from '@/test-support/global-patch';
 import { VIEWER_ID, flush, publishButton, registerStudioBench } from '@/test-support/story-studio-bench';
 
 /**
@@ -82,10 +83,12 @@ function restoreHistory(spy: HistorySpy): void {
   (spy as { restore?: () => void }).restore?.();
 }
 
-/** Pose `navigation.canGoBack` — la lecture que `currentHistory()` fait de l’entrée précédente. */
-function setCanGoBack(value: boolean | undefined): void {
-  Object.defineProperty(window, 'navigation', { configurable: true, value: value === undefined ? undefined : { canGoBack: value } });
-}
+/** La lecture que `currentHistory()` fait de l’entrée précédente. */
+let restoreNavigation = (): void => undefined;
+const setCanGoBack = (value: boolean): void => {
+  restoreNavigation = stubGlobal(window, 'navigation', { canGoBack: value });
+};
+afterEach(() => restoreNavigation());
 
 const withScene = (id: string): FeedPost => ({
   id,
@@ -131,7 +134,6 @@ describe('PublicationEditView — /posts/:id/edit (#9317)', () => {
     expect(history.backs).toBe(0);
     expect(history.replaces).toEqual([`/post/${post.id}`]);
     restoreHistory(history);
-    setCanGoBack(undefined);
   });
 
   test('l’entrée précédente est Meeshy : un seul history.back(), aucune adresse remplacée (#18321)', async () => {
@@ -147,7 +149,6 @@ describe('PublicationEditView — /posts/:id/edit (#9317)', () => {
     expect(history.backs).toBe(1);
     expect(history.replaces).toEqual([]);
     restoreHistory(history);
-    setCanGoBack(undefined);
   });
 
   const closeFallbackSheet = async (id: string): Promise<{ readonly entries: readonly (string | null)[]; readonly replaced: string | undefined }> => {
@@ -174,7 +175,6 @@ describe('PublicationEditView — /posts/:id/edit (#9317)', () => {
     const { entries } = await closeFallbackSheet('p-repli');
     expect(entries).toEqual(['couche', null]);
     expect(document.querySelector('[data-publication-edit-sheet]')).toBeNull();
-    setCanGoBack(undefined);
   });
 
   test('la feuille de repli ouverte depuis un autre site laisse sa place à la publication (#18321)', async () => {
@@ -182,7 +182,6 @@ describe('PublicationEditView — /posts/:id/edit (#9317)', () => {
     const { entries, replaced } = await closeFallbackSheet('p-repli-externe');
     expect(entries).toEqual(['couche']);
     expect(replaced).toBe('/post/p-repli-externe');
-    setCanGoBack(undefined);
   });
 
   test('au repos, Annuler et Enregistrer ne figent aucune opacité en ligne : le voile d’appui réduit joue sous « Réduire les animations » (#18326)', async () => {
