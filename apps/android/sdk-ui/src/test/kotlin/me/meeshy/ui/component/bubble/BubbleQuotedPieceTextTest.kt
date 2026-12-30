@@ -197,4 +197,55 @@ class BubbleQuotedPieceTextTest {
         assertThat(quoting(voice()) { it.copy(expiresAt = "2026-11-05T08:00:00Z") }.replyToText).isEmpty()
         assertThat(quoting(document()) { it.copy(expiresAt = "2026-11-05T08:00:00Z") }.replyToText).isEmpty()
     }
+
+    /** Un éphémère dont le décompte n'a pas démarré n'a pas de date : ses bits ou sa durée le déclarent seuls. */
+    private fun assertPieceStaysSilent(shape: (ApiMessageReplyPreview) -> ApiMessageReplyPreview) {
+        val quotedVoice = quoting(voice(), shape = shape)
+        val quotedFile = quoting(document(), shape = shape)
+
+        assertThat(quotedVoice.replyToText).isEmpty()
+        assertThat(quotedVoice.replyToAudio).isNull()
+        assertThat(quotedVoice.replyToMediaKind).isEqualTo(ReplyMediaKind.Audio)
+        assertThat(quotedFile.replyToText).isEmpty()
+        assertThat(quotedFile.replyToMediaKind).isEqualTo(ReplyMediaKind.File)
+    }
+
+    @Test
+    fun `le seul bit ephemere, sans date, ferme la piece citee`() =
+        assertPieceStaysSilent { it.copy(effectFlags = MessageEffectFlags.EPHEMERAL) }
+
+    @Test
+    fun `le seul bit apres lecture, sans date, ferme la piece citee`() =
+        assertPieceStaysSilent { it.copy(effectFlags = MessageEffectFlags.EPHEMERAL_AFTER_READ) }
+
+    @Test
+    fun `une duree sans date ferme la piece citee`() = assertPieceStaysSilent { it.copy(ephemeralDuration = 30) }
+
+    @Test
+    fun `des bits ephemeres sur la seule piece la ferment, meme portes par une autre piece du message`() {
+        val flags = listOf(MessageEffectFlags.EPHEMERAL, MessageEffectFlags.EPHEMERAL_AFTER_READ)
+
+        flags.forEach { bit ->
+            assertPieceStaysSilent { reply -> reply.copy(attachments = reply.attachments?.map { it.copy(effectFlags = bit) }) }
+            assertPieceStaysSilent { reply -> reply.copy(attachments = reply.attachments.orEmpty() + document().copy(id = "f2", effectFlags = bit)) }
+        }
+    }
+
+    @Test
+    fun `le texte ecrit d'un ephemere reste cite, sans sa piste`() {
+        val content = quoting(voice(), content = "Écoute la fin") { it.copy(effectFlags = MessageEffectFlags.EPHEMERAL) }
+
+        assertThat(content.replyToText).isEqualTo("Écoute la fin")
+        assertThat(content.replyToAudio).isNull()
+    }
+
+    @Test
+    fun `un message declare ordinaire dit toujours sa transcription, sa piste et son nom`() {
+        val declared: (ApiMessageReplyPreview) -> ApiMessageReplyPreview =
+            { it.copy(isViewOnce = false, isBlurred = false, effectFlags = 0L, isEncrypted = false) }
+
+        assertThat(quoting(voice(effectFlags = 0L), shape = declared).replyToText).isEqualTo("La reunión se mueve")
+        assertThat(quoting(voice(effectFlags = 0L), shape = declared).replyToAudio?.attachmentId).isEqualTo("v1")
+        assertThat(quoting(document(), shape = declared).replyToText).isEqualTo("Devis toiture.pdf")
+    }
 }

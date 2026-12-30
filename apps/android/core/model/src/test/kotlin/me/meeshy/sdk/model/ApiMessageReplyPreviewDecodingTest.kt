@@ -38,6 +38,14 @@ class ApiMessageReplyPreviewDecodingTest {
     }
 
     @Test
+    fun `a quoted ephemeral whose countdown has not started keeps its duration without a date`() {
+        val r = reply("""{"id":"m0","content":"","expiresAt":null,"ephemeralDuration":30,"effectFlags":1}""")
+
+        assertThat(r.ephemeralDuration).isEqualTo(30)
+        assertThat(r.expiresAt).isNull()
+    }
+
+    @Test
     fun `a malformed attachmentReplyTo is dropped, the quote survives`() {
         val r = reply("""{"id":"m0","content":"x","attachmentReplyTo":{"kind":"image"}}""")
         assertThat(r.attachmentReplyTo).isNull()

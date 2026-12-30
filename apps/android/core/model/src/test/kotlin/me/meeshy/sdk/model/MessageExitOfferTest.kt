@@ -155,4 +155,15 @@ class MessageExitOfferTest {
         assertThat(message(replyTo = ordinary.copy(deletedAt = "2026-10-23T10:00:00Z", isViewOnce = true)).quotesProtectedContent).isFalse()
         assertThat(message().quotesProtectedContent).isFalse()
     }
+
+    @Test
+    fun `message projection - a quoted ephemeral is protected before its countdown gives it a date`() {
+        val ordinary = ApiMessageReplyPreview(id = "q", isViewOnce = false, isBlurred = false, effectFlags = 0L)
+        val flaggedPiece = ApiMessageAttachment(id = "a", isViewOnce = false, isBlurred = false, effectFlags = MessageEffectFlags.EPHEMERAL)
+
+        assertThat(message(replyTo = ordinary.copy(effectFlags = MessageEffectFlags.EPHEMERAL)).quotesProtectedContent).isTrue()
+        assertThat(message(replyTo = ordinary.copy(effectFlags = MessageEffectFlags.EPHEMERAL_AFTER_READ)).quotesProtectedContent).isTrue()
+        assertThat(message(replyTo = ordinary.copy(ephemeralDuration = 30)).quotesProtectedContent).isTrue()
+        assertThat(message(replyTo = ordinary.copy(attachments = listOf(flaggedPiece))).quotesProtectedContent).isTrue()
+    }
 }

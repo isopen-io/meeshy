@@ -1,5 +1,6 @@
 package me.meeshy.app.chat
 
+import me.meeshy.sdk.model.ContentExitLaw
 import me.meeshy.ui.component.bubble.BubbleContent
 import me.meeshy.ui.component.bubble.QuotedPieceText
 
@@ -40,10 +41,14 @@ internal data class ComposerReplyBanner(
             return ComposerReplyBanner(author, said.takeUnless { isProtected }, kind)
         }
 
-        /** Sans texte, la pièce dit ce qu'elle porte (#6122) : la même règle que la citation, une fois la réponse partie. */
-        private fun pieceTextOf(bubble: BubbleContent, kind: ReplyBannerKind): String? = when (kind) {
-            ReplyBannerKind.Voice -> bubble.audios.firstOrNull()?.let(QuotedPieceText::of)
-            ReplyBannerKind.File -> bubble.files.firstOrNull()?.let(QuotedPieceText::of)
+        /**
+         * Sans texte, la pièce dit ce qu'elle porte (#6122) : la même règle que la citation, une fois la réponse partie.
+         * Celle d'un message qui disparaît ([ContentExitLaw]) n'en dit rien.
+         */
+        private fun pieceTextOf(bubble: BubbleContent, kind: ReplyBannerKind): String? = when {
+            bubble.exitOffer.nature != ContentExitLaw.Nature.ORDINARY -> null
+            kind == ReplyBannerKind.Voice -> bubble.audios.firstOrNull()?.let(QuotedPieceText::of)
+            kind == ReplyBannerKind.File -> bubble.files.firstOrNull()?.let(QuotedPieceText::of)
             else -> null
         }
 

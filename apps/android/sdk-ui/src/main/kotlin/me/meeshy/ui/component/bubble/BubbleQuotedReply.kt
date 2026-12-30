@@ -6,6 +6,8 @@ import me.meeshy.sdk.model.contentcard.ContentLinkDisplayText
 import me.meeshy.sdk.model.deeplink.ContentLinkTarget
 import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.AttachmentPieceClass
+import me.meeshy.sdk.model.ContentExitLaw
+import me.meeshy.sdk.model.contentExitLaw
 import me.meeshy.sdk.model.declaredProtection
 import me.meeshy.sdk.model.isEndToEndBlob
 import me.meeshy.sdk.model.ApiMessageReplyPreview
@@ -140,9 +142,8 @@ internal object BubbleQuotedReplyBuilder {
         )
 
     /**
-     * Le vocal cité : la pièce représentative, si elle est un vocal ORDINAIRE d'un message ordinaire (ni protégé, ni
-     * éphémère — la pièce ne voyage pas). Sa piste et sa transcription sont celles du Prisme, d'une seule élection ; la
-     * citation le joue quand il est adressable.
+     * Le vocal cité : la pièce représentative, si elle est un vocal ORDINAIRE d'un message ordinaire ([letsPieceSpeak]).
+     * Sa piste et sa transcription sont celles du Prisme, d'une seule élection ; la citation le joue quand il est adressable.
      */
     private fun ordinaryVoice(
         reply: ApiMessageReplyPreview,
@@ -150,15 +151,22 @@ internal object BubbleQuotedReplyBuilder {
         preferences: LanguageResolver.ContentLanguagePreferences,
         mediaBaseUrl: String?,
     ): BubbleAudio? {
-        if (reply.expiresAt != null) return null
+        if (!reply.letsPieceSpeak) return null
         val voice = representative?.takeIf { it.isQuotedAudio && !it.isProtected } ?: return null
         return BubbleAttachmentBuilder.buildAudio(voice, preferences, mediaBaseUrl)
     }
 
+    /**
+     * La pièce d'un message qui disparaît ne dit rien d'elle : ni transcription, ni piste, ni nom. C'est [ContentExitLaw]
+     * qui le juge, sur le message et toutes ses pièces : la date d'un éphémère n'est servie qu'une fois son décompte lancé.
+     */
+    private val ApiMessageReplyPreview.letsPieceSpeak: Boolean
+        get() = contentExitLaw.nature == ContentExitLaw.Nature.ORDINARY
+
     /** Sans texte, ce que dit la pièce citée ([QuotedPieceText]) ; rien d'une pièce protégée ou d'un message éphémère. */
     private fun pieceText(reply: ApiMessageReplyPreview, piece: ApiMessageAttachment?, voice: BubbleAudio?): String? {
         if (voice != null) return QuotedPieceText.of(voice)
-        if (piece == null || piece.isProtected || reply.expiresAt != null) return null
+        if (piece == null || piece.isProtected || !reply.letsPieceSpeak) return null
         val name = piece.originalName?.takeIf { it.isNotBlank() } ?: piece.fileName
         return when (AttachmentPieceClass.classify(piece.mimeType, name)) {
             AttachmentPieceClass.File, AttachmentPieceClass.Contact -> QuotedPieceText.ofFile(piece.mimeType, name)

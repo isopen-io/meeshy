@@ -177,9 +177,13 @@ private val ApiMessageReplyPreview.exitSubject: ContentExitLaw.Subject
         isViewOnce = isViewOnce,
         isBlurred = isBlurred,
         effectFlags = effectFlags,
+        ephemeralDuration = ephemeralDuration?.toDouble(),
         hasExpiry = !expiresAt.isNullOrBlank(),
         attachments = attachments?.map { it.contentExitPiece },
     )
+
+/** La loi de sortie du message CITÉ, lue sur lui et sur toutes ses pièces : un éphémère sans date reste un éphémère. */
+val ApiMessageReplyPreview.contentExitLaw: ContentExitLaw get() = ContentExitLaw.of(exitSubject)
 
 /**
  * Le message CITE-t-il un contenu protégé ? Jugé sur ce que la citation déclare : nature non
@@ -190,11 +194,10 @@ val ApiMessage.quotesProtectedContent: Boolean
     get() {
         val quoted = replyTo ?: return false
         if (postReplyTo != null || quoted.deletedAt != null) return false
-        val law = ContentExitLaw.of(quoted.exitSubject)
         val blurred = quoted.isBlurred == true ||
             ((quoted.effectFlags ?: 0L) and MessageEffectFlags.BLURRED) != 0L
         val mediaProtected = quoted.attachments.orEmpty().any { it.isProtected }
-        return law.nature != ContentExitLaw.Nature.ORDINARY || blurred || quoted.isEncrypted == true || mediaProtected
+        return quoted.contentExitLaw.nature != ContentExitLaw.Nature.ORDINARY || blurred || quoted.isEncrypted == true || mediaProtected
     }
 
 /** Le message est-il FLOUTÉ, au niveau du message ou d'une de ses pièces ? */
