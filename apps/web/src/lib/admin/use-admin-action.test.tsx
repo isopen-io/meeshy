@@ -110,7 +110,7 @@ describe('useAdminAction — instantané, optimiste, réseau, retour arrière', 
   describe('les refus se disent en mots', () => {
     const cas: readonly [string, ApiResult<{ readonly id: string }> | 'throw', string][] = [
       ['403', fail(403, 'Forbidden'), 'Vous n’avez pas le droit d’effectuer ce geste.'],
-      ['403 sur son propre compte (#26844)', { ...fail(403, 'Own account: use your settings'), code: 'OWN_ACCOUNT_USE_SETTINGS' }, 'C’est votre compte : ce changement se fait dans vos réglages.'],
+      ['403 sur son propre compte (#26844)', { ok: false, status: 403, error: 'Own account: use your settings', code: 'OWN_ACCOUNT_USE_SETTINGS' }, 'C’est votre compte : ce changement se fait dans vos réglages.'],
       ['400 avec un message servi (jamais affiché : il est dans la langue du serveur)', fail(400, 'Le motif doit faire au moins 10 caractères.'), 'Le geste a été refusé : les informations sont invalides.'],
       ['400 sans message', fail(400, '   '), 'Le geste a été refusé : les informations sont invalides.'],
       ['409', fail(409, 'Conflict'), 'Le geste entre en conflit avec l’état actuel : rechargez puis réessayez.'],
