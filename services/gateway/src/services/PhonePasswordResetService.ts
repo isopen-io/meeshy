@@ -26,6 +26,7 @@ import { normalizePhoneWithCountry } from '../utils/normalize';
 import { enhancedLogger } from '../utils/logger-enhanced';
 import { unsetOrNull } from '../utils/prisma-unset';
 import { isContactRecoveryHeld } from './auth/contact-replacement';
+import { claimPhoneRecovery } from './auth/phone-recovery-quota';
 
 // Logger dédié pour PhonePasswordResetService
 const logger = enhancedLogger.child({ module: 'PhonePasswordResetService' });
@@ -60,7 +61,7 @@ export interface MaskedUserInfo {
   displayName: string; // Full name (not masked) - "John Doe"
   username: string;    // Masked: "j******s"
   email: string;       // Masked: "je....n@e*****om"
-  avatar?: string;  // undefined if no avatar
+  avatar?: string;  // Not served at this step (#26845)
 }
 
 export interface IdentityVerificationRequest {
@@ -213,7 +214,6 @@ export class PhonePasswordResetService {
           username: true,
           email: true,
           displayName: true,
-          avatar: true,
           phoneVerifiedAt: true
         }
       });
@@ -264,8 +264,7 @@ export class PhonePasswordResetService {
         maskedUserInfo: {
           displayName: maskDisplayName(user.displayName),
           username: maskUsername(user.username),
-          email: maskEmail(user.email),
-          avatar: user.avatar || undefined
+          email: maskEmail(user.email)
         }
       };
 
@@ -323,6 +322,12 @@ export class PhonePasswordResetService {
         return { success: false, error: 'token_expired' };
       }
 
+      // 2 bis. Par numéro et par compte, à l'heure et au jour (#26845)
+      const account = { userId: token.userId, phoneNumber: token.user.phoneNumber };
+      if (!(await claimPhoneRecovery(this.cache, 'identity', account))) {
+        return { success: false, error: 'rate_limited' };
+      }
+
       // 3. Consume an identity attempt atomically (conditional cap guard — no check-then-act).
       // A separate `if (attempts >= MAX)` read + later `increment` is a TOCTOU: concurrent
       // requests all read the same snapshot, all pass the cap, and each consumes an attempt —
@@ -366,6 +371,10 @@ export class PhonePasswordResetService {
           error: 'identity_mismatch',
           attemptsRemaining
         };
+      }
+
+      if (!(await claimPhoneRecovery(this.cache, 'sms', account))) {
+        return { success: false, error: 'rate_limited' };
       }
 
       // 5. Generate SMS code
@@ -564,6 +573,10 @@ export class PhonePasswordResetService {
       // Chaque renvoi remet les essais à zéro : sans total, un jeton vaut des essais sans fin.
       const resend = await claimAttempt(this.cache, `ratelimit:phone-reset:resends:${tokenId}`, MAX_CODE_RESENDS, RATE_LIMIT_WINDOW_SECONDS);
       if (resend === null) return { success: false, error: 'rate_limited' };
+
+      if (!(await claimPhoneRecovery(this.cache, 'sms', { userId: token.userId, phoneNumber: token.user.phoneNumber }))) {
+        return { success: false, error: 'rate_limited' };
+      }
 
       // Generate new code
       const code = this.generateCode();

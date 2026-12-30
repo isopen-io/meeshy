@@ -189,6 +189,7 @@ function makeCache() {
     incr: jest.fn<any>().mockResolvedValue(1),
     expire: jest.fn<any>().mockResolvedValue(undefined),
     setnx: jest.fn<any>().mockResolvedValue(true),
+    setnxStrict: jest.fn<any>().mockResolvedValue(true),
     del: jest.fn<any>().mockResolvedValue(undefined),
   } as any;
 }
