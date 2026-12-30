@@ -20,12 +20,14 @@
  *  2. le chunk libéré, l'étage se peint, l'appel se connecte (le pair des
  *     fixtures décroche) et un toucher sur la scène range les commandes —
  *     un état LOCAL de l'écran (`useCallChrome`) ;
- *  3. on navigue (retour à la liste, puis en avant) : la coquille se repeint
- *     deux fois, l'appel continue ;
- *  4. c'est le MÊME `<dialog data-call-stage>` (marqué avant la navigation),
- *     un seul étage a jamais été inséré dans la page (`MutationObserver` posé
- *     avant le premier script), et les commandes sont toujours rangées ;
- *  5. aucune erreur de page.
+ *  3. le retour réduit l'appel sans changer l'écran dessous (#18314) : le fil
+ *     de l'appel offre « Revenir à l'appel » dans son en-tête ;
+ *  4. on navigue (retour à la liste, où la capsule paraît, puis en avant) : la
+ *     coquille se repeint deux fois, et « Revenir à l'appel » le rouvre ;
+ *  5. c'est le MÊME `<dialog data-call-stage>` (marqué avant la navigation), un
+ *     seul étage a jamais été inséré dans la page (`MutationObserver` posé
+ *     avant le premier script), et l'appel continue ;
+ *  6. aucune erreur de page.
  *
  * Mutation qui le fait rougir : rendre `createElement(loaded ?? Lazy)` dans
  * `RetryableViewHost` au lieu de l'état fixé au montage.
@@ -133,24 +135,31 @@ try {
       await page.mouse.click(width * 0.3, height * 0.55);
       check(await within(SETTLE_BUDGET_MS, present(page, '[data-call-chrome="hidden"]')), `${label} : un toucher sur la scène range les commandes (état local de l'écran)`);
 
-      // ------------------------------------------------ 3. la coquille se repeint : on navigue pendant l'appel
+      const pathIs = (path) => async () => new URL(page.url()).pathname === path;
+
+      // ------------------------------------------------ 3. le retour réduit l'appel, l'écran dessous ne change pas
       await page.goBack({ waitUntil: 'commit' });
-      check(await within(SETTLE_BUDGET_MS, async () => new URL(page.url()).pathname === '/chats'), `${label} : la coquille se repeint — retour à la liste pendant l'appel`);
+      /* La sortie est une animation du navigateur, en temps réel : la fin se lit sur elle, jamais sur l'horloge simulée. */
+      await page.evaluate(() => Promise.allSettled((document.querySelector('[data-call-screen]')?.getAnimations() ?? []).map((motion) => motion.finished)));
+      check(await within(SETTLE_BUDGET_MS, async () => (await page.$('[data-call-screen]')) === null && (await page.$('[data-thread-call="return"]')) !== null), `${label} : le retour réduit l'appel, le fil offre d'y revenir`);
+      check(await pathIs(`/c/${first}`)(), `${label} : l'écran sous l'appel n'a pas changé (${new URL(page.url()).pathname})`);
+
+      // ------------------------------------------------ 4. la coquille se repeint : on navigue pendant l'appel
+      await page.goBack({ waitUntil: 'commit' });
+      check(await within(SETTLE_BUDGET_MS, pathIs('/chats')), `${label} : la coquille se repeint — retour à la liste pendant l'appel`);
+      check(await within(SETTLE_BUDGET_MS, present(page, '[data-call-pill-bar]:not([inert])')), `${label} : sur la liste, la capsule de l'appel paraît`);
+      await capture(page, `etage-capsule-${scheme}`);
       await page.goForward({ waitUntil: 'commit' });
-      check(await within(SETTLE_BUDGET_MS, async () => new URL(page.url()).pathname === `/c/${first}`), `${label} : la coquille se repeint encore — retour au fil`);
+      check(await within(SETTLE_BUDGET_MS, pathIs(`/c/${first}`)), `${label} : la coquille se repeint encore — retour au fil`);
+      check(await within(SETTLE_BUDGET_MS, present(page, '[data-thread-call="return"]')), `${label} : le fil offre encore de revenir à l'appel`);
+      await page.click('[data-thread-call="return"]');
+      check(await within(SETTLE_BUDGET_MS, present(page, '[data-call-screen="connected"]')), `${label} : « Revenir à l'appel » rouvre l'écran, l'appel continue`);
       await chrono.advanceBy(500);
 
-      // ------------------------------------------------ 4. le même étage, le même état
-      const after = await page.evaluate(() => ({
-        same: document.querySelector('[data-call-stage]')?.__witness === true,
-        mounts: window.__stageMounts.length,
-        chrome: document.querySelector('[data-call-chrome]')?.getAttribute('data-call-chrome') ?? null,
-        screen: document.querySelector('[data-call-screen]')?.getAttribute('data-call-screen') ?? null,
-      }));
-      check(after.screen === 'connected', `${label} : l'appel continue après les deux rendus (${after.screen})`);
+      // ------------------------------------------------ 5. le même étage
+      const after = await page.evaluate(() => ({ same: document.querySelector('[data-call-stage]')?.__witness === true, mounts: window.__stageMounts.length }));
       check(after.same, `${label} : l'étage garde son identité DOM — le <dialog> marqué avant la navigation est toujours là`);
       check(after.mounts === 1, `${label} : un seul étage a jamais été inséré dans la page (${after.mounts})`);
-      check(after.chrome === 'hidden', `${label} : l'état local de l'écran est conservé — les commandes restent rangées (${after.chrome})`);
       await capture(page, `etage-apres-rendu-${scheme}`);
 
       check(errors.length === 0, `${label} : aucune erreur de page — ${JSON.stringify(errors)}`);
