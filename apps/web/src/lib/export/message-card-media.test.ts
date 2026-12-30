@@ -2,7 +2,8 @@ import { describe, expect, test } from 'bun:test';
 
 import { layoutMessageCard, type CardMediaOp, type CardOp, type Measure, type MessageCardInput } from './message-card-layout';
 import { CARD_MEDIA_ARRANGEMENTS, CARD_MEDIA_LAYOUTS } from './message-card-arrangement';
-import { CARD_AUDIO_STYLES, formatDuration, normalizePeaks, shortName, type CardMedia } from './message-card-media';
+import { CARD_AUDIO_STYLES, formatDuration, layoutCardMedia, normalizePeaks, shortName, type CardAudioWindow, type CardMedia } from './message-card-media';
+import { templateOf } from './message-card-templates';
 import { formatMediaTime } from '@/lib/view/seek-track';
 
 const measure: Measure = (text, font) => {
@@ -124,5 +125,142 @@ describe('les médias d’une carte', () => {
     const name = shortName('un-tres-long-nom-de-fichier-enregistre-hier.m4a');
     expect(Array.from(name).length).toBeLessThanOrEqual(32);
     expect(name.endsWith('hier.m4a')).toBe(true);
+  });
+});
+
+describe('le vocal imagé (#8997) — transcription qui défile, minuteur, onde et spectre', () => {
+  const segments = [
+    { startMs: 0, endMs: 2000, text: 'Un' },
+    { startMs: 2000, endMs: 4000, text: 'Deux' },
+    { startMs: 4000, endMs: 6000, text: 'Trois' },
+    { startMs: 6000, endMs: 8000, text: 'Quatre' },
+    { startMs: 8000, endMs: 10000, text: 'Cinq' },
+  ];
+  const transcribed: CardMedia = { kind: 'audio', durationMs: 67_000, name: 'note.m4a', peaks: [6, 12, 22, 9, 15], transcript: { segments } };
+  const texts = (ops: readonly CardOp[]) => ops.filter((op): op is Extract<CardOp, { kind: 'text' }> => op.kind === 'text');
+  const transcriptTexts = (ops: readonly CardOp[]) => texts(ops).filter((op) => segments.some((segment) => segment.text === op.text));
+  const bold = (op: Extract<CardOp, { kind: 'text' }>) => op.font.startsWith('700 ');
+  const window: CardAudioWindow = { startMs: 0, durationMs: 10_000 };
+
+  test('image fixe : les trois premières phrases, aucune active', () => {
+    const ops = layoutMessageCard(input([transcribed], { audioStyle: 'onde' }), measure).ops;
+    expect(transcriptTexts(ops).map((op) => op.text)).toEqual(['Un', 'Deux', 'Trois']);
+    expect(transcriptTexts(ops).every((op) => !bold(op))).toBe(true);
+  });
+
+  test('animé : la phrase prononcée à l’instant de l’extrait est active et la fenêtre défile', () => {
+    const ops = layoutMessageCard(input([transcribed], { audioStyle: 'onde', audioInstantMs: 5000, audioWindow: window }), measure).ops;
+    const shown = transcriptTexts(ops);
+    expect(shown.map((op) => op.text)).toEqual(['Deux', 'Trois', 'Quatre']);
+    expect(bold(shown.find((op) => op.text === 'Trois') as Extract<CardOp, { kind: 'text' }>)).toBe(true);
+    expect(shown.filter((op) => op.text !== 'Trois').every((op) => !bold(op))).toBe(true);
+  });
+
+  test('animé : la fenêtre se colle à la fin de la piste, la dernière phrase reste visible', () => {
+    const ops = layoutMessageCard(input([transcribed], { audioStyle: 'onde', audioInstantMs: 9500, audioWindow: window }), measure).ops;
+    expect(transcriptTexts(ops).map((op) => op.text)).toEqual(['Trois', 'Quatre', 'Cinq']);
+  });
+
+  test('animé : un trou de silence garde la phrase précédente active', () => {
+    const gapped: CardMedia = {
+      kind: 'audio',
+      durationMs: 10_000,
+      name: 'note.m4a',
+      peaks: [1, 2],
+      transcript: {
+        segments: [
+          { startMs: 0, endMs: 2000, text: 'Un' },
+          { startMs: 4000, endMs: 6000, text: 'Deux' },
+        ],
+      },
+    };
+    const ops = layoutMessageCard(input([gapped], { audioStyle: 'onde', audioInstantMs: 3000, audioWindow: window }), measure).ops;
+    const shown = transcriptTexts(ops);
+    expect(shown.map((op) => op.text)).toEqual(['Un', 'Deux']);
+    expect(bold(shown.find((op) => op.text === 'Un') as Extract<CardOp, { kind: 'text' }>)).toBe(true);
+  });
+
+  test('sans transcription, aucun bloc ne se peint — et la bascule masquée ne peint rien non plus', () => {
+    expect(transcriptTexts(layoutMessageCard(input([voice], { audioStyle: 'onde' }), measure).ops)).toEqual([]);
+    expect(transcriptTexts(layoutMessageCard(input([transcribed], { audioStyle: 'onde', showsTranscript: false }), measure).ops)).toEqual([]);
+  });
+
+  test('le minuteur animé dit écoulé / durée de l’extrait ; l’image fixe dit la durée totale', () => {
+    const animated = layoutMessageCard(input([transcribed], { audioStyle: 'onde', audioInstantMs: 12_000, audioWindow: { startMs: 0, durationMs: 45_000 } }), measure).ops;
+    expect(texts(animated).some((op) => op.text === '0:12 / 0:45')).toBe(true);
+    expect(texts(animated).some((op) => op.text === '1:07')).toBe(false);
+    const fixed = layoutMessageCard(input([transcribed], { audioStyle: 'onde' }), measure).ops;
+    expect(texts(fixed).some((op) => op.text === '1:07')).toBe(true);
+    expect(texts(fixed).some((op) => op.text.includes(' / '))).toBe(false);
+  });
+
+  test('minuteur masqué : ni écoulé, ni durée totale', () => {
+    const ops = layoutMessageCard(input([transcribed], { audioStyle: 'onde', showsTimer: false }), measure).ops;
+    expect(texts(ops).some((op) => op.text === '1:07' || op.text.includes(' / '))).toBe(false);
+  });
+
+  test('une fenêtre inconnue ne fabrique pas de minuteur animé : la durée totale reste', () => {
+    const ops = layoutMessageCard(input([transcribed], { audioStyle: 'onde', audioInstantMs: 12_000 }), measure).ops;
+    expect(texts(ops).some((op) => op.text === '1:07')).toBe(true);
+  });
+
+  test('la transcription réserve ses trois lignes sous la représentation, et disparaît du bloc quand elle est masquée', () => {
+    const { palette } = templateOf('aurore.rond.orbite');
+    const block = (showsTranscript: boolean) =>
+      layoutCardMedia({
+        media: [transcribed],
+        painted: [],
+        arrangement: 'single',
+        audioStyle: 'onde',
+        width: 888,
+        maxHeight: 2000,
+        column: false,
+        creditAt: null,
+        showsTranscript,
+        measure,
+        palette,
+        rtl: false,
+        font: (size, weight) => `${weight} ${size}px sans`,
+      });
+    expect(block(false).height).toBe(150);
+    expect(block(true).height).toBeGreaterThan(150);
+  });
+
+  test('la police de transcription suit le choix, et le template quand il est null', () => {
+    const chosen = transcriptTexts(layoutMessageCard(input([transcribed], { audioStyle: 'onde', transcriptTypeface: 'affiche' }), measure).ops);
+    expect(chosen).toHaveLength(3);
+    expect(chosen.every((op) => op.font.includes('Anton'))).toBe(true);
+    const template = transcriptTexts(layoutMessageCard(input([transcribed], { audioStyle: 'onde', transcriptTypeface: null }), measure).ops);
+    expect(template).toHaveLength(3);
+    expect(template.every((op) => op.font.includes('Fredoka'))).toBe(true);
+  });
+
+  test('l’échelle de la transcription grandit et rapetisse sa police', () => {
+    const doubled = transcriptTexts(layoutMessageCard(input([transcribed], { audioStyle: 'onde', scales: { transcript: 2 } }), measure).ops);
+    expect(doubled).toHaveLength(3);
+    expect(doubled.every((op) => op.font.includes(' 56px '))).toBe(true);
+    const halved = transcriptTexts(layoutMessageCard(input([transcribed], { audioStyle: 'onde', scales: { transcript: 0.5 } }), measure).ops);
+    expect(halved).toHaveLength(3);
+    expect(halved.every((op) => op.font.includes(' 14px '))).toBe(true);
+  });
+
+  describe('onde et spectre restent distincts', () => {
+    test('« onde » peint une vague en miroir ; « spectre » peint vingt-quatre bandes, jamais la vague', () => {
+      const wave = layoutMessageCard(input([voice], { audioStyle: 'onde' }), measure).ops;
+      expect(wave.some((op) => op.kind === 'wave' && op.mirror)).toBe(true);
+      expect(wave.some((op) => op.kind === 'spectrum')).toBe(false);
+      const spectrum = layoutMessageCard(input([voice], { audioStyle: 'spectre' }), measure).ops;
+      const op = spectrum.find((item): item is Extract<CardOp, { kind: 'spectrum' }> => item.kind === 'spectrum');
+      expect(op?.bands).toHaveLength(24);
+      expect(op?.progress).toBeNull();
+      expect(spectrum.some((item) => item.kind === 'wave')).toBe(false);
+    });
+
+    test('le spectre animé porte la règle de progression de l’extrait', () => {
+      const ops = layoutMessageCard(input([voice], { audioStyle: 'spectre', audioInstantMs: 5000, audioWindow: { startMs: 0, durationMs: 10_000 } }), measure).ops;
+      const op = ops.find((item): item is Extract<CardOp, { kind: 'spectrum' }> => item.kind === 'spectrum');
+      expect(op?.progress).toBe(0.5);
+    });
+
   });
 });

@@ -115,3 +115,59 @@ describe('le format par défaut d’une carte d’export', () => {
     expect(INITIAL_MESSAGE_CARD_FORMAT.kindBadge).toBe('none');
   });
 });
+
+describe('le vocal imagé (#8997) — transcription, minuteur, police et échelles', () => {
+  test('par défaut : transcription et minuteur allumés, police du template, échelles identité', () => {
+    expect(INITIAL_MESSAGE_CARD_FORMAT.showsTranscript).toBe(true);
+    expect(INITIAL_MESSAGE_CARD_FORMAT.showsTimer).toBe(true);
+    expect(INITIAL_MESSAGE_CARD_FORMAT.transcriptTypeface).toBeNull();
+    expect(INITIAL_MESSAGE_CARD_FORMAT.scales).toEqual({});
+  });
+
+  test('un format enregistré AVANT #8997 se relit à l’identique : toggles allumés, police du template, échelles identité', () => {
+    const parsed = parseMessageCardFormat(JSON.stringify({ ...legacyToggles, audioStyle: 'spectre' }));
+    expect(parsed).toEqual({ ...INITIAL_MESSAGE_CARD_FORMAT, audioStyle: 'spectre' });
+    expect([parsed?.showsTranscript, parsed?.showsTimer, parsed?.transcriptTypeface, parsed?.scales]).toEqual([true, true, null, {}]);
+  });
+
+  test('les bascules éteintes se relisent éteintes, et la police de transcription choisie se relit', () => {
+    const parsed = parseMessageCardFormat(JSON.stringify({ ...INITIAL_MESSAGE_CARD_FORMAT, showsTranscript: false, showsTimer: false, transcriptTypeface: 'affiche' }));
+    expect([parsed?.showsTranscript, parsed?.showsTimer, parsed?.transcriptTypeface]).toEqual([false, false, 'affiche']);
+  });
+
+  test('une police de transcription inconnue relit le template (null), sans perdre le reste', () => {
+    const parsed = parseMessageCardFormat(JSON.stringify({ ...INITIAL_MESSAGE_CARD_FORMAT, transcriptTypeface: 'pixels', showDate: true }));
+    expect([parsed?.transcriptTypeface, parsed?.showDate]).toEqual([null, true]);
+  });
+
+  test('les échelles se relisent bornées et sans les parties à 100 % ; une clé inconnue est ignorée', () => {
+    const parsed = parseMessageCardFormat(JSON.stringify({ ...INITIAL_MESSAGE_CARD_FORMAT, scales: { header: 1.5, media: 3, quote: 1.01, background: 2, reply: 'grand' } }));
+    expect(parsed?.scales).toEqual({ header: 1.5, media: 2 });
+  });
+
+  test('une forme d’échelles abîmée relit l’identité', () => {
+    expect(parseMessageCardFormat(JSON.stringify({ ...INITIAL_MESSAGE_CARD_FORMAT, scales: 'reply' }))?.scales).toEqual({});
+    expect(parseMessageCardFormat(JSON.stringify({ ...INITIAL_MESSAGE_CARD_FORMAT, scales: null }))?.scales).toEqual({});
+  });
+
+  test('les échelles identité ne s’enregistrent pas ; les autres, sans les parties à 100 %', () => {
+    const entries = new Map<string, string>();
+    const storage = { getItem: (key: string) => entries.get(key) ?? null, setItem: (key: string, value: string) => void entries.set(key, value) };
+    writeDefaultMessageCardFormat(storage, INITIAL_MESSAGE_CARD_FORMAT);
+    const identity = JSON.parse(entries.get(MESSAGE_CARD_FORMAT_KEY) ?? '{}') as Record<string, unknown>;
+    expect('scales' in identity).toBe(false);
+    writeDefaultMessageCardFormat(storage, { ...INITIAL_MESSAGE_CARD_FORMAT, scales: { reply: 1.5, quote: 1 } });
+    const stored = JSON.parse(entries.get(MESSAGE_CARD_FORMAT_KEY) ?? '{}') as Record<string, unknown>;
+    expect(stored['scales']).toEqual({ reply: 1.5 });
+    expect(readDefaultMessageCardFormat(storage)).toEqual({ ...INITIAL_MESSAGE_CARD_FORMAT, scales: { reply: 1.5 } });
+  });
+
+  test('deux formats ne sont pas le même quand seule la transcription, le minuteur, sa police ou une échelle diffère', () => {
+    const base = INITIAL_MESSAGE_CARD_FORMAT;
+    expect(sameMessageCardFormat(base, { ...base, showsTranscript: false })).toBe(false);
+    expect(sameMessageCardFormat(base, { ...base, showsTimer: false })).toBe(false);
+    expect(sameMessageCardFormat(base, { ...base, transcriptTypeface: 'didone' })).toBe(false);
+    expect(sameMessageCardFormat(base, { ...base, scales: { media: 1.5 } })).toBe(false);
+    expect(sameMessageCardFormat(base, { ...base, scales: {} })).toBe(true);
+  });
+});

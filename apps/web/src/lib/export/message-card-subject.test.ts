@@ -294,4 +294,23 @@ describe('un vocal part dans la piste de son texte servi (#9687, famille audio d
   test('la langue d’EXPORT choisie prend la tête : l’espagnol original', () => {
     expect(audio(standalone({ content: '', originalLanguage: 'es', attachments: [voice('a-1')] }), ['fr', 'en'], 'es')).toEqual([{ url: '/voz-a-1.m4a', durationMs: 9000 }]);
   });
+
+  test('les segments horodatés de la transcription servie voyagent avec le premier audio — le karaoké les lit (#8997)', () => {
+    const timed = {
+      ...voice('a-1'),
+      transcription: {
+        text: 'Hola a todos',
+        language: 'es',
+        segments: [
+          { startMs: 0, endMs: 3000, text: 'Hola' },
+          { startMs: 3000, endMs: 9000, text: 'a todos' },
+        ],
+      } as NonNullable<Attachment['transcription']>,
+    };
+    const card = subjectIn(standalone({ content: '', originalLanguage: 'es', attachments: [timed] }), ['fr', 'en'])?.media.find((item) => item.card.kind === 'audio')?.card;
+    expect(card?.kind === 'audio' ? card.transcript?.segments : undefined).toEqual([
+      { startMs: 0, endMs: 3000, text: 'Hola' },
+      { startMs: 3000, endMs: 9000, text: 'a todos' },
+    ]);
+  });
 });

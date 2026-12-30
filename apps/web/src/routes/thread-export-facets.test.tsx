@@ -296,6 +296,65 @@ describe('Médias', () => {
     expect(host.querySelector('[data-export-media-failed]')?.textContent).toContain('2 médias n’ont pas pu se charger');
   });
 
+  const withTranscribedVoice: MessageCardSubject = {
+    ...subject,
+    media: [
+      {
+        id: 'a',
+        card: {
+          kind: 'audio',
+          durationMs: 9000,
+          name: 'note.m4a',
+          peaks: [1, 2, 3],
+          transcript: { segments: [{ startMs: 0, endMs: 9000, text: 'Hola a todos' }] },
+        },
+        url: '/a.m4a',
+        mimeType: 'audio/mp4',
+        posterUrl: null,
+      },
+    ],
+  };
+
+  test('un vocal SANS transcription n’offre que le minuteur ; avec transcription, la bascule et la police de transcription', async () => {
+    const plain = await mountSheet({ subject: withVoice });
+    await openFacet(plain.host, 'sound');
+    expect(valuesOf(plain.host, 'option')).toEqual(['showsTimer']);
+    expect(valuesOf(plain.host, 'transcript-typeface')).toEqual([]);
+
+    const { host, harness } = await mountSheet({ subject: withTranscribedVoice });
+    await openFacet(host, 'sound');
+    expect(valuesOf(host, 'option')).toEqual(['showsTranscript', 'showsTimer']);
+    expect(valuesOf(host, 'transcript-typeface')).toEqual([...CARD_TYPEFACE_IDS]);
+    await tap(host, '[data-export-transcript-typeface="affiche"]');
+    expect(harness.painted.at(-1)?.transcriptTypeface).toBe('affiche');
+  });
+
+  test('la police de transcription disparaît quand la bascule de transcription est éteinte', async () => {
+    const { host } = await mountSheet({ subject: withTranscribedVoice });
+    await openFacet(host, 'sound');
+    await tap(host, '[data-export-option="showsTranscript"]');
+    expect(valuesOf(host, 'transcript-typeface')).toEqual([]);
+  });
+
+  test('pincer la réponse sur l’aperçu l’agrandit dans le format peint ; le fond ne se pince pas', async () => {
+    const { host, harness } = await mountSheet({ subject: withTranscribedVoice });
+    const pinch = async (selector: string, from: number, to: number) => {
+      const zone = host.querySelector<HTMLElement>(selector);
+      if (zone === null) throw new Error(`zone introuvable : ${selector}`);
+      const event = (type: string, pointerId: number, clientX: number) => new PointerEvent(type, { bubbles: true, cancelable: true, pointerId, pointerType: 'touch', clientX, clientY: 100 });
+      await act(async () => zone.dispatchEvent(event('pointerdown', 1, 100)));
+      await act(async () => zone.dispatchEvent(event('pointerdown', 2, from)));
+      await act(async () => zone.dispatchEvent(event('pointermove', 2, to)));
+      await act(async () => zone.dispatchEvent(event('pointerup', 2, to)));
+      await act(async () => zone.dispatchEvent(event('pointerup', 1, 100)));
+      await mounter.settle();
+    };
+    await pinch('[data-export-part="reply"]', 200, 300);
+    expect(harness.painted.at(-1)?.scales).toEqual({ reply: 2 });
+    await pinch('[data-export-part="background"]', 200, 300);
+    expect(harness.painted.at(-1)?.scales).toEqual({ reply: 2 });
+  });
+
   test('« Imager rapide » ne part pas avec un média en échec : il attend « Réessayer »', async () => {
     const { host, harness } = await mountSheet({ subject: withVideo, quick: true, loadSources: async () => ({ sources: [null, null], failed: ['v', 'i'], dispose: () => undefined }) });
     await mounter.settle();
