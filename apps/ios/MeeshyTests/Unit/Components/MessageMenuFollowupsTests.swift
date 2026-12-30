@@ -596,6 +596,24 @@ final class MessageMenuRecetteTests: XCTestCase {
         XCTAssertTrue(ShareSheetHostActions().sendsInMeeshy)
     }
 
+    /// #21305 — « Copier le texte » de la feuille d'envoi copie ce que la bulle montre, comme « Copier » du menu.
+    @MainActor
+    func test_sendSheet_copiesTheTextTheBubbleShows() {
+        let first = Message(id: "m1", conversationId: "c1", senderId: "u2", content: "Hello", originalLanguage: "en")
+        let second = Message(id: "m2", conversationId: "c1", senderId: "u2", content: "See you", originalLanguage: "en")
+        let shown = ["m1": "Bonjour", "m2": "À bientôt"]
+        let read: (Message) -> String = { shown[$0.id] ?? $0.content }
+        XCTAssertEqual(ShareSheetView.copyableText(of: [first, second], kept: ["m1", "m2"], displayed: read), "Bonjour\nÀ bientôt")
+        XCTAssertEqual(ShareSheetView.copyableText(of: [first, second], kept: ["m2"], displayed: read), "À bientôt", "un message retiré ne se copie pas")
+        XCTAssertEqual(ShareSheetView.copyableText(of: [first], kept: ["m1"], displayed: nil), "Hello", "sans hôte, le texte d'origine")
+        XCTAssertNil(ShareSheetView.copyableText(of: [first], kept: [], displayed: read))
+    }
+
+    func test_sendSheet_isGivenTheDisplayedTextByTheConversation() throws {
+        let forward = try source("Features/Main/Views/ConversationView+Forward.swift")
+        XCTAssertTrue(forward.contains("displayedText: { MessageExitTransport.displayedText($0, in: viewModel) }"))
+    }
+
     func test_sendSurfaces_readTheVerbAndOpenTheSendSheet() throws {
         let bar = try source("Features/Main/Views/ConversationSelectionBar.swift")
         XCTAssertTrue(bar.contains("MessageActionVerb.forward.label"), "la barre de sélection dit le verbe de la table")

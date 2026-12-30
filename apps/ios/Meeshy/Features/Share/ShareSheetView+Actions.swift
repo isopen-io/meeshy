@@ -234,13 +234,20 @@ extension ShareSheetView {
         }
     }
 
+    /// Les messages gardés, dans l'ordre, tels que la bulle les montre (#21305).
+    static func copyableText(of messages: [Message], kept: Set<String>, displayed: ((Message) -> String)?) -> String? {
+        let text = messages
+            .filter { kept.contains($0.id) && !$0.content.isEmpty }
+            .map { displayed?($0) ?? $0.content }
+            .joined(separator: "\n")
+        return text.isEmpty ? nil : text
+    }
+
     /// Le texte des messages qui partent, dans l'ordre.
     var copyableText: String? {
         switch model.subject {
         case .messages(let messages, _, _):
-            let kept = Set(model.plan.kept)
-            let text = messages.filter { kept.contains($0.id) && !$0.content.isEmpty }.map(\.content).joined(separator: "\n")
-            return text.isEmpty ? nil : text
+            return Self.copyableText(of: messages, kept: Set(model.plan.kept), displayed: actions.displayedText)
         case .text(let text): return text
         case .link(let url): return url.absoluteString
         case .card(let card): return card.url?.absoluteString
