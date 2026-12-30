@@ -130,7 +130,7 @@ describe('start — la fonctionnalité s’éteint proprement', () => {
 
   test('config incomplète : désactivé sans exception, aucun appel', async () => {
     const h = harness({ config: null, current: 'granted' });
-    await expect(h.start()).resolves.toBeUndefined();
+    expect(await h.start()).toBeUndefined();
     await flush();
     expect(h.messagingCalls.isSupported).toBe(0);
     expect(h.messagingCalls.getToken).toEqual([]);
@@ -177,7 +177,7 @@ describe('start — la permission ne se demande jamais au démarrage', () => {
 
   test('getToken en échec : absorbé, aucun envoi, aucune exception', async () => {
     const h = harness({ current: 'granted', getTokenError: true });
-    await expect(h.start()).resolves.toBeUndefined();
+    expect(await h.start()).toBeUndefined();
     await flush();
     expect(h.requests).toEqual([]);
   });
@@ -186,7 +186,7 @@ describe('start — la permission ne se demande jamais au démarrage', () => {
 describe('subscribe — le geste seul demande la permission', () => {
   test('geste + granted : le jeton part, en web/fcm, sous le compte courant', async () => {
     const h = harness({ current: 'default', afterRequest: 'granted' });
-    await expect(h.subscribe()).resolves.toBe('subscribed');
+    expect(await h.subscribe()).toBe('subscribed');
     await flush();
     expect(h.permissionCalls.request).toBe(1);
     expect(h.messagingCalls.getToken).toEqual([{ vapidKey: 'vapid-key-123', serviceWorkerRegistration: REGISTRATION }]);
@@ -195,7 +195,7 @@ describe('subscribe — le geste seul demande la permission', () => {
 
   test('geste + denied : aucun jeton, aucun envoi', async () => {
     const h = harness({ current: 'default', afterRequest: 'denied' });
-    await expect(h.subscribe()).resolves.toBe('denied');
+    expect(await h.subscribe()).toBe('denied');
     await flush();
     expect(h.permissionCalls.request).toBe(1);
     expect(h.messagingCalls.getToken).toEqual([]);
@@ -204,7 +204,7 @@ describe('subscribe — le geste seul demande la permission', () => {
 
   test('config incomplète : sans exception, aucune demande ni aucun envoi', async () => {
     const h = harness({ config: null, current: 'default', afterRequest: 'granted' });
-    await expect(h.subscribe()).resolves.toBe('failed');
+    expect(await h.subscribe()).toBe('failed');
     await flush();
     expect(h.permissionCalls.request).toBe(0);
     expect(h.messagingCalls.getToken).toEqual([]);
@@ -213,7 +213,7 @@ describe('subscribe — le geste seul demande la permission', () => {
 
   test('non supporté : sans demande ni envoi', async () => {
     const h = harness({ supported: false, current: 'default', afterRequest: 'granted' });
-    await expect(h.subscribe()).resolves.toBe('failed');
+    expect(await h.subscribe()).toBe('failed');
     await flush();
     expect(h.permissionCalls.request).toBe(0);
     expect(h.messagingCalls.getToken).toEqual([]);
@@ -274,8 +274,8 @@ describe('start — la session gouverne le jeton', () => {
 
   test('un enregistrement refusé se dit « failed », et le geste suivant réessaie', async () => {
     const h = harness({ current: 'granted', refused: true });
-    await expect(h.subscribe()).resolves.toBe('failed');
-    await expect(h.subscribe()).resolves.toBe('failed');
+    expect(await h.subscribe()).toBe('failed');
+    expect(await h.subscribe()).toBe('failed');
     expect(h.requests).toHaveLength(2);
   });
 });
