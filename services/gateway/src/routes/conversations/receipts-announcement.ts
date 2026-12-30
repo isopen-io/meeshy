@@ -26,8 +26,10 @@ export type WrittenReceipt = {
   /** L'horloge de cette passerelle, prise juste avant l'écriture. */
   readonly startedAt: Date;
   /**
-   * Le front du curseur lu juste avant l'écriture, pour juger après coup si elle a bougé.
-   * Absent quand la lecture a échoué : rien ne prouve alors que rien n'a changé.
+   * L'instantané du front du curseur AVANT l'écriture (`CursorFront`) :
+   * `undefined` quand l'instantané a été pris mais est illisible, rien ne
+   * prouve alors que rien n'a changé. Absent de l'objet : aucun instantané
+   * n'a été pris, et le repli horloge d'avant tranche.
    */
   readonly cursorBefore?: CursorFront;
 };
@@ -90,18 +92,36 @@ const namedBy = ({ type, targeted }: Pick<WrittenReceipt, 'type' | 'targeted'>):
 
 /**
  * Rien de figé ne veut pas dire rien de changé : relire après « marquer non lu » avance le curseur sur des messages
- * déjà gravés lus. On compare donc le front d'avant l'écriture à celui d'après, jamais l'écriture à une horloge :
+ * déjà gravés lus. On compare donc l'instantané d'avant l'écriture à celui d'après, jamais l'écriture à une horloge :
  * deux accusés dans la même milliseconde se confondraient, et le second rediffuserait ce que le premier a dit.
- * Illisible, avant comme après, il vaut « changé » : l'accusé se diffuse comme avant.
+ * Le front ne juge que ses propres fronts (lecture : livraison et lecture, sinon livraison seule). Illisible,
+ * avant comme après, il vaut « changé » : l'accusé se diffuse comme avant. Sans instantané pris, le repli
+ * horloge d'avant tranche.
  */
 async function changedNothing(ctx: ReceiptContext, receipt: WrittenReceipt): Promise<boolean> {
   if (receipt.markedCount !== 0) return false;
-  if (!receipt.cursorBefore) return false;
+  if (!('cursorBefore' in receipt)) {
+    try {
+      const cursor = await ctx.prisma.conversationReadCursor.findUnique({
+        where: {
+          conversation_participant_cursor: { participantId: receipt.participantId, conversationId: receipt.conversationId },
+        },
+        select: { lastDeliveredAt: true, lastReadAt: true },
+      });
+      const advances = receipt.type === 'read' ? [cursor?.lastDeliveredAt, cursor?.lastReadAt] : [cursor?.lastDeliveredAt];
+      return !advances.some((at) => at && at >= receipt.startedAt);
+    } catch (error) {
+      logger.warn('Curseur illisible après un accusé : il se diffuse', { conversationId: receipt.conversationId, error });
+      return false;
+    }
+  }
+  const cursorBefore = receipt.cursorBefore;
+  if (cursorBefore === undefined) return false;
   const after = await snapshotCursorFront(ctx, receipt);
   if (!after) return false;
   return receipt.type === 'read'
-    ? sameFront(receipt.cursorBefore, after, 'delivered') && sameFront(receipt.cursorBefore, after, 'read')
-    : sameFront(receipt.cursorBefore, after, 'delivered');
+    ? sameFront(cursorBefore, after, 'delivered') && sameFront(cursorBefore, after, 'read')
+    : sameFront(cursorBefore, after, 'delivered');
 }
 
 /** Best-effort : un accroc Socket.IO ne fait jamais échouer un marquage déjà écrit en base. */

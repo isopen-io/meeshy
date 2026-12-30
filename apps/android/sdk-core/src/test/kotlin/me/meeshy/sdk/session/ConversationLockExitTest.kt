@@ -21,6 +21,7 @@ import me.meeshy.sdk.friend.FriendshipCache
 import me.meeshy.sdk.lock.ConversationUnlockSessionStore
 import me.meeshy.sdk.lock.InMemoryConversationLockStore
 import me.meeshy.sdk.lock.KernelConversations
+import me.meeshy.sdk.lock.KernelDoor
 import me.meeshy.sdk.lock.OpenAccount
 import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.auth.SavedAccount
@@ -31,7 +32,6 @@ import me.meeshy.sdk.net.EncryptedTokenStore
 import me.meeshy.sdk.net.InMemoryServerEnvironmentStore
 import me.meeshy.sdk.net.InMemoryTokenStore
 import me.meeshy.sdk.net.MeeshyConfig
-import me.meeshy.sdk.net.TokenStore
 import me.meeshy.sdk.net.api.AuthApi
 import me.meeshy.sdk.notification.NotificationRepository
 import me.meeshy.sdk.story.InMemoryStoryComposerDraftStore
@@ -43,9 +43,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
 /**
- * #20761 — « Changer de compte » garde la session du compte quitté, qui se rouvre d'un toucher : ses chats doivent alors
- * redemander leur code. De bout en bout : le vrai [AuthRepository], le vrai [DefaultSessionTeardown], les vrais coffres
- * en mémoire.
+ * #20761, #26829 — quitter un compte n'ouvre jamais ses chats protégés : « Changer de compte », la dernière déconnexion, le
+ * dernier compte retiré de l'appareil. À son retour, chaque chat redemande son code. De bout en bout : le vrai
+ * [AuthRepository], le vrai [DefaultSessionTeardown] et tout ce qu'il vide des verrous, les vrais coffres en mémoire.
  */
 @RunWith(RobolectricTestRunner::class)
 class ConversationLockExitTest {
@@ -71,23 +71,21 @@ class ConversationLockExitTest {
         db = Room.inMemoryDatabaseBuilder(ApplicationProvider.getApplicationContext(), MeeshyDatabase::class.java)
             .allowMainThreadQueries()
             .build()
-        teardown = teardownOver(tokens)
+        teardown = teardown()
         auth = AuthRepository(api, tokens, SessionRepository(api, tokens), teardown, SyncSeqTracker())
         sessions = AccountSessions(auth, accounts, InMemoryServerEnvironmentStore(), MeeshyConfig()) { 1_000L }
     }
 
-    private fun teardownOver(tokenStore: TokenStore) =
+    private fun teardown() =
         DefaultSessionTeardown(
             database = db,
             categorySnapshotStore = InMemoryCategorySnapshotStore(),
             conversationDraftStore = InMemoryConversationDraftStore(),
-            conversationLockStore = locks,
             storyComposerDraftStore = InMemoryStoryComposerDraftStore(),
             friendshipCache = FriendshipCache(),
             notificationRepository = NotificationRepository(mockk(relaxed = true)),
             blockCache = BlockCache(),
-            perAccountCaches = setOf(passes),
-            keptSessions = DeviceKeptAccountSessions(tokenStore, accounts),
+            perAccountCaches = setOf(passes, KernelConversations(locks, passes), KernelDoor()),
         )
 
     @After
@@ -131,14 +129,6 @@ class ConversationLockExitTest {
         assertThat(locks.shelter).isEqualTo(ConversationShelter(protectedIds = setOf(SIMPLE_CHAT), kernelIds = setOf(KERNEL_CHAT)))
         assertThat(passes.admits(SIMPLE_CHAT, isLocked = true)).isFalse()
         assertThat(passes.admits(KERNEL_CHAT, isLocked = true)).isFalse()
-    }
-
-    private fun assertNoCodeIsLeft() {
-        assertThat(locks.hasMasterPin()).isFalse()
-        assertThat(locks.guardsProtectedCode()).isFalse()
-        assertThat(locks.isLocked(SIMPLE_CHAT)).isFalse()
-        assertThat(locks.isLocked(KERNEL_CHAT)).isFalse()
-        assertThat(locks.shelter).isEqualTo(ConversationShelter())
     }
 
     private suspend fun reopen(id: String) {
@@ -195,7 +185,7 @@ class ConversationLockExitTest {
         tokens.detach()
 
         val unreadable = EncryptedTokenStore(InMemorySecureStore(allUnreadable = true))
-        LaunchPurgeHook(unreadable, teardownOver(unreadable)).onAppCreate()
+        LaunchPurgeHook(unreadable, teardown).onAppCreate()
         tokens.userId = "ada"
 
         assertEveryCodeIsStillAsked()
@@ -214,35 +204,56 @@ class ConversationLockExitTest {
     }
 
     @Test
-    fun `the last session signed out erases every code`() = runTest {
+    fun `the last session signed out leaves every code for the next sign-in`() = runTest {
         signIn("ada")
         protectChats()
 
         auth.logout()
+        assertThat(tokens.isAuthenticated).isFalse()
+        signIn("ada")
 
-        assertNoCodeIsLeft()
+        assertEveryCodeIsStillAsked()
     }
 
     @Test
-    fun `an account left without keeping its session erases every code`() = runTest {
+    fun `an account left without keeping its session finds every code again`() = runTest {
         signIn("ada", keepsSession = false)
         protectChats()
 
         sessions.leaveActive()
+        signIn("ada", keepsSession = false)
 
-        assertNoCodeIsLeft()
+        assertEveryCodeIsStillAsked()
     }
 
     @Test
-    fun `the last sleeping account removed from the sign-in page erases every code`() = runTest {
+    fun `the last sleeping account removed from the sign-in page leaves every code`() = runTest {
         signIn("ada")
         protectChats()
         sessions.leaveActive()
 
         accounts.remove("ada")
         auth.closeKeptSession("ada", reachesItsServer = false)
+        LaunchPurgeHook(tokens, teardown).onAppCreate()
+        signIn("ada")
 
-        assertNoCodeIsLeft()
+        assertEveryCodeIsStillAsked()
+    }
+
+    /** Le compte suivant ne lit pas un chat du premier : il n'en a pas le code, et ne lève rien sans le code PIN principal. */
+    @Test
+    fun `the next account to sign in inherits the codes, not an open door`() = runTest {
+        signIn("ada")
+        protectChats()
+
+        auth.logout()
+        signIn("bob")
+
+        assertThat(locks.isLocked(SIMPLE_CHAT)).isTrue()
+        assertThat(locks.isLocked(KERNEL_CHAT)).isTrue()
+        assertThat(locks.shelter.isInKernel(KERNEL_CHAT)).isFalse()
+        assertThat(locks.verifyMasterPin("000000")).isFalse()
+        assertThat(locks.verifyMasterPin(PIN)).isTrue()
     }
 
     @Test

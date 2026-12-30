@@ -15,13 +15,6 @@ nonisolated struct ReferralPage: Equatable, Sendable {
         let code: String
         let link: String
         let url: URL?
-
-        /// L'adresse telle qu'on la lit sur le billet, sans le schéma.
-        var displayLink: String {
-            ["https://", "http://"].reduce(link) { shown, scheme in
-                shown.hasPrefix(scheme) ? String(shown.dropFirst(scheme.count)) : shown
-            }
-        }
     }
 
     nonisolated enum FigureKind: Equatable, Sendable {
@@ -123,8 +116,9 @@ nonisolated struct ReferralPage: Equatable, Sendable {
         return [referrals] + [visits, thisMonth].compactMap { $0 }
     }
 
+    /// Sans aucune visite, l'entonnoir ne paraît pas : les chiffres au-dessus disent déjà zéro (#26889).
     static func funnel(_ stats: AffiliateStats?) -> Funnel? {
-        guard let visits = stats?.visits, let registrations = stats?.registrations else { return nil }
+        guard let visits = stats?.visits, visits > 0, let registrations = stats?.registrations else { return nil }
         return Funnel(visits: visits, registrations: registrations, active: stats?.active)
     }
 

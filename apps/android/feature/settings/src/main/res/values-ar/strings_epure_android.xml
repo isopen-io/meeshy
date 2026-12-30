@@ -31,7 +31,7 @@
     <string name="security_lock_subtitle_change_verify">أدخل رمز PIN الرئيسي الحالي</string>
     <string name="security_lock_subtitle_confirm_master">أدخل رمز PIN الرئيسي مرة أخرى للتأكيد</string>
     <string name="security_lock_subtitle_confirm_new">أكّد رمز PIN الرئيسي الجديد</string>
-    <string name="security_lock_subtitle_create_master">اختر رمز PIN رئيسيًا من 6 أرقام لتأمين أقفالك</string>
+    <string name="security_lock_subtitle_create_master">اختر رمز PIN رئيسيًا من 6 أرقام. إذا نسيته فلا يمكن استعادته.</string>
     <string name="security_lock_subtitle_new_master">اختر رمز PIN رئيسيًا جديدًا من 6 أرقام</string>
     <string name="security_lock_subtitle_remove_master">أدخل رمز PIN الرئيسي لتأكيد الحذف</string>
     <string name="security_lock_subtitle_unlock_all">أدخل رمز PIN الرئيسي لإلغاء قفل جميع المحادثات</string>

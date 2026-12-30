@@ -51,8 +51,7 @@ struct AffiliateView: View {
         .sheet(item: $sharedLink) { shared in ShareSheet(activityItems: shared.activityItems) }
         .task { await viewModel.loadPage() }
         .adaptiveOnChange(of: networkIsOffline) { _, isOffline in
-            guard isOffline == false, viewModel.codeIsUnavailable else { return }
-            Task { await viewModel.loadReferralCode() }
+            Task { await viewModel.networkChanged(isOffline: isOffline) }
         }
     }
 
@@ -64,7 +63,7 @@ struct AffiliateView: View {
     private var affiliateContent: some View {
         let page = viewModel.page
         return VStack(spacing: MeeshySpacing.xl) {
-            SettingsSentence(text: String(localized: "affiliate.orientation", defaultValue: "Ceux qui s'inscrivent par votre lien de parrainage vous sont rattachés.", bundle: .main))
+            SettingsSentence(text: String(localized: "affiliate.orientation", defaultValue: "Ceux qui s'inscrivent par ton lien de parrainage te sont rattachés.", bundle: .main))
             heroSection(page.hero)
             figuresBand(page.figures)
             funnelSection(page.funnel)

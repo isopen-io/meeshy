@@ -22,3 +22,29 @@ nonisolated enum StoryReactionRecovery: Equatable, Sendable {
         return .rollback
     }
 }
+
+/// Ce que dit le toast quand une réaction à une story est refusée (#26885) : pourquoi, en une phrase, jamais le texte
+/// de la passerelle. La limite du jour garde sa phrase et son heure de reprise.
+@MainActor
+enum StoryReactionRefusal {
+    static func message(for error: Error) -> String {
+        if let dailyLimit = DailyGestureLimitNotice.refusalText(error) { return dailyLimit }
+        switch status(of: error) {
+        case 403, 404, 410:
+            return String(localized: "story.repost.error.unavailable", defaultValue: "La story n'est plus disponible", bundle: .main)
+        case 409:
+            return String(localized: "story.react.error.limit", defaultValue: "Tu as déjà mis le maximum de réactions sur cette story", bundle: .main)
+        default:
+            return String(localized: "story.react.error.retry", defaultValue: "Réaction non envoyée. Réessaie dans un instant.", bundle: .main)
+        }
+    }
+
+    private static func status(of error: Error) -> Int? {
+        switch MeeshyError.from(error) {
+        case .server(let statusCode, _): return statusCode
+        case .rejected(let rejection): return rejection.statusCode
+        case .forbidden: return 403
+        default: return nil
+        }
+    }
+}

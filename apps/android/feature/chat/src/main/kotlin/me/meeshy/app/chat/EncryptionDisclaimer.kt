@@ -1,16 +1,16 @@
 package me.meeshy.app.chat
 
+import me.meeshy.sdk.model.EndToEndRegime
+
 /**
- * Whether the end-to-end-encryption notice should sit at the top of the message
- * list — the faithful port of iOS `ConversationView.encryptionDisclaimer`'s guard
- * (`conv.encryptionMode != nil && !hasOlderMessages && !isLoadingInitial`).
+ * Whether the end-to-end-encryption notice should sit at the top of the message list.
  *
- * The notice appears once the reader has reached the very start of history
- * ([hasOlderMessages] false) on an encrypted conversation, and never while the
- * cold-start skeleton is up ([isLoadingInitial]).
+ * The notice says that nobody outside the conversation can read it. It therefore appears
+ * only when [EndToEndRegime.isEndToEnd] holds: `server` and `hybrid` are readable by the
+ * gateway, and an unknown mode promises nothing (#26890).
  *
- * SOTA over iOS's `!= nil`: a blank mode (a serialization artifact, not a real
- * encryption posture) is treated as no mode and never surfaces the notice.
+ * It shows once the reader has reached the very start of history ([shouldShow] with
+ * `hasOlderMessages` false), and never while the cold-start skeleton is up.
  */
 object EncryptionDisclaimer {
 
@@ -18,5 +18,5 @@ object EncryptionDisclaimer {
         encryptionMode: String?,
         hasOlderMessages: Boolean,
         isLoadingInitial: Boolean,
-    ): Boolean = !encryptionMode.isNullOrBlank() && !hasOlderMessages && !isLoadingInitial
+    ): Boolean = EndToEndRegime.isEndToEnd(encryptionMode) && !hasOlderMessages && !isLoadingInitial
 }

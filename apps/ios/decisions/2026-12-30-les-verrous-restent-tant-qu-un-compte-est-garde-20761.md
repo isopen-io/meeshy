@@ -1,5 +1,7 @@
 ## 2026-12-30 : les verrous restent tant que l'appareil garde un compte (#20761)
 
+> **Remplacée sur un point par [#26829](2026-12-30-aucune-deconnexion-ne-leve-les-codes-des-chats-26829.md)** : même la dernière déconnexion garde les codes. `ConversationLockExitRule`, l'effacement au retrait du dernier compte et la décision différée d'un trousseau muet n'existent plus. Le reste tient.
+
 ### Contexte
 Un compte gardé se rouvre sans mot de passe. Or toute sortie de session effaçait les verrous, le code PIN principal, les chats rangés dans le Kernel et le code de recherche. « Changer de compte », puis toucher le compte resté connecté, montrait donc tous les chats protégés, sans aucun code. Android avait le même défaut.
 

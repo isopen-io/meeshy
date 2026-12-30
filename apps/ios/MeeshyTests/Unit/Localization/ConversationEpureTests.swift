@@ -953,6 +953,15 @@ final class ConversationEpureTests: XCTestCase {
         XCTAssertFalse(sheet.contains("votre master PIN"))
     }
 
+    /// #26829 : plus aucune déconnexion ne retire un code oublié ; l'écran qui le crée le dit.
+    func test_creatingTheMasterPin_saysAForgottenOneIsLost_inEveryLanguage() throws {
+        let words = ["ar": "نسيته", "de": "vergessen", "en": "forget", "es": "olvidas", "fr": "oublié", "it": "dimentichi", "pt-BR": "esquecer"]
+        let served = try XCTUnwrap(Self.catalog(Self.appCatalogPath)["conversation.lock.subtitle.chooseMasterPin"])
+        for (language, word) in words {
+            XCTAssertTrue(try XCTUnwrap(served[language], language).lowercased().contains(word), language)
+        }
+    }
+
     func test_servedWithoutEndToEndRefusal_neverSaysTheConversationIsUnencrypted_inEveryLanguage() throws {
         let app = try Self.catalog(Self.appCatalogPath)
         let served = try XCTUnwrap(app["conversation.send.e2ee.servedWithoutEndToEnd"])

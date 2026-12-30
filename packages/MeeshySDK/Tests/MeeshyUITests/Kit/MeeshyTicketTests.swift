@@ -114,6 +114,13 @@ struct MeeshyTicketTests {
         #expect(bare == "Site, 12, Masquée")
     }
 
+    @Test("un billet sans code ne réserve pas de ligne vide entre son titre et son chiffre")
+    func codeLine_isKeptOnlyForACode() {
+        #expect(MeeshyTicketRecipe.showsCode("ref_AISSA", size: .hero))
+        #expect(!MeeshyTicketRecipe.showsCode("", size: .hero))
+        #expect(!MeeshyTicketRecipe.showsCode("ref_AISSA", size: .mini))
+    }
+
     @Test("#20013 : sur un rail compact, le titre se resserre avant de se tronquer — ailleurs, il garde sa taille")
     func titleMinimumScale_shrinksOnlyOnTheCompactRail() {
         #expect(MeeshyTicketRecipe.resolve(size: .compact, kind: .ghost).titleMinimumScale == 0.75)

@@ -28530,7 +28530,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ceux qui s'inscrivent par votre lien de parrainage apparaissent ici."
+            "value": "Ceux qui s'inscrivent par ton lien de parrainage apparaissent ici."
           }
         },
         "it": {
@@ -86684,7 +86684,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ceux qui s'inscrivent par votre lien de parrainage vous sont rattachés."
+            "value": "Ceux qui s'inscrivent par ton lien de parrainage te sont rattachés."
           }
         },
         "en": {
@@ -140659,43 +140659,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "اختر رمز PIN رئيسيًا من 6 أرقام لتأمين أقفالك"
+            "value": "اختر رمز PIN رئيسيًا من 6 أرقام. إذا نسيته فلا يمكن استعادته."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wählen Sie eine 6-stellige Master-PIN, um Ihre Sperren zu sichern"
+            "value": "Wählen Sie eine 6-stellige Master-PIN. Eine vergessene PIN ist verloren."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose a 6-digit master PIN to secure your locks"
+            "value": "Choose a 6-digit master PIN. If you forget it, it cannot be recovered."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elige un PIN maestro de 6 dígitos para proteger tus bloqueos"
+            "value": "Elige un PIN maestro de 6 dígitos. Si lo olvidas, no se puede recuperar."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choisissez un code PIN principal à 6 chiffres pour sécuriser vos verrous"
+            "value": "Choisissez un code PIN principal à 6 chiffres. Oublié, il ne se récupère pas."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Scegli un PIN principale di 6 cifre per proteggere i tuoi blocchi"
+            "value": "Scegli un PIN principale di 6 cifre. Se lo dimentichi, non si può recuperare."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Escolha um PIN mestre de 6 dígitos para proteger seus bloqueios"
+            "value": "Escolha um PIN mestre de 6 dígitos. Se esquecer, não dá para recuperar."
           }
         }
       }
@@ -229787,6 +229787,100 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reel publicado"
+          }
+        }
+      }
+    },
+    "story.react.error.limit": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لقد وضعت الحد الأقصى من التفاعلات على هذه القصة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Du hast bei dieser Story schon die maximale Zahl an Reaktionen gesetzt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You've already added the maximum number of reactions to this story"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ya has puesto el máximo de reacciones en esta historia"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu as déjà mis le maximum de réactions sur cette story"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hai già messo il massimo di reazioni a questa storia"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Você já colocou o máximo de reações neste story"
+          }
+        }
+      }
+    },
+    "story.react.error.retry": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم يُرسل التفاعل. أعد المحاولة بعد لحظات."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reaktion nicht gesendet. Versuch es gleich noch einmal."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reaction not sent. Try again in a moment."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reacción no enviada. Inténtalo de nuevo en un momento."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réaction non envoyée. Réessaie dans un instant."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reazione non inviata. Riprova tra un momento."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reação não enviada. Tente de novo em instantes."
           }
         }
       }
@@ -400074,53 +400168,7 @@
         }
       }
     },
-    "referral.hero.a11y": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "رمزك، %1$@، %2$@"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dein Code, %1$@, %2$@"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your code, %1$@, %2$@"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tu código, %1$@, %2$@"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ton code, %1$@, %2$@"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Il tuo codice, %1$@, %2$@"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Seu código, %1$@, %2$@"
-          }
-        }
-      }
-    },
+
     "referral.figure.referrals": {
       "extractionState": "manual",
       "localizations": {

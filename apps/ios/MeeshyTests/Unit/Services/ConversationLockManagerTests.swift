@@ -112,26 +112,19 @@ final class ConversationLockManagerTests: XCTestCase {
         XCTAssertTrue(manager.hasMasterPin())
     }
 
-    // MARK: - P7-11 : logout = purge totale (invariant 9)
+    // MARK: - #26829 : aucune sortie de session ne lève un code
 
-    /// Le keychain (`me.meeshy.app.conversation-locks`) survit au logout, à la
-    /// réinstallation ET n'est pas namespacé par compte : sans wipe, le master
-    /// PIN et les verrous du compte A s'appliquent au compte B (fuite
-    /// cross-compte, miroir du bug URLCache T15b-b). Après logout, les
-    /// conversations elles-mêmes sont purgées — leurs PINs n'ont plus d'objet.
-    func test_resetForLogout_wipesMasterPin_andAllLocks() {
+    /// La dernière session que l'appareil gardait se ferme : le trousseau tient toujours le PIN maître et le code du chat.
+    func test_sessionDidExit_leavesTheMasterPin_andEveryLock() {
         manager.setMasterPin("123456")
         manager.setLock(conversationId: "conv-logout", pin: "1234")
 
-        manager.resetForLogout()
+        manager.sessionDidExit()
 
-        XCTAssertFalse(manager.hasMasterPin(),
-            "master PIN must not survive logout (cross-account leak)")
-        XCTAssertFalse(manager.isLocked("conv-logout"),
-            "per-conversation locks must not survive logout")
-        XCTAssertFalse(manager.verifyLock(conversationId: "conv-logout", pin: "1234"),
-            "the lock's keychain entry must be wiped, not just the in-memory set")
-        XCTAssertTrue(manager.lockedConversationIds.isEmpty)
+        XCTAssertTrue(manager.verifyMasterPin("123456"))
+        XCTAssertTrue(manager.isLocked("conv-logout"))
+        XCTAssertFalse(manager.admitsOpening("conv-logout"))
+        XCTAssertTrue(manager.verifyLock(conversationId: "conv-logout", pin: "1234"))
     }
 
     // MARK: - #11558 : le PIN maître se lit au premier besoin
@@ -315,19 +308,6 @@ final class ConversationLockManagerTests: XCTestCase {
         XCTAssertEqual(fixture.mirror.stringArray(forKey: NSELockedConversationMirror.legacyDefaultsKey), ["coffre"])
     }
 
-    /// La déconnexion lève tous les verrous : c'est une intention, pas une
-    /// lecture, et elle s'écrit même avant que la liste ait été lue.
-    func test_logout_beforeTheListIsRead_stillWipesTheLocks() throws {
-        let fixture = try makeLaunchFixture()
-        fixture.standard.set(["coffre"], forKey: lockedIdsKey)
-        let sut = makeLaunchedManager(fixture, protectedData: ProtectedData(available: false))
-
-        sut.resetForLogout()
-
-        XCTAssertEqual(fixture.standard.stringArray(forKey: lockedIdsKey), [])
-        XCTAssertEqual(NSELockedConversationMirror.readFile(at: fixture.mirrorFile), .ids([]))
-    }
-
     /// Une fois écrite, la liste l'est toujours, vide comprise : une clé
     /// ABSENTE ne dit plus « aucun verrou », elle dit « illisible »
     /// (`CFPreferences` sert encore le domaine vide d'avant le premier
@@ -445,6 +425,14 @@ final class ConversationLockManagerTests: XCTestCase {
         let sut = makeLaunchedManager(fixture, protectedData: ProtectedData(available: false), vault: vault)
 
         XCTAssertEqual(sut.contentLockedConversationIds, ["coffre"])
+    }
+
+    /// Les blocs que la file principale tient déjà — dont la relecture
+    /// abonnée à `fixture.center` — passent avant celui-ci.
+    private func drainMainQueue() {
+        let drained = expectation(description: "file principale vidée")
+        DispatchQueue.main.async { drained.fulfill() }
+        wait(for: [drained], timeout: 2)
     }
 
     /// Avant le premier déverrouillage, ni la liste ni le trousseau ne répondent : « je ne sais pas », jamais « aucun verrou ».
@@ -592,148 +580,26 @@ final class ConversationLockManagerTests: XCTestCase {
         XCTAssertEqual(NSELockedConversationMirror.readFile(at: fixture.mirrorFile), .ids(["coffre"]))
     }
 
-    // MARK: - #12655 : la déconnexion ne laisse aucun code qu'une reconstruction ranimerait
+    // MARK: - #26829 : une sortie avant la lecture de la liste garde les codes
 
-    /// Les blocs que la file principale tient déjà — dont la relecture
-    /// abonnée à `fixture.center` — passent avant celui-ci.
-    private func drainMainQueue() {
-        let drained = expectation(description: "file principale vidée")
-        DispatchQueue.main.async { drained.fulfill() }
-        wait(for: [drained], timeout: 2)
-    }
-
-    /// La liste est inconnue (données protégées indisponibles, aucun miroir) :
-    /// la déconnexion ne peut pas se borner à la liste en mémoire. Un code
-    /// laissé au trousseau, la réinstallation suivante reconstruirait le
-    /// verrou du compte A pour le compte B.
-    func test_aLogoutWhileTheListIsUnknown_leavesNoPinThatARebuildCouldRevive() throws {
-        let fixture = try makeLaunchFixture()
-        let vault = InMemoryConversationLockVault()
-        vault.write("code", for: "meeshy_lock_coffre")
-        vault.write("{}", for: "meeshy_lock_coffre.attempts")
-        let sut = makeLaunchedManager(fixture, protectedData: ProtectedData(available: false), vault: vault)
-
-        sut.resetForLogout()
-
-        XCTAssertNil(vault.read("meeshy_lock_coffre"))
-        XCTAssertTrue(vault.items.isEmpty, "restes : \(vault.items.keys.sorted())")
-        let reinstall = try makeLaunchFixture()
-        let next = makeLaunchedManager(reinstall, protectedData: ProtectedData(available: true), vault: vault)
-        XCTAssertFalse(next.isLocked("coffre"))
-        XCTAssertFalse(next.mayBeLocked("coffre"))
-    }
-
-    /// Le trousseau ne s'efface pas avant le premier déverrouillage : la
-    /// déconnexion rejoue l'effacement dès que les données protégées le
-    /// deviennent.
-    func test_aLogoutBeforeTheFirstUnlock_wipesTheVault_onceProtectedDataBecomesAvailable() throws {
-        let fixture = try makeLaunchFixture()
-        let vault = InMemoryConversationLockVault(items: [
-            "meeshy_master_pin": "pin-maître", "meeshy_lock_coffre": "code", "meeshy_lock_biometric_state": "enrôlement",
-        ])
-        vault.sealed = true
-        let protectedData = ProtectedData(available: false)
-        let sut = makeLaunchedManager(fixture, protectedData: protectedData, vault: vault)
-
-        sut.resetForLogout()
-        XCTAssertEqual(vault.items.count, 3, "un trousseau scellé ne s'efface pas")
-
-        vault.sealed = false
-        protectedData.available = true
-        fixture.center.post(name: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil)
-        drainMainQueue()
-
-        XCTAssertTrue(vault.items.isEmpty, "restes : \(vault.items.keys.sorted())")
-        let reinstall = try makeLaunchFixture()
-        let next = makeLaunchedManager(reinstall, protectedData: ProtectedData(available: true), vault: vault)
-        XCTAssertFalse(next.isLocked("coffre"))
-    }
-
-    /// L'effacement en attente passe AVANT toute nouvelle écriture : rejoué
-    /// après, il emporterait le code que le compte suivant vient de poser, et
-    /// sa conversation resterait sous un PIN que plus rien ne vérifie.
-    func test_aPendingLogoutWipe_neverErasesACodeWrittenAfterIt() throws {
-        let fixture = try makeLaunchFixture()
-        let vault = InMemoryConversationLockVault(items: ["meeshy_lock_coffre": "code"])
-        vault.sealed = true
-        let protectedData = ProtectedData(available: false)
-        let sut = makeLaunchedManager(fixture, protectedData: protectedData, vault: vault)
-        sut.resetForLogout()
-
-        vault.sealed = false
-        protectedData.available = true
-        sut.setMasterPin("123456")
-        XCTAssertTrue(sut.setLock(conversationId: "neuve", pin: "1234"))
-        fixture.center.post(name: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil)
-        drainMainQueue()
-
-        XCTAssertNil(vault.read("meeshy_lock_coffre"), "le code du compte sortant part")
-        XCTAssertTrue(sut.isLocked("neuve"))
-        XCTAssertEqual(sut.attemptLock(conversationId: "neuve", pin: "1234"), .granted)
-        XCTAssertTrue(sut.verifyMasterPin("123456"))
-    }
-
-    /// L'effacement rejoué échoue encore : rien ne s'écrit. Écrit, le code
-    /// tomberait au rejeu suivant, et la conversation resterait dans la liste
-    /// sans aucun code.
-    func test_aPendingLogoutWipe_thatFailsAgain_refusesEveryWrite_untilItSucceeds() throws {
-        let fixture = try makeLaunchFixture()
-        let vault = InMemoryConversationLockVault(items: ["meeshy_lock_coffre": "code", "compte-sortant": "reste"])
-        let sut = makeLaunchedManager(fixture, protectedData: ProtectedData(available: true), vault: vault)
-        vault.refusesDeleteAll = true
-        sut.resetForLogout()
-
-        XCTAssertFalse(sut.setMasterPin("123456"))
-        XCTAssertFalse(sut.masterPinConfigured)
-        XCTAssertFalse(sut.setLock(conversationId: "neuve", pin: "1234"))
-        XCTAssertFalse(sut.isLocked("neuve"))
-        XCTAssertNil(vault.read("meeshy_lock_neuve"))
-
-        vault.refusesDeleteAll = false
-        fixture.center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
-        drainMainQueue()
-
-        XCTAssertTrue(vault.items.isEmpty, "restes : \(vault.items.keys.sorted())")
-        XCTAssertTrue(sut.setMasterPin("123456"))
-        XCTAssertTrue(sut.setLock(conversationId: "neuve", pin: "1234"))
-        XCTAssertEqual(sut.attemptLock(conversationId: "neuve", pin: "1234"), .granted)
-    }
-
-    /// Avant le premier déverrouillage, un trousseau peut répondre « aucun
-    /// élément » à l'effacement sans rien effacer : faite sans données
-    /// protégées, la déconnexion rejoue l'effacement dès qu'elles le deviennent.
-    func test_aLogoutWithoutProtectedData_whoseWipeAnswersNotFound_isReplayedOnceTheyBecomeAvailable() throws {
+    /// Trousseau scellé et liste inconnue (sortie avant le premier déverrouillage) : rien ne s'efface, et la liste se
+    /// reconstruit avec le code dès que les données protégées le deviennent.
+    func test_sessionDidExit_beforeTheListIsRead_keepsTheCode_andTheRebuildFindsIt() throws {
         let fixture = try makeLaunchFixture()
         let vault = InMemoryConversationLockVault(items: ["meeshy_master_pin": "pin-maître", "meeshy_lock_coffre": "code"])
         vault.sealed = true
-        vault.answersNotFoundWhileSealed = true
         let protectedData = ProtectedData(available: false)
         let sut = makeLaunchedManager(fixture, protectedData: protectedData, vault: vault)
 
-        sut.resetForLogout()
+        sut.sessionDidExit()
         vault.sealed = false
         protectedData.available = true
         fixture.center.post(name: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil)
         drainMainQueue()
 
-        XCTAssertTrue(vault.items.isEmpty, "restes : \(vault.items.keys.sorted())")
-    }
-
-    /// Sans données protégées, même un effacement qui dit avoir réussi
-    /// n'est pas acquis : rien ne s'écrit avant qu'elles le deviennent.
-    func test_aLogoutWithoutProtectedData_refusesWrites_untilTheyBecomeAvailable() throws {
-        let fixture = try makeLaunchFixture()
-        let vault = InMemoryConversationLockVault()
-        let protectedData = ProtectedData(available: false)
-        let sut = makeLaunchedManager(fixture, protectedData: protectedData, vault: vault)
-        sut.resetForLogout()
-
-        XCTAssertFalse(sut.setLock(conversationId: "neuve", pin: "1234"))
-        XCTAssertNil(vault.read("meeshy_lock_neuve"))
-
-        protectedData.available = true
-        XCTAssertTrue(sut.setLock(conversationId: "neuve", pin: "1234"))
-        XCTAssertEqual(sut.attemptLock(conversationId: "neuve", pin: "1234"), .granted)
+        XCTAssertEqual(vault.items.count, 2)
+        XCTAssertTrue(sut.isLocked("coffre"))
+        XCTAssertTrue(sut.masterPinConfigured)
     }
 
     // MARK: - #12655 : un PIN maître qui ne s'écrit pas le dit
@@ -825,7 +691,7 @@ final class ConversationLockManagerTests: XCTestCase {
     /// ferait pas.
     func test_theKeychainVault_rewritesACodeInPlace_neverDeletingItFirst() {
         let vault = makeKeychainVault()
-        defer { vault.deleteAll() }
+        defer { vault.accounts()?.forEach(vault.delete) }
         let item = keychainItem(vault, "meeshy_lock_coffre")
         XCTAssertTrue(vault.write("ancien", for: "meeshy_lock_coffre"))
         let mark: [String: Any] = [kSecAttrLabel as String: "marque"]
@@ -849,7 +715,7 @@ final class ConversationLockManagerTests: XCTestCase {
     /// écran verrouillé.
     func test_theKeychainVault_rewritingALegacyCode_movesItToAfterFirstUnlock() {
         let vault = makeKeychainVault()
-        defer { vault.deleteAll() }
+        defer { vault.accounts()?.forEach(vault.delete) }
         let item = keychainItem(vault, "meeshy_lock_coffre")
         let legacy = item.merging([
             kSecValueData as String: Data("ancien".utf8),
@@ -871,18 +737,6 @@ final class ConversationLockManagerTests: XCTestCase {
             kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly as String
         )
         XCTAssertEqual(vault.read("meeshy_lock_coffre"), "nouveau")
-    }
-
-    func test_theKeychainVault_deleteAll_leavesNoAccount() {
-        let vault = makeKeychainVault()
-        defer { vault.deleteAll() }
-        vault.write("pin-maître", for: "meeshy_master_pin")
-        vault.write("code", for: "meeshy_lock_coffre")
-
-        XCTAssertTrue(vault.deleteAll())
-
-        XCTAssertEqual(vault.accounts(), [])
-        XCTAssertTrue(vault.deleteAll(), "un coffre déjà vide s'efface sans échec")
     }
 
     // MARK: - #12655 : les Réglages ne lisent pas une liste inconnue comme « aucun verrou »
