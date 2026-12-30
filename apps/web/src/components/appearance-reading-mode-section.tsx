@@ -8,6 +8,9 @@ import type { AppearanceReadingMode } from '@/lib/reading-mode/appearance-readin
 import { Glyph } from './glyph';
 import { PickerSection } from './appearance-picker-parts';
 
+/** Un titre grisé reste lisible : AA dans les deux schémas, gardé par `check-reading-mode.mjs` (#5788). */
+const DISABLED_TITLE_OPACITY = 0.65;
+
 type Choice = {
   readonly key: string;
   readonly title: string;
@@ -75,7 +78,7 @@ export function AppearanceReadingModeSection({ readingMode, title }: { readonly 
               {choice.checked ? <Glyph name="check" size={14} /> : null}
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block text-title font-semibold" style={{ color: 'var(--color-ios-ink)', opacity: choice.disabled ? 0.55 : 1 }}>
+              <span className="block text-title font-semibold" style={{ color: 'var(--color-ios-ink)', opacity: choice.disabled ? DISABLED_TITLE_OPACITY : 1 }}>
                 {choice.title}
               </span>
               {choice.subtitle === null ? null : (

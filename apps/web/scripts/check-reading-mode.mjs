@@ -89,7 +89,7 @@ import { checkOwnRowRail } from './lib/check-own-row-rail.mjs';
 import { pageAtFrozenInstant } from './lib/instant.mjs';
 import { checkLivingSummary } from './lib/check-summary.mjs';
 import { checkEligibleRiverRow } from './lib/check-river-menu.mjs';
-import { checkModeChoice } from './lib/check-mode-choice.mjs';
+import { checkModeChoice, checkModeChoiceInLight } from './lib/check-mode-choice.mjs';
 import { chooseReadingMode } from './lib/reading-mode-choice.mjs';
 import { checkFocalElectedControls, electTarget } from './lib/check-focal-elected.mjs';
 import { contrastOf } from './lib/contrast.mjs';
@@ -418,10 +418,11 @@ const noRowCarriesContinuousPerspective = (page) =>
   await page.screenshot({ path: join(CAPTURES, 'thread-script-dark.png') });
 
   // --- 2, 7, 3 : le choix du mode, avec le fond (#24154) — `lib/check-mode-choice.mjs`.
-  await checkModeChoice({ page, expect, CAPTURES });
+  await checkModeChoice({ page, expect, CAPTURES, AA_THRESHOLD });
 
   await context.close();
 }
+await checkModeChoiceInLight({ browser, BASE, CAPTURES, setScheme, expect, AA_THRESHOLD });
 
 /**
  * --- 10 : L'ÉLECTION DE LA SCÈNE (#5648) — Focal se distingue de Script par
