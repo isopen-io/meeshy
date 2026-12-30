@@ -187,6 +187,7 @@ function makeRequest(overrides: Record<string, any> = {}) {
     params: {},
     body: {},
     query: {},
+    headers: {},
     authContext: makeAuthContext(),
     ...overrides,
   };

@@ -1,0 +1,412 @@
+/**
+ * REMPLACER UN CONTACT VÉRIFIÉ DEMANDE UNE PREUVE (#26844), joué de bout en bout
+ * sur un MongoDB réel : les deux familles de routes, puis les portes que le
+ * contact ouvre (réinitialisation par e-mail et par SMS, code et lien de
+ * connexion).
+ *
+ * @jest-environment node
+ */
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, jest, describe } from '@jest/globals';
+import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
+import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { describeWithMongod, realPrisma, startReplicaSet, type ReplicaSet } from '../../../helpers/mongod-suite';
+
+jest.mock('../../../../utils/logger-enhanced', () => ({
+  enhancedLogger: { child: () => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() }) },
+}));
+
+const mockStore = new Map<string, string>();
+const mockCache = {
+  get: async (key: string) => mockStore.get(key) ?? null,
+  set: async (key: string, value: string) => { mockStore.set(key, value); },
+  setnx: async (key: string, value: string) => (mockStore.has(key) ? false : (mockStore.set(key, value), true)),
+  del: async (key: string) => { mockStore.delete(key); },
+};
+jest.mock('../../../../services/CacheStore', () => ({ getCacheStore: () => mockCache }));
+
+type Mail = { readonly kind: string; readonly to: string } & Record<string, unknown>;
+const mockMails: Mail[] = [];
+const mockSend = (kind: string) => async (data: Record<string, unknown>) => {
+  mockMails.push({ ...data, kind, to: String(data.to) });
+  return { success: true };
+};
+const mockMailer = {
+  sendEmailChangeVerification: mockSend('change'),
+  sendSecurityAlertEmail: mockSend('alert'),
+  sendPasswordResetEmail: mockSend('reset'),
+  sendLoginCodeEmail: mockSend('login-code'),
+  sendEmailVerification: mockSend('verification'),
+};
+jest.mock('../../../../services/EmailService', () => ({ EmailService: function EmailService() { return mockMailer; } }));
+
+const mockTexts: Array<{ readonly to: string; readonly code: string }> = [];
+const mockSms = {
+  sendVerificationCode: async (to: string, code: string) => { mockTexts.push({ to, code }); return { success: true, provider: 'test' }; },
+  sendPasswordResetCode: async (to: string, code: string) => { mockTexts.push({ to, code }); return { success: true, provider: 'test' }; },
+};
+jest.mock('../../../../services/SmsService', () => ({ smsService: mockSms }));
+
+jest.mock('../../../../services/notifications/contact-joined', () => ({ scheduleContactJoinedAnnouncement: jest.fn() }));
+jest.mock('../../../../services/auth/contact-proof-engagement', () => ({ creditContactProof: jest.fn() }));
+
+import { initiateEmailChange, initiatePhoneChange, resendEmailChangeVerification, verifyEmailChange, verifyPhoneChange } from '../../../../routes/users/contact-change';
+import { initiateContactChange, resendContactChangeVerification, verifyContactChange } from '../../../../routes/users/contact-changes';
+import { authUserCacheKey } from '../../../../middleware/auth';
+import { MagicLinkService } from '../../../../services/MagicLinkService';
+import { PasswordResetService } from '../../../../services/PasswordResetService';
+import { PhonePasswordResetService } from '../../../../services/PhonePasswordResetService';
+import { startAccountFromEmail } from '../../../../services/auth/account-from-email';
+import { verifyEmailProof } from '../../../../services/auth/email-proof.service';
+import { hashPassword, verifyPassword } from '../../../../utils/password-hash';
+
+jest.setTimeout(120_000);
+
+const HOUR = 60 * 60 * 1000;
+const PASSWORD = 'Ancien-Secret#2026';
+const NEW_PASSWORD = 'Xk9$mQ2vLp8#nR4wZ';
+const OLD_EMAIL = 'ana.ancienne@example.org';
+const NEW_EMAIL = 'ana.nouvelle@example.org';
+const OLD_PHONE = '+33612345678';
+const NEW_PHONE = '+33698765432';
+const REQUEST = { ipAddress: '203.0.113.7', userAgent: 'jest' };
+
+type Account = { readonly id: string; readonly username: string };
+
+describeWithMongod('remplacer un contact vérifié, sur un MongoDB réel', () => {
+  let mongo: ReplicaSet;
+  let prisma: PrismaClient;
+  let app: FastifyInstance;
+  let caller: { userId: string; sessionId: string } = { userId: '', sessionId: '' };
+  let passwordHash = '';
+  let rank = 0;
+  const notices: Array<Record<string, unknown>> = [];
+
+  beforeAll(async () => {
+    mongo = await startReplicaSet();
+    prisma = realPrisma(mongo.url('contact'));
+    passwordHash = await hashPassword(PASSWORD);
+    app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
+    app.decorate('prisma', prisma as never);
+    app.decorate('redis', null as never);
+    app.decorate('notificationService', { createNotification: async (notice: Record<string, unknown>) => { notices.push(notice); return null; } } as never);
+    app.decorate('authenticate', async (request: FastifyRequest) => {
+      (request as unknown as { authContext: unknown }).authContext = {
+        isAuthenticated: true, userId: caller.userId, sessionId: caller.sessionId, registeredUser: { id: caller.userId },
+      };
+    });
+    for (const register of [initiateEmailChange, verifyEmailChange, resendEmailChangeVerification, initiatePhoneChange, verifyPhoneChange, initiateContactChange, verifyContactChange, resendContactChangeVerification]) {
+      await register(app);
+    }
+    await app.ready();
+  });
+  afterAll(async () => {
+    await app?.close();
+    await prisma?.$disconnect();
+    await mongo?.stop();
+  });
+  beforeEach(() => {
+    mockStore.clear();
+    mockMails.length = 0;
+    mockTexts.length = 0;
+    notices.length = 0;
+  });
+  afterEach(async () => {
+    await prisma.passwordResetToken.deleteMany({});
+    await prisma.phonePasswordResetToken.deleteMany({});
+    await prisma.magicLinkToken.deleteMany({});
+    await prisma.securityEvent.deleteMany({});
+    await prisma.userSession.deleteMany({});
+    await prisma.user.deleteMany({});
+  });
+
+  /** Un compte et la session qui appelle, ouverte il y a `sessionHours`. */
+  const signedIn = async (sessionHours: number, fields: Record<string, unknown> = {}): Promise<Account> => {
+    rank += 1;
+    const user = await prisma.user.create({
+      data: {
+        username: `ana${rank}`, email: OLD_EMAIL, emailVerifiedAt: new Date(0), phoneNumber: OLD_PHONE, phoneVerifiedAt: new Date(0),
+        password: passwordHash, firstName: 'Ana', lastName: 'B', displayName: 'Ana B', systemLanguage: 'fr', ...fields,
+      },
+    });
+    await signIn(user.id, sessionHours);
+    return { id: user.id, username: user.username };
+  };
+  const signIn = async (userId: string, sessionHours: number): Promise<void> => {
+    rank += 1;
+    const session = await prisma.userSession.create({
+      data: { userId, sessionToken: `session-${rank}`, expiresAt: new Date(Date.now() + 30 * 24 * HOUR), createdAt: new Date(Date.now() - sessionHours * HOUR) },
+    });
+    caller = { userId, sessionId: session.id };
+  };
+
+  const post = (url: string, payload: Record<string, unknown> = {}) => app.inject({ method: 'POST', url, payload });
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 150));
+  const contacts = (id: string) => prisma.user.findUniqueOrThrow({ where: { id }, select: { email: true, phoneNumber: true, pendingEmail: true, pendingPhoneNumber: true } });
+  const secretOf = (link: unknown): string => {
+    const url = new URL(String(link));
+    return new URLSearchParams(url.hash.slice(1)).get('token') ?? url.searchParams.get('token') ?? '';
+  };
+  const changeToken = (): string => secretOf(mockMails.filter(({ kind }) => kind === 'change').at(-1)?.verificationLink);
+
+  /** Le parcours des apps installées. */
+  const replaceEmail = async (extra: Record<string, unknown> = {}) => {
+    const asked = await post('/users/me/change-email', { newEmail: NEW_EMAIL, ...extra });
+    if (asked.statusCode !== 200) return asked;
+    return post('/users/me/verify-email-change', { token: changeToken() });
+  };
+  const replacePhone = async (extra: Record<string, unknown> = {}) => {
+    const asked = await post('/users/me/change-phone', { newPhoneNumber: NEW_PHONE, ...extra });
+    if (asked.statusCode !== 200) return asked;
+    return post('/users/me/verify-phone-change', { code: mockTexts.at(-1)?.code });
+  };
+
+  /** Chaque porte rend ce qu'elle a donné au contact : un nouveau mot de passe, ou une session. */
+  const resetByEmail = async (account: Account, email: string): Promise<boolean> => {
+    const service = new PasswordResetService(prisma, mockCache as never, mockMailer as never, { lookup: async () => null } as never, '');
+    const answer = await service.requestPasswordReset({ email, ...REQUEST });
+    expect(answer.success).toBe(true);
+    const mail = mockMails.filter(({ kind }) => kind === 'reset').at(-1);
+    if (!mail) return false;
+    return completeReset(service, account, secretOf(mail.resetLink));
+  };
+  const completeReset = async (service: PasswordResetService, account: Account, token: string): Promise<boolean> => {
+    await service.completePasswordReset({ token, newPassword: NEW_PASSWORD, confirmPassword: NEW_PASSWORD, ...REQUEST });
+    const { password } = await prisma.user.findUniqueOrThrow({ where: { id: account.id }, select: { password: true } });
+    return verifyPassword(NEW_PASSWORD, password);
+  };
+  const resetBySms = async (account: Account, email: string, phoneNumber: string): Promise<boolean> => {
+    const service = new PhonePasswordResetService(prisma, mockCache as never, mockSms as never, { lookup: async () => null } as never);
+    const found = await service.lookupByPhone({ phoneNumber, countryCode: 'FR', ...REQUEST });
+    if (!found.tokenId) return false;
+    const identified = await service.verifyIdentity({ tokenId: found.tokenId, fullUsername: account.username, fullEmail: email, ...REQUEST });
+    if (!identified.codeSent) return false;
+    const proven = await service.verifyCode({ tokenId: found.tokenId, code: mockTexts.at(-1)?.code ?? '', ...REQUEST });
+    if (!proven.resetToken) return false;
+    const reset = new PasswordResetService(prisma, mockCache as never, mockMailer as never, { lookup: async () => null } as never, '');
+    return completeReset(reset, account, proven.resetToken);
+  };
+  const openByCode = async (email: string): Promise<boolean> => {
+    const outcome = await startAccountFromEmail(
+      { prisma, throttle: mockCache as never, mailer: mockMailer as never, frontendUrl: 'https://meeshy.test', register: async () => { throw new Error('aucune création attendue'); } },
+      { email, door: 'email-only' },
+    );
+    expect(outcome).toEqual({ kind: 'verification-required', accountCreated: false, email });
+    const mail = mockMails.filter(({ kind }) => kind === 'login-code').at(-1);
+    if (!mail) return false;
+    return (await verifyEmailProof(prisma, { email, code: String(mail.code) })).success;
+  };
+  const digestLink = (account: Account) => new MagicLinkService(prisma, mockCache as never).issueLoginTokenForUser(account.id);
+  /** Le temps passe : tout ce qui s'est écrit a `hours` de plus. */
+  const later = async (hours: number) => {
+    for (const { id, createdAt } of await prisma.securityEvent.findMany({ select: { id: true, createdAt: true } })) {
+      await prisma.securityEvent.update({ where: { id }, data: { createdAt: new Date(createdAt.getTime() - hours * HOUR) } });
+    }
+    mockStore.clear();
+  };
+
+  describe('la preuve demandée', () => {
+    it('sans mot de passe, un appareil connecté depuis moins de 48 h attend, et rien n’est posé', async () => {
+      const account = await signedIn(47);
+
+      for (const refused of [await replaceEmail(), await replacePhone()]) {
+        expect(refused.statusCode).toBe(403);
+        const body = refused.json();
+        expect(body).toMatchObject({ success: false, code: 'DEVICE_TOO_RECENT' });
+        expect(body.message).toContain('48 h');
+        expect(new Date(body.availableAt).getTime()).toBeGreaterThan(Date.now());
+      }
+      expect(await contacts(account.id)).toEqual({ email: OLD_EMAIL, phoneNumber: OLD_PHONE, pendingEmail: null, pendingPhoneNumber: null });
+      expect(mockMails).toEqual([]);
+      expect(mockTexts).toEqual([]);
+    });
+
+    it('avec le mot de passe, un appareil récent remplace les deux contacts', async () => {
+      const account = await signedIn(1);
+
+      expect((await replaceEmail({ currentPassword: PASSWORD })).statusCode).toBe(200);
+      expect((await replacePhone({ currentPassword: PASSWORD })).statusCode).toBe(200);
+      expect(await contacts(account.id)).toMatchObject({ email: NEW_EMAIL, phoneNumber: NEW_PHONE });
+    });
+
+    it('un mot de passe fourni et faux est refusé, même depuis un appareil ancien', async () => {
+      await signedIn(500);
+
+      for (const refused of [await replaceEmail({ currentPassword: 'faux' }), await replacePhone({ currentPassword: 'faux' })]) {
+        expect(refused.statusCode).toBe(400);
+        expect(refused.json().error).toBe('Current password is incorrect');
+      }
+    });
+
+    it('un premier contact, ou un contact jamais vérifié, se pose sans preuve depuis un appareil récent', async () => {
+      const account = await signedIn(1, { emailVerifiedAt: null, phoneNumber: null, phoneVerifiedAt: null });
+
+      expect((await replacePhone()).statusCode).toBe(200);
+      expect((await replaceEmail()).statusCode).toBe(200);
+      expect(await contacts(account.id)).toMatchObject({ email: NEW_EMAIL, phoneNumber: NEW_PHONE });
+      await settled();
+      expect(notices).toEqual([]);
+      expect(mockMails.filter(({ kind }) => kind === 'alert')).toEqual([]);
+    });
+
+    it('une demande sans preuve enregistrée se juge à la validation, dans les deux familles', async () => {
+      const { hashToken } = await import('../../../../routes/users/contact-change');
+      const pending = {
+        pendingEmail: NEW_EMAIL, pendingEmailVerificationToken: hashToken('jeton'), pendingEmailVerificationExpiry: new Date(Date.now() + HOUR),
+        pendingPhoneNumber: NEW_PHONE, pendingPhoneVerificationCode: hashToken('123456'), pendingPhoneVerificationExpiry: new Date(Date.now() + HOUR),
+      };
+      const account = await signedIn(47, pending);
+      const attempts: ReadonlyArray<readonly [string, Record<string, unknown>]> = [
+        ['/users/me/verify-email-change', { token: 'jeton' }],
+        ['/users/me/verify-phone-change', { code: '123456' }],
+        ['/users/me/contact-changes/email/verify', { code: 'jeton' }],
+        ['/users/me/contact-changes/phone/verify', { code: '123456' }],
+      ];
+      for (const [url, payload] of attempts) {
+        const refused = await post(url, payload);
+        expect([url, refused.statusCode, refused.json().code]).toEqual([url, 403, 'DEVICE_TOO_RECENT']);
+      }
+      expect(await contacts(account.id)).toMatchObject({ email: OLD_EMAIL, phoneNumber: OLD_PHONE });
+
+      await signIn(account.id, 49);
+      expect((await post('/users/me/verify-email-change', { token: 'jeton' })).statusCode).toBe(200);
+      expect((await post('/users/me/verify-phone-change', { code: '123456' })).statusCode).toBe(200);
+      expect(await contacts(account.id)).toMatchObject({ email: NEW_EMAIL, phoneNumber: NEW_PHONE });
+    });
+
+    it('la preuve donnée à la demande vaut à la validation depuis un autre appareil, renvoi compris', async () => {
+      const account = await signedIn(49);
+      expect((await post('/users/me/change-email', { newEmail: NEW_EMAIL })).statusCode).toBe(200);
+      expect((await post('/users/me/resend-email-change-verification')).statusCode).toBe(200);
+
+      await signIn(account.id, 0);
+      expect((await post('/users/me/verify-email-change', { token: changeToken() })).statusCode).toBe(200);
+
+      expect((await post('/users/me/contact-changes', { channel: 'phone', value: NEW_PHONE, currentPassword: PASSWORD })).statusCode).toBe(200);
+      expect((await post('/users/me/contact-changes/phone/resend')).statusCode).toBe(200);
+      expect((await post('/users/me/contact-changes/phone/verify', { code: mockTexts.at(-1)?.code })).statusCode).toBe(200);
+      expect(await contacts(account.id)).toMatchObject({ email: NEW_EMAIL, phoneNumber: NEW_PHONE });
+    });
+  });
+
+  describe('ce que le changement laisse derrière lui', () => {
+    const cached = (account: Account) => mockStore.get(authUserCacheKey(account.id)) ?? null;
+
+    it('l’ancien contact est prévenu, le nouveau est masqué, et l’identité mise en cache est oubliée', async () => {
+      const account = await signedIn(49);
+      mockStore.set(authUserCacheKey(account.id), 'identité');
+
+      expect((await replaceEmail()).statusCode).toBe(200);
+      await settled();
+
+      const alerts = mockMails.filter(({ kind }) => kind === 'alert');
+      expect(alerts.map(({ to, alertType, language }) => [to, alertType, language])).toEqual([[OLD_EMAIL, 'email_replaced', 'fr']]);
+      expect(JSON.stringify([alerts, notices])).not.toContain(NEW_EMAIL);
+      expect(notices).toHaveLength(1);
+      expect(notices[0]).toMatchObject({ userId: account.id, type: 'security_alert' });
+      expect(cached(account)).toBeNull();
+    });
+
+    it('un numéro remplacé prévient l’e-mail vérifié et l’app, sans SMS de plus', async () => {
+      const account = await signedIn(49);
+      mockStore.set(authUserCacheKey(account.id), 'identité');
+
+      expect((await replacePhone()).statusCode).toBe(200);
+      await settled();
+
+      const alerts = mockMails.filter(({ kind }) => kind === 'alert');
+      expect(alerts.map(({ to, alertType }) => [to, alertType])).toEqual([[OLD_EMAIL, 'phone_replaced']]);
+      expect(JSON.stringify([alerts, notices])).not.toContain(NEW_PHONE);
+      expect(notices).toHaveLength(1);
+      expect(mockTexts.map(({ to }) => to)).toEqual([NEW_PHONE]);
+      expect(cached(account)).toBeNull();
+    });
+
+    it('la famille actuelle prévient et oublie de la même façon', async () => {
+      const account = await signedIn(1);
+      mockStore.set(authUserCacheKey(account.id), 'identité');
+
+      expect((await post('/users/me/contact-changes', { channel: 'email', value: NEW_EMAIL, currentPassword: PASSWORD })).statusCode).toBe(200);
+      expect((await post('/users/me/contact-changes/email/verify', { code: changeToken() })).statusCode).toBe(200);
+      await settled();
+
+      expect(mockMails.filter(({ kind }) => kind === 'alert').map(({ to }) => to)).toEqual([OLD_EMAIL]);
+      expect(notices).toHaveLength(1);
+      expect(cached(account)).toBeNull();
+    });
+  });
+
+  describe('ce que le nouveau contact ouvre', () => {
+    it('remplacé sans mot de passe, l’e-mail ne réinitialise ni n’ouvre de session pendant 48 h', async () => {
+      const account = await signedIn(500);
+      expect((await replaceEmail()).statusCode).toBe(200);
+
+      expect(await resetByEmail(account, NEW_EMAIL)).toBe(false);
+      expect(await openByCode(NEW_EMAIL)).toBe(false);
+      expect(await digestLink(account)).toBeNull();
+
+      await later(49);
+      expect(await openByCode(NEW_EMAIL)).toBe(true);
+      expect(await digestLink(account)).toEqual(expect.any(String));
+      expect(await resetByEmail(account, NEW_EMAIL)).toBe(true);
+    });
+
+    it('remplacé sans mot de passe, le numéro ne réinitialise pas pendant 48 h', async () => {
+      const account = await signedIn(500);
+      expect((await replacePhone()).statusCode).toBe(200);
+
+      expect(await resetBySms(account, OLD_EMAIL, NEW_PHONE)).toBe(false);
+
+      await later(49);
+      expect(await resetBySms(account, OLD_EMAIL, NEW_PHONE)).toBe(true);
+    });
+
+    it('une réinitialisation par SMS commencée avant le changement n’envoie aucun code au nouveau numéro', async () => {
+      const account = await signedIn(500);
+      const service = new PhonePasswordResetService(prisma, mockCache as never, mockSms as never, { lookup: async () => null } as never);
+      const started = await service.lookupByPhone({ phoneNumber: OLD_PHONE, countryCode: 'FR', ...REQUEST });
+      expect((await replacePhone()).statusCode).toBe(200);
+      mockTexts.length = 0;
+
+      const identified = await service.verifyIdentity({ tokenId: started.tokenId ?? '', fullUsername: account.username, fullEmail: OLD_EMAIL, ...REQUEST });
+      expect(identified.codeSent).toBeUndefined();
+      await prisma.phonePasswordResetToken.updateMany({ data: { verificationStep: 'CODE_PENDING' } });
+      expect((await service.resendCode(started.tokenId ?? '', REQUEST.ipAddress)).success).toBe(false);
+      expect(mockTexts).toEqual([]);
+    });
+
+    it('l’autre contact, inchangé, sert pendant ces 48 h', async () => {
+      const account = await signedIn(500);
+      expect((await replacePhone()).statusCode).toBe(200);
+      expect(await openByCode(OLD_EMAIL)).toBe(true);
+      expect(await resetByEmail(account, OLD_EMAIL)).toBe(true);
+    });
+
+    it('remplacé avec le mot de passe, le nouveau contact sert aussitôt', async () => {
+      const account = await signedIn(1);
+      expect((await replaceEmail({ currentPassword: PASSWORD })).statusCode).toBe(200);
+      expect((await replacePhone({ currentPassword: PASSWORD })).statusCode).toBe(200);
+
+      expect(await openByCode(NEW_EMAIL)).toBe(true);
+      expect(await digestLink(account)).toEqual(expect.any(String));
+      expect(await resetBySms(account, NEW_EMAIL, NEW_PHONE)).toBe(true);
+    });
+
+    it('le mot de passe donné à un nouveau remplacement lève l’attente', async () => {
+      const account = await signedIn(500);
+      expect((await replaceEmail()).statusCode).toBe(200);
+      const third = 'ana.troisieme@example.org';
+      expect((await post('/users/me/change-email', { newEmail: third, currentPassword: PASSWORD })).statusCode).toBe(200);
+      expect((await post('/users/me/verify-email-change', { token: changeToken() })).statusCode).toBe(200);
+
+      expect(await resetByEmail(account, third)).toBe(true);
+    });
+
+    it('un compte sans mot de passe rentre aussitôt par le code envoyé à sa nouvelle adresse', async () => {
+      const account = await signedIn(500, { password: null });
+      expect((await replaceEmail()).statusCode).toBe(200);
+
+      expect(await openByCode(NEW_EMAIL)).toBe(true);
+      expect(await digestLink(account)).toEqual(expect.any(String));
+    });
+  });
+});

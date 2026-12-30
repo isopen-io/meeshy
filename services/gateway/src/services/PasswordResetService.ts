@@ -27,6 +27,7 @@ import { unsetOrNull } from '../utils/prisma-unset';
 import { validatePasswordStrength } from '../utils/password-strength';
 import { RECIPIENT_LANG_SELECT, recipientLanguage, type RecipientLanguagePrefs } from '../utils/recipient-language';
 import { emailProofFields, settleEmailAddressProof } from './auth/email-address-proof';
+import { isContactRecoveryHeld } from './auth/contact-replacement';
 import { scheduleContactJoinedAnnouncement } from './notifications/contact-joined';
 import { isAccountLocked } from './LoginAttemptService';
 import { retireDevicesAfterSessionEnd } from './e2ee/device-retirement';
@@ -193,6 +194,11 @@ export class PasswordResetService {
       // 4. User not found - return generic response
       if (!user) {
         logger.info('[PasswordResetService] ❌ User not found - returning generic response');
+        return this.genericSuccessResponse();
+      }
+
+      // 4 bis. Une adresse remplacée sans mot de passe attend 48 h (#26844)
+      if (await isContactRecoveryHeld(this.prisma, { userId: user.id, channel: 'email' })) {
         return this.genericSuccessResponse();
       }
 

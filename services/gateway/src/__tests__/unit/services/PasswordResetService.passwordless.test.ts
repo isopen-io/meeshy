@@ -131,7 +131,7 @@ const makeHarness = (account: Row) => {
       update: jest.fn(async (_args: Row) => ({}))
     },
     passwordHistory: { findMany: jest.fn(async (_args: Row) => []) },
-    securityEvent: { create: jest.fn(async (_args: { data: Row }) => ({})) },
+    securityEvent: { create: jest.fn(async (_args: { data: Row }) => ({})), findFirst: jest.fn(async () => null) },
     $transaction: jest.fn(async (work: (client: typeof tx) => Promise<unknown>) => work(tx))
   };
   const cache = {

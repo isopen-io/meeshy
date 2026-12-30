@@ -21,6 +21,7 @@ import type { RequestContext } from './GeoIPService';
 import { createSession, initSessionService, generateSessionToken, type SessionData } from './SessionService';
 import { signSessionToken } from './auth/session-jwt';
 import { proveEmailAddress } from './auth/email-address-proof';
+import { isContactRecoveryHeld } from './auth/contact-replacement';
 import { resolveAccountActivation } from './auth/account-activation';
 import { scheduleContactJoinedAnnouncement } from './notifications/contact-joined';
 import { mintPendingTwoFactorChallenge } from './auth/pending-two-factor';
@@ -96,7 +97,8 @@ export class MagicLinkService {
    * delivery channel (e.g. the notification digest email embeds the link itself).
    *
    * Returns the RAW token (to embed in a URL), or null on failure so the caller
-   * can gracefully fall back to an unauthenticated link.
+   * can gracefully fall back to an unauthenticated link. An address replaced
+   * without the password gives null too, for 48 h (#26844).
    *
    * It does NOT revoke the user's other unused tokens: an earlier digest may
    * still be waiting in the inbox. The short (24h) TTL bounds accumulation;
@@ -107,6 +109,7 @@ export class MagicLinkService {
     options?: IssueLoginTokenOptions
   ): Promise<string | null> {
     try {
+      if (await isContactRecoveryHeld(this.prisma, { userId, channel: 'email' })) return null;
 
       const rawToken = crypto.randomBytes(32).toString('base64url');
       const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
