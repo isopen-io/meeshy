@@ -134,6 +134,8 @@ export type RegisterBody = {
    * OMISE sinon, jamais `false`.
    */
   readonly claimEmail?: true;
+  /** La preuve par SMS que le numéro, rattaché à un autre compte, est à soi (#6650) — jamais avec `claimEmail`. */
+  readonly phoneTransferToken?: string;
 };
 
 /** La branche « compte créé » (`register.ts:383-388`) — l'inscription CRÉE une

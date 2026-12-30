@@ -29,6 +29,7 @@ const EXEMPTIONS: readonly Exemption[] = [
   { fichier: 'components/account-replacement-prompt.tsx', combien: 1, pourquoi: AVANT_SESSION },
   { fichier: 'components/email-taken-actions.tsx', combien: 1, pourquoi: AVANT_SESSION },
   { fichier: 'components/link-sign-in-confirmation.tsx', combien: 1, pourquoi: AVANT_SESSION },
+  { fichier: 'components/phone-transfer-dialog.tsx', combien: 1, pourquoi: AVANT_SESSION },
   { fichier: 'components/signup-inviter-hero.tsx', combien: 1, pourquoi: AVANT_SESSION },
   { fichier: 'components/visitor-invitation.tsx', combien: 1, pourquoi: AVANT_SESSION },
   { fichier: 'routes/chat-join-parts.tsx', combien: 1, pourquoi: AVANT_SESSION },

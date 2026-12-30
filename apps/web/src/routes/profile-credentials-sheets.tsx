@@ -1,11 +1,10 @@
 import { usernameMaxLength, usernameMinLength } from '@meeshy/shared/types/api-schemas/auth';
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
-
-import '@/styles/sheet-motion.css';
+import { useEffect, useRef, useState } from 'react';
 
 import { Field } from '@/components/field';
+import { FormDialog, FormDialogSubmit } from '@/components/form-dialog';
 import { PasswordInput } from '@/components/password-input';
-import { phonePrimaryButton, phoneSecondaryButton } from '@/components/phone-code-form';
+import { SmsCodeField } from '@/components/sms-code-field';
 import { compactPhone } from '@/lib/api/activation';
 import type { ApiFailure } from '@/lib/api/http';
 import { performContactVerification, performUsernameChange } from '@/lib/api/identity-actions';
@@ -23,8 +22,6 @@ import { translate } from '@/lib/i18n-catalog';
 import { loadIdentityCatalog, translateIdentity, type IdentityCatalogKey } from '@/lib/i18n-identity-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { isEmailValid } from '@/lib/signup-form';
-import { DIALOG_MOTION_STYLE, useDialogExit } from '@/lib/view/dialog-exit';
-import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 import { Link } from '@/routes/route-table';
 
 /**
@@ -37,7 +34,6 @@ import { Link } from '@/routes/route-table';
 
 const TINT = 'var(--color-ios-brand)';
 const INPUT = 'w-full bg-transparent py-3 text-input outline-none';
-const BUTTON = 'grid min-w-0 flex-auto place-items-center rounded-chip px-4 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-60';
 
 type Refusal = { readonly field: string | undefined; readonly text: string };
 
@@ -64,91 +60,14 @@ function refusalOf(language: InterfaceLanguage, failure: ApiFailure): Refusal {
   return { field: failure.field, text: translateIdentity(language, FAILURE_TEXT[identityFailureOf(failure)]) };
 }
 
-function IdentityDialog({
-  title,
-  language,
-  online,
-  refusal,
-  fields,
-  closeMark,
-  onClose,
-  onSubmit,
-  children,
-  submit,
-}: {
-  readonly title: string;
-  readonly language: InterfaceLanguage;
-  readonly online: boolean;
-  readonly refusal: Refusal | null;
-  /** Les champs montrés : un refus qui en vise un autre se dit sous le formulaire. */
-  readonly fields: readonly string[];
-  readonly closeMark: Readonly<Record<string, string>>;
-  readonly onClose: () => void;
-  readonly onSubmit: () => void;
-  readonly children: ReactNode;
-  readonly submit: ReactNode;
-}) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
-  useBackDismiss(onClose);
-  const { leave } = useDialogExit(ref, { kind: 'confirm' });
-
-  useEffect(() => {
-    const dialog = ref.current;
-    if (dialog === null) return undefined;
-    if (!dialog.open && typeof dialog.showModal === 'function') dialog.showModal();
-    return () => {
-      if (dialog.open) dialog.close();
-    };
-  }, []);
-
-  const general = !online
-    ? translateIdentity(language, 'identity.error.offline')
-    : refusal !== null && (refusal.field === undefined || !fields.includes(refusal.field))
-      ? refusal.text
-      : null;
-
+/** Un refus sans champ à viser, ou l'absence de réseau, se dit sous les champs. */
+function GeneralNotice({ language, online, refusal, fields }: { readonly language: InterfaceLanguage; readonly online: boolean; readonly refusal: Refusal | null; readonly fields: readonly string[] }) {
+  const refused = refusal !== null && (refusal.field === undefined || !fields.includes(refusal.field));
+  if (online && !refused) return null;
   return (
-    <dialog
-      ref={ref}
-      aria-labelledby={titleId}
-      onClose={onClose}
-      className="m-auto w-[min(26rem,calc(100%-2rem))] rounded-card p-0 backdrop:bg-veil"
-      style={{ ...DIALOG_MOTION_STYLE, backgroundColor: 'var(--color-ios-card)', color: 'var(--color-ios-ink)', border: 0 }}
-    >
-      <form
-        noValidate
-        className="grid gap-3 p-5"
-        onSubmit={(event: FormEvent) => {
-          event.preventDefault();
-          if (online) onSubmit();
-        }}
-      >
-        <h2 id={titleId} className="text-thread font-extrabold">
-          {title}
-        </h2>
-        {children}
-        {general === null ? null : (
-          <p role={online ? 'alert' : 'status'} className="text-caption" style={{ color: online ? 'var(--ios-error)' : 'var(--color-ios-ink-2)' }}>
-            {general}
-          </p>
-        )}
-        <div className="mt-2 flex flex-wrap gap-2.5">
-          <button type="button" {...closeMark} onClick={leave} className={`btn-press ${BUTTON} text-body font-semibold`} style={{ ...phoneSecondaryButton, minHeight: 48 }}>
-            {translate(language, 'common.cancel')}
-          </button>
-          {submit}
-        </div>
-      </form>
-    </dialog>
-  );
-}
-
-function SubmitButton({ mark, label, ready, busy }: { readonly mark: Readonly<Record<string, string>>; readonly label: string; readonly ready: boolean; readonly busy: boolean }) {
-  return (
-    <button type="submit" {...mark} disabled={!ready || busy} aria-busy={busy} className={`btn-press ${BUTTON} text-body font-bold text-ios-on-brand`} style={phonePrimaryButton}>
-      {label}
-    </button>
+    <p role={online ? 'alert' : 'status'} className="text-caption" style={{ color: online ? 'var(--ios-error)' : 'var(--color-ios-ink-2)' }}>
+      {online && refusal !== null ? refusal.text : translateIdentity(language, 'identity.error.offline')}
+    </p>
   );
 }
 
@@ -196,7 +115,7 @@ export function UsernameChangeSheet({ language, deps, online, onClose, onSaved }
   const error = refusal?.field === 'newUsername' ? refusal.text : undefined;
 
   const submit = async () => {
-    if (busy || password === '') return;
+    if (busy || !online || password === '') return;
     const newUsername = username.trim();
     if (!isUsernameServable(newUsername)) {
       setRefusal({ field: 'newUsername', text: translateIdentity(language, 'identity.error.invalid') });
@@ -217,17 +136,14 @@ export function UsernameChangeSheet({ language, deps, online, onClose, onSaved }
   };
 
   return (
-    <IdentityDialog
+    <FormDialog
       title={translateIdentity(language, 'identity.username.title')}
-      language={language}
-      online={online}
-      refusal={refusal}
-      fields={['newUsername', 'currentPassword']}
+      closeLabel={translate(language, 'common.cancel')}
       closeMark={{ 'data-username-change-close': '' }}
       onClose={onClose}
       onSubmit={() => void submit()}
       submit={
-        <SubmitButton mark={{ 'data-username-change-submit': '' }} label={translate(language, 'profile.save')} ready={online && username.trim() !== '' && password !== ''} busy={busy} />
+        <FormDialogSubmit mark={{ 'data-username-change-submit': '' }} label={translate(language, 'profile.save')} ready={online && username.trim() !== '' && password !== ''} busy={busy} />
       }
     >
       <Field
@@ -261,7 +177,8 @@ export function UsernameChangeSheet({ language, deps, online, onClose, onSaved }
         )}
       </Field>
       <CurrentPasswordField language={language} value={password} onValue={setPassword} refusal={refusal} />
-    </IdentityDialog>
+      <GeneralNotice language={language} online={online} refusal={refusal} fields={['newUsername', 'currentPassword']} />
+    </FormDialog>
   );
 }
 
@@ -329,7 +246,7 @@ export function ContactChangeSheet({ channel, language, deps, online, onClose, o
   };
 
   const submit = () => {
-    if (busy) return;
+    if (busy || !online) return;
     setRefusal(null);
     setResent(false);
     if (pending === null && password !== '') void ask();
@@ -355,18 +272,15 @@ export function ContactChangeSheet({ channel, language, deps, online, onClose, o
   };
 
   return (
-    <IdentityDialog
+    <FormDialog
       title={translateIdentity(language, isPhone ? 'identity.phone.title' : 'identity.email.title')}
-      language={language}
-      online={online}
-      refusal={refusal}
-      fields={pending === null ? ['value', 'currentPassword'] : isPhone ? ['code'] : []}
+      closeLabel={translate(language, 'common.cancel')}
       closeMark={{ 'data-contact-change-close': '' }}
       onClose={onClose}
       onSubmit={submit}
       submit={
         pending !== null && !isPhone ? null : (
-          <SubmitButton
+          <FormDialogSubmit
             mark={{ 'data-contact-change-submit': '' }}
             label={translateIdentity(language, pending !== null ? 'identity.verify' : isPhone ? 'identity.send.phone' : 'identity.send.email')}
             ready={online && (pending === null ? value.trim() !== '' && password !== '' : code.length === 6)}
@@ -420,30 +334,15 @@ export function ContactChangeSheet({ channel, language, deps, online, onClose, o
             {translateIdentity(language, isPhone ? 'identity.sent.phone' : 'identity.sent.email', { value: `⁦${pending}⁩` })}
           </p>
           {isPhone ? (
-            <Field id="identity-code" label={translateIdentity(language, 'identity.code')} tint={TINT} focused={focused} error={error}>
-              {({ id, describedBy }) => (
-                <input
-                  id={id}
-                  data-contact-change-code=""
-                  aria-describedby={describedBy}
-                  aria-invalid={error !== undefined}
-                  dir="ltr"
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="one-time-code"
-                  enterKeyHint="done"
-                  autoFocus
-                  disabled={!online}
-                  value={code}
-                  onInput={(event) => setCode(event.currentTarget.value.replace(/\D/g, '').slice(0, 6))}
-                  onFocus={() => setFocused(true)}
-                  onBlur={() => setFocused(false)}
-                  placeholder="000000"
-                  className={`${INPUT} text-center font-semibold tracking-wide`}
-                  style={{ color: 'var(--color-ios-ink)' }}
-                />
-              )}
-            </Field>
+            <SmsCodeField
+              id="identity-code"
+              label={translateIdentity(language, 'identity.code')}
+              value={code}
+              onValue={setCode}
+              error={error}
+              disabled={!online}
+              marker={{ 'data-contact-change-code': '' }}
+            />
           ) : null}
           <div className="flex flex-wrap justify-between gap-x-4">
             <button type="button" onClick={restart} disabled={busy} className="btn-press min-h-11 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-60" style={{ color: TINT }}>
@@ -466,7 +365,8 @@ export function ContactChangeSheet({ channel, language, deps, online, onClose, o
           </p>
         </>
       )}
-    </IdentityDialog>
+      <GeneralNotice language={language} online={online} refusal={refusal} fields={pending === null ? ['value', 'currentPassword'] : isPhone ? ['code'] : []} />
+    </FormDialog>
   );
 }
 
