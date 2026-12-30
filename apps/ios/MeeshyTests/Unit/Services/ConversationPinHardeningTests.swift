@@ -313,42 +313,36 @@ final class ConversationPinHardeningTests: XCTestCase {
         XCTAssertFalse(sut.biometricUnlockEnabled)
     }
 
-    func test_resetForLogout_wipesCodesCountersAndBiometrics() {
-        let (sut, vault, _) = makeSUT()
-        sut.setMasterPin("123456")
-        sut.setLock(conversationId: conversationId, pin: "1234")
-        _ = sut.enableBiometricUnlock(authorizedBy: "123456")
-        _ = sut.attemptLock(conversationId: conversationId, pin: "0000")
+    // MARK: - #20761, #26829 : aucune sortie de session ne lève rien
 
-        sut.resetForLogout()
+    /// « Changer de compte » (Alice se rouvre sans mot de passe), puis la dernière déconnexion, où l'appareil ne garde plus
+    /// aucun compte : les verrous, le PIN maître, la biométrie, les chats rangés dans le Kernel et le code de recherche
+    /// attendent la session suivante.
+    func test_sessionDidExit_keepsEveryProtection_evenOnceNoAccountIsKept() {
+        for keptAccounts in [Set(["alice"]), []] {
+            let (sut, vault, _) = makeSUT(keptAccounts: keptAccounts)
+            sut.setMasterPin("123456")
+            sut.setLock(conversationId: conversationId, pin: "4321")
+            sut.moveToKernel(conversationId)
+            XCTAssertTrue(sut.setProtectedCode("les framboises"))
+            _ = sut.enableBiometricUnlock(authorizedBy: "123456")
+            let before = vault.items
 
-        XCTAssertTrue(vault.items.isEmpty, "restes : \(vault.items.keys.sorted())")
-        XCTAssertFalse(sut.biometricUnlockEnabled)
-        XCTAssertFalse(sut.masterPinConfigured)
-    }
+            sut.sessionDidExit()
 
-    // MARK: - #20761 : quitter un compte gardé ne lève rien
-
-    /// « Changer de compte », puis toucher le compte resté connecté : il se rouvre sans mot de passe. Ses verrous, son PIN
-    /// maître, ses chats rangés dans le Kernel et son code de recherche l'attendent.
-    func test_sessionDidExit_whileAnAccountIsKept_keepsEveryProtection() {
-        let (sut, _, _) = makeSUT(keptAccounts: ["alice"])
-        sut.setMasterPin("123456")
-        sut.setLock(conversationId: conversationId, pin: "4321")
-        sut.moveToKernel(conversationId)
-        XCTAssertTrue(sut.setProtectedCode("les framboises"))
-
-        sut.sessionDidExit()
-
-        XCTAssertTrue(sut.isLocked(conversationId))
-        XCTAssertTrue(sut.isInKernel(conversationId))
-        XCTAssertTrue(sut.masterPinConfigured)
-        XCTAssertTrue(sut.isProtectedCode("les framboises"))
+            XCTAssertEqual(vault.items, before)
+            XCTAssertTrue(sut.isLocked(conversationId))
+            XCTAssertTrue(sut.isInKernel(conversationId))
+            XCTAssertTrue(sut.masterPinConfigured)
+            XCTAssertTrue(sut.biometricUnlockEnabled)
+            XCTAssertTrue(sut.isProtectedCode("les framboises"))
+            XCTAssertTrue(sut.verifyLock(conversationId: conversationId, pin: "4321"))
+        }
     }
 
     /// Une ouverture accordée avant la sortie ne sert pas à la session suivante.
-    func test_sessionDidExit_whileAnAccountIsKept_dropsAGrantedOpening() {
-        let (sut, _, _) = makeSUT(keptAccounts: ["alice"])
+    func test_sessionDidExit_dropsAGrantedOpening() {
+        let (sut, _, _) = makeSUT()
         sut.setLock(conversationId: conversationId, pin: "4321")
         XCTAssertEqual(sut.attemptLock(conversationId: conversationId, pin: "4321"), .granted)
 
@@ -357,88 +351,17 @@ final class ConversationPinHardeningTests: XCTestCase {
         XCTAssertFalse(sut.admitsOpening(conversationId))
     }
 
-    /// Plus aucune session gardée sur l'appareil : rien ne reste au coffre.
-    func test_sessionDidExit_onceNoAccountIsKept_wipesTheVault() {
-        let (sut, vault, _) = makeSUT()
-        sut.setMasterPin("123456")
+    /// L'attente après des échecs ne se remet pas à zéro en se déconnectant.
+    func test_sessionDidExit_keepsTheWaitAfterFailures() {
+        let (sut, _, _) = makeSUT()
         sut.setLock(conversationId: conversationId, pin: "4321")
+        for _ in 0..<5 { _ = sut.attemptLock(conversationId: conversationId, pin: "0000") }
 
         sut.sessionDidExit()
 
-        XCTAssertFalse(sut.isLocked(conversationId))
-        XCTAssertFalse(sut.masterPinConfigured)
-        XCTAssertTrue(vault.items.isEmpty, "restes : \(vault.items.keys.sorted())")
-    }
-
-    /// Un trousseau muet, ou qui répond « rien » scellé, ne dit pas « aucun compte gardé » : rien ne s'efface, et la
-    /// question se repose quand il répond.
-    func test_sessionDidExit_whileTheVaultIsMute_decidesOnceItAnswers() async throws {
-        let cases = [(Set(["alice"]), true, false), (Set<String>(), false, false), (Set(["alice"]), true, true)]
-        for (kept, staysLocked, answersNothing) in cases {
-            let vault = InMemoryConversationLockVault(), center = NotificationCenter()
-            vault.answersNotFoundWhileSealed = answersNothing
-            let sut = ConversationLockManager(
-                vault: vault, defaults: UserDefaults(suiteName: "pin-hardening-\(UUID().uuidString)")!,
-                biometrics: StubBiometricUnlocker(), iterations: 1_000,
-                isProtectedDataAvailable: { !(vault.sealed && answersNothing) }, hasKernel: { true },
-                notificationCenter: center, keptAccountIds: { vault.sealed ? [] : kept }
-            )
-            sut.setLock(conversationId: conversationId, pin: "4321")
-
-            vault.sealed = true
-            sut.sessionDidExit()
-            XCTAssertTrue(sut.isLocked(conversationId))
-
-            vault.sealed = false
-            center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
-            for _ in 0..<20 where sut.isLocked(conversationId) != staysLocked { try await Task.sleep(for: .milliseconds(20)) }
-            try await Task.sleep(for: .milliseconds(50))
-            XCTAssertEqual(sut.isLocked(conversationId), staysLocked)
+        guard case .throttled = sut.attemptLock(conversationId: conversationId, pin: "4321") else {
+            return XCTFail("le compte d'échecs est reparti de zéro")
         }
-    }
-
-    /// Un second compte ajouté puis déconnecté n'emporte rien : le premier se rouvre toujours sans mot de passe.
-    /// L'app tuée avant la réponse du trousseau repose la question au lancement suivant, comptes gardés relus ; sans sortie
-    /// en attente, un lancement n'efface rien.
-    func test_anExitLeftUndecided_isSettledByTheNextLaunch() throws {
-        let cases: [(exits: Bool, kept: Set<String>, staysLocked: Bool)] = [(true, [], false), (true, ["alice"], true), (false, [], true)]
-        for (exits, kept, staysLocked) in cases {
-            let vault = InMemoryConversationLockVault()
-            let defaults = try XCTUnwrap(UserDefaults(suiteName: "pin-hardening-\(UUID().uuidString)"))
-            let launch = { (available: Bool, kept: Set<String>) in
-                ConversationLockManager(
-                    vault: vault, defaults: defaults, biometrics: StubBiometricUnlocker(), iterations: 1_000,
-                    isProtectedDataAvailable: { available }, hasKernel: { true },
-                    notificationCenter: NotificationCenter(), keptAccountIds: { kept }
-                )
-            }
-            launch(true, []).setLock(conversationId: conversationId, pin: "4321")
-            if exits { launch(false, []).sessionDidExit() }
-            XCTAssertFalse(vault.items.isEmpty)
-
-            let next = launch(true, kept)
-            next.settleExitOwedByAnEarlierLaunch()
-
-            XCTAssertEqual(next.isLocked(conversationId), staysLocked)
-            XCTAssertEqual(vault.items.isEmpty, !staysLocked)
-        }
-    }
-
-    /// Garde de SOURCE : la question se repose comptes gardés relus, et avant que l'écran de connexion se montre.
-    func test_theLaunchSettlesAnOwedExit_betweenTheSessionRestoreAndTheSignInScreen() throws {
-        let launch = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/MeeshyApp+LaunchSequence.swift"))
-        let restore = try XCTUnwrap(launch.range(of: "AuthManager.shared.checkExistingSession()"))
-        let settles = try XCTUnwrap(launch.range(of: "settleExitOwedByAnEarlierLaunch()"))
-        let shows = try XCTUnwrap(launch.range(of: "hasCheckedSession = true"))
-
-        XCTAssertLessThan(restore.lowerBound, settles.lowerBound)
-        XCTAssertLessThan(settles.lowerBound, shows.lowerBound)
-    }
-
-    func test_exitRule_wipesOnlyOnceNoAccountIsKept() {
-        XCTAssertTrue(ConversationLockExitRule.wipesLocks(keptAccountIds: []))
-        XCTAssertFalse(ConversationLockExitRule.wipesLocks(keptAccountIds: ["alice"]))
-        XCTAssertFalse(ConversationLockExitRule.wipesLocks(keptAccountIds: ["alice", "carol"]))
     }
 }
 
@@ -458,19 +381,13 @@ final class InMemoryConversationLockVault: ConversationLockVault {
     /// `true` : les écritures échouent (trousseau plein, erreur du système) ;
     /// ce qui est déjà écrit reste.
     var refusesWrites = false
-    /// `true` : l'effacement en bloc échoue (erreur du système) alors que
-    /// les écritures passent.
-    var refusesDeleteAll = false
-    /// `true` : scellé, le trousseau répond « aucun élément » au lieu de se
-    /// taire ou de refuser l'effacement en bloc — sans rien effacer.
-    var answersNotFoundWhileSealed = false
 
     init(items: [String: String] = [:]) {
         self.items = items
     }
 
     func accounts() -> [String]? {
-        guard !sealed else { return answersNotFoundWhileSealed ? [] : nil }
+        guard !sealed else { return nil }
         return enumerable ? Array(items.keys) : nil
     }
 
@@ -488,14 +405,6 @@ final class InMemoryConversationLockVault: ConversationLockVault {
     func delete(_ key: String) {
         guard !sealed else { return }
         items[key] = nil
-    }
-
-    @discardableResult
-    func deleteAll() -> Bool {
-        guard !sealed else { return answersNotFoundWhileSealed }
-        guard !refusesDeleteAll else { return false }
-        items.removeAll()
-        return true
     }
 }
 

@@ -1,5 +1,7 @@
 # Les codes des chats suivent l'appareil, pas le compte ouvert (2026-12-30, #20761)
 
+> **Remplacée sur un point par [#26829](2026-12-30-aucune-deconnexion-ne-leve-les-codes-des-chats-26829.md)** : même la dernière déconnexion garde les codes. `ConversationLockExitRule` et `SessionTeardown.keptSessionClosed` n'existent plus. Ce qui compte comme un compte gardé, et ce qui se referme à chaque sortie, tiennent toujours.
+
 **Le défaut.** « Changer de compte » vidait tout ce que l'appareil range, codes des chats compris, alors que la session du compte quitté restait gardée. Un toucher sur ce compte le rouvrait sans mot de passe, et ses chats protégés s'ouvraient sans code.
 
 **Décision.** La loi d'iOS, en une fonction : `ConversationLockExitRule.wipesLocks(keptAccountIds)`, vraie pour une liste vide. Les codes des chats, le code PIN principal, la liste du Kernel et le code de recherche ne partent que lorsque l'appareil ne garde plus la session d'aucun compte. Tout le reste part à chaque sortie, comme avant.

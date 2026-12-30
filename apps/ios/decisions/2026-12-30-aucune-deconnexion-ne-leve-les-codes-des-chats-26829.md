@@ -1,0 +1,21 @@
+## 2026-12-30 : aucune déconnexion ne lève les codes des chats (#26829)
+
+### Contexte
+Depuis #20761, les verrous restaient tant que l'appareil gardait la session d'un compte. La DERNIÈRE déconnexion les effaçait encore : quelqu'un qui tient le téléphone déverrouillé se déconnectait, se reconnectait par un code reçu par e-mail, et lisait les chats protégés sans leur code. Le porteur a tranché le 2026-12-30 : les codes survivent à la dernière déconnexion.
+
+### Décision
+- **Seul un code lève un code.** `sessionDidExit()` referme ce qu'un code avait ouvert (laissez-passer, fenêtre détachée, liste « Chats protégés ») et ne touche ni aux codes des chats, ni au code PIN principal, ni à la biométrie, ni au Kernel, ni au code de recherche, ni aux échecs comptés.
+- Aucune sortie n'y échappe : « Déconnexion », session refusée par le serveur, compte retiré de l'écran de connexion, compte supprimé. Une suppression s'annule pendant son délai de grâce : l'effacer sur ce signal rouvrirait les chats.
+- `ConversationLockExitRule`, `resetForLogout`, la décision différée d'un trousseau muet et `ConversationLockVault.deleteAll` disparaissent : plus rien n'efface le coffre en bloc.
+- La même loi vaut sur Android.
+
+### Alternatives rejetées
+- **Demander le code PIN principal avant une déconnexion qui lèverait des codes** : une personne qui l'a oublié ne pourrait plus se déconnecter.
+- **Ranger côté serveur la liste des chats protégés, sans les codes** : plus sûr, plus gros ; à voir avec #20764.
+
+### Conséquences
+- **Un code PIN principal oublié bloque pour de bon les chats qu'il garde sur cet iPhone** : ni la déconnexion ni la réinstallation ne le retirent (le trousseau y survit). Le porteur l'a accepté en tranchant.
+- Un autre compte ouvert ensuite sur le même iPhone trouve le code PIN principal du premier, et ne peut pas poser le sien. Avant, une déconnexion complète l'en débarrassait. Ranger les verrous par compte (#20764) en devient plus utile.
+
+### Témoins
+`ConversationPinHardeningTests`, `ConversationLockManagerTests`, `ConversationKernelLocksTests`, `ProtectedChatsCodeTests`, `ConversationPreviewLockTests`, `AuthAccountSwitchingTests.test_noSignOut_wipesTheCodes_notEvenTheLastOne`.

@@ -114,9 +114,9 @@ final class ProtectedChatsCodeTests: XCTestCase {
         XCTAssertFalse(makeSUT(vault: vault).asksProtectedCode)
     }
 
-    /// Le code PIN principal est la seule issue d'un code oublié : il ne part pas en le laissant derrière lui. La
-    /// déconnexion n'en laisse rien au compte suivant.
-    func test_theCode_leavesWithTheMasterPin_andWithTheSession() {
+    /// Le code PIN principal est la seule issue d'un code oublié : il ne part pas en le laissant derrière lui. Aucune
+    /// déconnexion ne le retire (#26829).
+    func test_theCode_leavesWithTheMasterPin_neverWithTheSession() {
         let vault = InMemoryConversationLockVault()
         let sut = makeSUT(vault: vault)
         sut.setMasterPin("123456")
@@ -125,10 +125,10 @@ final class ProtectedChatsCodeTests: XCTestCase {
         XCTAssertFalse(sut.asksProtectedCode)
 
         sut.setProtectedCode("soleil")
-        sut.resetForLogout()
+        sut.sessionDidExit()
 
-        XCTAssertFalse(sut.asksProtectedCode)
-        XCTAssertTrue(vault.items.isEmpty)
+        XCTAssertTrue(sut.isProtectedCode("soleil"))
+        XCTAssertTrue(makeSUT(vault: vault).isProtectedCode("soleil"))
     }
 
     /// La liste laissée ouverte ne suffit pas : un code posé ne se change ni ne s'éteint sans le code PIN principal. Le poser

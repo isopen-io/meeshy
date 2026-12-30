@@ -24,7 +24,7 @@ extension Notification.Name {
     /// notification) se republie sans attendre la prochaine mise à jour de la
     /// liste.
     static let conversationContentLocksDidChange = Notification.Name("meeshy.conversationContentLocksDidChange")
-    /// La session vient de se fermer ou d'être quittée : ce qu'un code avait ouvert se referme, verrous gardés ou non.
+    /// La session vient de se fermer ou d'être quittée : ce qu'un code avait ouvert se referme, les verrous restent.
     static let conversationLockSessionDidExit = Notification.Name("meeshy.conversationLockSessionDidExit")
 }
 
@@ -75,16 +75,7 @@ nonisolated struct ConversationContentLocks: Equatable, Sendable {
     }
 }
 
-// MARK: - La sortie de session (#20761)
-
-/// **Une sortie de session lève-t-elle les verrous ?** Le coffre est propre à l'appareil, pas au compte, et un compte
-/// gardé se rouvre sans mot de passe : les effacer à chaque sortie les levait en deux touchers, sans aucun secret. Ils ne
-/// partent que lorsque l'appareil ne garde plus la session d'AUCUN compte. Les ranger par compte est #20764.
-nonisolated enum ConversationLockExitRule {
-    static func wipesLocks(keptAccountIds: Set<String>) -> Bool {
-        keptAccountIds.isEmpty
-    }
-}
+// MARK: - Qui range un chat dans son Kernel
 
 /// **À qui est un chat rangé dans le Kernel ?** Un Kernel est celui d'un compte, et la liste survit au changement de
 /// compte. Deux comptes du téléphone peuvent ranger la même conversation : chacun n'en retire que son rangement. Aucun
@@ -183,29 +174,18 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
     /// La liste en mémoire vient-elle d'une LECTURE (liste persistée ou
     /// miroir) ? Tant que non, toute conversation peut être sous PIN.
     private var knowsLockedIds = false
-    /// L'effacement du coffre que la déconnexion a demandé n'est pas acquis
-    /// (trousseau avant le premier déverrouillage, erreur du système) : il se
-    /// rejoue dès que les données protégées le deviennent, et avant toute
-    /// lecture ou écriture, qu'il bloque tant qu'il échoue.
-    private var pendingVaultWipe = false
     /// Où s'annonce `.conversationContentLocksDidChange`.
     private let notificationCenter: NotificationCenter
     /// Les comptes que l'appareil peut rouvrir sans mot de passe.
     private let keptAccountIds: @MainActor () -> Set<String>
     /// Le compte ouvert, connu avant que son profil soit lu.
     private let account: @MainActor () -> String?
-    /// Une sortie de session survenue trousseau muet : « aucun compte gardé » n'y voudrait rien dire. Écrite, elle survit à
-    /// la mort de l'app.
-    private var owesExitDecision = false {
-        didSet { owesExitDecision ? defaults.set(true, forKey: owedExitKey) : defaults.removeObject(forKey: owedExitKey) }
-    }
 
     private let masterPinKey = "meeshy_master_pin"
     private let lockKeyPrefix = "meeshy_lock_"
     private let throttleSuffix = ".attempts"
     private let biometricStateKey = "meeshy_lock_biometric_state"
     private let lockedIdsDefaultsKey = "meeshy.lockedConversationIds"
-    private let owedExitKey = "meeshy.locks.owesExitDecision"
     private let kernelIdsKey = "meeshy_kernel_conversations"
     private let protectedCodeKey = "meeshy_protected_chats_code"
     /// Premier niveau vide : pas encore lu.
@@ -251,7 +231,6 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
         loadLockedIds()
         wireProtectedDataReload(notificationCenter)
         wireAuthLogoutHook()
-        wireForgottenAccountHook()
         wireOpenedAccountHook()
     }
 
@@ -264,7 +243,7 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
     /// la liste, et la valeur ne sert qu'au geste de verrouillage et aux Réglages.
     var masterPinConfigured: Bool {
         if let knownMasterPin { return knownMasterPin }
-        let configured = read(masterPinKey) != nil
+        let configured = vault.read(masterPinKey) != nil
         knownMasterPin = configured
         return configured
     }
@@ -272,7 +251,7 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
     /// La biométrie est-elle activée ? Même lecture paresseuse que le PIN maître.
     var biometricUnlockEnabled: Bool {
         if let knownBiometricUnlock { return knownBiometricUnlock }
-        let enabled = read(biometricStateKey) != nil
+        let enabled = vault.read(biometricStateKey) != nil
         knownBiometricUnlock = enabled
         return enabled
     }
@@ -302,27 +281,13 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
     }
 
     private func protectedDataMayBeAvailable() {
-        settlePendingVaultWipe()
-        if owesExitDecision { settleSessionExit() }
         guard !hasLoadedLockedIds else { return }
         loadLockedIds()
     }
 
-    /// `true` quand aucun effacement n'attend plus. Il n'est acquis que
-    /// réussi données protégées disponibles : avant le premier
-    /// déverrouillage, un trousseau peut répondre « aucun élément » sans rien
-    /// effacer.
-    @discardableResult
-    private func settlePendingVaultWipe() -> Bool {
-        guard pendingVaultWipe else { return true }
-        let wiped = vault.deleteAll()
-        pendingVaultWipe = !(wiped && isProtectedDataAvailable())
-        return !pendingVaultWipe
-    }
-
     /// P7-11 — pattern calqué sur `FeedbackToastManager.wireAuthLogoutHook` :
     /// à la sortie de session (`isAuthenticated` → false, valeur initiale
-    /// ignorée), `sessionDidExit` décide si les verrous partent.
+    /// ignorée), `sessionDidExit` referme ce qu'un code avait ouvert.
     private func wireAuthLogoutHook() {
         AuthManager.shared.$isAuthenticated
             .removeDuplicates()
@@ -330,21 +295,6 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
             .filter { !$0 }
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.sessionDidExit() }
-            .store(in: &cancellables)
-    }
-
-    /// Le dernier compte gardé retiré depuis l'écran de connexion : aucune session ne se ferme alors, et le compte
-    /// suivant hériterait d'un PIN maître qu'il ne connaît pas.
-    private func wireForgottenAccountHook() {
-        AuthManager.shared.$savedAccounts
-            .map { Set($0.map(\.id)) }
-            .scan((before: Set<String>(), after: Set<String>())) { (before: $0.after, after: $1) }
-            .filter { !$0.before.isSubset(of: $0.after) }
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in
-                guard !AuthManager.shared.isAuthenticated else { return }
-                self?.sessionDidExit()
-            }
             .store(in: &cancellables)
     }
 
@@ -357,34 +307,19 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
             .store(in: &cancellables)
     }
 
-    /// Une session vient de se fermer ou d'être quittée. Gardés (`ConversationLockExitRule`), les verrous ne laissent
-    /// aucune ouverture déjà accordée à la session suivante.
+    /// Une session vient de se fermer ou d'être quittée : la suivante ne trouve aucune ouverture déjà accordée. **Les
+    /// verrous, eux, ne partent avec aucune session**, pas même la dernière que l'appareil garde (#26829) : se reconnecter
+    /// par un code reçu par e-mail, téléphone en main, ne doit pas rendre les chats protégés sans leur code. Seul un code
+    /// les lève. Les ranger par compte est #20764.
     func sessionDidExit() {
         openingPasses.removeAll()
         notificationCenter.post(name: .conversationLockSessionDidExit, object: nil)
-        settleSessionExit()
-    }
-
-    /// L'app tuée avant que le trousseau réponde a laissé la question sans réponse : le compte suivant hériterait d'un PIN
-    /// maître inconnu. Ne se repose qu'une fois les comptes gardés relus, sinon « aucun » ne voudrait rien dire.
-    func settleExitOwedByAnEarlierLaunch() {
-        guard defaults.bool(forKey: owedExitKey) else { return }
-        settleSessionExit()
-    }
-
-    /// Trousseau muet, les comptes gardés ne se lisent pas plus que les verrous : la question attend qu'il réponde. Scellé,
-    /// il peut aussi répondre « rien » au lieu de se taire.
-    private func settleSessionExit() {
-        let wipes = ConversationLockExitRule.wipesLocks(keptAccountIds: keptAccountIds())
-        owesExitDecision = wipes && (lockedIdsInVault() == nil || !isProtectedDataAvailable())
-        guard wipes, !owesExitDecision else { return }
-        resetForLogout()
     }
 
     // MARK: - Master PIN (6 digits)
 
     func hasMasterPin() -> Bool {
-        read(masterPinKey) != nil
+        vault.read(masterPinKey) != nil
     }
 
     /// `false` : rien n'est écrit — aucun PIN maître à la création, l'ancien
@@ -419,34 +354,14 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
         return true
     }
 
-    /// Supprime le master PIN sans condition : la déconnexion, et
-    /// `removeMasterPin` une fois qu'aucun verrou n'en dépend. La biométrie,
-    /// autorisée par lui, part avec lui, et le code de recherche, que lui seul
-    /// sait retirer une fois oublié.
+    /// Supprime le master PIN sans condition, une fois qu'aucun verrou n'en
+    /// dépend (`removeMasterPin`). La biométrie, autorisée par lui, part avec
+    /// lui, et le code de recherche, que lui seul sait retirer une fois oublié.
     func forceRemoveMasterPin() {
         erase(masterPinKey)
         noteMasterPin(false)
         removeProtectedCode()
         disableBiometricUnlock()
-    }
-
-    /// P7-11 — l'appareil ne garde plus aucune session : purge totale
-    /// (invariant 9). Le keychain (`me.meeshy.app.conversation-locks`) survit
-    /// à la déconnexion ET à la réinstallation, et n'est pas namespacé par
-    /// compte : sans wipe, le master PIN et les verrous du compte A
-    /// s'appliquent au compte B. Un compte seulement QUITTÉ garde ses
-    /// conversations sur l'appareil, donc ses verrous
-    /// (`ConversationLockExitRule`).
-    ///
-    /// Le coffre s'efface EN BLOC, pas seulement les codes que la liste
-    /// connaît : liste inconnue, un code laissé là, la reconstruction suivante
-    /// (`loadLockedIds`) en referait un verrou du compte suivant. Tant que cet
-    /// effacement n'est pas acquis, il se rejoue (`settlePendingVaultWipe`).
-    func resetForLogout() {
-        removeAllLocks()
-        forceRemoveMasterPin()
-        pendingVaultWipe = true
-        settlePendingVaultWipe()
     }
 
     // MARK: - Per-conversation PIN (4 digits)
@@ -558,7 +473,7 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
 
     /// Les chats protégés que le compte ouvert a rangés dans le Kernel de CET appareil. Rangé par un autre compte, un chat
     /// est ici un chat protégé, derrière son code : ce Kernel-ci ne l'ouvrirait pas. La liste vit au trousseau, jamais dans
-    /// le miroir du groupe d'apps, qui se lit sans code, et s'efface avec les verrous (`ConversationLockExitRule`). Un chat
+    /// le miroir du groupe d'apps, qui se lit sans code, et part avec les verrous (`removeAllLocks`). Un chat
     /// rangé garde son code : tout ce qui masque un contenu verrouillé le masque donc aussi. Lue au premier besoin.
     var kernelConversationIds: Set<String> {
         let locked = contentLockedConversationIds
@@ -639,8 +554,8 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
         contentLockedConversationIds.subtracting(kernelConversationIds).subtracting(idsKeptByAnotherAccount)
     }
 
-    /// Seul un compte que l'appareil rouvre sans mot de passe retient un code, comme à la sortie de session : retiré de
-    /// l'appareil, il le bloquerait pour toujours.
+    /// Seul un compte que l'appareil rouvre sans mot de passe retient un code : retiré de l'appareil, il le bloquerait pour
+    /// toujours.
     private var idsKeptByAnotherAccount: Set<String> {
         let others = KernelShelfOwnership.excluding(account(), from: storedKernelOwners)
         guard !others.isEmpty else { return [] }
@@ -654,13 +569,13 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
         let owners = knownKernelOwners ?? readKernelOwners()
         guard let mine = account(), owners.values.contains(where: \.isEmpty) else { return owners }
         let adopted = owners.mapValues { $0.isEmpty ? [mine] : $0 }
-        if let stored = KernelShelfOwnership.encode(adopted), write(stored, for: kernelIdsKey) { knownKernelOwners = adopted }
+        if let stored = KernelShelfOwnership.encode(adopted), vault.write(stored, for: kernelIdsKey) { knownKernelOwners = adopted }
         return adopted
     }
 
     /// Le trousseau scellé répond « rien » sans le savoir : cette lecture-là ne se retient pas.
     private func readKernelOwners() -> KernelShelfOwnership.Owners {
-        let stored = read(kernelIdsKey).flatMap(KernelShelfOwnership.decode)
+        let stored = vault.read(kernelIdsKey).flatMap(KernelShelfOwnership.decode)
         if stored != nil || isProtectedDataAvailable() { knownKernelOwners = stored ?? [:] }
         return stored ?? [:]
     }
@@ -678,7 +593,7 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
 
     @discardableResult
     private func saveKernelOwners(_ owners: KernelShelfOwnership.Owners) -> Bool {
-        guard let stored = KernelShelfOwnership.encode(owners), write(stored, for: kernelIdsKey) else { return false }
+        guard let stored = KernelShelfOwnership.encode(owners), vault.write(stored, for: kernelIdsKey) else { return false }
         objectWillChange.send()
         knownKernelOwners = owners
         announceContentLocks()
@@ -701,7 +616,7 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
     /// `false` : rien n'est écrit, un code déjà posé reste le seul valable.
     @discardableResult
     func setProtectedCode(_ code: String) -> Bool {
-        guard let credential = ProtectedChatsCode.credential(for: code), write(credential.encoded, for: protectedCodeKey) else { return false }
+        guard let credential = ProtectedChatsCode.credential(for: code), vault.write(credential.encoded, for: protectedCodeKey) else { return false }
         objectWillChange.send()
         knownProtectedCode = .some(credential)
         announceContentLocks()
@@ -718,7 +633,7 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
     /// lecture-là ne se retient pas.
     private var protectedCode: ConversationPinCredential? {
         if let knownProtectedCode { return knownProtectedCode }
-        let stored = read(protectedCodeKey).flatMap(ConversationPinCredential.decode)
+        let stored = vault.read(protectedCodeKey).flatMap(ConversationPinCredential.decode)
         if stored != nil || isProtectedDataAvailable() { knownProtectedCode = .some(stored) }
         return stored
     }
@@ -750,7 +665,7 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
     func enableBiometricUnlock(authorizedBy masterPin: String) -> PinAttemptOutcome {
         let outcome = attemptMasterPin(masterPin)
         guard outcome == .granted, let enrollment = biometrics.enrollmentState() else { return outcome }
-        noteBiometricUnlock(write(enrollment.base64EncodedString(), for: biometricStateKey))
+        noteBiometricUnlock(vault.write(enrollment.base64EncodedString(), for: biometricStateKey))
         return outcome
     }
 
@@ -763,7 +678,7 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
     /// le code de l'appareil) désactive la biométrie au lieu d'ouvrir : le PIN
     /// redevient la seule porte jusqu'à une nouvelle activation.
     func unlockWithBiometrics(conversationId: String, reason: String) async -> Bool {
-        guard isLocked(conversationId), let enrolled = read(biometricStateKey) else { return false }
+        guard isLocked(conversationId), let enrolled = vault.read(biometricStateKey) else { return false }
         guard biometrics.enrollmentState()?.base64EncodedString() == enrolled else {
             disableBiometricUnlock()
             return false
@@ -797,7 +712,7 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
     }
 
     private func attempt(_ pin: String, against key: String) -> PinAttemptOutcome {
-        guard let stored = read(key), let credential = ConversationPinCredential.decode(stored) else {
+        guard let stored = vault.read(key), let credential = ConversationPinCredential.decode(stored) else {
             return .rejected(retryIn: 0)
         }
         let moment = now()
@@ -819,24 +734,9 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
     @discardableResult
     private func store(_ pin: String, under key: String) -> Bool {
         guard let credential = ConversationPinCredential.derive(pin: pin, iterations: iterations),
-              write(credential.encoded, for: key) else { return false }
+              vault.write(credential.encoded, for: key) else { return false }
         vault.delete(throttleKey(key))
         return true
-    }
-
-    /// Toute lecture, et toute écriture, passe après l'effacement que la
-    /// déconnexion a laissé en attente, et n'a pas lieu tant qu'il échoue : un
-    /// code du compte sortant ne s'accepte plus, et rejoué après une écriture,
-    /// l'effacement emporterait le code qu'elle vient de poser.
-    private func read(_ key: String) -> String? {
-        guard settlePendingVaultWipe() else { return nil }
-        return vault.read(key)
-    }
-
-    @discardableResult
-    private func write(_ value: String, for key: String) -> Bool {
-        guard settlePendingVaultWipe() else { return false }
-        return vault.write(value, for: key)
     }
 
     private func erase(_ key: String) {
@@ -845,7 +745,7 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
     }
 
     private func throttle(for key: String) -> ConversationPinThrottle {
-        guard let raw = read(throttleKey(key)),
+        guard let raw = vault.read(throttleKey(key)),
               let recorded = try? JSONDecoder().decode(ConversationPinThrottle.self, from: Data(raw.utf8)) else {
             return ConversationPinThrottle()
         }
@@ -854,15 +754,14 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
 
     private func saveThrottle(_ throttle: ConversationPinThrottle, for key: String) {
         guard let data = try? JSONEncoder().encode(throttle) else { return }
-        write(String(decoding: data, as: UTF8.self), for: throttleKey(key))
+        vault.write(String(decoding: data, as: UTF8.self), for: throttleKey(key))
     }
 
     // MARK: - Persistence
 
     /// Une liste qui n'a pas été LUE (données protégées indisponibles) ne se
-    /// réécrit pas : elle effacerait les verrous qu'elle ignore. La
-    /// déconnexion, qui lève tous les verrous, est une intention, pas une
-    /// lecture : elle s'écrit toujours.
+    /// réécrit pas : elle effacerait les verrous qu'elle ignore. Lever TOUS
+    /// les verrous est une intention, pas une lecture : elle s'écrit toujours.
     private func saveLockedIds(wipingAll: Bool = false) {
         defer { announceContentLocks() }
         guard hasLoadedLockedIds || wipingAll else { return }
