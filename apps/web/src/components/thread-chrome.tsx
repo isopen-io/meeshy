@@ -1,5 +1,7 @@
 import '@/styles/thread-notice.css';
 
+import { useLayoutEffect, useRef, type CSSProperties, type RefObject } from 'react';
+
 import { Avatar } from './avatar';
 import { Glyph, GlyphSvg, type GlyphShape } from './glyph';
 import { GLYPHS } from './glyphs';
@@ -10,6 +12,9 @@ import { TypingDots } from './typing-dots';
 import { attachmentSrc } from '@/lib/api/media-url';
 import type { TypingEntry } from '@/lib/api/typing-store';
 import { initialsOf } from '@/lib/view/conversation';
+import { LAYER_MOTION_MS, useLayerPresence } from '@/lib/view/layer-presence';
+import { prefersReducedMotion } from '@/lib/view/reduced-motion';
+import { PILL_MORPH_MS, pillMorphKeyframes, type PillSize } from '@/lib/view/scroll-pill-morph';
 import { interfaceTypingFormatter, typingAnnouncement } from '@/lib/view/typing-roster';
 import type { UnreadAttachmentKind, UnreadAttachmentPreview, UnreadCall, UnreadVoice } from '@/lib/view/unread-below';
 import type { ListPaginationState } from '@/lib/lens/pagination';
@@ -60,33 +65,7 @@ export function DayPill({ label, headerExpanded }: { readonly label: string | nu
   );
 }
 
-/**
- * LE BOUTON « DÉFILER VERS LE BAS » — miroir
- * `ConversationView+ScrollIndicators.swift` /
- * `ConversationScrollControlsView.swift`. `visible` gouverne le MONTAGE
- * (jamais un `opacity: 0` qui laisserait une cible fantôme sous les 44 pt
- * du composeur).
- *
- * `loading` (#9302) — le fil CHARGE (`ThreadReturnToBottom`) : miroir de
- * `quotedMessageSearchContent` iOS, la capsule porte le libellé et les trois
- * points pulsés, le bouton se monte même au bas du fil, se déclare occupé
- * (`aria-busy`) et nomme son attente. Pendant un SAUT (`seeking`), il est
- * insensible comme `.allowsHitTesting(!isSearchingQuotedMessage)` : revenir
- * au présent avant que la fenêtre arrive la ferait atterrir par-dessus.
- */
-export function ScrollToBottomButton({
-  visible,
-  unreadCount,
-  senderName,
-  previewText,
-  onClick,
-  loading = null,
-  attachment = null,
-  voice = null,
-  call = null,
-  typists = NO_TYPISTS,
-  typistAvatarOf,
-}: {
+type ScrollToBottomProps = {
   readonly visible: boolean;
   readonly unreadCount: number;
   readonly senderName?: string | null;
@@ -100,8 +79,55 @@ export function ScrollToBottomButton({
   readonly call?: UnreadCall | null;
   readonly typists?: readonly TypingEntry[];
   readonly typistAvatarOf?: ((userId: string) => string | undefined) | undefined;
-}) {
-  if (!visible && loading === null) return null;
+};
+
+/**
+ * LE BOUTON « DÉFILER VERS LE BAS » — miroir
+ * `ConversationView+ScrollIndicators.swift` /
+ * `ConversationScrollControlsView.swift`. `visible` gouverne le MONTAGE
+ * (jamais un `opacity: 0` qui laisserait une cible fantôme sous les 44 pt
+ * du composeur) ; il sort avec son dernier contenu, inerte (#18324).
+ *
+ * `loading` (#9302) — le fil CHARGE (`ThreadReturnToBottom`) : miroir de
+ * `quotedMessageSearchContent` iOS, la capsule porte le libellé et les trois
+ * points pulsés, le bouton se monte même au bas du fil, se déclare occupé
+ * (`aria-busy`) et nomme son attente. Pendant un SAUT (`seeking`), il est
+ * insensible comme `.allowsHitTesting(!isSearchingQuotedMessage)` : revenir
+ * au présent avant que la fenêtre arrive la ferait atterrir par-dessus.
+ */
+export function ScrollToBottomButton(props: ScrollToBottomProps) {
+  const shown = useLayerPresence(props.visible || (props.loading ?? null) !== null ? props : null);
+  return shown.value === null ? null : <ScrollPill {...shown.value} leaving={shown.leaving} />;
+}
+
+/** Le verre change de taille avec ce qu'il dit : il y va depuis l'ancienne (`pillMorphKeyframes`). */
+function usePillMorph(content: RefObject<HTMLElement | null>): void {
+  const last = useRef<PillSize | null>(null);
+  useLayoutEffect(() => {
+    const glass = content.current?.closest<HTMLElement>('.thread-scroll-to-bottom') ?? null;
+    if (glass === null) return;
+    const size = { width: glass.offsetWidth, height: glass.offsetHeight };
+    const frames = pillMorphKeyframes(last.current, size, { rtl: document.documentElement.dir === 'rtl', reduced: prefersReducedMotion() });
+    last.current = size;
+    if (frames !== null) glass.animate?.([...frames], { duration: PILL_MORPH_MS, easing: 'ease-out' });
+  });
+}
+
+function ScrollPill({
+  unreadCount,
+  senderName,
+  previewText,
+  onClick,
+  loading = null,
+  attachment = null,
+  voice = null,
+  call = null,
+  typists = NO_TYPISTS,
+  typistAvatarOf,
+  leaving,
+}: ScrollToBottomProps & { readonly leaving: boolean }) {
+  const content = useRef<HTMLSpanElement | null>(null);
+  usePillMorph(content);
   const language = currentInterfaceLanguage();
   const typing = typists.length > 0;
   const typingLabel = typing ? typingAnnouncement(typists.map((typist) => typist.displayName), interfaceTypingFormatter(language)) : '';
@@ -121,17 +147,21 @@ export function ScrollToBottomButton({
     ...(loading === null ? {} : { 'aria-busy': true, 'data-thread-loading': loading.kind }),
     ...(inert ? { 'aria-disabled': true } : {}),
   };
-  const placement = { bottom: 'var(--thread-scroll-button-bottom)', color: 'var(--accent-ink, var(--color-ios-on-brand))' };
+  const placement = {
+    'data-leaving': leaving ? '' : undefined,
+    inert: leaving || undefined,
+    style: { bottom: 'var(--thread-scroll-button-bottom)', color: 'var(--accent-ink, var(--color-ios-on-brand))', '--layer-exit-ms': `${LAYER_MOTION_MS}ms` } as CSSProperties,
+  };
 
   const body =
     loading !== null ? (
-      <span className="flex max-w-[180px] items-center gap-2 px-3 py-1.5" aria-hidden>
+      <span ref={content} className="flex max-w-[180px] items-center gap-2 px-3 py-1.5" aria-hidden>
         {inert ? <Glyph name="magnifyingGlass" size={14} /> : null}
         <span className="truncate text-mini font-semibold">{loading.text}</span>
         <TypingDots color="currentColor" />
       </span>
     ) : rich ? (
-      <span className="flex max-w-[260px] items-center gap-2 px-3 py-1.5 text-start" aria-hidden>
+      <span ref={content} className="flex max-w-[260px] items-center gap-2 px-3 py-1.5 text-start" aria-hidden>
         {piece === null ? null : <UnreadAttachmentColumn piece={piece} />}
         {shownCall === null ? null : <UnreadCallGlyph call={shownCall} />}
         <span className="flex min-w-0 flex-col items-start gap-0.5">
@@ -146,7 +176,7 @@ export function ScrollToBottomButton({
         </span>
       </span>
     ) : (
-      <span className="grid place-items-center" aria-hidden>
+      <span ref={content} className="grid place-items-center" aria-hidden>
         <span data-scroll-caret="" className="grid place-items-center">
           <Glyph name="caretDown" size={16} />
         </span>
@@ -159,7 +189,7 @@ export function ScrollToBottomButton({
         tone="theme"
         tint="accent"
         className="thread-scroll-to-bottom absolute end-4 z-20 flex min-h-11 items-center rounded-chip ps-1"
-        style={placement}
+        {...placement}
       >
         <ThreadScrollVoice voice={listening} language={language} />
         <button type="button" {...returning} className="grid min-h-11 min-w-11 place-items-center rounded-chip active:opacity-80">
@@ -178,7 +208,7 @@ export function ScrollToBottomButton({
       interactive
       {...returning}
       className="thread-scroll-to-bottom absolute end-4 z-20 grid min-h-11 min-w-11 place-items-center rounded-chip"
-      style={placement}
+      {...placement}
     >
       {body}
     </MeeshyGlass>
