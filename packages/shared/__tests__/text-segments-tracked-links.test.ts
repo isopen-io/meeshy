@@ -16,7 +16,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { hasRichText, segmentText, trackingLinksOf } from '../utils/text-segments';
+import { segmentText, trackingLinksOf } from '../utils/text-segments';
 
 describe('segmentText — le lien court m+<token>', () => {
   it('découpe m+<token> en lien de suivi, sans URL d’origine connue', () => {
@@ -64,8 +64,8 @@ describe('segmentText — le lien court m+<token>', () => {
     ]);
   });
 
-  it('rend le texte riche (hasRichText)', () => {
-    expect(hasRichText('m+abc12')).toBe(true);
+  it('seul dans le message, il n’est pas du texte nu', () => {
+    expect(segmentText('m+abc12').map((segment) => segment.kind)).toEqual(['tracked-link']);
   });
 });
 
