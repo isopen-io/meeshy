@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { scriptedGateway } from '@/test-support/scripted-transport';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { loadMessagePiecesCatalog } from '@/lib/i18n-message-pieces-catalog';
 import { attachmentDefaults } from '@/lib/api/fixtures-base';
 import { messagesOf } from '@/lib/api/fixtures';
 import { resolveInterfaceLanguageCode } from '@/lib/inline-interface-language-bootstrap.js';
@@ -756,7 +757,8 @@ describe('Attachments — le vocal RAPPORTE sa consommation (#7225)', () => {
 describe('Attachments — ouvrir un document REÇU rapporte, jamais le sien (#7363, W6)', () => {
   const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
-  beforeAll(() => {
+  beforeAll(async () => {
+    await Promise.all([loadMessagePiecesCatalog('fr'), loadMessagePiecesCatalog('en')]);
     ensureHappyDomRegistered();
     globals.IS_REACT_ACT_ENVIRONMENT = true;
   });
