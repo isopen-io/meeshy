@@ -270,6 +270,28 @@ describe('le disque du Flux (#6456)', () => {
     expect(indice()).toBe(translate('fr', 'a11y.floating.feed.hint'));
   });
 
+  test('sous « Réduire les animations », le disque suit le doigt sans grossir', () => {
+    const original = window.matchMedia;
+    const reducing = (reduced: boolean) => {
+      window.matchMedia = ((query: string) => ({ matches: reduced && query.includes('reduce'), media: query, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia;
+    };
+    const dragged = (reduced: boolean): string => {
+      reducing(reduced);
+      monter('list');
+      pointeur('pointerdown', 100, 200);
+      pointeur('pointermove', 140, 200);
+      const { transform } = disque().style;
+      pointeur('pointerup', 140, 200);
+      return transform;
+    };
+    try {
+      expect(dragged(true)).toBe('translate(40px, 0px) scale(1)');
+      expect(dragged(false)).toBe('translate(40px, 0px) scale(1.15)');
+    } finally {
+      window.matchMedia = original;
+    }
+  });
+
   test('un tap tremblé de 2 px ouvre le Flux', async () => {
     monter('list');
     pointeur('pointerdown', 100, 200);

@@ -342,8 +342,7 @@ export function renderAvatar({
   circle,
   peek: peeked,
 }: Omit<AvatarProps, 'ring' | 'ringRoom' | 'ringDecor' | 'ringOutset'>, storyRingSeparated = false, adornedByFrame = false) {
-  const showsImage = src !== undefined && src !== '';
-  const resolvedSrc = showsImage ? attachmentSrc(src) : undefined;
+  const resolvedSrc = src === undefined || src === '' ? '' : attachmentSrc(src);
   /* Une humeur VIDE n'est pas une humeur : `withMoods` la filtre déjà en
      amont, mais un appelant direct la laisserait passer et peindrait une
      pastille MUETTE — visible, sans rien dire. */
@@ -378,7 +377,7 @@ export function renderAvatar({
       style={{ width: size, height: size, opacity: opacity ?? 1 }}
       {...(name === undefined ? {} : { role: 'img', 'aria-label': spoken })}
     >
-      {showsImage ? (
+      {resolvedSrc !== '' ? (
         /* `decoding` et `crossOrigin` — LES DEUX BOUTS DE #6973.
            `decoding="async"` : une liste qui monte des dizaines de portraits
            décodait sinon sur le fil principal, pendant le geste.

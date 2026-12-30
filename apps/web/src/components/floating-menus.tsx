@@ -351,12 +351,12 @@ export function FloatingMenus({ routeKey, contained = false }: { readonly routeK
           height: FLOATING_BUTTON,
           backgroundImage: FEED_GRADIENT,
           outlineColor: 'var(--color-ios-brand)',
-          /* `scale(1.15)` accompagne le déplacement — `FloatingButtons.swift:332`.
+          /* L'agrandissement accompagne le déplacement — `FloatingButtons.swift:332`.
              Il dit « c'est bien CE disque que tu tiens », au moment précis où le
              doigt le recouvre entièrement. */
           ...(flux.offset === null
             ? {}
-            : { transform: `translate(${flux.offset.x}px, ${flux.offset.y}px) scale(1.15)` }),
+            : { transform: dragTransform(flux.offset, 0) }),
         }}
       >
         <MenuGlyph glyph={disque.glyph} size={22} />
