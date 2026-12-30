@@ -52,6 +52,12 @@ export const DELIBERATELY_WIDE: Readonly<Record<string, string>> = {
     "de refus se construit sur le sur-ensemble (`isActive` nu, sans borne) : resserrer " +
     "à la participation vivante, ou borner par `take`, ferait manquer la contrepartie " +
     "bloquée et le blocage tomberait en silence. Elle n'est lue que pour un direct.",
+  'socketio/postRoomAccess.ts#0':
+    "Paire à FAIRE SORTIR, pas audience à servir (#20576) : quand un tête-à-tête finit, " +
+    "les deux se rejugent dans les salles des publications qu'il leur ouvrait. La loi de " +
+    "participation vivante exclurait justement la personne partie ou bannie, qui resterait " +
+    "dans la salle. Rien n'est servi à ces lignes : chacune repasse par " +
+    "`resolveConsumptionTarget`, qui ne peut que la garder ou la retirer.",
   'socketio/conversationAudienceRooms.ts#1':
     "`scanActiveParticipants` sert les listes de REFUS, qui se construisent sur le " +
     "sur-ensemble : resserrer ici retirerait un membre banni de l'exclusion, donc lui " +

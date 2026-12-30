@@ -140,6 +140,8 @@ async function socketsInAnyOf(io: PostRoomIo, rooms: readonly string[]): Promise
  * #20576 — une appartenance à `conversationId` vient de finir. Un tête-à-tête ouvrait
  * les publications Amis et Sauf dans les DEUX sens (`includeDirectContacts`) : chacun
  * des deux se rejuge, pas seulement celui qui part. Un groupe n'ouvre rien.
+ * La lecture ne filtre pas sur la participation vivante : la personne PARTIE est la
+ * première à faire sortir (`DELIBERATELY_WIDE`).
  */
 export function evictFormerDirectContacts(deps: PostRoomAccessDeps, conversationId: string): Promise<void> {
   return guarded(deps, async () => {
@@ -186,7 +188,7 @@ export function evictReadersOfExpiredPosts(deps: PostRoomAccessDeps, now: Date):
       .map((room) => room.slice(POST_ROOM_PREFIX.length))
       .filter((id) => isValidObjectId(id));
     if (occupied.length === 0) return;
-    const expired = await deps.prisma.post.findMany({ where: { id: { in: occupied }, expiresAt: { lte: now } }, select: { id: true } });
+    const expired = await deps.prisma.post.findMany({ where: { id: { in: occupied }, expiresAt: { not: null, lte: now } }, select: { id: true } });
     for (const { id } of expired) await evictPostRoomReadersWithoutAccess(deps, id);
   });
 }
