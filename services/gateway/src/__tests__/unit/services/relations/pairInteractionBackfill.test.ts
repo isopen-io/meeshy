@@ -9,6 +9,7 @@
  */
 import { describe, it, expect } from '@jest/globals';
 import { backfillPairInteractionDays } from '../../../../services/relations/pairInteractionBackfill';
+import { BORN_MASKED_AT } from '../../../../socketio/maskedReaders';
 import { pairInteractionStore } from '../../../helpers/pair-interaction-store';
 
 const oid = (prefix: string, n: number): string => `${prefix}${String(n).padStart(22, '0')}`;
@@ -395,6 +396,31 @@ describe('backfillPairInteractionDays — réactions, vues et commentaires', () 
     expect(report.scannedParSource).toMatchObject({ reaction: 2 });
     expect(store.days()).toHaveLength(1);
     expect(store.days()[0]).toMatchObject({ day: DAY, byLowReaction: 1, byHighReaction: 1 });
+  });
+
+  it('une Reaction sur une ligne née masquée ne compte pas, comme en direct ; une suppression ultérieure ne bloque pas', async () => {
+    const store = pairInteractionStore({
+      reactions: [
+        // Masquée à l’époque à la réactrice (B) : le direct ne rapproche pas la paire.
+        reaction(1, { message: { sender: { userId: A }, userDeletions: [{ userId: B, deletedAt: BORN_MASKED_AT }] } }),
+        // Masquée à l’époque à une tierce personne : `isBornMasked` en direct ne
+        // distingue pas le masqué, la paire ne compte pas non plus.
+        reaction(2, { message: { sender: { userId: A }, userDeletions: [{ userId: C, deletedAt: BORN_MASKED_AT }] } }),
+        // « Supprimer pour moi » posée plus tard : ce n’est pas un masque de
+        // naissance, la réaction compte.
+        reaction(3, {
+          participantId: PA, participant: { userId: A },
+          message: { sender: { userId: B }, userDeletions: [{ userId: A, deletedAt: AT }] },
+        }),
+      ],
+    });
+
+    const report = await run(store);
+
+    expect(report.scannedParSource).toMatchObject({ reaction: 3 });
+    expect(report.ignorés).toBeGreaterThanOrEqual(2);
+    expect(store.days()).toHaveLength(1);
+    expect(store.days()[0]).toMatchObject({ byLowReaction: 1, byHighReaction: 0 });
   });
 
   it('une Reaction de soi-même, ou sans utilisateur, est ignorée', async () => {

@@ -13,7 +13,9 @@
  *   groupe : réponse et mentions seulement, dédupliquées.
  * - Réactions, vues, commentaires, reposts et appels décrochetés à deux :
  *   soi-même et identifiants nuls ignorés ; appel de groupe, manqué ou
- *   refusé ignoré.
+ *   refusé ignoré. Une `Reaction` sur une ligne née masquée (`BORN_MASKED_AT`)
+ *   ne compte pas, comme en direct (`ReactionService`) : la réaction ne
+ *   rapproche pas la paire.
  * - Écriture : un seul `upsert` SET par jour calculé, posant les 18
  *   compteurs recomputés et `expiresAt = day + 120 j`. Une ligne déjà
  *   conforme n'est pas réécrite ; les lignes hors fenêtre et les jours sans
@@ -34,6 +36,7 @@ import {
 } from '@meeshy/shared/utils/relation-interactions';
 import { PAIR_INTERACTION_RETENTION_DAYS } from './pairInteractionRecorder.js';
 import { recipients, type MessageInteraction } from './messageInteractions.js';
+import { BORN_MASKED_SELECT, isBornMasked } from '../../socketio/maskedReaders.js';
 
 export type PairInteractionBackfillOptions = {
   readonly dryRun: boolean;
@@ -103,7 +106,10 @@ type ReactionRow = {
   readonly id: string;
   readonly createdAt: Date;
   readonly participant: { readonly userId: string | null } | null;
-  readonly message: { readonly sender: { readonly userId: string | null } | null } | null;
+  readonly message: {
+    readonly sender: { readonly userId: string | null } | null;
+    readonly userDeletions: ReadonlyArray<{ readonly userId: string }>;
+  } | null;
 };
 
 type PostReactionRow = {
@@ -180,7 +186,12 @@ export interface PairInteractionBackfillDb {
       readonly select: {
         readonly id: true; readonly createdAt: true;
         readonly participant: { readonly select: { readonly userId: true } };
-        readonly message: { readonly select: { readonly sender: { readonly select: { readonly userId: true } } } };
+        readonly message: {
+          readonly select: {
+            readonly sender: { readonly select: { readonly userId: true } };
+            readonly userDeletions: { readonly where: { readonly deletedAt: Date }; readonly select: { readonly userId: true } };
+          };
+        };
       };
     }): PromiseLike<ReadonlyArray<ReactionRow>>;
   };
@@ -391,11 +402,18 @@ async function scanReactions(
       select: {
         id: true, createdAt: true,
         participant: { select: { userId: true } },
-        message: { select: { sender: { select: { userId: true } } } },
+        message: { select: { sender: { select: { userId: true } }, ...BORN_MASKED_SELECT } },
       },
     }),
     take,
-    (row) => accumulator.add(row.participant?.userId, row.message?.sender?.userId, 'reaction', row.createdAt),
+    (row) => {
+      // Parité avec le direct : sur une ligne née masquée, la réaction ne
+      // rapproche pas la paire. `BORN_MASKED_SELECT` n'a ramené que les
+      // masques à l'époque ; une « supprimer pour moi » ultérieure ne bloque
+      // pas, exactement comme `isBornMasked` en direct.
+      if (isBornMasked(row.message)) return false;
+      return accumulator.add(row.participant?.userId, row.message?.sender?.userId, 'reaction', row.createdAt);
+    },
   );
 }
 
