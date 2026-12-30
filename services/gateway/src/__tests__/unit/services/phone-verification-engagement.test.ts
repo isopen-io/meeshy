@@ -9,7 +9,10 @@ import { describe, it, expect, jest } from '@jest/globals';
 import crypto from 'crypto';
 
 jest.mock('../../../utils/logger-enhanced', () => ({
-  enhancedLogger: { child: () => ({ info: jest.fn(), debug: jest.fn(), warn: jest.fn(), error: jest.fn() }) },
+  enhancedLogger: {
+    info: jest.fn(),
+    child: () => ({ info: jest.fn(), debug: jest.fn(), warn: jest.fn(), error: jest.fn() }),
+  },
 }));
 jest.mock('../../../services/SmsService', () => ({ smsService: { sendVerificationCode: jest.fn() } }));
 
@@ -21,7 +24,8 @@ async function verifier(ligne: Record<string, unknown> | null) {
   const engagement = { recordActivity: jest.fn<any>(async () => undefined) };
   const prisma = {
     user: {
-      findFirst: jest.fn<any>(async () => ligne),
+      // « Un AUTRE compte porte-t-il ce numéro ? » écarte le compte lui-même (#26845) : personne.
+      findFirst: jest.fn<any>(async (args: { where: Record<string, unknown> }) => ('id' in args.where ? null : ligne)),
       update: jest.fn<any>(async () => ligne),
     },
   };
