@@ -1,16 +1,20 @@
 import { forwardRef } from 'react';
 
+import { decoratedSpill, framedSpill, ringDecorSpill, useRingOuterRadius } from '@/components/avatar-ring';
 import { PeerAvatar } from '@/components/peer-avatar';
 import { GlyphSvg } from '@/components/glyph';
 import { LIST_CHROME_GLYPHS } from '@/components/glyphs-list-chrome';
 import {
   MIN_TOUCH_TARGET,
+  RAIL_AIR,
   RAIL_TILE_COMPACT,
   RAIL_TILE_GRANDE,
+  railBlockReserve,
   railCellWidth,
   railHitPad,
   railMoodBadge,
   railRingBox,
+  railSideReserve,
   railStroke,
 } from '@/components/rail-tile';
 import { StoryRailSelfTile } from '@/components/story-rail-self-tile';
@@ -20,6 +24,8 @@ import { FLOATING_BUTTON, FLOATING_SIDE } from '@/lib/view/floating-corridor';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { initialsOf, participantAvatarOf } from '@/lib/view/conversation';
+import { useRingDesign } from '@/lib/profile-decor/author-ring';
+import { useMyRing } from '@/lib/profile-decor/my-ring';
 import { servedRingOf } from '@/lib/profile-decor/served-ring';
 import { railGroupsWithoutSelf, type StoryRailSelfEntry } from '@/lib/view/story-rail-self';
 import { storyAuthorLabel, storyAuthorPresenceKey, type StoryTrayGroup } from '@/lib/view/story-tray';
@@ -109,12 +115,7 @@ import { Link } from '@/routes/route-table';
  */
 export type StoryRailVariant = 'grande' | 'pinned';
 
-const RAIL = {
-  gap: 8,
-  padding: 16,
-  /** L'air au-dessus et au-dessous des anneaux du grand plateau. */
-  paddingBlock: 8,
-} as const;
+const RAIL = { padding: 16 } as const;
 
 /**
  * LE BOUT DU GRAND RAIL RESTE HORS DU COULOIR DES DISQUES FLOTTANTS (#21704) — le disque du
@@ -140,11 +141,14 @@ function StoryTile({
   group,
   size,
   showsLabel,
+  below,
   language,
 }: {
   readonly group: StoryTrayGroup;
   readonly size: number;
   readonly showsLabel: boolean;
+  /** Ce que le rail garde sous ses anneaux pour les badges de ses cadres : la même pour toutes les tuiles. */
+  readonly below: number;
   readonly language: InterfaceLanguage;
 }) {
   const label = storyAuthorLabel(group, language);
@@ -153,7 +157,10 @@ function StoryTile({
   const mood = combien === 0 ? group.moodEmoji : undefined;
   const anneau = railRingBox(size);
   const cellule = railCellWidth(size, showsLabel);
-  const humeur = railMoodBadge(size);
+  const ringRef = servedRingOf(group.author);
+  const outerRadius = useRingOuterRadius(useRingDesign(ringRef), size);
+  const humeur = railMoodBadge(size, outerRadius);
+  const aside = railSideReserve(size, showsLabel, framedSpill(size, ringRef !== null));
   const hitPad = railHitPad(cellule);
   const trait = railStroke(size, group.hasUnseen);
   /* LA TUILE À L'ÉCRAN EST VUE (#10483) — la story d'entrée ET l'humeur
@@ -217,6 +224,7 @@ function StoryTile({
         style={{
           width: anneau,
           height: anneau,
+          ...(below === 0 ? {} : { marginBottom: below }),
           boxShadow: `inset 0 0 0 ${trait}px ${
             group.hasUnseen ? 'var(--color-ios-brand)' : 'color-mix(in srgb, var(--color-ios-ink-3) 40%, transparent)'
           }`,
@@ -237,7 +245,7 @@ function StoryTile({
           presenceKey={group.moodEmoji ? undefined : storyAuthorPresenceKey(group)}
           personKey={storyAuthorPresenceKey(group)}
           withMood={false}
-          ringRef={servedRingOf(group.author)}
+          ringRef={ringRef}
           initials={initialsOf(label)}
           color={'var(--color-ios-brand)'}
           size={size}
@@ -253,6 +261,7 @@ function StoryTile({
             aria-hidden="true"
             className="absolute right-0 bottom-0 grid place-items-center rounded-full leading-none"
             style={{
+              ...(outerRadius === undefined ? {} : { right: humeur.inset, bottom: humeur.inset }),
               width: humeur.side,
               height: humeur.side,
               fontSize: humeur.glyph,
@@ -289,7 +298,7 @@ function StoryTile({
       data-story-tile={size}
       data-rail-tile={size}
       className="flex shrink-0 flex-col items-center gap-1"
-      style={{ width: cellule }}
+      style={{ width: cellule, ...(aside === 0 ? {} : { marginInlineStart: aside, marginInlineEnd: aside }) }}
     >
       {/* **MON ANNEAU OUVRE LE LISTING, JAMAIS MA STORY** (revue-correction
           #6149) — la bande épinglée porte ma story parmi les anneaux
@@ -390,6 +399,9 @@ export const StoryRail = forwardRef<
 >(function StoryRail({ groups, loading, language, variant, self, inert = false }, ref) {
   const grande = variant === 'grande';
   const size = grande ? RAIL_TILE_GRANDE : RAIL_TILE_COMPACT;
+  const myRing = useMyRing();
+  const myRoom = ringDecorSpill(myRing, size);
+  const myRadius = useRingOuterRadius(myRing, size, { room: myRoom });
 
   /**
    * **MA CELLULE N'EXISTE QUE SUR LE GRAND PLATEAU** (#6150) — et son retrait
@@ -426,6 +438,12 @@ export const StoryRail = forwardRef<
     moi === undefined && (grande ? !chargement && autres.length === 0 : autres.length === 0);
   if (rienÀMontrer) return null;
 
+  /* LA PLACE DES CADRES (#20532) — le plus grand débord du rail en fixe le haut et le bas pour toutes les tuiles : les
+     visages et les noms restent alignés. La bande épinglée, elle, prend la sienne dans sa hauteur (`pinnedBandHeight`). */
+  const block = railBlockReserve(
+    grande ? Math.max(moi === undefined ? 0 : decoratedSpill(size, myRadius), ...autres.map((g) => framedSpill(size, servedRingOf(g.author) !== null)), 0) : 0,
+  );
+
   /**
    * LA GARDE D'ACCESSIBILITÉ, portée de #6103 — tant que la bande épinglée le
    * relaie, le grand rail ne quitte pas le DOM (il défile simplement hors du
@@ -460,9 +478,9 @@ export const StoryRail = forwardRef<
          du plateau des deux côtés, et rien d'autre. La réserve et le voile
          restent au grand rail, qui croise, lui, le couloir des disques. */
       style={{
-        gap: RAIL.gap,
+        gap: RAIL_AIR.gap,
         paddingInline: RAIL.padding,
-        ...(grande ? { paddingInlineEnd: RAIL_END_RESERVE, paddingBlock: RAIL.paddingBlock } : {}),
+        ...(grande ? { paddingInlineEnd: RAIL_END_RESERVE, paddingBlockStart: RAIL_AIR.block + block.top, paddingBlockEnd: RAIL_AIR.block } : {}),
       }}
     >
       {/* MA CELLULE OUVRE LE RAIL, et elle survit au squelette : c'est l'ordre
@@ -470,7 +488,7 @@ export const StoryRail = forwardRef<
           seule chose du rail qui ne dépend d'aucune requête — la montrer
           pendant que le corpus charge, c'est offrir les deux portes au premier
           pixel plutôt qu'après le réseau (Cache-First, dimension 2). */}
-      {moi === undefined ? null : <StoryRailSelfTile entry={moi} size={size} language={language} />}
+      {moi === undefined ? null : <StoryRailSelfTile entry={moi} size={size} language={language} ring={myRing} ringRoom={myRoom} outerRadius={myRadius} below={block.bottom} />}
       {chargement
         ? [0, 1, 2, 3].map((i) => (
             <li
@@ -482,7 +500,7 @@ export const StoryRail = forwardRef<
               <MeeshySkeleton shape={{ kind: 'circle', diameter: railRingBox(size) }} />
             </li>
           ))
-        : autres.map((g) => <StoryTile key={g.authorId} group={g} size={size} showsLabel={grande} language={language} />)}
+        : autres.map((g) => <StoryTile key={g.authorId} group={g} size={size} showsLabel={grande} below={block.bottom} language={language} />)}
       {grande && !chargement ? <RailSeeAll size={size} language={language} /> : null}
     </ul>
   );

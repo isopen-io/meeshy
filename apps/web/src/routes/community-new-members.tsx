@@ -1,5 +1,6 @@
 import { useRef, useState, type CSSProperties } from 'react';
 
+import { framedReserve } from '@/components/avatar-ring';
 import { Glyph } from '@/components/glyph';
 import { PeerAvatar } from '@/components/peer-avatar';
 import type { CommunityActionDeps } from '@/lib/api/community-actions';
@@ -92,6 +93,8 @@ export function CommunityNewMembers({
   const [query, setQuery] = useState('');
   const view = usePeopleCandidates({ deps, query });
   const typed = query.trim() !== '';
+  /* La liste rogne à 12 px des visages : dès qu'un cadre s'y montre, toutes les rangées gardent la place de ses badges (#20532). */
+  const lead = framedReserve(40, [...view.friends, ...view.others].some((person) => person.ring != null), 12);
   const results = useLayerPresence(typed ? { people: [...view.friends, ...view.others], fetching: view.fetching } : null);
 
   return (
@@ -137,7 +140,7 @@ export function CommunityNewMembers({
                   onClick={() => onToggle(person)}
                   data-community-new-members-candidate={person.id}
                   className={`${PRESS_FEEDBACK} flex w-full items-center gap-3 px-3 py-2 text-start focus-visible:outline-2 focus-visible:-outline-offset-2`}
-                  style={{ minHeight: ROW_MIN_HEIGHT, outlineColor: 'var(--color-ios-brand)' }}
+                  style={{ minHeight: ROW_MIN_HEIGHT, outlineColor: 'var(--color-ios-brand)', ...(lead === 0 ? {} : { paddingInlineStart: 12 + lead }) }}
                 >
                   <PeerAvatar presenceKey={person.id} ringRef={person.ring ?? null} initials={initialsOf(nameOf(person))} color={communityAccent(nameOf(person))} size={40} {...(person.avatar === null ? {} : { src: person.avatar })} />
                   <span className="flex min-w-0 flex-1 flex-col">

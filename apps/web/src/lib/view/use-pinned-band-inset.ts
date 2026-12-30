@@ -20,12 +20,12 @@ import { PINNED_BAND_INSET_VAR, pinnedBandInset } from '@/lib/lens/pinned-rail';
  * `useLayoutEffect` : la variable change dans la même image que la bande, et
  * l'écran démonté la retire — un écran sans rail retrouve son couloir.
  */
-export function usePinnedBandInset(pinned: boolean): void {
+export function usePinnedBandInset(pinned: boolean, decorated = false): void {
   useLayoutEffect(() => {
     const root = document.documentElement;
-    Object.entries(pinnedBandInset(pinned)).forEach(([name, value]) => root.style.setProperty(name, value));
+    Object.entries(pinnedBandInset(pinned, decorated)).forEach(([name, value]) => root.style.setProperty(name, value));
     return () => {
       root.style.removeProperty(PINNED_BAND_INSET_VAR);
     };
-  }, [pinned]);
+  }, [pinned, decorated]);
 }

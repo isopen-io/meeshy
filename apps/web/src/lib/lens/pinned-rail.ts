@@ -66,6 +66,14 @@ export const pinnedBandReveals = ({
 export const PINNED_BAND_HEIGHT = 48;
 
 /**
+ * **UN CADRE GRANDIT LA BANDE** (#20532, iso `PinnedStoryTrailBand`) — ses badges se posent hors de lui : 48 les
+ * couperait. Plus haute seulement quand un anneau décoré s'y montre ; ce qui se colle dessous descend d'autant. Le
+ * nombre est écrit, cette loi n'important rien : le témoin le tient égal à `framedSpill` autour de l'avatar de la bande.
+ */
+const DECORATED_BAND_HEIGHT = 62;
+export const pinnedBandHeight = (decorated: boolean): number => (decorated ? DECORATED_BAND_HEIGHT : PINNED_BAND_HEIGHT);
+
+/**
  * **CE QUI SE COLLE SOUS L'EN-TÊTE COMPTE LA BANDE PAR UNE VARIABLE, JAMAIS
  * PAR UN 48 RECOPIÉ.** L'écran la PUBLIE à la racine du document
  * (`usePinnedRail`, qui appelle `usePinnedBandInset`) ; les en-têtes
@@ -81,7 +89,7 @@ export const PINNED_BAND_HEIGHT = 48;
 export const PINNED_BAND_INSET_VAR = '--pinned-band-inset';
 export const PINNED_BAND_INSET = `var(${PINNED_BAND_INSET_VAR}, 0px)`;
 
-export const pinnedBandInset = (pinned: boolean): Readonly<Record<string, string>> => ({
-  [PINNED_BAND_INSET_VAR]: `${pinned ? PINNED_BAND_HEIGHT : 0}px`,
+export const pinnedBandInset = (pinned: boolean, decorated = false): Readonly<Record<string, string>> => ({
+  [PINNED_BAND_INSET_VAR]: `${pinned ? pinnedBandHeight(decorated) : 0}px`,
 });
 

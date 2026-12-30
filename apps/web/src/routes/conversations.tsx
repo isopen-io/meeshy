@@ -27,6 +27,7 @@ import { useListReorderFlip, useScene } from '@/lib/lens/scene';
 import { useListDepartures } from '@/lib/view/list-departures';
 import { PINNED_BAND_INSET } from '@/lib/lens/pinned-rail';
 import { usePinnedRail } from '@/lib/view/use-pinned-rail';
+import { wearsRing } from '@/lib/profile-decor/served-ring';
 import { loadMoreRootMargin, paginationStateOf, showsAllLoadedHint } from '@/lib/lens/pagination';
 import { publicWebOrigin } from '@/lib/links/public-origin';
 import { apiDeps } from '@/lib/api/deps';
@@ -375,7 +376,7 @@ export default function ConversationsScreen() {
    * autant : la bande ne réserve aucune hauteur dans le flux (elle se pose
    * par-dessus le haut du scrollport), donc aucune rangée ne bouge.
    */
-  const { pinned, observe: observeGrandRail } = usePinnedRail({ root: frame, ringCount: railProps.groups.length });
+  const { pinned, observe: observeGrandRail } = usePinnedRail({ root: frame, ringCount: railProps.groups.length, decorated: wearsRing(railProps.groups.map((group) => group.author)) });
 
   /**
    * LES SECTIONS (#5694, écart 6) — `resolveLensSections` re-partitionne le

@@ -31,15 +31,23 @@ export const relationLevelIcon = (level: RelationLevel): string => RELATION_LEVE
 /**
  * **LA COULEUR D'UN NIVEAU** (#17013) — tirée des jetons, iso `CircleLevelColor` (iOS) et
  * `RelationLevel.tint()` (Android). Une seule table : la fiche d'un lien, « Mes cercles » et le
- * marqueur de la carte des positions la lisent, aucune ne la recopie.
+ * marqueur de la carte des positions la lisent, aucune ne la recopie. Le Sang est rouge sang, le Proche a la couleur
+ * du feu (#20532, iso `CircleLevelPaint` iOS) ; leur disque sur un avatar vit dans `styles/circle-badge.css`.
  */
 const LEVEL_TINT: Readonly<Record<RelationLevel, string>> = {
-  BLOOD: 'var(--color-error)',
-  CLOSE: 'var(--color-warning)',
+  BLOOD: 'var(--ios-error-strong)',
+  CLOSE: 'var(--ios-state-ephemeral)',
   FRIEND: 'var(--color-success)',
   ACQUAINTANCE: 'var(--ios-info)',
   COMMUNITY: 'var(--color-ink-muted)',
   PUBLIC: 'var(--color-ink-muted)',
 };
 
+/** La même couleur, assez foncée ou claire pour tenir 4,5:1 dans les deux schémas. */
+const LEVEL_INK: Readonly<Partial<Record<RelationLevel, string>>> = { BLOOD: 'var(--color-error)', CLOSE: 'var(--color-warning)' };
+
+/** Ce qui se PEINT : un point, un trait, une épingle, un lavis. */
 export const relationLevelTint = (level: RelationLevel): string => LEVEL_TINT[level];
+
+/** Ce qui s'ÉCRIT dans la couleur d'un niveau, ou porte un texte : lisible dans les deux schémas. */
+export const relationLevelInk = (level: RelationLevel): string => LEVEL_INK[level] ?? LEVEL_TINT[level];

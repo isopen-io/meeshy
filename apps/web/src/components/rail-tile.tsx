@@ -31,6 +31,7 @@
  */
 
 import { resolveAvatarAdornments } from '@meeshy/shared/utils/avatar-adornments';
+import { ringRadius } from '@/lib/view/ring-radius';
 
 /** `AvatarContext.storyTray` — l'avatar du grand plateau. */
 export const RAIL_TILE_GRANDE = 88;
@@ -46,6 +47,9 @@ const GRANDE_LABEL_FRAME = 96;
 
 /** Charte, dimension 5 — cibles de 44 px au moins. */
 export const MIN_TOUCH_TARGET = 44;
+
+/** L'air du rail : entre deux cellules, au-dessus et au-dessous des anneaux du grand plateau, entre l'anneau et son nom. */
+export const RAIL_AIR = { gap: 8, block: 8, label: 4 } as const;
 
 export const railRingBox = (size: number): number => size + RING_OUTSET;
 
@@ -72,9 +76,24 @@ export const railStroke = (size: number, unseen: boolean): number => {
 /**
  * **LA PASTILLE D'HUMEUR D'UNE TUILE DU RAIL LIT LA LOI DES ORNEMENTS** (#22621) — la même que sur une ligne de
  * liste ou une fiche : une humeur n'a pas une taille par écran. La tuile de soi donne ce diamètre à ses DEUX
- * pastilles (créer, humeur), qui restent jumelles ; leurs cibles tactiles gardent 44.
+ * pastilles (créer, humeur), qui restent jumelles ; leurs cibles tactiles gardent 44. `inset` : leur place au bord de
+ * la boîte de l'anneau — `0` sans cadre ; sous un cadre, la loi les écarte hors de lui (#20532).
  */
-export const railMoodBadge = (size: number): { readonly side: number; readonly glyph: number; readonly rim: number } => {
-  const { mood, rim } = resolveAvatarAdornments({ nominal: size });
-  return { side: Math.round(mood.side), glyph: Math.round(mood.glyph), rim };
+export const railMoodBadge = (size: number, outerRadius?: number): { readonly side: number; readonly glyph: number; readonly rim: number; readonly inset: number } => {
+  const { mood, rim } = resolveAvatarAdornments({ nominal: size, ...ringRadius(outerRadius) });
+  return { side: Math.round(mood.side), glyph: Math.round(mood.glyph), rim, inset: outerRadius === undefined ? 0 : Math.round(RING_OUTSET / 2 - mood.overhang) };
 };
+
+/**
+ * **LA PLACE QUE LE RAIL GARDE AUX CADRES ET À LEURS BADGES** (#20532, iso `StoryEntryMetrics.railReserve`) — `spill` :
+ * ce que l'avatar décoré peint au-delà de son empreinte (`decoratedSpill`). Le haut et le bas se réservent pour le rail
+ * ENTIER, sur le plus grand débord : visages et noms restent alignés. Les côtés ne s'écartent que pour la tuile
+ * décorée, chacune prenant la moitié de l'écart commun : deux cadres voisins ne se croisent pas.
+ */
+export const railBlockReserve = (spill: number): { readonly top: number; readonly bottom: number } => ({
+  top: Math.max(0, spill - RING_OUTSET / 2 - RAIL_AIR.block),
+  bottom: Math.max(0, spill - RING_OUTSET / 2 - RAIL_AIR.label),
+});
+
+export const railSideReserve = (size: number, showsLabel: boolean, spill: number): number =>
+  Math.max(0, spill - (railCellWidth(size, showsLabel) - size) / 2 - RAIL_AIR.gap / 2);

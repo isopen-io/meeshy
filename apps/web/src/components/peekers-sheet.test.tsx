@@ -64,7 +64,9 @@ const person = (id: string, displayName: string) => ({
   user: { id: `u-${id}`, username: id },
 });
 
-const conversation = (type: 'direct' | 'group'): Conversation =>
+const FILET = { pack: 'contours-essentiels', item: 'filet', origin: 'builtin', contract: null } as const;
+
+const conversation = (type: 'direct' | 'group', ring?: typeof FILET): Conversation =>
   ({
     id: 'c-1',
     type,
@@ -73,20 +75,20 @@ const conversation = (type: 'direct' | 'group'): Conversation =>
     visibility: 'private',
     isActive: true,
     memberCount: type === 'direct' ? 2 : 12,
-    participants: type === 'direct' ? [person('awa', 'Awa')] : [person('awa', 'Awa'), person('kofi', 'Kofi'), person('nadia', 'Nadia'), person('yanis', 'Yanis')],
+    participants: type === 'direct' ? [{ ...person('awa', 'Awa'), ...(ring === undefined ? {} : { profileDecor: { avatarRing: ring } }) }] : [person('awa', 'Awa'), person('kofi', 'Kofi'), person('nadia', 'Nadia'), person('yanis', 'Yanis')],
     createdAt: new Date('2026-01-01'),
     updatedAt: new Date('2026-01-01'),
     lastMessageAt: new Date('2026-11-13T09:00:00.000Z'),
     unreadCount: 0,
   }) as unknown as Conversation;
 
-type HeaderState = { readonly expanded?: boolean; readonly composing?: boolean };
-const header = (type: 'direct' | 'group', { expanded = false, composing = false }: HeaderState = {}) => (
+type HeaderState = { readonly expanded?: boolean; readonly composing?: boolean; readonly ring?: typeof FILET };
+const header = (type: 'direct' | 'group', { expanded = false, composing = false, ring }: HeaderState = {}) => (
   <>
     <ThreadHeader
       title={type === 'direct' ? 'Awa' : 'Équipe Saveurs'}
       accent="#0f766e"
-      conversation={conversation(type)}
+      conversation={conversation(type, ring)}
       viewerId={VIEWER}
       group={type === 'group'}
       otherUnread={0}
@@ -100,10 +102,10 @@ const header = (type: 'direct' | 'group', { expanded = false, composing = false 
     <PeekersSheetMount routeKey="thread" />
   </>
 );
-const row = (type: 'direct' | 'group') => (
+const row = (type: 'direct' | 'group', ring?: typeof FILET) => (
   <>
     <ul>
-      <LensRow conversation={conversation(type)} languages={['fr']} viewerId={VIEWER} flags={{ isPinned: false, isMuted: false, isArchived: false }} unreadCount={0} onRowAction={() => undefined} />
+      <LensRow conversation={conversation(type, ring)} languages={['fr']} viewerId={VIEWER} flags={{ isPinned: false, isMuted: false, isArchived: false }} unreadCount={0} onRowAction={() => undefined} />
     </ul>
     <PeekersSheetMount routeKey="thread" />
   </>
@@ -162,6 +164,35 @@ describe('👀 dans l’en-tête d’une conversation ouverte', () => {
       expect(Number.parseFloat(/inset-inline-start:\s*([-\d.]+)px/.exec(button?.getAttribute('style') ?? '')?.[1] ?? '')).toBeCloseTo(center.x - 22, 3);
       expect(button?.parentElement?.closest('a, button')).toBeNull();
       expect(button?.closest('[aria-hidden="true"]')).toBeNull();
+      mounter.unmountAll();
+      peek();
+    }
+  });
+});
+
+describe('sous un cadre, 👀 s’en écarte et sa cible le suit (#20532)', () => {
+  const styleOf = (element: Element | null, key: string) => Number.parseFloat(new RegExp(`(?:^|;\\s*)${key}:\\s*([-\\d.]+)px`).exec(element?.getAttribute('style') ?? '')?.[1] ?? 'NaN');
+  const centerOf = (element: Element | null) => [styleOf(element, 'inset-inline-start') + styleOf(element, 'width') / 2, styleOf(element, 'top') + styleOf(element, 'height') / 2];
+
+  test('dans la liste comme dans l’en-tête, le bouton reste centré sur le signe et laisse le visage à son geste', async () => {
+    for (const [bare, ringed] of [[row('direct'), row('direct', FILET)], [header('direct'), header('direct', { ring: FILET })]] as const) {
+      const plain = await mounter.mount(bare);
+      peek('u-awa');
+      const [bareX = NaN, bareY = NaN] = centerOf(plain.querySelector('[data-avatar-peek]'));
+      mounter.unmountAll();
+      peek();
+      const host = await mounter.mount(ringed);
+      peek('u-awa');
+      expect(host.querySelector('[data-avatar-ring="filet"]')).not.toBeNull();
+      const [x = NaN, y = NaN] = centerOf(host.querySelector('[data-avatar-peek]'));
+      const [targetX, targetY] = centerOf(target(host));
+      expect(x).toBeGreaterThan(bareX + 3);
+      expect(y).toBeLessThan(bareY - 3);
+      expect(targetX).toBeCloseTo(x, 3);
+      expect(targetY).toBeCloseTo(y, 3);
+      /* Le coin rendu au visage commence à mi-chemin du signe et du centre : il recule avec le signe. */
+      const cut = Number.parseFloat(/0 ([\d.]+)px\)$/.exec(target(host)?.style.clipPath ?? '')?.[1] ?? 'NaN');
+      expect(cut).toBeCloseTo(x - 22, 3);
       mounter.unmountAll();
       peek();
     }

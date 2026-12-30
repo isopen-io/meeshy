@@ -7,7 +7,6 @@ import { DEFAULT_AUTHOR_ACCENT } from '@meeshy/shared/utils/conversation-colors'
 import { getLanguageInfo } from '@meeshy/shared/utils/languages';
 
 import { Avatar, MoodPeekTarget } from '@/components/avatar';
-import { ringBoxSize, ringDecorSpill } from '@/components/avatar-ring';
 import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-action';
 import { Field } from '@/components/field';
 import { Glyph, GlyphSvg } from '@/components/glyph';
@@ -15,7 +14,6 @@ import type { GlyphName } from '@/components/glyphs';
 import { PROFILE_GLYPHS, type ProfileGlyphName } from '@/components/glyphs-profile';
 import { SETTINGS_GLYPHS, type SettingsGlyphName } from '@/components/glyphs-settings';
 import { bannerPaint, ProfileBannerDesign, ProfileBannerFrame, useScheme } from '@/components/profile-banner-design';
-import { ProfileLivingBanner } from '@/components/profile-living-banner';
 import { ProfileImageButton, useProfileImageViewer } from '@/components/profile-image-viewer';
 import {
   GroupedSection,
@@ -30,6 +28,8 @@ import type { MaskedContact, MyProfile, MyStats, ProfileImageKind } from '@/lib/
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import { translateProfileDecor } from '@/lib/i18n-profile-decor-catalog';
 import { NO_DESIGNS, type DecorDesigns } from '@/lib/profile-decor/use-decor-designs';
+import { ProfileLivingBanner } from '@/components/profile-living-banner';
+import { useHeroRing } from '@/lib/profile-decor/use-hero-ring';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { initialsOf } from '@/lib/view/conversation';
 import { NAME_MIN_LENGTH } from '@/lib/identity-bounds';
@@ -319,9 +319,8 @@ export function ProfileHero({
 }) {
   const name = profile.displayName ?? profile.username;
   const scheme = useScheme();
-  const ringExtra = decor.ring === null ? 0 : (ringBoxSize(90) - 90) / 2;
-  /* Le film d'un cadre illustré déborde au-dessus sur la bannière, et le nom passe dessous (#15157). */
-  const decorSpill = ringDecorSpill(decor.ring, ringBoxSize(90));
+  /* Le film d'un cadre illustré déborde au-dessus sur la bannière, et le nom passe sous lui et sous ses badges. */
+  const hero = useHeroRing(decor.ring, 90, 4);
   const banner = pending.banner ?? profile.banner;
   const paint = bannerPaint({ image: banner, design: decor.banner });
   const avatar = pending.avatar ?? profile.avatar;
@@ -341,7 +340,7 @@ export function ProfileHero({
       name={name}
       {...(avatar === null ? {} : { src: avatar })}
       {...(shownMood === undefined ? {} : { mood: shownMood })}
-      {...(decor.ring === null ? {} : { ring: decor.ring, ringOutset: true, ringRoom: decorSpill })}
+      {...(decor.ring === null ? {} : { ring: decor.ring, ringOutset: true, ringRoom: hero.room })}
     />
   );
   return (
@@ -380,7 +379,7 @@ export function ProfileHero({
         ) : null}
         {pending.banner === undefined ? null : <UploadVeil language={language} kind="banner" round={false} progress={progress.banner ?? null} onCancel={onCancelUpload} />}
       </div>
-      <div className="relative" style={{ marginTop: -entityBannerAvatarOverlap(90) - ringExtra, marginBottom: decorSpill }} aria-busy={pending.avatar === undefined ? undefined : true}>
+      <div className="relative" style={{ marginTop: -entityBannerAvatarOverlap(90) - hero.extra, marginBottom: hero.below }} aria-busy={pending.avatar === undefined ? undefined : true}>
         <span className="block rounded-chip" style={{ padding: 4, backgroundColor: 'var(--color-ios-surface)' }}>
           {viewable('avatar') ? (
             <ProfileImageButton kind="avatar" onOpen={open} className="rounded-chip">
@@ -393,7 +392,7 @@ export function ProfileHero({
         {/* Sa cible est posée ICI, à côté du bouton de la photo : un bouton dans
             un bouton n'est pas du HTML valide. `inset` = le liseré de 4 px. */}
         {shownMood === undefined || moodAuthorId === undefined ? null : (
-          <MoodPeekTarget authorId={moodAuthorId} emoji={shownMood} name={name} size={90} inset={4 + ringExtra} />
+          <MoodPeekTarget authorId={moodAuthorId} emoji={shownMood} name={name} size={90} outerRadius={hero.outerRadius} inset={4 + hero.extra} />
         )}
         {editing && pending.avatar === undefined ? (
           <PickButton

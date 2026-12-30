@@ -6940,3 +6940,17 @@ Mesuré par `check-thread-render-counts.mjs` : construction de banc en source `g
 - **La cause n'était pas la liste, mais deux props de `FocalRow`** : `onReact`, une fonction neuve par rangée et par rendu, et `ephemeralDeadline`, un objet recalculé qui disait la même chose. `onReact` reçoit désormais l'id du message (une référence pour toutes les rangées) et `sameFocalRowProps` compare l'échéance par sa valeur.
 - **Les compteurs ne voyagent pas** : `lib/view/render-counts.ts` est un corps vide hors de la construction de banc (`__BENCH__`).
 - **Ce qui reste** : `ThreadScreen` lui-même rend environ une fois par pas, parce que le virtualiseur y vit ; et la peau `Bubble` n'est pas mémoïsée.
+
+## D-291 — Les badges d'un avatar se posent hors de sa décoration, et l'hôte serré leur garde la place (2026-12-30, #20532)
+
+Décision du porteur du 2026-11-24. La loi est partagée (`packages/shared/utils/avatar-adornments.ts`, `outerRadius`) ; sa décision vit dans `packages/MeeshySDK/decisions/2026-12-30-les-badges-d-un-avatar-se-posent-hors-de-sa-decoration-20532.md`. Ici, ce que le web en fait.
+
+- **Le cadre donne son rayon, une fois.** `RingBox` (`components/avatar-ring.tsx`) sait ce qu'il peint : sa boîte, ou son film quand un film s'affiche. Il le remet à la couche des badges (`overlay(outerRadius)`), et chaque badge le passe à la loi. Aucun badge ne calcule un décalage, aucun ne change de taille. 👀 arrive de l'hôte comme une fonction de ce rayon.
+- **Une cible suit son signe.** Un signe ou une cible posés À CÔTÉ de l'avatar lisent le même rayon par `useRingOuterRadius` : 👀 dans la liste et l'en-tête, l'humeur sur les deux fiches de profil.
+- **La place se réserve sur la RÉFÉRENCE servie, pas sur le dessin.** Le dessin arrive après l'écran (#25610) : attendre lui ferait sauter la rangée. `decoratedSpill` et `framedSpill` (`components/avatar-ring.tsx`) disent ce qu'un avatar décoré peint au-delà de son empreinte ; sans cadre, `0`, donc aucun style ajouté.
+- **Le rail garde le haut et le bas pour tous, les côtés pour la seule tuile décorée** : visages et noms restent alignés. La bande épinglée passe de 48 à 62 px tant qu'un cadre s'y montre, et le chrome collant descend d'autant. L'en-tête du fil descend de 7 px, sauf sous une encoche, où la place y est déjà.
+- **L'anneau de story n'est pas une décoration** : il ne déplace rien.
+- **Sang et Proche ont leur couleur** (`lib/relations/level-labels.ts`, et `styles/circle-badge.css` pour leur disque) : goutte rouge sang, flamme du jaune au rouge, sur une plaque sombre et non plus indigo. La TEINTE se peint (point, épingle, lavis, trait) ; l'ENCRE s'écrit, et passe AA dans les deux schémas. La flamme vacille trois fois puis se pose, jamais sous « Réduire les animations ».
+- **De droite à gauche, rien ne change** : présence, humeur et cercle restent physiques ; batterie, téléphone, 👀 et « + » suivent le sens de lecture. Les réserves sont symétriques.
+
+**Gardes.** `components/avatar-badges-outside-decor.test.tsx` (géométrie peinte à 28, 32, 44, 56 et 96 px), `components/story-rail-decor.test.tsx`, `components/thread-header-decor.test.tsx`, `components/decorated-hosts.test.tsx`, `routes/profile-decor-badges.test.tsx`, `lib/relations/level-paint.test.tsx`.

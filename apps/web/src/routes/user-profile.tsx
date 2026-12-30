@@ -30,7 +30,7 @@ import { profileFailureOf } from '@/lib/profile/failure';
 import { inCommonDigestFrom } from '@/lib/profile/in-common';
 import { teamSharesShownFor } from '@/lib/profile/relation';
 import { circleLadderOf, nextCirclesOf, PROFILE_FACES, relationActionsOf } from '@/lib/profile/relation-face';
-import { relationLevelIcon, relationLevelLabel, relationLevelTint } from '@/lib/relations/level-labels';
+import { relationLevelIcon, relationLevelLabel, relationLevelInk } from '@/lib/relations/level-labels';
 import { useParams } from '@/lib/router';
 import { openSendSheet } from '@/lib/send/send-sheet-store';
 import { profileSendRequest } from '@/lib/view/profile-share';
@@ -302,7 +302,7 @@ export function UserProfileView({ username }: { readonly username: string }) {
         content={{ label: relationLevelLabel(language, served.level) }}
         leading={{ glyph: <span aria-hidden="true">{relationLevelIcon(served.level)}</span> }}
         surface="outline"
-        tint={relationLevelTint(served.level)}
+        tint={relationLevelInk(served.level)}
         size={22}
         label={relationLevelLabel(language, served.level)}
         className="tap-target-22"

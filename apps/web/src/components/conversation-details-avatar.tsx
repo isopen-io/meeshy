@@ -1,5 +1,6 @@
 import type { Conversation } from '@/lib/api/types';
 import { avatarOf, initialsOf, peerOf } from '@/lib/view/conversation';
+import { framedReserve } from '@/components/avatar-ring';
 import { peerKeyIn, useIsHere, useIsHereActive, useIsHereFocused } from '@/lib/view/use-conversation-viewing';
 import { usePersonAvatarSignals } from '@/lib/view/use-person-avatar-signals';
 import { usePresence } from '@/lib/view/use-presence';
@@ -31,10 +32,13 @@ export function ConversationDetailsAvatar({
   const hereActive = useIsHereActive(conversation.id, peerKey);
   const hereFocused = useIsHereFocused(conversation.id, peerKey);
   /* LE CONTOUR DU PAIR D'UN DIRECT (#10946) ; un groupe n'a pas de pair, donc pas de contour. */
-  const ring = useRingDesign(servedRingOf(peerOf(conversation, viewerId)));
+  const ringRef = servedRingOf(peerOf(conversation, viewerId));
+  const ring = useRingDesign(ringRef);
+  /* Le nom s'écrit 8 px dessous : les badges posés hors du cadre y gardent leur place (#20532). */
+  const below = framedReserve(88, ringRef !== null, 8);
   /* CE QUE LE PAIR PORTE (#25388) : cercle, batterie, humeur servis à ce lecteur ; un groupe n'a pas de pair. */
   const wears = usePersonAvatarSignals(peerKey);
-  return (
+  const avatar = (
     <Avatar
       {...wears}
       initials={initialsOf(title)}
@@ -49,4 +53,5 @@ export function ConversationDetailsAvatar({
       hereFocused={hereFocused}
     />
   );
+  return below === 0 ? avatar : <span className="grid" style={{ marginBottom: below }}>{avatar}</span>;
 }

@@ -86,14 +86,17 @@ describe('ce que porte un avatar a la même taille avec ou sans contour (#22621)
     expect(['data-avatar-battery', 'data-avatar-circle', 'data-listening-orbit'].filter((mark) => html.includes(mark))).toEqual([]);
   });
 
-  test('sous une décoration, les badges sont une couche posée par le cadre, à la place de l’empreinte', () => {
+  test('sous une décoration, les badges sont une couche posée par le cadre, à la place que la loi leur donne HORS de lui (#20532)', () => {
     const html = render({ ...worn, ring: filet });
     const layer = html.slice(html.indexOf('data-avatar-adornments'));
     expect(html).toContain('data-avatar-adornments');
     expect(['data-presence=', 'data-avatar-circle=', 'data-avatar-battery=', 'data-listening-orbit'].filter((mark) => !layer.includes(mark))).toEqual([]);
-    const law = resolveAvatarAdornments({ nominal: 44 });
-    expect(Number.parseFloat(styleOf(html, 'data-presence=', 'left'))).toBeCloseTo(law.presence.center.x - law.presence.diameter / 2, 3);
-    expect(styleOf(html, 'data-presence=', 'left')).toBe(styleOf(render(worn), 'data-presence=', 'left'));
+    const place = (markup: string) => Number.parseFloat(styleOf(markup, 'data-presence=', 'left'));
+    const outside = resolveAvatarAdornments({ nominal: 44, outerRadius: 22 });
+    const bare = resolveAvatarAdornments({ nominal: 44 });
+    expect(place(html)).toBeCloseTo(outside.presence.center.x - outside.presence.diameter / 2, 3);
+    expect(place(render(worn))).toBeCloseTo(bare.presence.center.x - bare.presence.diameter / 2, 3);
+    expect(place(html)).toBeGreaterThan(place(render(worn)));
   });
 
   test('sous un cadre illustré animé, rien ne passe sous le film ni ne rétrécit avec le visage', () => {

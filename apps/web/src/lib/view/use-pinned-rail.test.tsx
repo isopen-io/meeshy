@@ -11,6 +11,7 @@ import {
   PINNED_BAND_INSET_VAR,
   PINNED_RAIL_RELEASE_RATIO,
   PINNED_RAIL_REVEAL_RATIO,
+  pinnedBandHeight,
 } from '@/lib/lens/pinned-rail';
 import { stubGlobal, type RendreGlobal } from '@/test-support/global-patch';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
@@ -83,9 +84,9 @@ afterEach(() => {
   restores.splice(0).forEach((rendre) => rendre());
 });
 
-function Host({ ringCount }: { readonly ringCount: number }) {
+function Host({ ringCount, decorated = false }: { readonly ringCount: number; readonly decorated?: boolean }) {
   const scrollport = useRef<HTMLDivElement | null>(null);
-  const { pinned, observe } = usePinnedRail({ root: scrollport, ringCount });
+  const { pinned, observe } = usePinnedRail({ root: scrollport, ringCount, decorated });
   return (
     <div ref={scrollport}>
       <div ref={observe} data-testid="grand-rail" />
@@ -133,6 +134,15 @@ describe('usePinnedRail — la bande, son booléen et son retrait d’un seul ge
     scrollGrandRailOut();
     expect(pinnedOf(screen)).toBe('true');
     expect(publishedInset()).toBe(`${PINNED_BAND_HEIGHT}px`);
+  });
+
+  test('un cadre qui paraît dans la bande la grandit, et le chrome collant descend d’autant (#20532)', () => {
+    const screen = mount(3);
+    scrollGrandRailOut();
+    act(() => {
+      screen.root.render(<Host ringCount={3} decorated />);
+    });
+    expect(publishedInset()).toBe(`${pinnedBandHeight(true)}px`);
   });
 
   test('grand rail sorti, AUCUN anneau : ni bande, ni retrait — rien ne descend pour une rangée vide', () => {

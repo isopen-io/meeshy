@@ -1,8 +1,10 @@
 import type { CSSProperties, ReactNode } from 'react';
 
 import { RING_AVATAR_RADIUS, ringDecorFit, type AvatarRingDecor, type AvatarRingDesign, type RingDecorFit } from '@meeshy/shared/types/avatar-ring-design';
+import { resolveAvatarAdornments } from '@meeshy/shared/utils/avatar-adornments';
 
 import { usePrefersReducedMotion } from '@/lib/lottie/use-reduced-motion';
+import { ringRadius } from '@/lib/view/ring-radius';
 
 import { RingArt } from './frame-art';
 import { PackLottieLayer } from './pack-lottie-layer';
@@ -55,11 +57,32 @@ function RingDecorLayer({ decor, fit, side }: { readonly decor: AvatarRingDecor;
   );
 }
 
-function useDecorFit(ring: AvatarRingDesign, box: number, room: number, decor: boolean): RingDecorFit | null {
+function useDecorFit(ring: AvatarRingDesign | null, box: number, room: number, decor: boolean): RingDecorFit | null {
   const reduced = usePrefersReducedMotion();
-  if (ring.decor === undefined || reduced || !decor) return null;
+  if (ring?.decor === undefined || reduced || !decor) return null;
   return ringDecorFit({ box, reach: ring.decor.reach, room });
 }
+
+/**
+ * **LE RAYON DE CE QU'UN CADRE PEINT** (#20532) — sa boîte, ou son film quand un film s'affiche : la seule grandeur dont
+ * la loi partagée a besoin pour poser chaque badge HORS de lui. Le cadre la calcule ici et la donne ; aucun badge ne la
+ * redevine.
+ */
+const paintedRadius = (box: number, fit: RingDecorFit | null): number => (fit?.side ?? box) / 2;
+
+/** Ce même rayon, pour l'hôte qui pose un signe ou une cible À CÔTÉ de l'avatar ; `undefined` sans contour. */
+export function useRingOuterRadius(
+  ring: AvatarRingDesign | null | undefined,
+  size: number,
+  { room = 0, decor = true, outset = false }: { readonly room?: number; readonly decor?: boolean; readonly outset?: boolean } = {},
+): number | undefined {
+  const box = outset ? ringBoxSize(size) : size;
+  const fit = useDecorFit(ring ?? null, box, room, decor);
+  return ring === null || ring === undefined ? undefined : paintedRadius(box, fit);
+}
+
+/** Ce que l'avatar porte, posé par le cadre qui lui dit jusqu'où il peint. */
+type RingOverlayOf = (outerRadius: number) => ReactNode;
 
 type BoxProps = {
   readonly ring: AvatarRingDesign;
@@ -68,23 +91,24 @@ type BoxProps = {
   readonly decor: boolean;
   readonly className: string;
   readonly children: ReactNode;
-  readonly overlay?: ReactNode;
+  readonly overlay?: RingOverlayOf | undefined;
   /** La marge entre la boîte et l'empreinte de l'avatar : `0` quand le contour est DANS l'empreinte, l'anneau autour sinon. */
   readonly overlayInset?: number;
 };
 
 function RingBox({ ring, box, room, decor, className, children, overlay, overlayInset = 0 }: BoxProps) {
   const fit = useDecorFit(ring, box, room, decor);
+  const worn = overlay?.(paintedRadius(box, fit)) ?? null;
   const style: CSSProperties = { width: box, height: box };
   if (ring.decor === undefined || fit === null) {
     /* ISOLÉE QUAND ELLE PORTE DES BADGES (#25388) : leur couche (z 2) se peint au-dessus de l'anneau, jamais au-dessus
        de ce qui passe sur la ligne (un en-tête collant, une feuille). */
     return (
-      <span data-avatar-ring={ring.key} className={className} style={overlay === undefined || overlay === null ? style : { ...style, isolation: 'isolate' }}>
+      <span data-avatar-ring={ring.key} className={className} style={worn === null ? style : { ...style, isolation: 'isolate' }}>
         <RingArt ring={ring} size={box} />
         <PackLottieLayer lottie={ring.lottie} />
         {children}
-        <RingOverlay overlay={overlay} inset={overlayInset} />
+        <RingOverlay worn={worn} inset={overlayInset} />
       </span>
     );
   }
@@ -104,7 +128,7 @@ function RingBox({ ring, box, room, decor, className, children, overlay, overlay
       <RingDecorLayer decor={ring.decor} fit={fit} side="back" />
       {inner}
       <RingDecorLayer decor={ring.decor} fit={fit} side="front" />
-      <RingOverlay overlay={overlay} inset={overlayInset} />
+      <RingOverlay worn={worn} inset={overlayInset} />
     </span>
   );
 }
@@ -116,14 +140,14 @@ function RingBox({ ring, box, room, decor, className, children, overlay, overlay
 type RingProps = { readonly size: number; readonly room?: number; readonly decor?: boolean; readonly children: ReactNode };
 
 /**
- * Ce que l'avatar PORTE (présence, humeur, cercle, batterie, écoute) : posé par le cadre AU-DESSUS de ses films, à
- * l'échelle de l'empreinte — jamais réduit avec le visage, jamais sous un masque (#22621).
+ * Ce que l'avatar PORTE (présence, humeur, cercle, batterie, écoute) : posé par le cadre HORS de ce qu'il peint
+ * (#20532), à l'échelle de l'empreinte — jamais réduit avec le visage (#22621).
  */
-function RingOverlay({ overlay, inset }: { readonly overlay: ReactNode; readonly inset: number }) {
-  if (overlay === undefined || overlay === null) return null;
+function RingOverlay({ worn, inset }: { readonly worn: ReactNode; readonly inset: number }) {
+  if (worn === null) return null;
   return (
     <span data-avatar-adornments="" className="pointer-events-none absolute block" style={{ inset, zIndex: 2 }}>
-      {overlay}
+      {worn}
     </span>
   );
 }
@@ -133,7 +157,7 @@ function RingOverlay({ overlay, inset }: { readonly overlay: ReactNode; readonly
  * pose au-dessus de ses films, sur l'empreinte `size` centrée dans la boîte (#25388) — sans lui, un badge peint dans
  * l'avatar passait sous le film de devant d'un cadre illustré.
  */
-export function AvatarRing({ ring, size, room = 0, decor = true, overlay, children }: RingProps & { readonly ring: AvatarRingDesign | null; readonly overlay?: ReactNode }) {
+export function AvatarRing({ ring, size, room = 0, decor = true, overlay, children }: RingProps & { readonly ring: AvatarRingDesign | null; readonly overlay?: RingOverlayOf | undefined }) {
   if (ring === null) return <>{children}</>;
   const box = ringBoxSize(size);
   return (
@@ -156,10 +180,31 @@ export const ringedAvatarSize = (footprint: number, hasStoryRing: boolean): numb
   return Math.max(1, hasStoryRing ? hole - railRingBox(0) : hole);
 };
 
-export function AvatarRingFrame({ ring, size, room = 0, decor = true, overlay, children }: RingProps & { readonly ring: AvatarRingDesign; readonly overlay?: ReactNode }) {
+export function AvatarRingFrame({ ring, size, room = 0, decor = true, overlay, children }: RingProps & { readonly ring: AvatarRingDesign; readonly overlay?: RingOverlayOf | undefined }) {
   return (
     <RingBox ring={ring} box={size} room={room} decor={decor} overlay={overlay} className="relative inline-grid shrink-0 place-items-center">
       {children}
     </RingBox>
   );
 }
+
+/** Le filet d'1 px que la capsule de la batterie peint autour d'elle. */
+const BATTERY_HAIRLINE = 1;
+
+/**
+ * **CE QU'UN AVATAR DÉCORÉ PEINT AU-DELÀ DE SON EMPREINTE, SES BADGES COMPRIS** (#20532, iso
+ * `AvatarBadgeLayout.decoratedSpill` iOS) — la marge que l'hôte laisse libre pour que rien ne soit rogné et que rien ne
+ * couvre un nom ni un voisin. `outerRadius` : le rayon de ce que le cadre peint (`useRingOuterRadius`) ; sans cadre,
+ * `0` : rien ne se réserve là où rien ne se montre.
+ */
+export const decoratedSpill = (size: number, outerRadius: number | undefined): number => {
+  if (outerRadius === undefined) return 0;
+  const { mood, battery, rim } = resolveAvatarAdornments({ nominal: size, ...ringRadius(outerRadius) });
+  return Math.ceil(Math.max(outerRadius - size / 2, mood.overhang + rim, BATTERY_HAIRLINE - battery.offset.x));
+};
+
+/** La même marge quand le cadre tient DANS l'empreinte : une ligne, une bulle, une tuile du rail. */
+export const framedSpill = (size: number, framed: boolean): number => decoratedSpill(size, framed ? size / 2 : undefined);
+
+/** Ce qu'il manque à l'air `free` que l'hôte laisse déjà pour contenir un avatar décoré ; `0` sans cadre. */
+export const framedReserve = (size: number, framed: boolean, free: number): number => Math.max(0, framedSpill(size, framed) - free);

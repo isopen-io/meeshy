@@ -1,13 +1,14 @@
+import type { AvatarRingDesign } from '@meeshy/shared/types/avatar-ring-design';
+
 import { Avatar } from '@/components/avatar';
-import { ringDecorSpill } from '@/components/avatar-ring';
 import { Glyph } from '@/components/glyph';
-import { MIN_TOUCH_TARGET, railCellWidth, railMoodBadge, railRingBox, railStroke } from '@/components/rail-tile';
+import { MIN_TOUCH_TARGET, railCellWidth, railMoodBadge, railRingBox, railSideReserve, railStroke } from '@/components/rail-tile';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { initialsOf } from '@/lib/view/conversation';
+import { decoratedSpill } from '@/components/avatar-ring';
 import type { StoryRailSelfEntry } from '@/lib/view/story-rail-self';
 import { Link } from '@/routes/route-table';
-import { useMyRing } from '@/lib/profile-decor/my-ring';
 
 /**
  * **MA CELLULE DU RAIL, ET SES DEUX PORTES** (#6150) — directive porteur du
@@ -93,24 +94,26 @@ type SelfTileProps = {
   readonly entry: StoryRailSelfEntry;
   readonly size: number;
   readonly language: InterfaceLanguage;
+  /** MON CADRE À SA TAILLE (#15157), et le rayon qu'il peint : le rail les lit une fois, pour ma tuile et pour la place
+   * qu'il garde à toutes. */
+  readonly ring: AvatarRingDesign | null;
+  readonly ringRoom: number;
+  readonly outerRadius: number | undefined;
+  /** Ce que le rail garde sous ses anneaux pour les badges de ses cadres : la même pour toutes les tuiles. */
+  readonly below: number;
 };
 
-export function StoryRailSelfTile({ entry, size, language }: SelfTileProps) {
-  const myRing = useMyRing();
+export function StoryRailSelfTile({ entry, size, language, ring, ringRoom, outerRadius, below }: SelfTileProps) {
   const anneau = railRingBox(size);
   const cellule = railCellWidth(size, true);
   const trait = railStroke(size, entry.hasActiveStory);
-  const humeur = railMoodBadge(size);
+  const humeur = railMoodBadge(size, outerRadius);
   const badge = humeur.side;
   const hit = Math.max(0, (MIN_TOUCH_TARGET - badge) / 2);
   const emoji = entry.moodEmoji;
-  /* MON CADRE ILLUSTRÉ À SA TAILLE (#15157) : la tuile réserve ce que son film demande — sur les
-     côtés au-delà de la cellule, au-dessus et au-dessous au-delà de l'anneau de story — et le déclare. */
-  const spill = ringDecorSpill(myRing, size);
-  const reserve = {
-    block: Math.max(0, spill - (anneau - size) / 2),
-    inline: Math.max(0, spill - (cellule - size) / 2),
-  };
+  const aside = railSideReserve(size, true, decoratedSpill(size, outerRadius));
+  /* HORS DE MON CADRE, comme l'humeur de la loi (#20532) ; sans cadre, au bord de l'anneau. */
+  const outside = outerRadius === undefined ? null : humeur.inset;
 
   /* L'ANNEAU ET L'AVATAR — le même corps que `StoryTile`, à ceci près qu'il
      n'est un LIEN que si j'ai quelque chose à ouvrir. Sans story, c'est un
@@ -124,7 +127,6 @@ export function StoryRailSelfTile({ entry, size, language }: SelfTileProps) {
       style={{
         width: anneau,
         height: anneau,
-        ...(spill === 0 ? {} : { marginBlock: reserve.block, marginInline: reserve.inline }),
         boxShadow: `inset 0 0 0 ${trait}px ${
           entry.hasActiveStory
             ? 'var(--color-ios-brand)'
@@ -143,7 +145,7 @@ export function StoryRailSelfTile({ entry, size, language }: SelfTileProps) {
         /* MA PHOTO (#6975) — résolue par `selfRailEntry`, pas ici : cette
            tuile est un rendu, la descente est une loi. */
         {...(entry.avatar === undefined ? {} : { src: entry.avatar })}
-        {...(myRing === null ? {} : { ring: myRing, ringRoom: spill })}
+        {...(ring === null ? {} : { ring, ringRoom })}
       />
     </span>
   );
@@ -181,9 +183,9 @@ export function StoryRailSelfTile({ entry, size, language }: SelfTileProps) {
       data-story-self
       data-rail-tile={size}
       className="flex shrink-0 flex-col items-center gap-1"
-      style={{ width: cellule }}
+      style={{ width: cellule, ...(aside === 0 ? {} : { marginInlineStart: aside, marginInlineEnd: aside }) }}
     >
-      <div className="relative grid place-items-center" style={{ width: anneau, height: anneau }}>
+      <div data-anneau-box="" className="relative grid place-items-center" style={{ width: anneau, height: anneau, ...(below === 0 ? {} : { marginBottom: below }) }}>
         {/* **LE LISTING, JAMAIS LE LECTEUR DIRECT** (#6149) — miroir
             `ConversationListView.swift:1394-1397` : le tap sur MON avatar
             ouvre TOUJOURS « Mes stories », y compris quand mes seules
@@ -235,7 +237,7 @@ export function StoryRailSelfTile({ entry, size, language }: SelfTileProps) {
           data-self-create
           aria-label={translate(language, 'stories.self.addStory')}
           className="btn-press absolute top-0 start-0 grid place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
-          style={badgeTarget}
+          style={{ ...badgeTarget, ...(outside === null ? {} : { top: outside, insetInlineStart: outside }) }}
         >
           <span
             aria-hidden="true"
@@ -265,7 +267,7 @@ export function StoryRailSelfTile({ entry, size, language }: SelfTileProps) {
               : translate(language, 'stories.self.mood.change', { emoji })
           }
           className="btn-press absolute bottom-0 end-0 grid place-items-center rounded-full leading-none focus-visible:outline-2 focus-visible:outline-offset-2"
-          style={badgeTarget}
+          style={{ ...badgeTarget, ...(outside === null ? {} : { bottom: outside, insetInlineEnd: outside }) }}
         >
           <span
             aria-hidden="true"

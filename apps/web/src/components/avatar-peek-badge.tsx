@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 
 import { resolveAvatarAdornments } from '@meeshy/shared/utils/avatar-adornments';
+import { ringRadius } from '@/lib/view/ring-radius';
 
 /**
  * **👀 SUR L'AVATAR D'UNE CONVERSATION** (#26258) — quelqu'un la regarde sans
@@ -14,8 +15,8 @@ import { resolveAvatarAdornments } from '@meeshy/shared/utils/avatar-adornments'
 export const PEEK_GLYPH = '👀';
 const LEAVE_MS = 220;
 
-export function AvatarPeekBadge({ shown, size }: { readonly shown: boolean; readonly size: number }) {
-  const { peek, rim } = resolveAvatarAdornments({ nominal: size });
+export function AvatarPeekBadge({ shown, size, outerRadius }: { readonly shown: boolean; readonly size: number; readonly outerRadius?: number | undefined }) {
+  const { peek, rim } = resolveAvatarAdornments({ nominal: size, ...ringRadius(outerRadius) });
   const rendered = useRef(shown);
   const moved = useRef(false);
   const settled = useRef(false);

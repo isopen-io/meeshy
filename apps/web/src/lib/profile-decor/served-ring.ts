@@ -16,6 +16,9 @@ export function servedRingOf(person: unknown): ServedProfileDecorItem | null {
   return own ?? parseServedProfileDecor(recordOf(record['user'])?.['profileDecor']).avatarRing;
 }
 
+/** Un cadre se montre-t-il parmi ces personnes ? Ce que lit l'hôte qui réserve la place de TOUTE sa rangée (#20532). */
+export const wearsRing = (people: readonly unknown[]): boolean => people.some((person) => servedRingOf(person) !== null);
+
 /** La référence de contour d'une personne, prête à RÉPANDRE (`{...ringRefOf(auteur)}`) : aucune clé sans contour. */
 export function ringRefOf(person: unknown): { readonly ringRef?: ServedProfileDecorItem } {
   const ring = servedRingOf(person);

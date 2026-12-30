@@ -189,7 +189,7 @@ export function RowAvatar({ row, size }: { readonly row: RecipientRow; readonly 
   return (
     <PeerAvatar
       presenceKey={row.presenceKey}
-      {...(conversationId === undefined ? {} : { peek: <AvatarPeekBadge shown={peeked} size={size} /> })}
+      {...(conversationId === undefined ? {} : { peek: (outerRadius: number | undefined) => <AvatarPeekBadge shown={peeked} size={size} outerRadius={outerRadius} /> })}
       initials={row.initials}
       color={row.color}
       size={size}

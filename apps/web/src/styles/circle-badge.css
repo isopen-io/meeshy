@@ -1,0 +1,40 @@
+/**
+ * LE DISQUE SOMBRE DU SANG ET DU PROCHE (#20532, iso `CircleLevelPaint` iOS) : leur rouge et leur feu y ressortent, en
+ * clair comme en sombre. Les autres cercles gardent la couleur de marque.
+ */
+[data-avatar-circle='BLOOD'],
+[data-avatar-circle='CLOSE'] {
+  /* harmony-exempt: `surfaceDarkRaised` d'iOS, dans les deux schémas ; `--ios-surface-card` n'a cette valeur qu'en sombre */
+  --circle-plate: #13111c;
+}
+
+/**
+ * LA FLAMME DU PROCHE VACILLE, PUIS SE POSE (#20532, mêmes temps que `CircleFlameFlickerLaw` iOS et Android) : 0,9 s de
+ * mouvement, 2,4 s de repos, trois fois. Bornée, comme la respiration de l'humeur : une liste ne tourne pas sans fin.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  [data-avatar-circle='CLOSE']::before {
+    transform-origin: 50% 100%;
+    animation: circle-flame 3.3s ease-in-out 3;
+  }
+}
+
+@keyframes circle-flame {
+  5.5% {
+    transform: rotate(5deg) scaleY(1.08);
+  }
+  11.5% {
+    transform: rotate(-3.5deg) scaleY(1.056);
+  }
+  17% {
+    transform: rotate(2.5deg) scaleY(1.04);
+  }
+  22.4% {
+    transform: rotate(-1.5deg) scaleY(1.024);
+  }
+  0%,
+  27.3%,
+  100% {
+    transform: none;
+  }
+}

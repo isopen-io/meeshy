@@ -126,7 +126,8 @@ export function StoryCubeFace({
           style={{ filter: 'blur(28px)', transform: 'scale(1.2)' }}
         />
       )}
-      <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 px-8">
+      {/* Sous un cadre, le nom s'écarte d'un pas de plus : les badges s'y posent hors du cadre (#20532). */}
+      <div className={`absolute inset-0 flex flex-col items-center justify-center px-8 ${neighbour.ringRef === null ? 'gap-3' : 'gap-5'}`}>
         <DeferredPeerAvatar
           presenceKey={neighbour.presenceKey}
           ringRef={neighbour.ringRef}

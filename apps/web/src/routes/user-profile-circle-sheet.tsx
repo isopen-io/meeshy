@@ -21,7 +21,7 @@ import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { circleSheetOf, type CircleSheetModel } from '@/lib/profile/circle-sheet';
 import type { CircleLadder } from '@/lib/profile/relation-face';
-import { relationLevelIcon, relationLevelLabel, relationLevelTint } from '@/lib/relations/level-labels';
+import { relationLevelIcon, relationLevelInk, relationLevelLabel, relationLevelTint } from '@/lib/relations/level-labels';
 import { useCirclesCatalog } from '@/lib/use-circles-catalog';
 import { announcementToneOf } from '@/lib/view/announcement-tone';
 import { initialsOf } from '@/lib/view/conversation';
@@ -96,7 +96,7 @@ function OurCircle({ language, ladder, name, accent, person, viewer }: { readonl
           <PeerAvatar presenceKey={person.id} ringRef={person.decor?.avatarRing ?? null} initials={initialsOf(name)} color={accent} size={AVATAR} {...(person.avatar === null ? {} : { src: attachmentSrc(person.avatar) })} />
         }
       />
-      <p data-circle-sheet-level={ladder.level} className="text-center text-title font-bold" style={{ color: relationLevelTint(ladder.level) }}>
+      <p data-circle-sheet-level={ladder.level} className="text-center text-title font-bold" style={{ color: relationLevelInk(ladder.level) }}>
         {translate(language, 'userProfile.relation.circle.common', { level: label })}
       </p>
       <div className="grid gap-3 rounded-card p-4" style={{ backgroundColor: 'var(--color-ios-card)' }}>
@@ -112,7 +112,7 @@ function OurCircle({ language, ladder, name, accent, person, viewer }: { readonl
 
 function Opened({ language, model }: { readonly language: InterfaceLanguage; readonly model: Extract<CircleSheetModel, { readonly kind: 'served' }> }) {
   if (model.opened.length === 0) return null;
-  const tint = relationLevelTint(model.ladder.level);
+  const tint = relationLevelInk(model.ladder.level);
   return (
     <ul data-circle-sheet-opened="" aria-label={relationLevelLabel(language, model.ladder.level)} className="flex flex-wrap justify-center gap-2">
       {model.opened.map((id) => (

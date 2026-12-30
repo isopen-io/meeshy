@@ -147,7 +147,7 @@ describe('le cercle d’où vient la personne (#17013)', () => {
     const html = render({ locations: [location({ circle: 'CLOSE' })] });
     expect(html).toContain('data-shared-location-circle="CLOSE"');
     expect(html).toContain('🔥');
-    expect(html).toContain('--kit-pin-tint:var(--color-warning)');
+    expect(html).toContain('--kit-pin-tint:var(--ios-state-ephemeral)');
     expect(html).toContain('aria-label="Ada Lovelace · Proche · à un quartier près · jusqu’à 11:30"');
   });
 
@@ -163,7 +163,7 @@ describe('le cercle d’où vient la personne (#17013)', () => {
     expect(html).toContain('🔥');
     expect(html).toContain('🩸');
     expect(html).toContain('--kit-pin-tint:var(--color-success)');
-    expect(html).toContain('--kit-pin-tint:var(--color-error)');
+    expect(html).toContain('--kit-pin-tint:var(--ios-error-strong)');
     expect(html).toContain('Quelqu’un · Ami ·');
     expect(html).toContain('Quelqu’un · Sang ·');
   });
