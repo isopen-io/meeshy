@@ -66,6 +66,7 @@ const hache = (v: string) => createHash('sha256').update(v).digest('hex');
 
 function prismaAvecDemandeEnAttente() {
   const prisma: any = {
+    securityEvent: { create: jest.fn<any>().mockResolvedValue({}) },
     $transaction: jest.fn<any>((ecrire: any) => ecrire(prisma)),
     user: {
       findUnique: jest.fn<any>().mockResolvedValue({

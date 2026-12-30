@@ -10,11 +10,12 @@
  * | un contact vérifié, sans mot de passe | un appareil connecté depuis 48 h, comme pour  |
  * |                                       | changer de mot de passe (`device-seniority`)  |
  *
- * Remplacé sans mot de passe, le nouveau contact ne suffit pas pendant 48 h à
+ * Posé ou remplacé sans mot de passe, un contact ne suffit pas pendant 48 h à
  * réinitialiser le mot de passe ni à ouvrir une session
- * (`isContactRecoveryHeld`) ; le mot de passe, l'autre contact et les sessions
- * ouvertes servent toujours. Un compte SANS mot de passe n'attend pas : son
- * contact est sa seule entrée.
+ * (`isContactRecoveryHeld`) ; il sert aussitôt à tout le reste, et le mot de
+ * passe, l'autre contact et les sessions ouvertes servent toujours. Un compte
+ * qui n'a NI mot de passe NI autre contact vérifié n'attend pas : ce contact est
+ * sa seule entrée. Un contact vérifié à l'inscription ne passe pas par ici.
  *
  * Un mot de passe donné est TOUJOURS vérifié : faux, il refuse, même là où rien
  * n'était demandé.
@@ -33,7 +34,7 @@ import { verifyPassword } from '../../utils/password-hash';
 import { RECIPIENT_LANG_SELECT } from '../../utils/recipient-language';
 import { sendBadRequest, sendError } from '../../utils/response';
 import { blockedUntil, loadCallerSession, sendCallerSessionRequired } from './device-seniority-gate';
-import { contactReplacementText, type ContactChannel } from './contact-replacement-texts';
+import { contactReplacementText, type ContactChangeKind, type ContactChannel } from './contact-replacement-texts';
 
 export type { ContactChannel } from './contact-replacement-texts';
 
@@ -66,7 +67,9 @@ export type ContactHolder = {
   readonly password: string | null;
 };
 
-export function replacesVerifiedContact(channel: ContactChannel, holder: ContactHolder): boolean {
+const OTHER_CHANNEL = { email: 'phone', phone: 'email' } as const satisfies Record<ContactChannel, ContactChannel>;
+
+export function hasVerifiedContact(channel: ContactChannel, holder: ContactHolder): boolean {
   return channel === 'email'
     ? Boolean(holder.email && holder.emailVerifiedAt)
     : Boolean(holder.phoneNumber && holder.phoneVerifiedAt);
@@ -113,7 +116,7 @@ export async function admitContactReplacement(
       ? { kind: 'admitted', proof: 'password' }
       : { kind: 'wrong-password' };
   }
-  if (pendingProof !== 'none' || !replacesVerifiedContact(channel, holder)) return { kind: 'admitted', proof: pendingProof };
+  if (pendingProof !== 'none' || !hasVerifiedContact(channel, holder)) return { kind: 'admitted', proof: pendingProof };
 
   const caller = await loadCallerSession(prisma.userSession, { userId: holder.id, sessionId });
   if (!caller) return { kind: 'session-required' };
@@ -142,25 +145,42 @@ export function sendContactReplacementRefusal(
   });
 }
 
-const REPLACED = {
-  email: { eventType: 'EMAIL_REPLACED', description: 'Adresse e-mail vérifiée remplacée' },
-  phone: { eventType: 'PHONE_REPLACED', description: 'Numéro vérifié remplacé' },
-} as const;
+type ContactChangeRecord = {
+  readonly channel: ContactChannel;
+  /** Le compte tel qu'il était AVANT le changement. */
+  readonly holder: ContactHolder;
+  readonly proof: ContactProof;
+};
 
-/** Écrit dans la transaction qui remplace le contact : l'un n'existe pas sans l'autre. */
+/** Ce que le changement a fait au compte, et s'il s'annonce : un ajout prouvé par mot de passe ne prévient personne. */
+export function contactChangeToAnnounce({ channel, holder, proof }: ContactChangeRecord): ContactChangeKind | null {
+  if (hasVerifiedContact(channel, holder)) return 'replaced';
+  return proof !== 'password' && hasVerifiedContact(OTHER_CHANNEL[channel], holder) ? 'added' : null;
+}
+
+const EVENTS = {
+  email: {
+    replaced: { eventType: 'EMAIL_REPLACED', severity: 'HIGH', description: 'Adresse e-mail vérifiée remplacée' },
+    added: { eventType: 'EMAIL_ADDED', severity: 'MEDIUM', description: 'Adresse e-mail ajoutée' },
+  },
+  phone: {
+    replaced: { eventType: 'PHONE_REPLACED', severity: 'HIGH', description: 'Numéro vérifié remplacé' },
+    added: { eventType: 'PHONE_ADDED', severity: 'MEDIUM', description: 'Numéro ajouté' },
+  },
+} as const satisfies Record<ContactChannel, Record<ContactChangeKind, unknown>>;
+
+/** À écrire dans la transaction qui pose le contact : l'un n'existe pas sans l'autre. */
 export async function recordContactReplacement(
   tx: Pick<Prisma.TransactionClient, 'securityEvent'>,
-  replacement: { readonly channel: ContactChannel; readonly holder: ContactHolder; readonly proof: ContactProof; readonly now: Date },
+  { channel, holder, proof, now }: ContactChangeRecord & { readonly now: Date },
 ): Promise<void> {
-  const { channel, holder, proof, now } = replacement;
-  if (!replacesVerifiedContact(channel, holder)) return;
+  const recoveryHeld = proof !== 'password' && (holder.password !== null || hasVerifiedContact(OTHER_CHANNEL[channel], holder));
   await tx.securityEvent.create({
     data: {
       userId: holder.id,
-      ...REPLACED[channel],
-      severity: 'HIGH',
+      ...EVENTS[channel][hasVerifiedContact(channel, holder) ? 'replaced' : 'added'],
       status: 'SUCCESS',
-      metadata: { proof, recoveryHeld: proof !== 'password' && holder.password !== null },
+      metadata: { proof, recoveryHeld },
       createdAt: now,
     },
   });
@@ -170,9 +190,10 @@ const RECOVERY_HOLD_MS = DEVICE_SENIORITY_DELAYS_MS.changePassword;
 
 /**
  * Le contact actuel du compte attend-il encore avant de servir à le récupérer ?
- * Le DERNIER remplacement du canal décide : prouvé par mot de passe, il lève
- * l'attente d'un précédent. Les portes lisent ceci APRÈS avoir lu le contact, et
- * rendent leur réponse habituelle. Une lecture en panne retient.
+ * Le DERNIER changement du canal décide : prouvé par mot de passe, il lève
+ * l'attente d'un précédent ; l'autre canal garde la sienne. Les portes lisent
+ * ceci APRÈS avoir lu le contact, et rendent leur réponse habituelle. Une lecture
+ * en panne retient.
  */
 export async function isContactRecoveryHeld(
   prisma: Pick<PrismaClient, 'securityEvent'>,
@@ -183,7 +204,7 @@ export async function isContactRecoveryHeld(
     const last = await prisma.securityEvent.findFirst({
       where: {
         userId: account.userId,
-        eventType: REPLACED[account.channel].eventType,
+        eventType: { in: [EVENTS[account.channel].replaced.eventType, EVENTS[account.channel].added.eventType] },
         createdAt: { gt: new Date(now.getTime() - RECOVERY_HOLD_MS) },
       },
       orderBy: { createdAt: 'desc' },
