@@ -18,7 +18,7 @@ struct ReinstalledSessionGate {
     var defaults: UserDefaults = .standard
     /// `nil` : le coffre des codes ne se lit pas encore.
     var holdsCodes: @MainActor () -> Bool? = { KeychainConversationLockVault().holdsCodes() }
-    var closeSessions: @MainActor () -> Void = { AuthManager.shared.closeStoredSessions() }
+    var closeSessions: @MainActor () -> Void = { StoredSessions.close() }
 
     static var preferencesFile: URL {
         URL.libraryDirectory

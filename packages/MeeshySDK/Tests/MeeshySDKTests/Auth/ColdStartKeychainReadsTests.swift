@@ -344,7 +344,7 @@ final class ColdStartSessionRestoreKeychainTests: XCTestCase {
 
     // MARK: - Fermer les sessions gardées (#26891)
 
-    func test_closeStoredSessions_leavesEveryAccountListed_andNoneReopens() async throws {
+    func test_closingStoredSessions_leavesEveryAccountListed_andNoneReopens() async throws {
         let other = "64f000000000000000000b22"
         let keychain = try storedSession(headAccount: head())
         let accounts = [head(), SavedAccount(id: other, username: "noe", displayName: "Noé", avatarURL: nil,
@@ -355,7 +355,7 @@ final class ColdStartSessionRestoreKeychainTests: XCTestCase {
         keychain.seed(AuthStorageKeys.legacyToken, "tok-global-ancien")
         AuthManager.shared.keychain = keychain
 
-        AuthManager.shared.closeStoredSessions()
+        StoredSessions.close()
         await AuthManager.shared.checkExistingSession()
 
         XCTAssertFalse(AuthManager.shared.isAuthenticated)
@@ -369,13 +369,13 @@ final class ColdStartSessionRestoreKeychainTests: XCTestCase {
         XCTAssertNil(keychain.value(of: AuthStorageKeys.legacyToken))
     }
 
-    func test_closeStoredSessions_neverTouchesAnOpenSession() async throws {
+    func test_closingStoredSessions_neverTouchesAnOpenSession() async throws {
         let keychain = try storedSession(headAccount: head())
         AuthManager.shared.keychain = keychain
         await AuthManager.shared.checkExistingSession()
         XCTAssertTrue(AuthManager.shared.isAuthenticated)
 
-        AuthManager.shared.closeStoredSessions()
+        StoredSessions.close()
 
         XCTAssertTrue(AuthManager.shared.isAuthenticated)
         XCTAssertEqual(keychain.value(of: AuthStorageKeys.token(for: Self.userId)), "tok-lea")
