@@ -529,7 +529,7 @@ describe('AuthService', () => {
 
     it("accompagne le refus de pseudo de suggestions LIBRES — un refus sans remède n'aide personne", async () => {
       mockPrisma.user.findFirst.mockResolvedValue({ ...mockUser, username: 'newuser' });
-      mockPrisma.user.findMany.mockResolvedValue([{ username: 'newuser1' }]);
+      mockPrisma.user.findMany.mockResolvedValueOnce([{ username: 'newuser1' }]).mockResolvedValueOnce([{ username: 'newuser1' }]);
 
       await expect(authService.register(validRegisterData)).rejects.toMatchObject({
         code: 'USERNAME_TAKEN',
