@@ -13,6 +13,7 @@ import { Glyph, GlyphSvg } from '@/components/glyph';
 import type { GlyphName } from '@/components/glyphs';
 import { PROFILE_GLYPHS, type ProfileGlyphName } from '@/components/glyphs-profile';
 import { SETTINGS_GLYPHS, type SettingsGlyphName } from '@/components/glyphs-settings';
+import { MeeshyGlassButtonFace } from '@/components/kit/meeshy-glass-button';
 import { bannerPaint, ProfileBannerDesign, ProfileBannerFrame, useScheme } from '@/components/profile-banner-design';
 import { ProfileImageButton, useProfileImageViewer } from '@/components/profile-image-viewer';
 import {
@@ -275,12 +276,13 @@ function PickButton({
       className="btn-press absolute grid place-items-center rounded-chip focus-visible:outline-2"
       style={{ minWidth: 44, minHeight: 44, outlineColor: 'var(--color-ios-brand)', ...style }}
     >
-      <span
-        className="grid place-items-center rounded-chip"
-        style={{ width: 32, height: 32, color: 'var(--color-ios-on-brand)', backgroundColor: 'color-mix(in srgb, var(--ios-indigo-700) 88%, var(--color-media-backdrop))' }}
-      >
-        <GlyphSvg glyph={PROFILE_GLYPHS[glyph]} size={16} />
-      </span>
+      <MeeshyGlassButtonFace
+        glyph={<GlyphSvg glyph={PROFILE_GLYPHS[glyph]} size={16} />}
+        kind="confirm"
+        size={32}
+        fill="color-mix(in srgb, var(--ios-indigo-700) 88%, var(--color-media-backdrop))"
+        glyphTint="var(--color-ios-on-brand)"
+      />
     </button>
   );
 }
