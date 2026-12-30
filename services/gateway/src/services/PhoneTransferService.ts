@@ -29,7 +29,7 @@ import { maskEmail, maskUsername, maskDisplayName } from './PhonePasswordResetSe
 import { settleContactChange } from './auth/contact-change-activation';
 import { CONTACT_HOLDER_SELECT, hasVerifiedContact, recordContactReplacement, type ContactProof } from './auth/contact-replacement';
 import { informFormerHolder, type FormerHolderNotices } from './auth/phone-former-holder';
-import { numberHeldElsewhere, withPhoneNumberLock } from './auth/phone-number-lock';
+import { PhoneNumberLockUnavailable, numberHeldElsewhere, withPhoneNumberLock } from './auth/phone-number-lock';
 import { authUserCacheKey } from '../middleware/auth';
 import { getSharedNotificationService } from './notifications/notification-service-registry';
 import { compareFullNames, type NameSimilarity } from '../utils/name-similarity';
@@ -627,7 +627,9 @@ export class PhoneTransferService {
   /**
    * Prend la preuve AVANT de créer le compte : une seule inscription l'obtient, et
    * seulement pour le numéro qu'elle porte. `null` ⇒ aucun compte à créer. Une
-   * inscription sans numéro recevra celui de la preuve.
+   * inscription sans numéro recevra celui de la preuve. Lève
+   * `PhoneNumberLockUnavailable` quand la preuve n'a pas pu être lue ou prise :
+   * elle se représente telle quelle.
    */
   async claimRegistrationProof(transferToken: string, phoneNumber: string | null): Promise<RegistrationPhoneProof | null> {
     const { valid, transferId, fromUserId, phoneCountryCode, phoneNumber: provenNumber } = await this.getTransferDataByToken(transferToken);
@@ -686,44 +688,46 @@ export class PhoneTransferService {
     phoneCountryCode?: string;
     fromUserId?: string;
   }> {
-    try {
-      const tokenHash = hashToken(transferToken);
-      const transferId = await this.cache.get(`phone-transfer-token:${tokenHash}`);
+    const tokenHash = hashToken(transferToken);
+    const transferId = await this.readProof(`phone-transfer-token:${tokenHash}`);
+    const transferDataRaw = transferId && await this.readProof(`phone-transfer:${transferId}`);
+    if (!transferId || !transferDataRaw) return { valid: false };
 
-      if (!transferId) {
-        return { valid: false };
-      }
+    const transferData = JSON.parse(transferDataRaw);
+    if (!transferData.verified || transferData.transferTokenHash !== tokenHash) return { valid: false };
 
-      const transferDataRaw = await this.cache.get(`phone-transfer:${transferId}`);
-      if (!transferDataRaw) {
-        return { valid: false };
-      }
-
-      const transferData = JSON.parse(transferDataRaw);
-
-      if (!transferData.verified || transferData.transferTokenHash !== tokenHash) {
-        return { valid: false };
-      }
-
-      return {
-        valid: true,
-        transferId,
-        phoneNumber: transferData.phoneNumber,
-        phoneCountryCode: transferData.phoneCountryCode,
-        fromUserId: transferData.fromUserId,
-      };
-    } catch (error) {
-      logger.error('[PhoneTransfer] Error in getTransferDataByToken', error);
-      return { valid: false };
-    }
+    return {
+      valid: true,
+      transferId,
+      phoneNumber: transferData.phoneNumber,
+      phoneCountryCode: transferData.phoneCountryCode,
+      fromUserId: transferData.fromUserId,
+    };
   }
 
   // ============================================================================
   // Helper Methods
   // ============================================================================
 
-  private takeProof(transferId: string): Promise<boolean> {
-    return this.cache.setnx(usedProofKey(transferId), '1', USED_PROOF_TTL_SECONDS);
+  /** Un magasin qui ne répond pas n'est pas une preuve inconnue. */
+  private async readProof(key: string): Promise<string | null> {
+    try {
+      return await this.cache.getStrict(key);
+    } catch (error) {
+      throw new PhoneNumberLockUnavailable('phone transfer proof not read', { cause: error });
+    }
+  }
+
+  /** Une prise dont la réponse s'est perdue est rendue, à condition d'être celle-ci. */
+  private async takeProof(transferId: string): Promise<boolean> {
+    const key = usedProofKey(transferId);
+    const claim = crypto.randomUUID();
+    try {
+      return await this.cache.setnxStrict(key, claim, USED_PROOF_TTL_SECONDS);
+    } catch (error) {
+      await this.cache.delIfStrict(key, claim).catch(() => logger.warn('[PhoneTransfer] preuve non rendue, elle expirera seule'));
+      throw new PhoneNumberLockUnavailable('phone transfer proof not taken', { cause: error });
+    }
   }
 
   private async giveProofBack(transferId: string): Promise<void> {
