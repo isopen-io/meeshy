@@ -718,6 +718,28 @@ describe('reconcileEditedMentions', () => {
     expect(notificationService.createMentionNotificationsBatch).not.toHaveBeenCalled();
   });
 
+  it("n'annonce pas une mention ajoutée par édition à un compte désactivé seul qui reste membre (#14260)", async () => {
+    const prisma = makeEditPrisma({
+      conversation: {
+        findUnique: jest.fn<any>().mockResolvedValue({
+          participants: [
+            { userId: 'u-alice', user: { isActive: true, deletedAt: null, deactivatedAt: new Date('2026-11-10T00:00:00Z') } },
+            { userId: 'u-sender', user: { isActive: true, deletedAt: null, deactivatedAt: null } },
+          ],
+        }),
+      },
+    });
+    const notificationService = makeNotifier();
+
+    await reconcileEditedMentions({
+      quote: NO_SEALED_QUOTE,
+      prisma, mentionService: makeMentionService(), notificationService,
+      message: MESSAGE, content: 'salut @alice', editorUserId: 'u-sender',
+    });
+
+    expect(notificationService.createMentionNotificationsBatch).not.toHaveBeenCalled();
+  });
+
   it("la lecture des participants demande l'état du compte — sans lui, la garde ne peut pas tomber (#18910)", async () => {
     const prisma = makeEditPrisma();
     await reconcileEditedMentions({
@@ -727,7 +749,7 @@ describe('reconcileEditedMentions', () => {
     });
 
     const [args] = prisma.conversation.findUnique.mock.calls[0] as [{ select: { participants: { select: Record<string, unknown> } } }];
-    expect(args.select.participants.select.user).toEqual({ select: { isActive: true, deletedAt: true } });
+    expect(args.select.participants.select.user).toEqual({ select: { isActive: true, deletedAt: true, deactivatedAt: true } });
   });
 
   it('la lecture des participants demande bien `messageRequestAt` — sans la colonne, la garde ne peut pas tomber', async () => {

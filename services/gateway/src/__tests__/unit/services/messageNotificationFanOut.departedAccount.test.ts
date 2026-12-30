@@ -17,7 +17,7 @@ const SENDER_USER_ID = '507f1f77bcf86cd799439241';
 const DESTINATAIRE = '507f1f77bcf86cd799439242';
 const MEMBRE = '507f1f77bcf86cd799439243';
 
-type Member = { userId: string; user?: { isActive: boolean; deletedAt: Date | null } | null };
+type Member = { userId: string; user?: { isActive: boolean; deletedAt: Date | null; deactivatedAt?: Date | null } | null };
 
 function makePrisma(participants: ReadonlyArray<Member>, replyAuthor?: string) {
   return {
@@ -58,9 +58,10 @@ const message = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
-const ALIVE = { isActive: true, deletedAt: null };
-const DEACTIVATED = { isActive: false, deletedAt: null };
-const DELETED = { isActive: false, deletedAt: new Date('2026-11-10T00:00:00Z') };
+const ALIVE = { isActive: true, deletedAt: null, deactivatedAt: null };
+const DEACTIVATED = { isActive: false, deletedAt: null, deactivatedAt: new Date('2026-11-10T00:00:00Z') };
+const DEACTIVATED_ONLY = { isActive: true, deletedAt: null, deactivatedAt: new Date('2026-11-10T00:00:00Z') };
+const DELETED = { isActive: false, deletedAt: new Date('2026-11-10T00:00:00Z'), deactivatedAt: new Date('2026-11-10T00:00:00Z') };
 
 const recipientsOf = (service: ReturnType<typeof makeService>) =>
   service.createMessageNotification.mock.calls.map((call) => (call[0] as { recipientUserId: string }).recipientUserId);
@@ -68,6 +69,7 @@ const recipientsOf = (service: ReturnType<typeof makeService>) =>
 describe('notifyMessageRecipients — un compte supprimé ou désactivé ne reçoit plus rien', () => {
   it.each([
     ['désactivé par un admin', DEACTIVATED],
+    ['désactivé seul (isActive vrai, deactivatedAt posé)', DEACTIVATED_ONLY],
     ['supprimé (deletedAt posé)', DELETED],
     ['dont la ligne User a disparu', null],
   ])('un membre actif %s n\'est pas notifié ; l\'autre membre, si', async (_label, user) => {
@@ -121,7 +123,7 @@ describe('notifyMessageRecipients — un compte supprimé ou désactivé ne reç
       conversationId: CONV_ID,
       processedContent: 'salut',
     });
-    expect(prisma.conversation.findUnique.mock.calls[0][0].select.participants.select.user).toEqual({ select: { isActive: true, deletedAt: true, username: true, role: true } });
+    expect(prisma.conversation.findUnique.mock.calls[0][0].select.participants.select.user).toEqual({ select: { isActive: true, deletedAt: true, deactivatedAt: true, username: true, role: true } });
   });
 
   it('rétrocompatibilité : des membres vivants sont notifiés comme avant', async () => {

@@ -148,6 +148,56 @@ describe('les éventails de conversation écartent les comptes supprimés ou dé
   });
 });
 
+describe('appel manqué unitaire (createMissedCallNotification) : le compte mort ne reçoit rien', () => {
+  const missedCall = (recipientUserId: string) => ({
+    recipientUserId,
+    callerId: ACTOR,
+    conversationId: CONV,
+    callSessionId: 'call-1',
+    callType: 'audio' as const,
+  });
+
+  it('vers un compte mort : null et aucune notification créée', async () => {
+    const { prisma, service, recipients } = worldWithDead([DEAD]);
+
+    const result = await service.createMissedCallNotification(missedCall(DEAD));
+
+    expect(result).toBeNull();
+    expect(prisma.notification.create).not.toHaveBeenCalled();
+    expect(recipients()).toEqual([]);
+  });
+
+  it('vers un compte vivant : la notification d’appel manqué part', async () => {
+    const { prisma, service, recipients } = worldWithDead([DEAD]);
+
+    const result = await service.createMissedCallNotification(missedCall(LIVING));
+
+    expect(result).not.toBeNull();
+    expect(prisma.notification.create).toHaveBeenCalledTimes(1);
+    expect((prisma.notification.create.mock.calls[0] as [{ data: { type: string } }])[0].data.type).toBe('missed_call');
+    expect(recipients()).toEqual([LIVING]);
+  });
+
+  it('une lecture de l’état des comptes en échec : null, rien n’est envoyé (fail-closed)', async () => {
+    const { prisma, service, recipients } = worldWithDead([], { departedReadFails: true });
+
+    const result = await service.createMissedCallNotification(missedCall(LIVING));
+
+    expect(result).toBeNull();
+    expect(prisma.notification.create).not.toHaveBeenCalled();
+    expect(recipients()).toEqual([]);
+  });
+
+  it('l’état du destinataire se juge en UNE lecture groupée', async () => {
+    const { prisma, service } = worldWithDead([DEAD]);
+
+    await service.createMissedCallNotification(missedCall(DEAD));
+
+    const departedReads = prisma.user.findMany.mock.calls.filter(([query]) => query.where?.OR);
+    expect(departedReads).toHaveLength(1);
+  });
+});
+
 describe('appel manqué : le compte mort ne reçoit pas de notification', () => {
   it('seul le vivant reçoit « appel manqué »', async () => {
     const { prisma } = worldWithDead([DEAD]);
