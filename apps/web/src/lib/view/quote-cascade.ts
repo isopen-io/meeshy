@@ -3,7 +3,7 @@ import type { EphemeralDeadline } from '@meeshy/shared/utils/ephemeral-deadline'
 
 import type { Message } from '@/lib/api/types';
 
-import { peekEphemeralDeadline } from './ephemeral-reception';
+import { peekEphemeralDeadline } from './ephemeral-registry';
 
 /**
  * **UNE RÉPONSE MEURT, POUR SON LECTEUR, AVEC CE QU'ELLE CITE** (#10433, la
