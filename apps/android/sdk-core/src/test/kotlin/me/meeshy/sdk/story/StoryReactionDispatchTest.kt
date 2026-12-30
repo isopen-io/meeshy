@@ -2,6 +2,7 @@ package me.meeshy.sdk.story
 
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.test.runTest
+import me.meeshy.sdk.model.feedback.DailyGestureLimit
 import me.meeshy.sdk.net.MeeshyApi
 import me.meeshy.sdk.outbox.OutboxKind
 import me.meeshy.sdk.outbox.OutboxLanes
@@ -15,11 +16,13 @@ class StoryReactionDispatchTest {
     private class Rig(var answer: StoryReactionOutcome, var cmid: String? = "cmid_1") {
         val queued = mutableListOf<OutboxMutation>()
         var wakes = 0
+        val announced = mutableListOf<DailyGestureLimit>()
 
         val sut = StoryReactionDispatch(
             send = { _, _ -> answer },
             enqueue = { queued += it; cmid },
             schedule = { wakes++ },
+            announce = { announced += it },
         )
     }
 
@@ -43,6 +46,7 @@ class StoryReactionDispatchTest {
         assertThat(row.targetId).isEqualTo("s1")
         assertThat(MeeshyApi.json.decodeFromString(StoryReactionPayload.serializer(), row.payload)).isEqualTo(StoryReactionPayload("🔥"))
         assertThat(rig.wakes).isEqualTo(1)
+        assertThat(rig.announced).isEmpty()
     }
 
     @Test
@@ -52,6 +56,16 @@ class StoryReactionDispatchTest {
         assertThat(rig.sut.publish("s1", "🔥")).isEqualTo(StoryReactionDelivery.Refused(409, limitReached = true))
         assertThat(rig.queued).isEmpty()
         assertThat(rig.wakes).isEqualTo(0)
+    }
+
+    @Test
+    fun `the limit of the day goes to the banner every screen shows, once, and is never queued (#26885)`() = runTest {
+        val limit = DailyGestureLimit(DailyGestureLimit.Gesture.REACTION, 1_793_743_200_000L, 200)
+        val rig = Rig(StoryReactionOutcome.Refused(429, DailyGestureLimit.REACTION_CODE, "limit", limit))
+
+        assertThat(rig.sut.publish("s1", "🍀")).isEqualTo(StoryReactionDelivery.Refused(429, limitReached = false, dailyLimit = true))
+        assertThat(rig.announced).containsExactly(limit)
+        assertThat(rig.queued).isEmpty()
     }
 
     @Test

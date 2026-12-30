@@ -1,5 +1,6 @@
 package me.meeshy.sdk.story
 
+import me.meeshy.sdk.model.feedback.DailyGestureLimit
 import me.meeshy.sdk.net.ApiError
 
 /**
@@ -11,8 +12,13 @@ import me.meeshy.sdk.net.ApiError
 sealed interface StoryReactionOutcome {
     data object Applied : StoryReactionOutcome
 
-    /** Le serveur a répondu et refusé : restaurer l'état d'avant le tap. */
-    data class Refused(val httpStatus: Int?, val code: String?, val message: String) : StoryReactionOutcome {
+    /** Le serveur a répondu et refusé : restaurer l'état d'avant le tap. [dailyLimit] quand c'est la limite du jour. */
+    data class Refused(
+        val httpStatus: Int?,
+        val code: String?,
+        val message: String,
+        val dailyLimit: DailyGestureLimit? = null,
+    ) : StoryReactionOutcome {
         val isLimitReached: Boolean get() = code == LIMIT_REACHED_CODE
     }
 
@@ -27,7 +33,8 @@ sealed interface StoryReactionOutcome {
             if (error.httpStatus == null && error.code == TRANSPORT_CODE) {
                 TransportFailure(error.message)
             } else {
-                Refused(error.httpStatus, error.code, error.message)
+                val daily = DailyGestureLimit.from(error.code, null, error.limit)?.copy(resetAtEpochMillis = error.resetAtEpochMillis)
+                Refused(error.httpStatus, error.code, error.message, daily)
             }
     }
 }

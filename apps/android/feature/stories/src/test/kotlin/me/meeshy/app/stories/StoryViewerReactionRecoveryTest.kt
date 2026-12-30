@@ -28,6 +28,8 @@ import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.SocialSocketManager
 import me.meeshy.sdk.story.StoryReactionDelivery
 import me.meeshy.sdk.story.StoryReactionPublisher
+import me.meeshy.sdk.story.StoryReactionRefusal
+import me.meeshy.sdk.story.StoryReactionRefusals
 import me.meeshy.sdk.story.StoryRepository
 import me.meeshy.ui.component.FeedbackKind
 import me.meeshy.ui.component.FeedbackToastRequest
@@ -70,6 +72,8 @@ class StoryViewerReactionRecoveryTest {
         visibility = "PUBLIC",
     )
 
+    private val refusals = StoryReactionRefusals()
+
     private fun viewer(publisher: StoryReactionPublisher): StoryViewerViewModel {
         every { session.currentUser } returns MutableStateFlow(null)
         every { session.currentUserId } returns "me"
@@ -86,6 +90,7 @@ class StoryViewerReactionRecoveryTest {
             InMemoryPrivacyPreferencesStore(PrivacyPreferences()),
             SavedStateHandle(mapOf(StoryViewerViewModel.USER_ID_ARG to "demo")),
             reactionPublisher = publisher,
+            reactionRefusals = refusals,
         )
     }
 
@@ -93,7 +98,10 @@ class StoryViewerReactionRecoveryTest {
     fun `a reaction queued for the return of the network keeps the heart lit`() = runTest {
         val vm = viewer { _, _ -> StoryReactionDelivery.Queued }
 
-        vm.react("🔥")
+        vm.toasts.test {
+            vm.react("🔥")
+            expectNoEvents()
+        }
 
         assertThat(vm.state.value.reactionCount).isEqualTo(1)
         assertThat(vm.state.value.myReactions).containsExactly("🔥")
@@ -109,6 +117,46 @@ class StoryViewerReactionRecoveryTest {
         }
         assertThat(vm.state.value.reactionCount).isEqualTo(0)
         assertThat(vm.state.value.myReactions).isEmpty()
+    }
+
+    @Test
+    fun `a story out of reach takes the tap back and says so`() = runTest {
+        listOf(403, 404).forEach { status ->
+            val vm = viewer { _, _ -> StoryReactionDelivery.Refused(status, limitReached = false) }
+
+            vm.toasts.test {
+                vm.react("🍀")
+                assertThat(awaitItem()).isEqualTo(FeedbackToastRequest(R.string.story_reaction_unavailable, FeedbackKind.Error))
+            }
+            assertThat(vm.state.value.reactionCount).isEqualTo(0)
+            assertThat(vm.state.value.myReactions).isEmpty()
+        }
+    }
+
+    @Test
+    fun `the limit of the day takes the tap back and leaves the shared banner to say it, once (#26885)`() = runTest {
+        val vm = viewer { _, _ -> StoryReactionDelivery.Refused(429, limitReached = false, dailyLimit = true) }
+
+        vm.toasts.test {
+            vm.react("🔥")
+            expectNoEvents()
+        }
+        assertThat(vm.state.value.reactionCount).isEqualTo(0)
+        assertThat(vm.state.value.myReactions).isEmpty()
+    }
+
+    @Test
+    fun `a queued reaction the server refuses later goes out and says so, the others stay lit (#26885)`() = runTest {
+        val vm = viewer { _, _ -> StoryReactionDelivery.Queued }
+        vm.react("🔥")
+        vm.react("❤️")
+
+        vm.toasts.test {
+            refusals.report(StoryReactionRefusal("d1", "🔥", StoryReactionDelivery.Refused(404, limitReached = false)))
+            assertThat(awaitItem()).isEqualTo(FeedbackToastRequest(R.string.story_reaction_unavailable, FeedbackKind.Error))
+        }
+        assertThat(vm.state.value.reactionCount).isEqualTo(1)
+        assertThat(vm.state.value.myReactions).containsExactly("❤️")
     }
 
     @Test

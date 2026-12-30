@@ -62,7 +62,8 @@ public object SendFailureClassifier {
     /** #19047 — whether the gateway itself said the target is gone (`MESSAGE_NOT_FOUND`): [deletionRefusal]'s proof of deletion. */
     public fun refusedAsGone(reason: String?): Boolean = deletionRefusal(reason) == DeletionRefusal.GONE
 
-    private fun refusedStatusAndCode(reason: String?): Pair<Int, String>? {
+    /** Le statut et le code d'un refus définitif, relus de la raison que [classify] a laissée ; `null` pour toute autre raison. */
+    internal fun refusedStatusAndCode(reason: String?): Pair<Int, String>? {
         val refusal = reason?.takeIf { it.startsWith(REFUSED_PREFIX) }?.removePrefix(REFUSED_PREFIX) ?: return null
         val status = refusal.substringBefore(' ').toIntOrNull() ?: return null
         return status to refusal.substringAfter(' ', "").trim()
