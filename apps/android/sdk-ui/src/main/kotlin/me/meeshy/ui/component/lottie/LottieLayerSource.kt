@@ -1,6 +1,8 @@
 package me.meeshy.ui.component.lottie
 
+import com.airbnb.lottie.LottieComposition
 import com.airbnb.lottie.LottieCompositionFactory
+import com.airbnb.lottie.LottieDrawable
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -68,11 +70,18 @@ public class LottieLayerSource(
     public companion object {
         public const val MEMORY_LIMIT: Int = 16
 
-        /** Le film d'un `.json` Lottie en mémoire (`null` si ce n'en est pas un), chaque forme lue type d'abord ([LottieTypeFirst]). */
+        /**
+         * Le film d'un `.json` Lottie en mémoire, chaque forme lue type d'abord ([LottieTypeFirst]). `null` si ce n'en est
+         * pas un, ou si ses couches ne se construisent pas : Lottie ne les construit qu'au premier dessin, où l'échec
+         * ferait tomber tout l'écran pour un décor (#22091).
+         */
         public fun decodeFilm(data: ByteArray): LottieFilm? =
             runCatching {
                 LottieCompositionFactory.fromJsonStringSync(LottieTypeFirst.normalize(data.toString(Charsets.UTF_8)), null).value
-            }.getOrNull()?.let(::LottieFilm)
+            }.getOrNull()?.takeIf(::buildsItsLayers)?.let(::LottieFilm)
+
+        private fun buildsItsLayers(composition: LottieComposition): Boolean =
+            runCatching { LottieDrawable().setComposition(composition) }.isSuccess
 
         internal fun sha256Hex(bytes: ByteArray): String =
             MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
