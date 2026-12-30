@@ -7,7 +7,7 @@
  */
 import { ObjectId } from 'mongodb';
 import type { KernelDepositGrant, KernelDepositPair, KernelDepositSettingReply, KernelDepositStatus } from '@meeshy/shared/types/kernel-deposit';
-import { KERNEL_FOLDERS, KERNEL_KEPT_FOLDER, KERNEL_LIMITS, isKernelFolder, type KernelFolder } from '@meeshy/shared/types/kernel-kept';
+import { KERNEL_FOLDERS, KERNEL_LIMITS, isKernelFolder, isKernelKeptFolder, type KernelFolder } from '@meeshy/shared/types/kernel-kept';
 import type { KernelCategoryKey, KernelItem, KernelVault, Prisma } from '@meeshy/shared/prisma/client';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { KernelServiceError, kernelRetryLater } from './kernel-errors';
@@ -185,9 +185,9 @@ export async function commitSessionItem(prisma: KernelPrisma, item: KernelItem, 
   return kept;
 }
 
-/** Un dossier `KEPT` sans clé de l'époque ne reçoit rien. */
+/** Un dossier d'éléments gardés sans clé de l'époque ne reçoit rien. */
 export async function requireFolderReady(prisma: KernelPrisma, vault: VaultEpoch, folder: KernelFolder): Promise<void> {
-  if (folder !== KERNEL_KEPT_FOLDER) return;
+  if (!isKernelKeptFolder(folder)) return;
   const key = await prisma.kernelCategoryKey.findFirst({ where: { vaultId: vault.vaultId, category: folder, epoch: vault.epoch } });
   if (!key) refuse('folder-not-ready');
 }

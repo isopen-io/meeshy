@@ -161,6 +161,9 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
     return sendSuccess(reply, await service.createFolder(userId, session, { folder: str(body.folder), wrappedKey: str(body.wrappedKey) }));
   }));
 
+  fastify.post('/kernel/items/move', auth, handle(async ({ userId, session, service, request, reply }) =>
+    sendSuccess(reply, await service.moveItems(userId, session, (request.body ?? {}) as Record<string, unknown>))));
+
   fastify.post('/kernel/items', auth, handle(async ({ userId, session, deposits, service, request, reply }) => {
     const body = (request.body ?? {}) as Record<string, unknown>;
     const item = await service.createItem(userId, session, {

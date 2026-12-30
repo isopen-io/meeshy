@@ -35,7 +35,24 @@ export type KernelCategory = (typeof KERNEL_CATEGORIES)[number];
 /** Le dossier des éléments gardés. Sans code propre ; servi dans `folders`, jamais dans `categories`. */
 export const KERNEL_KEPT_FOLDER = 'KEPT';
 
-export const KERNEL_FOLDERS = [...KERNEL_CATEGORIES, KERNEL_KEPT_FOLDER] as const;
+/**
+ * Les messages, les publications et les communautés rangés À PART (#26896), pour recevoir un code propre. Un tel dossier
+ * n'existe qu'au geste de son propriétaire : la passerelle n'apprend la nature d'éléments gardés que s'il les sépare.
+ * La marque d'un objet y reste celle de `KEPT` : changer de dossier ne change pas l'objet.
+ */
+export const KERNEL_SEPARATE_FOLDERS = ['KEPT_MESSAGE', 'KEPT_POST', 'KEPT_COMMUNITY'] as const;
+export type KernelSeparateFolder = (typeof KERNEL_SEPARATE_FOLDERS)[number];
+
+/** Tous les dossiers d'éléments gardés. */
+export const KERNEL_KEPT_FOLDERS = [KERNEL_KEPT_FOLDER, ...KERNEL_SEPARATE_FOLDERS] as const;
+export type KernelKeptFolder = (typeof KERNEL_KEPT_FOLDERS)[number];
+
+export const isKernelSeparateFolder = (value: unknown): value is KernelSeparateFolder =>
+  (KERNEL_SEPARATE_FOLDERS as readonly unknown[]).includes(value);
+
+export const isKernelKeptFolder = (value: unknown): value is KernelKeptFolder => (KERNEL_KEPT_FOLDERS as readonly unknown[]).includes(value);
+
+export const KERNEL_FOLDERS = [...KERNEL_CATEGORIES, ...KERNEL_KEPT_FOLDERS] as const;
 export type KernelFolder = (typeof KERNEL_FOLDERS)[number];
 
 export const isKernelCategory = (value: unknown): value is KernelCategory =>
