@@ -111,7 +111,7 @@ describe('CallSheet — une seule coque', () => {
     expect(panel?.getAttribute('role')).toBe('dialog');
     expect(panel?.getAttribute('aria-modal')).toBe('true');
     expect(panel?.getAttribute('aria-labelledby')).toBe('probe-title');
-    expect(panel?.style.background).toBe('var(--ios-indigo-950)');
+    expect(panel?.style.background).toBe('var(--call-surface)');
     expect(panel?.style.color).toBe('var(--color-on-media)');
     for (const token of ['relative', 'flex', 'max-h-[85vh]', 'w-full', 'max-w-md', 'flex-col', 'rounded-t-card', 'pb-safe', 'sm:rounded-card', 'gap-4', 'overflow-y-auto', 'p-4']) expect(classes(panel)).toContain(token);
     expect(panel?.textContent).toContain('corps');
