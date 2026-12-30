@@ -1,8 +1,9 @@
 import { whileHeld } from '@/lib/api/identity-bound';
 
-import { idbDeviceRows } from './device-records';
+import { acrossTabs, type AcrossTabs } from './across-tabs';
+import { idbDeviceLeases, idbDeviceRows, type DeviceLeases } from './device-records';
 import type { SendPayload, SendPlanEntry } from './send-sheet-plan';
-import { createSendRun, pendingKeysOf, type SendRun, type SendRunSnapshot, type SendSheetPorts } from './send-sheet-run';
+import { createSendRun, pendingKeysOf, type SendEngine, type SendRun, type SendRunSnapshot, type SendSheetPorts } from './send-sheet-run';
 
 /**
  * LA FILE D'ENVOI DURABLE (#10948, planche « partage unique », V6) — un envoi
@@ -20,9 +21,10 @@ import { createSendRun, pendingKeysOf, type SendRun, type SendRunSnapshot, type 
  * Un envoi dont chaque cible est partie ou a été refusée pour de bon quitte le
  * stockage ; il reste en mémoire le temps que la feuille et le toast le lisent.
  * **Une ligne par envoi** (#8682) : deux onglets partagent la file de
- * l'appareil, et chacun n'écrit que les siens. Avant de jouer, l'appareil est
- * relu : un envoi qu'un autre onglet a mené à bout, ou effacé avec son compte,
- * quitte aussi cette mémoire.
+ * l'appareil, et chacun n'écrit que les siens. Un envoi ne se joue que sous SON
+ * verrou (`across-tabs.ts`), relu sur l'appareil une fois le verrou pris : ce
+ * qu'un autre onglet a fait avancer repart de là, ce qu'il a mené à bout ou
+ * effacé avec son compte quitte aussi cette mémoire.
  *
  * Le stockage est un PORT : IndexedDB en vrai (`idbSendQueueStorage`), la
  * mémoire si l'appareil le refuse (fenêtre privée) — jamais une erreur.
@@ -39,6 +41,8 @@ export type StoredSendJob = {
   /** Le nom de chaque cible, pour dire « Envoyé à Ana » sans relire un cache. */
   readonly labels: Readonly<Record<string, string>>;
   readonly snapshot?: SendRunSnapshot;
+  /** Monte à chaque progrès : entre deux onglets, l'instantané le plus avancé gagne (#8682). */
+  readonly revision?: number;
 };
 
 export type SendQueueStorage = {
@@ -47,6 +51,8 @@ export type SendQueueStorage = {
   /** N'écrit que si l'envoi est ENCORE rangé : un autre onglet a pu l'effacer. */
   readonly update: (job: StoredSendJob) => Promise<void>;
   readonly remove: (ids: readonly string[]) => Promise<void>;
+  /** Le verrou de repli, quand l'appareil sait en tenir un. */
+  readonly leases?: DeviceLeases;
 };
 
 export type QueuedSend = {
@@ -57,7 +63,7 @@ export type QueuedSend = {
 };
 
 /** Un envoi adopté, et le compte pour qui ses ports parlent. */
-type LiveSend = QueuedSend & { readonly owner: SendSheetPorts['owner'] };
+type LiveSend = QueuedSend & { readonly owner: SendSheetPorts['owner']; readonly engine: SendEngine };
 
 export type SendQueue = {
   /** Écrit l'envoi, puis le joue à son tour. */
@@ -103,6 +109,23 @@ const defaultSchedule = (work: () => void, ms: number): void => {
   if (typeof handle === 'object' && handle !== null && 'unref' in handle && typeof handle.unref === 'function') handle.unref();
 };
 
+/** Un appareil qui ne répond plus ne retient pas l'envoi : passé ce délai, la mémoire suffit. */
+const DEVICE_PATIENCE_MS = 5_000;
+
+function within<T>(work: Promise<T>, fallback: T): Promise<T> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(fallback), DEVICE_PATIENCE_MS);
+    void work
+      .catch(() => fallback)
+      .then((value) => {
+        clearTimeout(timer);
+        resolve(value);
+      });
+  });
+}
+
+const revisionOf = (row: StoredSendJob): number => row.revision ?? 0;
+
 const hasOwner = (row: StoredSendJob): boolean => typeof (row as { readonly viewerId?: unknown }).viewerId === 'string' && row.viewerId !== '';
 
 const replayableFailure = (run: SendRun): boolean => {
@@ -122,16 +145,21 @@ export function createSendQueue(params: {
   readonly now?: () => number;
   readonly newId?: () => string;
   readonly schedule?: (work: () => void, ms: number) => void;
+  /** Un envoi à la fois entre les onglets — `navigator.locks`, sinon le bail du stockage. */
+  readonly acrossTabs?: AcrossTabs;
 }): SendQueue {
   const now = params.now ?? Date.now;
   const newId = params.newId ?? randomId;
   const schedule = params.schedule ?? defaultSchedule;
+  const exclusively = params.acrossTabs ?? acrossTabs(params.storage.leases === undefined ? {} : { leases: params.storage.leases });
   const stored = new Map<string, StoredSendJob>();
   const live = new Map<string, LiveSend>();
   /** Les envois vus sur l'appareil, et ceux que cet onglet en a retirés. */
   const onDevice = new Set<string>();
   const removed = new Set<string>();
   const listeners = new Set<() => void>();
+  const turns = new Map<string, Promise<void>>();
+  let playedElsewhere = false;
   let chain: Promise<void> = Promise.resolve();
   let writing: Promise<void> = Promise.resolve();
   let attempt = 0;
@@ -155,19 +183,20 @@ export function createSendQueue(params: {
     return ids.length === 0 ? writing : write(() => params.storage.remove(ids));
   };
 
+  /** Mené à bout, ou effacé, par un autre onglet. */
+  const drop = (id: string): void => {
+    stored.delete(id);
+    live.delete(id);
+    removed.add(id);
+  };
+
   /* L'appareil fait foi. Un envoi écrit sans compte (avant #10948 bis) ne se joue sous aucun : il le quitte. */
   const reconcile = async (): Promise<void> => {
     const rows = await params.storage.load().catch(() => null);
     if (rows === null) return;
     void remove(rows.filter((row) => !hasOwner(row)).map((row) => row.id));
     const present = new Set(rows.map((row) => row.id));
-    [...stored.keys()]
-      .filter((id) => onDevice.has(id) && !present.has(id))
-      .forEach((id) => {
-        stored.delete(id);
-        live.delete(id);
-        removed.add(id);
-      });
+    [...stored.keys()].filter((id) => onDevice.has(id) && !present.has(id)).forEach(drop);
     rows
       .filter((row) => hasOwner(row) && !removed.has(row.id))
       .forEach((row) => {
@@ -182,12 +211,12 @@ export function createSendQueue(params: {
   const mine = (queued: QueuedSend): boolean => queued.viewerId === params.activeViewer();
   const activeJobs = (): readonly LiveSend[] => [...live.values()].filter(mine);
 
-  const settle = (id: string, run: SendRun, snapshot: SendRunSnapshot): void => {
+  const settle = (id: string, engine: SendEngine, snapshot: SendRunSnapshot): void => {
     const job = stored.get(id);
-    if (job === undefined || live.get(id)?.run !== run) return;
-    if (pendingKeysOf(run.getState()).length === 0) void remove([id]);
+    if (job === undefined || live.get(id)?.engine !== engine) return;
+    if (pendingKeysOf(engine.getState()).length === 0) void remove([id]);
     else {
-      const progressed = { ...job, snapshot };
+      const progressed = { ...job, snapshot, revision: revisionOf(job) + 1 };
       stored.set(id, progressed);
       void write(() => params.storage.update(progressed));
     }
@@ -200,12 +229,54 @@ export function createSendQueue(params: {
     finished.slice(0, Math.max(0, finished.length - KEPT_FINISHED)).forEach((queued) => live.delete(queued.id));
   };
 
+  /**
+   * SOUS LE VERROU, l'appareil dit où en est l'envoi. Encore jamais écrit, ou retiré d'ici même : la mémoire suffit.
+   * Rend `false` quand il n'y a plus rien à jouer.
+   */
+  const caughtUp = async (queued: LiveSend): Promise<boolean> => {
+    const { id } = queued;
+    if (!stored.has(id) || !onDevice.has(id)) return true;
+    const rows = await within<readonly StoredSendJob[] | null>(params.storage.load(), null);
+    const held = stored.get(id);
+    if (live.get(id) !== queued) return false;
+    if (rows === null || held === undefined) return true;
+    const row = rows.find((candidate) => candidate.id === id);
+    if (row === undefined) {
+      drop(id);
+      notify();
+      return false;
+    }
+    if (row.snapshot !== undefined && revisionOf(row) > revisionOf(held)) {
+      stored.set(id, row);
+      queued.engine.restore(row.snapshot);
+    }
+    return true;
+  };
+
   /* Le compte parti, son tour finit : la réponse qu'il attendait ne se règle jamais, et la file est à tous (#8682). */
-  const enqueue = (queued: LiveSend, work: () => Promise<void>): Promise<void> => {
+  const playAlone = (queued: LiveSend, work: () => Promise<void>): Promise<void> => {
+    const gone = (): boolean => queued.owner?.held() === false || live.get(queued.id) !== queued;
     const turn = async (): Promise<void> => {
-      if (queued.owner?.held() === false || live.get(queued.id) !== queued) return;
-      await whileHeld(work(), queued.owner);
+      if (gone()) return;
+      const played = await exclusively(`meeshy.send:${queued.id}`, async () => {
+        if (!(await caughtUp(queued)) || gone()) return;
+        await whileHeld(work(), queued.owner);
+        /* Le verrou ne se rend qu'une fois le progrès écrit : le suivant le lit. */
+        await within(writing, undefined);
+      });
+      if (!played) playedElsewhere = true;
     };
+    const next = (turns.get(queued.id) ?? Promise.resolve()).then(turn, turn);
+    turns.set(queued.id, next);
+    const finished = (): void => {
+      if (turns.get(queued.id) === next) turns.delete(queued.id);
+    };
+    void next.then(finished, finished);
+    return next;
+  };
+
+  const enqueue = (queued: LiveSend, work: () => Promise<void>): Promise<void> => {
+    const turn = (): Promise<void> => playAlone(queued, work);
     const next = chain.then(turn, turn);
     chain = next.then(
       () => undefined,
@@ -215,22 +286,31 @@ export function createSendQueue(params: {
   };
 
   const adopt = (job: StoredSendJob, ports: SendSheetPorts): LiveSend => {
-    const run = createSendRun({
+    const engine = createSendRun({
       entries: job.entries,
       payload: job.payload,
       language: job.language,
       ports,
       ...(job.snapshot === undefined ? {} : { resume: job.snapshot }),
-      onProgress: (snapshot) => settle(job.id, run, snapshot),
+      onProgress: (snapshot) => settle(job.id, engine, snapshot),
     });
-    const queued: LiveSend = { id: job.id, viewerId: job.viewerId, run, labels: job.labels, owner: ports.owner };
+    /* « Réessayer », depuis la feuille, prend le même verrou que la file. */
+    const run: SendRun = {
+      ...engine,
+      start: () => playAlone(queued, engine.start),
+      retry: (key) => playAlone(queued, () => engine.retry(key)),
+      retryFailed: () => playAlone(queued, engine.retryFailed),
+    };
+    const queued: LiveSend = { id: job.id, viewerId: job.viewerId, run, engine, labels: job.labels, owner: ports.owner };
     live.set(job.id, queued);
     return queued;
   };
 
   const armRetry = (): void => {
     if (retryArmed) return;
-    if (!activeJobs().some((queued) => replayableFailure(queued.run))) {
+    const elsewhere = playedElsewhere;
+    playedElsewhere = false;
+    if (!elsewhere && !activeJobs().some((queued) => replayableFailure(queued.run))) {
       attempt = 0;
       return;
     }
@@ -247,8 +327,8 @@ export function createSendQueue(params: {
   const replay = (queued: LiveSend): Promise<void> =>
     enqueue(queued, async () => {
       if (!mine(queued)) return;
-      await queued.run.retryFailed();
-      await queued.run.start();
+      await queued.engine.retryFailed();
+      await queued.engine.start();
     });
 
   /** Les ports d'un compte parti ne servent plus, même s'il revient : ses envois quittent la mémoire, et se reprennent sur l'appareil. */
@@ -284,7 +364,7 @@ export function createSendQueue(params: {
       add(full);
       const queued = adopt(full, ports);
       notify();
-      void enqueue(queued, () => queued.run.start()).then(armRetry);
+      void enqueue(queued, queued.engine.start).then(armRetry);
       return queued;
     },
     resume: flush,
@@ -325,5 +405,6 @@ export function idbSendQueueStorage(factory: IDBFactory | undefined = typeof ind
     add: (job) => rows.add(job.id, job),
     update: (job) => rows.update(job.id, job),
     remove: rows.remove,
+    leases: idbDeviceLeases(factory),
   };
 }

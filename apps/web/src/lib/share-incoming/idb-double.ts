@@ -22,11 +22,15 @@ class Transaction {
   onerror: Handler = null;
   onabort: Handler = null;
   private pending = 0;
+  private aborted = false;
+  private readonly before: ReadonlyMap<string, unknown>;
 
   constructor(
     private readonly rows: Map<string, unknown>,
     private readonly refusesWrites: () => boolean,
-  ) {}
+  ) {
+    this.before = new Map(rows);
+  }
 
   objectStore(): { put(value: unknown, key: string): Request; get(key: string): Request; delete(key: string): Request; getAll(): Request; getAllKeys(): Request } {
     return {
@@ -38,8 +42,14 @@ class Transaction {
     };
   }
 
+  /** Abandonnée, une transaction ne laisse RIEN de ce qu'elle avait écrit. */
   private abort(): Request {
-    queueMicrotask(() => this.onabort?.({ target: this }));
+    if (!this.aborted) {
+      this.aborted = true;
+      this.rows.clear();
+      this.before.forEach((value, key) => this.rows.set(key, value));
+      queueMicrotask(() => this.onabort?.({ target: this }));
+    }
     return new Request();
   }
 
@@ -47,10 +57,11 @@ class Transaction {
     const request = new Request();
     this.pending += 1;
     queueMicrotask(() => {
+      if (this.aborted) return;
       request.result = operation();
       request.onsuccess?.({ target: request });
       this.pending -= 1;
-      if (this.pending === 0) queueMicrotask(() => this.oncomplete?.({ target: this }));
+      if (this.pending === 0) queueMicrotask(() => (this.aborted ? undefined : this.oncomplete?.({ target: this })));
     });
     return request;
   }

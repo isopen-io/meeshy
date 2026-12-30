@@ -251,7 +251,10 @@ describe('plusieurs onglets partagent la file de l’appareil (#8682)', () => {
     first.queue.submit(jobOf(text('du premier'), [conversation('c1')]), first.ports);
     second.queue.submit(jobOf(text('du second'), [conversation('c2')]), second.ports);
     await calm();
-    expect(await onDevice()).toEqual(expect.arrayContaining([text('du premier'), text('du second')]));
+    const held = await onDevice();
+    expect(held).toHaveLength(2);
+    expect(held).toContainEqual(text('du premier'));
+    expect(held).toContainEqual(text('du second'));
   });
 
   test('déconnecté dans un onglet, le compte n’est ressuscité ni sur l’appareil ni au réseau par l’onglet resté ouvert', async () => {
@@ -287,6 +290,7 @@ describe('plusieurs onglets partagent la file de l’appareil (#8682)', () => {
     expect((await storage.load()).map((row) => row.id)).toEqual(['j1']);
     await storage.remove(['j1']);
     expect(await storage.load()).toEqual([]);
-    expect([...idb.rowsOf(SEND_QUEUE_DB_NAME, 'jobs').keys()]).toEqual([]);
+    /* Il ne reste que l'identifiant déjà repris, jamais rien de l'envoi : un onglet resté sur la version antérieure réécrit la liste. */
+    expect([...idb.rowsOf(SEND_QUEUE_DB_NAME, 'jobs').entries()]).toEqual([['taken', ['j1']]]);
   });
 });

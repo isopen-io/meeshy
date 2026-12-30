@@ -83,7 +83,7 @@ export function idbDeviceRecords(factory: IDBFactory | undefined = typeof indexe
  * autre onglet venait d'ajouter, et ressuscitait ce qu'il venait d'effacer.
  */
 export type DeviceRows = {
-  /** Reprend d'abord, d'un seul geste, la liste qu'une version antérieure tenait sous `legacyKey`. */
+  /** Reprend d'abord, d'un seul geste, la liste qu'une version antérieure tenait sous `legacyKey` ; sinon la lit telle quelle. */
   readonly list: () => Promise<readonly unknown[]>;
   readonly add: (id: string, value: unknown) => Promise<void>;
   /** N'écrit que si la ligne est ENCORE là : un autre onglet a pu l'effacer. */
@@ -91,42 +91,90 @@ export type DeviceRows = {
   readonly remove: (ids: readonly string[]) => Promise<void>;
 };
 
+/** Les identifiants repris de l'ancienne liste, les plus récents seulement : aucun contenu, aucun compte. */
+const TAKEN_KEY = 'taken';
+const TAKEN_KEPT = 500;
+
+const idsOf = (value: unknown): readonly string[] => (Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : []);
+
 export function idbDeviceRows(factory: IDBFactory, places: { readonly prefix: string; readonly legacyKey: string; readonly idOf: (row: unknown) => string | null }): DeviceRows {
   const { prefix, legacyKey, idOf } = places;
   const keyOf = (id: string): string => `${prefix}${id}`;
   const write = (work: (store: IDBObjectStore) => IDBRequest | null): Promise<void> => withStore(factory, 'readwrite', work, () => undefined);
 
+  /**
+   * Un onglet resté ouvert sur la version antérieure réécrit la liste ENTIÈRE, envois déjà repris compris : ce qui a
+   * été repris une fois ne l'est plus jamais. Sa ligne est là, avec ses progrès, ou elle a été retirée.
+   */
   const splitLegacy = (): Promise<void> =>
     write((store) => {
       const legacy = store.get(legacyKey);
       legacy.onsuccess = () => {
         if (legacy.result === undefined) return;
-        const rows: readonly unknown[] = Array.isArray(legacy.result) ? legacy.result : [];
-        rows.forEach((row) => {
-          const id = idOf(row);
-          if (id !== null) store.put(row, keyOf(id));
-        });
-        store.delete(legacyKey);
+        const taken = store.get(TAKEN_KEY);
+        taken.onsuccess = () => {
+          const before = idsOf(taken.result);
+          const fresh = legacyRows(legacy.result, before);
+          fresh.forEach(({ id, row }) => store.put(row, keyOf(id)));
+          if (fresh.length > 0) store.put([...before, ...fresh.map(({ id }) => id)].slice(-TAKEN_KEPT), TAKEN_KEY);
+          store.delete(legacyKey);
+        };
       };
       return legacy;
     });
 
+  const legacyRows = (list: unknown, taken: readonly string[]): readonly { readonly id: string; readonly row: unknown }[] =>
+    (Array.isArray(list) ? (list as readonly unknown[]) : []).flatMap((row) => {
+      const id = idOf(row);
+      return id === null || taken.includes(id) ? [] : [{ id, row }];
+    });
+
+  /** L'ancienne liste que la reprise n'a pas pu réécrire (stockage plein) perd aussi ce qui se retire. */
+  const removeFromLegacy = (ids: readonly string[]): Promise<void> => {
+    const keepOthers = write((store) => {
+      const legacy = store.get(legacyKey);
+      legacy.onsuccess = () => {
+        if (!Array.isArray(legacy.result)) return;
+        const kept = (legacy.result as readonly unknown[]).filter((row) => !ids.includes(idOf(row) ?? ''));
+        if (kept.length === legacy.result.length) return;
+        if (kept.length === 0) store.delete(legacyKey);
+        else store.put(kept, legacyKey);
+      };
+      return legacy;
+    });
+    return keepOthers.catch(() => write((store) => store.delete(legacyKey)));
+  };
+
   const rowsOf = (): Promise<readonly unknown[]> => {
     const requests: IDBRequest<unknown>[] = [];
+    const held = new Set<string>();
+    const kept: { legacy?: IDBRequest<unknown>; taken?: IDBRequest<unknown> } = {};
     return withStore(
       factory,
       'readonly',
       (store) => {
         const keys = store.getAllKeys();
-        keys.onsuccess = () => keys.result.filter((key) => String(key).startsWith(prefix)).forEach((key) => requests.push(store.get(key)));
+        keys.onsuccess = () =>
+          keys.result.map(String).forEach((key) => {
+            if (key === legacyKey) kept.legacy = store.get(key);
+            if (key === TAKEN_KEY) kept.taken = store.get(key);
+            if (!key.startsWith(prefix)) return;
+            held.add(key);
+            requests.push(store.get(key));
+          });
         return keys;
       },
-      () => requests.map((request) => request.result),
+      () => [
+        ...requests.map((request) => request.result),
+        ...legacyRows(kept.legacy?.result, idsOf(kept.taken?.result))
+          .filter(({ id }) => !held.has(keyOf(id)))
+          .map(({ row }) => row),
+      ],
     );
   };
 
   return {
-    list: () => splitLegacy().then(rowsOf),
+    list: () => splitLegacy().catch(() => undefined).then(rowsOf),
     add: (id, value) => write((store) => store.put(value, keyOf(id))),
     update: (id, value) =>
       write((store) => {
@@ -136,6 +184,59 @@ export function idbDeviceRows(factory: IDBFactory, places: { readonly prefix: st
         };
         return held;
       }),
-    remove: (ids) => (ids.length === 0 ? Promise.resolve() : write((store) => ids.map((id) => store.delete(keyOf(id))).at(-1) ?? null)),
+    remove: (ids) =>
+      ids.length === 0 ? Promise.resolve() : write((store) => ids.map((id) => store.delete(keyOf(id))).at(-1) ?? null).then(() => removeFromLegacy(ids)),
+  };
+}
+
+/**
+ * **UN BAIL SUR L'APPAREIL** (#8682) — le verrou des navigateurs sans Web
+ * Locks : une ligne à échéance, prise et rendue dans une transaction que la
+ * base sérialise entre les onglets. Un onglet mort la laisse expirer.
+ */
+export type DeviceLeases = {
+  /** `true` : le bail est à `holder` jusqu'à `until` ; le reprendre le prolonge. */
+  readonly claim: (name: string, holder: string, terms: { readonly now: number; readonly until: number }) => Promise<boolean>;
+  readonly release: (name: string, holder: string) => Promise<void>;
+};
+
+export function idbDeviceLeases(factory: IDBFactory): DeviceLeases {
+  const keyOf = (name: string): string => `lease:${name}`;
+  const heldBy = (row: unknown): { readonly holder: string; readonly until: number } | null => {
+    const { holder, until } = (typeof row === 'object' && row !== null ? row : {}) as { readonly holder?: unknown; readonly until?: unknown };
+    return typeof holder === 'string' && typeof until === 'number' ? { holder, until } : null;
+  };
+  return {
+    claim: (name, holder, { now, until }) => {
+      const answer = { mine: false };
+      return withStore(
+        factory,
+        'readwrite',
+        (store) => {
+          const lease = store.get(keyOf(name));
+          lease.onsuccess = () => {
+            const current = heldBy(lease.result);
+            if (current !== null && current.holder !== holder && current.until > now) return;
+            answer.mine = true;
+            store.put({ holder, until }, keyOf(name));
+          };
+          return lease;
+        },
+        () => answer.mine,
+      );
+    },
+    release: (name, holder) =>
+      withStore(
+        factory,
+        'readwrite',
+        (store) => {
+          const lease = store.get(keyOf(name));
+          lease.onsuccess = () => {
+            if (heldBy(lease.result)?.holder === holder) store.delete(keyOf(name));
+          };
+          return lease;
+        },
+        () => undefined,
+      ),
   };
 }

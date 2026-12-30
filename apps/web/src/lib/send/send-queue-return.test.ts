@@ -106,7 +106,7 @@ describe('la file de partage quand son compte part puis revient', () => {
     const [first, second, ...more] = w.sent;
     expect(more).toEqual([]);
     expect(second?.clientMessageId).toBe(first?.clientMessageId);
-    expect(first?.clientMessageId).toEqual(expect.any(String));
+    expect(typeof first?.clientMessageId).toBe('string');
   });
 
   test('deux réveils simultanés au retour ne jouent l’envoi qu’une fois', async () => {

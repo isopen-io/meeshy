@@ -106,6 +106,12 @@ export type SendRun = {
   readonly snapshot: () => SendRunSnapshot;
 };
 
+/** Ce que la file durable tient d'un envoi, en plus de ce que la feuille en voit. */
+export type SendEngine = SendRun & {
+  /** Un autre onglet a fait avancer cet envoi : on repart de là où IL en est (#8682). */
+  readonly restore: (snapshot: SendRunSnapshot) => void;
+};
+
 export const sentCountOf = (state: SendRunState): number =>
   Object.values(state.statuses).filter((status) => status.state === 'sent').length;
 
@@ -163,26 +169,26 @@ export function createSendRun(params: {
   readonly resume?: SendRunSnapshot;
   /** Prévenu à chaque progrès — la file durable y écrit son instantané. */
   readonly onProgress?: (snapshot: SendRunSnapshot) => void;
-}): SendRun {
+}): SendEngine {
   const { entries, payload, language, ports } = params;
   const order = entries.map((entry) => entry.key);
-  const resumed = params.resume;
-  let state: SendRunState = {
-    phase: 'idle',
-    order,
-    statuses: Object.fromEntries(
-      order.map((key): [string, TargetStatus] => [key, resumed?.statuses[key] === undefined ? { state: 'idle' } : settledStatus(resumed.statuses[key])]),
-    ),
-  };
+  const statusesOf = (from: SendRunSnapshot | undefined): SendRunState['statuses'] =>
+    Object.fromEntries(order.map((key): [string, TargetStatus] => [key, from?.statuses[key] === undefined ? { state: 'idle' } : settledStatus(from.statuses[key])]));
+  let state: SendRunState = { phase: 'idle', order, statuses: statusesOf(params.resume) };
   const listeners = new Set<() => void>();
-  const completed = new Map(Object.entries(resumed?.completed ?? {}));
-  const clientIds = new Map(Object.entries(resumed?.clientIds ?? {}));
-  const conversations = new Map<string, string>([
-    ...entries.flatMap((entry) => (entry.target.kind === 'conversation' ? [[entry.key, entry.target.conversationId] as const] : [])),
-    ...Object.entries(resumed?.conversations ?? {}),
-  ]);
-  const uploads = new Map(Object.entries(resumed?.uploads ?? {}));
-  const media = new Map(Object.entries(resumed?.media ?? {}));
+  const completed = new Map<string, number>();
+  const clientIds = new Map<string, string>();
+  const conversations = new Map<string, string>(entries.flatMap((entry) => (entry.target.kind === 'conversation' ? [[entry.key, entry.target.conversationId] as const] : [])));
+  const uploads = new Map<string, Upload>();
+  const media = new Map<string, ReadyMedia>();
+  const learn = (from: SendRunSnapshot): void => {
+    Object.entries(from.completed).forEach(([key, done]) => completed.set(key, done));
+    Object.entries(from.clientIds).forEach(([slot, id]) => clientIds.set(slot, id));
+    Object.entries(from.conversations).forEach(([key, id]) => conversations.set(key, id));
+    Object.entries(from.uploads).forEach(([key, upload]) => uploads.set(key, upload));
+    Object.entries(from.media).forEach(([key, ready]) => media.set(key, ready));
+  };
+  if (params.resume !== undefined) learn(params.resume);
   let downloaded: Promise<readonly File[] | null> | null = null;
 
   const snapshot = (): SendRunSnapshot => ({
@@ -404,5 +410,10 @@ export function createSendRun(params: {
       }),
     retryFailed: () => enqueue(() => playAll(entries.filter((entry) => isReplayable(entry.key)))),
     snapshot,
+    restore: (from) => {
+      learn(from);
+      state = { ...state, statuses: statusesOf(from) };
+      listeners.forEach((listener) => listener());
+    },
   };
 }
