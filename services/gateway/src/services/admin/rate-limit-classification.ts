@@ -85,6 +85,7 @@ const USAGE: readonly string[] = [
   'ratelimit:translation-requests',
   'rel',
   'reports',
+  'search',
   'shared-location',
   'shared-translations',
   'socket',
