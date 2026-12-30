@@ -107,7 +107,8 @@ describe('l’en-tête du fil échange ses deux grappes (#18324)', () => {
   test('replié, c’est l’identité qui s’efface', async () => {
     const host = await mounter.mount(header(true));
     await mounter.rerender(host, header(false));
-    expect(copies().map((copy) => copy.textContent)).toEqual([expect.stringContaining('Équipe Lyon')]);
+    expect(copies()).toHaveLength(1);
+    expect(copies()[0]?.textContent).toContain('Équipe Lyon');
     expect(host.querySelector('.thread-header-actions')).not.toBeNull();
   });
 

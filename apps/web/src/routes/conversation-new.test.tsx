@@ -477,7 +477,8 @@ describe('la feuille confirme ses gestes de groupe (#21704)', () => {
     expect(composer(el)).toBeNull();
     const copies = [...document.querySelectorAll<HTMLElement>('.layer-leaving-copy')];
     expect(copies.map((copy) => [copy.style.top, copy.hasAttribute('inert')])).toEqual([['200px', true]]);
-    expect(slides.map((frames) => String(frames[0]?.transform))).toEqual([expect.stringContaining('90px')]);
+    expect(slides).toHaveLength(1);
+    expect(String(slides[0]?.[0]?.transform)).toContain('90px');
     copies.forEach((copy) => copy.remove());
   });
 
