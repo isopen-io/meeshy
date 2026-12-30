@@ -9,6 +9,7 @@
  * `expect` est REMIS par l'hôte, jamais redéfini.
  */
 import { awaitCondition } from './await-fact.mjs';
+import { auRepos } from './reach-at-rest.mjs';
 
 const THREAD_PATH = '/c/c-deploiement';
 const DOOR = '[data-thread-avatar-door="details"], [data-thread-title-details]';
@@ -64,6 +65,8 @@ async function checkViewport({ browser, BASE, expect, label, viewport }) {
     expect(opened, `fiche épinglée (${label}) : la fiche s’ouvre avec ses quatre onglets`);
     if (!opened) return;
 
+    /* La feuille arrive d'abord à sa place : un clic joué pendant qu'elle monte fait défiler la page sous l'onglet. */
+    await auRepos(page, { selecteur: 'dialog[open]' });
     await compactSettles(page, 0);
     const rest = await measure(page);
     expect(rest.barGap > 44 && rest.compact === 0, `fiche épinglée (${label}) : au repos, l’en-tête précède les onglets, sans barre compacte (${JSON.stringify(rest)})`);

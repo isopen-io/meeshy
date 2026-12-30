@@ -32,6 +32,11 @@ export const pinnedTabPanelId = (base: string, tab: string): string => `${base}-
 
 const isRtl = (element: Element): boolean => getComputedStyle(element).direction === 'rtl' || element.closest('[dir="rtl"]') !== null;
 
+const BESIDE = 'gap-1.5 px-1 pt-2.5 pb-3 text-secondary';
+
+/** Au téléphone, l'icône passe AU-DESSUS du mot : à côté, quatre onglets coupaient « Membres » dès 390 px. */
+const STACKED = 'flex-col gap-0.5 px-0.5 pt-2 pb-2.5 text-chip sm:flex-row sm:gap-1.5 sm:px-1 sm:pt-2.5 sm:pb-3 sm:text-secondary';
+
 export function PinnedTabs<T extends string>({
   label,
   tabs,
@@ -91,7 +96,7 @@ export function PinnedTabs<T extends string>({
             {...{ [`data-${marker}-tab`]: id }}
             onClick={() => onChange(id)}
             onKeyDown={onKeyDown}
-            className="btn-press-fade relative flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1.5 px-1 pt-2.5 pb-3 text-secondary focus-visible:outline-2 focus-visible:-outline-offset-2"
+            className={`btn-press-fade relative flex min-h-11 min-w-0 flex-1 items-center justify-center focus-visible:outline-2 focus-visible:-outline-offset-2 ${icon === undefined ? BESIDE : STACKED}`}
             style={{
               color: selected ? 'var(--color-ios-ink)' : 'var(--color-ios-ink-2)',
               fontWeight: selected ? 700 : 600,
@@ -103,7 +108,7 @@ export function PinnedTabs<T extends string>({
                 {icon}
               </span>
             )}
-            <span className={icon === undefined ? 'whitespace-nowrap' : 'min-w-0 truncate'}>{text}</span>
+            <span className={icon === undefined ? 'whitespace-nowrap' : 'max-w-full min-w-0 truncate'}>{text}</span>
             {badge === undefined ? null : (
               <span
                 aria-hidden="true"
