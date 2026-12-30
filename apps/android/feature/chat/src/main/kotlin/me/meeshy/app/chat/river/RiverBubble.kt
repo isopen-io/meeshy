@@ -454,7 +454,10 @@ private fun RiverText(content: RiverBubbleContent, laneColor: Color) {
     }
 }
 
-/** L'en-tête d'identité de la tête de groupe : pastille 22, nom à la couleur de la voix, fiche au toucher. */
+/**
+ * L'en-tête d'identité de la tête de groupe : pastille 22, nom à la couleur de la voix, fiche au toucher. La rangée n'est
+ * pas découpée : sous un contour, le point de présence déborde l'avatar (#20532).
+ */
 @Composable
 private fun IdentityHeader(content: RiverBubbleContent, laneColor: Color, contentWidth: Dp, actions: RiverBubbleActions) {
     val identity = content.identity
@@ -467,7 +470,7 @@ private fun IdentityHeader(content: RiverBubbleContent, laneColor: Color, conten
             .width(contentWidth)
             .let { base ->
                 if (profile == null) base
-                else base.clip(RoundedCornerShape(MeeshyRadius.sm)).clickable(onClickLabel = viewProfile) { actions.onOpenProfile(profile) }
+                else base.clickable(onClickLabel = viewProfile) { actions.onOpenProfile(profile) }
             },
     ) {
         MeeshyAvatar(

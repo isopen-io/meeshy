@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.accessibility.decorative
+import me.meeshy.ui.component.avatar.avatarFade
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyTheme
 
@@ -69,6 +70,10 @@ private const val GHOST_STROKE_DP = 1.5f
  * l'épingle elle-même. Elle ne connaît ni la carte, ni les coordonnées, ni la personne : le rayon arrive déjà mesuré en dp,
  * l'hôte pose l'avatar dans [content] et le point de présence dans [badge].
  *
+ * [dress] = le visage HABILLÉ d'une personne (contour, présence, humeur, cercle), posé sur le disque à la place de
+ * [content], au diamètre [MeeshyMapPinRecipe.faceDp] : le disque découpe [content], jamais [dress], dont les badges
+ * débordent (#20532).
+ *
  * Un seul élément pour la voix ([label]) ; la zone de toucher fait 44 dp au moins, même pour une épingle de 38 ; le disque ne
  * se touche pas. Sous mouvement réduit l'onde reste un anneau fixe. Jumeau iOS : `MeeshyMapPin`.
  */
@@ -86,6 +91,7 @@ public fun MeeshyMapPin(
     caption: String? = null,
     onPress: (() -> Unit)? = null,
     badge: (@Composable () -> Unit)? = null,
+    dress: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     val reduce = LocalReduceMotion.current
@@ -183,6 +189,12 @@ public fun MeeshyMapPin(
                         .alpha(values.contentOpacity),
                     contentAlignment = Alignment.Center,
                 ) { content() }
+            }
+            if (dress != null) {
+                Box(
+                    Modifier.size((values.contentDp - 2 * values.linerDp).dp).avatarFade(values.contentOpacity),
+                    contentAlignment = Alignment.Center,
+                ) { dress() }
             }
             if (badge != null) {
                 Box(

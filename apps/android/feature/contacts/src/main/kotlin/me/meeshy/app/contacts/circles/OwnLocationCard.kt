@@ -81,9 +81,13 @@ internal fun OwnPin(face: OwnMapFace?, battery: OwnPinBattery?, isLive: Boolean,
                 Icon(MeeshyIcons.PersonFilled, null, Modifier.size(18.dp), tint = Color.White)
             }
         } else {
-            MeeshyMapPin(label = label, isLive = isLive, isSelected = isSelected, onPress = onOpen) {
-                OwnAvatar(face, if (isSelected) MeeshyMapPinRecipe.SELECTED_DP else MeeshyMapPinRecipe.CONTENT_DP)
-            }
+            MeeshyMapPin(
+                label = label,
+                isLive = isLive,
+                isSelected = isSelected,
+                onPress = onOpen,
+                dress = { OwnAvatar(face, MeeshyMapPinRecipe.faceDp(isSelected)) },
+            ) {}
         }
         battery?.let { OwnBatteryBadge(it, Modifier.align(Alignment.BottomCenter).offset(y = BADGE_GAP)) }
     }

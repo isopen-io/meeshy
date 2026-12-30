@@ -1,11 +1,12 @@
 package me.meeshy.app.contacts.circles
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,7 +20,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -49,6 +52,8 @@ import me.meeshy.sdk.model.relation.UnifiedMapLayer
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.res.pluralStringResource
 import me.meeshy.sdk.model.relation.SharedLocationPin
+import me.meeshy.ui.component.avatar.avatarFade
+import me.meeshy.ui.component.avatar.avatarRimBehind
 import me.meeshy.ui.component.kit.MeeshyGlass
 import me.meeshy.ui.component.kit.MeeshyGlassButton
 import me.meeshy.ui.component.kit.MeeshyGlassButtonKind
@@ -75,6 +80,9 @@ private val TITLE_INSET = 56.dp
 private const val RAIL_AVATAR_DP = 36
 private val RAIL_CELL = 44.dp
 private const val ENDED_ALPHA = 0.45f
+
+/** L'onde d'une cellule : ronde sans découpe, les badges de l'avatar débordent la cellule (#20532). */
+private val RailRipple = ripple(bounded = false, radius = RAIL_CELL / 2)
 
 /**
  * LE CHROME DE LA CARTE UNIFIÉE (#21929, épuré #24074), posé aux places d'iOS (`UnifiedMapStageView`) : en tête la sortie et
@@ -304,7 +312,7 @@ private fun glassInk(): Color =
         .inkColor(MeeshyTheme.tokens.textPrimary, MeeshyTheme.tokens.backgroundPrimary)
 
 /** Ce que le rail sait faire : aller à moi, choisir une personne, redemander un partage fini (quand c'est encore offert). */
-private class RailActions(
+internal class RailActions(
     val onMe: () -> Unit,
     val onPerson: (String) -> Unit,
     val onReask: (String) -> Unit,
@@ -317,7 +325,7 @@ private class RailActions(
  * estompés, les partages qui viennent de finir : les toucher redemande, une fois.
  */
 @Composable
-private fun MapPeopleRail(
+internal fun MapPeopleRail(
     entries: List<LocationMapRailEntry>,
     pins: List<SharedLocationPin>,
     ended: List<SharedLocationEndedPin>,
@@ -330,9 +338,10 @@ private fun MapPeopleRail(
     val finished = ended.associateBy { it.userId }
     val railLabel = stringResource(R.string.map_rail_label)
     val maxHeight = (RAIL_CELL + 6.dp) * RAIL_VISIBLE_ENTRIES + 16.dp
-    MeeshyGlass(modifier.semantics { contentDescription = railLabel }, shape = CircleShape) {
+    RailGlass(modifier.semantics { contentDescription = railLabel }) {
         LazyColumn(
-            Modifier.heightIn(max = maxHeight).padding(vertical = 8.dp, horizontal = 4.dp),
+            Modifier.heightIn(max = maxHeight),
+            contentPadding = PaddingValues(vertical = 8.dp, horizontal = 4.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -363,9 +372,21 @@ private fun MapPeopleRail(
     }
 }
 
+/**
+ * Le verre du rail et de sa poignée, posé DERRIÈRE leur contenu : une surface de verre découpe ce qu'elle contient, et les
+ * badges d'un avatar débordent sa cellule (#20532).
+ */
+@Composable
+private fun RailGlass(modifier: Modifier, press: MutableInteractionSource? = null, content: @Composable () -> Unit) {
+    Box(modifier) {
+        MeeshyGlass(Modifier.matchParentSize(), shape = CircleShape, interactionSource = press) {}
+        content()
+    }
+}
+
 /** LA POIGNÉE DU RAIL (vue P1), côté publications : le premier avatar et « +N » ; la toucher repasse côté amis. */
 @Composable
-private fun MapRailHandle(
+internal fun MapRailHandle(
     handle: LocationMapRailHandle,
     pins: List<SharedLocationPin>,
     onExpand: () -> Unit,
@@ -373,12 +394,12 @@ private fun MapRailHandle(
 ) {
     val label = stringResource(R.string.map_rail_handle)
     val lead = handle.leadId?.let { id -> pins.firstOrNull { it.userId == id } }
-    MeeshyGlass(modifier, shape = CircleShape) {
+    val press = remember { MutableInteractionSource() }
+    RailGlass(modifier, press) {
         Column(
             Modifier
                 .heightIn(min = TAP_TARGET)
-                .clip(CircleShape)
-                .clickable(role = Role.Button, onClick = onExpand)
+                .clickable(interactionSource = press, indication = null, role = Role.Button, onClick = onExpand)
                 .semantics { contentDescription = label }
                 .padding(vertical = 8.dp, horizontal = 4.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -413,8 +434,7 @@ private fun EndedRailCell(userId: String, person: SharedLocationEndedPin?, isAsk
     Box(
         Modifier
             .size(RAIL_CELL)
-            .clip(CircleShape)
-            .clickable(role = Role.Button, enabled = canReask, onClick = reask)
+            .clickable(interactionSource = null, indication = RailRipple, enabled = canReask, role = Role.Button, onClick = reask)
             .semantics {
                 contentDescription = label
                 state?.let { stateDescription = it }
@@ -428,7 +448,7 @@ private fun EndedRailCell(userId: String, person: SharedLocationEndedPin?, isAsk
             ring = person?.ring,
             sizeDp = RAIL_AVATAR_DP,
             onTap = { if (canReask) reask() },
-            modifier = Modifier.alpha(ENDED_ALPHA),
+            modifier = Modifier.avatarFade(ENDED_ALPHA),
         )
     }
 }
@@ -438,9 +458,8 @@ private fun RailCell(label: String, isSelected: Boolean, onTap: () -> Unit, cont
     Box(
         Modifier
             .size(RAIL_CELL)
-            .clip(CircleShape)
-            .then(if (isSelected) Modifier.border(2.dp, MeeshyPalette.Indigo500, CircleShape) else Modifier)
-            .clickable(role = Role.Button, onClick = onTap)
+            .then(if (isSelected) Modifier.avatarRimBehind(2.dp, MeeshyPalette.Indigo500) else Modifier)
+            .clickable(interactionSource = null, indication = RailRipple, role = Role.Button, onClick = onTap)
             .semantics {
                 contentDescription = label
                 selected = isSelected

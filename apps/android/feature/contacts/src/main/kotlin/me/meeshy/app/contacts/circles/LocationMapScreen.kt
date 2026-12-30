@@ -36,6 +36,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.Dp
+import me.meeshy.sdk.model.appearance.AvatarRingDesign
 import me.meeshy.sdk.model.relation.MapPublication
 import me.meeshy.sdk.model.relation.MapPublicationMode
 import me.meeshy.sdk.model.relation.MapZonePin
@@ -93,6 +95,9 @@ import me.meeshy.sdk.model.relation.UnifiedMapStyle
 import me.meeshy.sdk.model.relation.UnifiedMapTouch
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.accessibility.decorative
+import me.meeshy.ui.appearance.rememberAvatarRing
+import me.meeshy.ui.component.avatar.avatarDecoratedSpill
+import me.meeshy.ui.component.avatar.avatarFade
 import me.meeshy.ui.component.circles.tint
 import me.meeshy.ui.component.kit.MeeshyAvatarMorph
 import me.meeshy.ui.component.kit.MeeshyBadge
@@ -115,6 +120,8 @@ import me.meeshy.ui.theme.MeeshyTheme
 private const val MAX_BLUR_RADIUS_DP = 4_000f
 private const val ARRIVAL_DELAY_MS = 180L
 private const val HERO_DP = 96
+
+/** L'emprise du visage d'une épingle : ce qui pend sous elle et ce qui la coiffe s'en écartent. */
 private const val PIN_AVATAR_DP = 50
 
 /** Le temps pendant lequel l'avis d'une demande qui n'a pas abouti reste dit, avant de s'effacer. */
@@ -130,7 +137,8 @@ private const val CARD_MARGIN_DP = UnifiedMapDensity.CARD_PADDING_DP
 private const val PRECISION_TOP_DP = 8 + UnifiedMapDensity.TARGET_DP + 4
 
 /** L'âge d'une position pend sous l'avatar de l'épingle, sans déplacer sa pointe (iso `stampDrop`) : demi-avatar, écart, demi-étiquette. */
-private const val STAMP_DROP_DP = PIN_AVATAR_DP / 2 + 4 + 9
+private const val STAMP_HALF_DP = 9
+private const val STAMP_DROP_DP = PIN_AVATAR_DP / 2 + 4 + STAMP_HALF_DP
 
 /** Le cœur d'un malaise coiffe l'avatar de l'épingle sans le couvrir (iso `LocationMapPinUnwellMark.lift`) : demi-avatar, écart. */
 private const val UNWELL_RISE_DP = PIN_AVATAR_DP / 2 + 2
@@ -575,7 +583,7 @@ private fun SharedTransitionScope.MapStage(
                             onPress = { onSelect(pin.userId) },
                             isOffline = isOffline,
                             updatedAtMillis = updatedAt[pin.userId],
-                            modifier = Modifier.alpha(peopleOpacity),
+                            modifier = Modifier.avatarFade(peopleOpacity),
                         )
                     }
                     people.groups[point]?.let { group ->
@@ -593,7 +601,7 @@ private fun SharedTransitionScope.MapStage(
                 exit = ExitTransition.None,
                 modifier = Modifier.align(Alignment.TopCenter).padding(top = 120.dp).decorative(),
             ) {
-                MeeshyAvatarMorph(identity = hero.userId, sizeDp = HERO_DP, fromDp = HERO_DP, toDp = PIN_AVATAR_DP, visibility = this) {
+                MeeshyAvatarMorph(identity = hero.userId, sizeDp = HERO_DP, fromDp = HERO_DP, toDp = MeeshyMapPinRecipe.faceDp(isSelected = false).toInt(), visibility = this) {
                     PinFace(hero, HERO_DP, onPress = {})
                 }
             }
@@ -629,11 +637,18 @@ private fun SharedTransitionScope.PersonPin(
     val motion = pin.drawnMotion(nowMillis)
     val stamp = UnifiedMapPinStamp.of(updatedAtMillis, isOffline, nowMillis)?.let { locationStampText(it) }
     val look = PersonPinLook(offlinePinLabel(pinLabel(pin, nowMillis), isOffline, stamp), tint, precision, isSelected, motion)
+    val stampDrop = pinStampDrop(rememberAvatarRing(pin.ring), MeeshyMapPinRecipe.faceDp(isSelected).dp)
     Box(modifier, contentAlignment = Alignment.Center) {
         PersonPinBody(pin, travels, arrived, onPress, look)
-        if (stamp != null) LocationMapPinStamp(stamp, Modifier.offset(y = STAMP_DROP_DP.dp))
+        if (stamp != null) LocationMapPinStamp(stamp, Modifier.offset(y = stampDrop))
         LocationMapPinUnwellMark(pin.userId, pin.circle, nowMillis, Modifier.offset(y = -UNWELL_RISE_DP.dp))
     }
+}
+
+/** L'étiquette d'âge pend sous l'avatar ; un contour pousse ses badges plus bas : elle descend d'autant (#20532). */
+internal fun pinStampDrop(design: AvatarRingDesign?, face: Dp): Dp {
+    if (design == null) return STAMP_DROP_DP.dp
+    return maxOf(STAMP_DROP_DP.dp, face / 2 + avatarDecoratedSpill(design, face) + STAMP_HALF_DP.dp)
 }
 
 /** Ce que l'épingle d'une personne montre, tel que la scène l'a résolu. */
@@ -654,30 +669,33 @@ private fun SharedTransitionScope.PersonPinBody(
     onPress: () -> Unit,
     look: PersonPinLook,
 ) {
-    val motion = look.motion
+    val faceDp = MeeshyMapPinRecipe.faceDp(look.isSelected).toInt()
     MeeshyMapPin(
         label = look.label,
         tint = look.tint,
         precision = look.precision,
         isSelected = look.isSelected,
         onPress = onPress,
-        badge = if (motion != null) { { LocationMotionBadge(motion) } } else null,
-    ) {
-        if (travels) {
-            AnimatedVisibility(visible = arrived, enter = EnterTransition.None, exit = ExitTransition.None) {
-                MeeshyAvatarMorph(identity = pin.userId, sizeDp = PIN_AVATAR_DP, fromDp = HERO_DP, toDp = PIN_AVATAR_DP, visibility = this) {
-                    PinFace(pin, PIN_AVATAR_DP, onPress)
+        dress = {
+            if (travels) {
+                AnimatedVisibility(visible = arrived, enter = EnterTransition.None, exit = ExitTransition.None) {
+                    MeeshyAvatarMorph(identity = pin.userId, sizeDp = faceDp, fromDp = HERO_DP, toDp = faceDp, visibility = this) {
+                        PinFace(pin, faceDp, onPress, look.motion)
+                    }
                 }
+            } else {
+                PinFace(pin, faceDp, onPress, look.motion)
             }
-        } else {
-            PinFace(pin, PIN_AVATAR_DP, onPress)
-        }
-    }
+        },
+    ) {}
 }
 
-/** Le visage de l'épingle (#22646) : l'avatar complet de la personne ; le toucher la choisit, comme l'épingle. */
+/**
+ * Le visage de l'épingle (#22646) : l'avatar complet de la personne, posé sur le disque sans y être découpé (#20532) ; le
+ * toucher la choisit, comme l'épingle.
+ */
 @Composable
-private fun PinFace(pin: SharedLocationPin, sizeDp: Int, onPress: () -> Unit) {
+internal fun PinFace(pin: SharedLocationPin, sizeDp: Int, onPress: () -> Unit, motion: SharedLocationMotion? = null) {
     MapPersonAvatar(
         userId = pin.userId,
         name = pin.name ?: pin.initials,
@@ -685,6 +703,7 @@ private fun PinFace(pin: SharedLocationPin, sizeDp: Int, onPress: () -> Unit) {
         ring = pin.ring,
         sizeDp = sizeDp,
         onTap = onPress,
+        motion = motion,
     )
 }
 

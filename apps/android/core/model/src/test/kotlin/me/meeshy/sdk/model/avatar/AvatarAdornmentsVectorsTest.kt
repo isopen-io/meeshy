@@ -117,17 +117,37 @@ class AvatarAdornmentsVectorsTest {
     }
 
     @Test
-    fun `a decoration neither moves nor resizes a badge and only pushes the orbit out`() {
-        val bare = AvatarAdornments.resolve(44.0)
-        val framed = AvatarAdornments.resolve(44.0, outerRadius = 36.0)
-        assertThat(framed.presence).isEqualTo(bare.presence)
-        assertThat(framed.mood).isEqualTo(bare.mood)
-        assertThat(framed.circle).isEqualTo(bare.circle)
-        assertThat(framed.peek).isEqualTo(bare.peek)
-        assertThat(framed.battery).isEqualTo(bare.battery)
-        assertThat(framed.phone).isEqualTo(bare.phone)
-        assertThat(framed.orbit.radius).isGreaterThan(bare.orbit.radius)
+    fun `a decoration never resizes a badge`() {
+        framedCases().forEach { entry ->
+            val bare = AvatarAdornments.resolve(entry.input.nominal, here = entry.input.here)
+            val framed = AvatarAdornments.resolve(entry.input.nominal, entry.input.outerRadius, entry.input.here)
+            assertWithMessage(entry.name).that(sizes(framed)).isEqualTo(sizes(bare))
+        }
     }
+
+    @Test
+    fun `a decoration that overflows pushes every badge out along its own corner`() {
+        val overflowing = framedCases().filter { checkNotNull(it.input.outerRadius) > it.input.nominal / 2 }
+        assertThat(overflowing).isNotEmpty()
+        overflowing.forEach { entry ->
+            val bare = AvatarAdornments.resolve(entry.input.nominal, here = entry.input.here)
+            val framed = AvatarAdornments.resolve(entry.input.nominal, entry.input.outerRadius, entry.input.here)
+            assertWithMessage("${entry.name} : présence").that(framed.presence.center.x).isGreaterThan(bare.presence.center.x)
+            assertWithMessage("${entry.name} : humeur").that(framed.mood.overhang).isGreaterThan(bare.mood.overhang)
+            assertWithMessage("${entry.name} : cercle").that(framed.circle.center.x).isLessThan(bare.circle.center.x)
+            assertWithMessage("${entry.name} : regard").that(framed.peek.center.y).isLessThan(bare.peek.center.y)
+            assertWithMessage("${entry.name} : batterie").that(framed.battery.offset.x).isLessThan(bare.battery.offset.x)
+            assertWithMessage("${entry.name} : téléphone").that(framed.phone.offset.x).isLessThan(bare.phone.offset.x)
+            assertWithMessage("${entry.name} : orbite").that(framed.orbit.radius).isAtLeast(bare.orbit.radius)
+        }
+    }
+
+    private fun framedCases(): List<Case> = cases.filter { it.input.outerRadius != null && it.input.nominal > 0 }
+
+    private fun sizes(value: AvatarAdornments): List<Double> = listOf(
+        value.rim, value.presence.diameter, value.mood.side, value.mood.glyph, value.circle.diameter, value.circle.glyph,
+        value.peek.diameter, value.peek.glyph, value.battery.iconWidth, value.battery.iconHeight, value.phone.glyph, value.orbit.fontSize,
+    )
 
     private companion object {
         const val FIXTURE = "packages/shared/design/appearance/avatar-adornments-fixtures.json"

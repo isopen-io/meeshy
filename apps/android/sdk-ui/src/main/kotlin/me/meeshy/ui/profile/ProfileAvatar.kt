@@ -36,11 +36,14 @@ import me.meeshy.ui.component.AvatarPresenceDotGlyph
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.MeeshyMoodBadge
 import me.meeshy.ui.component.avatar.AvatarBadgeLayer
+import me.meeshy.ui.component.avatar.avatarDecoratedSpill
+import me.meeshy.ui.component.avatar.avatarPaintedRadius
 import me.meeshy.ui.component.avatar.avatarBadge
 import me.meeshy.ui.component.StoryRingState
 import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyOpacity
 import me.meeshy.ui.theme.MeeshyPalette
+import me.meeshy.ui.theme.MeeshySpacing
 
 public val ProfileAvatarSize: Dp = 80.dp
 private val RingExtra = 8.dp
@@ -51,7 +54,8 @@ private val RingExtra = 8.dp
  * l'anneau appelle [onViewStory], l'humeur [onMoodTap]. L'entrée en ressort respecte « Réduire les animations ».
  *
  * Le point de présence et l'humeur qui le remplace se posent dans la couche de badges ([AvatarBadgeLayer]), en bas côté
- * fin sur le cercle de l'EMPREINTE [size], aux tailles de la loi des ornements — au-dessus du contour et du décor.
+ * fin, aux tailles que la loi des ornements donne à l'EMPREINTE [size] : sur son cercle, ou hors du contour qu'elle porte
+ * (#20532). L'hôte laisse sous l'avatar la place de [profileAvatarRoomBelow].
  */
 @Composable
 public fun ProfileAvatar(
@@ -87,6 +91,7 @@ public fun ProfileAvatar(
         Modifier
     }
     val outer = size + RingExtra
+    val shownRing = if (signs.showsDecor) ring else null
 
     Box(
         modifier.size(outer).graphicsLayer {
@@ -103,13 +108,13 @@ public fun ProfileAvatar(
                     .clickable(role = Role.Button, onClick = onViewStory),
             )
         }
-        AvatarRingLayer(if (signs.showsDecor) ring else null, footprint = size, modifier = Modifier.size(size)) {
+        AvatarRingLayer(shownRing, footprint = size, modifier = Modifier.size(size)) {
             Box(Modifier.size(size).clip(CircleShape).then(photoTap).grayscale(signs.isGrayedOut)) {
                 MeeshyAvatar(name = name, size = size, containerColor = signs.accent, imageUrl = photoTarget?.url)
             }
         }
         if (signs.showsDecor && decor != null) Box(Modifier.size(outer).decorative()) { decor() }
-        AvatarBadgeLayer(footprint = size) {
+        AvatarBadgeLayer(footprint = size, outerRadius = avatarPaintedRadius(shownRing, size)) {
             val mood = signs.moodEmoji
             val dot = AvatarPresenceDot.resolve(presence, isHere = false).takeIf { signs.presenceDot != null }
             if (mood != null) {
@@ -127,6 +132,15 @@ public fun ProfileAvatar(
             }
         }
     }
+}
+
+/**
+ * L'écart à laisser sous [ProfileAvatar] avant le texte qui le suit : [gap], ou de quoi dégager l'humeur et le point,
+ * que le contour [ring] pousse hors de l'avatar (iso `titleGap(avatarSpill:)` iOS). Sans contour, c'est [gap].
+ */
+public fun profileAvatarRoomBelow(ring: AvatarRingDesign?, size: Dp, gap: Dp): Dp {
+    if (ring == null) return gap
+    return maxOf(gap, avatarDecoratedSpill(ring, size) - RingExtra / 2 + MeeshySpacing.xs)
 }
 
 /** Désature tout ce que le cercle dessine (photo OU initiales) : un profil bloqué n'a plus de couleur. */
