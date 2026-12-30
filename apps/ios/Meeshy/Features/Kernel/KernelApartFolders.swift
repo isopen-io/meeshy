@@ -143,8 +143,13 @@ final class KernelApartFolders {
     /// Tout ce qui est lu à cet instant, tous genres ouverts confondus.
     var entries: [KernelKeptEntry] { KernelSeparateFolder.allCases.flatMap { shelf(of: $0)?.entries ?? [] } }
 
-    /// Sans code propre, mais pas revenus au dossier commun.
-    var stuck: [KernelKeptEntry] { KernelSeparateFolder.allCases.flatMap { rooms[$0]?.isStuck == true ? rooms[$0]?.shelf.entries ?? [] : [] } }
+    /// Le dossier commun, avec ce qui n'a pas pu y revenir.
+    func completing(_ common: KernelKeptShelf) -> KernelKeptShelf {
+        let stuck = KernelSeparateFolder.allCases.compactMap { rooms[$0] }.filter(\.isStuck).flatMap { $0.shelf.entries ?? [] }
+        var shelf = common
+        shelf.entries = common.entries.map { $0 + stuck }
+        return shelf
+    }
 
     /// Un genre ouvert dont tout n'est pas lu : une recherche ne conclut pas encore.
     var isUnread: Bool { rooms.values.contains { !$0.shelf.hasFailed && ($0.shelf.entries == nil || $0.shelf.cursor != nil) } }

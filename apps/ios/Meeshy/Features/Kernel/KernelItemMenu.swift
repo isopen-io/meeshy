@@ -26,7 +26,7 @@ nonisolated enum KernelItemMenuLaw {
 
     /// En tête, la rangée compacte de la galerie : quatre actions au plus. Une pièce qui en a moins de trois y gagne « Exporter ».
     static func arranged(picking: Bool, mimeType: String) -> (head: [KernelItemAction], items: [KernelItemAction]) {
-        let actions = actions(picking: picking, mimeType: mimeType)
+        let actions = Self.actions(picking: picking, mimeType: mimeType)
         let main = actions.filter { [.place, .edit, .send, .scene, .select].contains($0) }
         let head = main.count < 3 ? main + [.export] : main
         return (head, actions.filter { !head.contains($0) })

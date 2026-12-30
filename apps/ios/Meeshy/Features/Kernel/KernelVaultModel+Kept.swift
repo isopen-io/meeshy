@@ -229,12 +229,7 @@ extension KernelVaultModel {
     func isApart(_ folder: KernelKeptShelf.Folder) -> Bool { status?.hasOwnCode(folder.separate) ?? false }
 
     /// `nil` : son code n'a pas été donné.
-    func shelf(of folder: KernelKeptShelf.Folder) -> KernelKeptShelf? {
-        guard !isApart(folder) else { return apart.shelf(of: folder.separate) }
-        var shelf = keptShelf
-        shelf.entries = shelf.entries.map { $0 + apart.stuck }
-        return shelf
-    }
+    func shelf(of folder: KernelKeptShelf.Folder) -> KernelKeptShelf? { isApart(folder) ? apart.shelf(of: folder.separate) : apart.completing(keptShelf) }
 
     func arrive(at folder: KernelKeptShelf.Folder) async {
         if isApart(folder) { await apart.arrive(at: folder.separate) } else { await openShelf() }
