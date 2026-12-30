@@ -175,11 +175,19 @@ enum MessageAccessibilityLabelComposer {
             : (reference.authorName.isEmpty
                 ? String(localized: "a11y.bubble.replyTo.unknown", bundle: .main)
                 : reference.authorName)
-        let excerpt = reference.previewText.trimmingCharacters(in: .whitespacesAndNewlines)
-        if excerpt.isEmpty || isVeiled {
+        let excerpt = isVeiled ? "" : spokenExcerpt(of: reference)
+        if excerpt.isEmpty {
             return String(format: String(localized: "a11y.bubble.replyTo", bundle: .main), author)
         }
         return String(format: String(localized: "a11y.bubble.replyTo.excerpt", bundle: .main), author, excerpt)
+    }
+
+    /// Ce que la ligne citée montre : son texte, sinon le genre de sa pièce ou l'emoji de l'humeur (#6122). Une story
+    /// sans texte n'en a pas : sa carte la nomme déjà.
+    private static func spokenExcerpt(of reference: ReplyReference) -> String {
+        let text = reference.previewText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.isEmpty, !reference.isStoryReply || reference.moodEmoji != nil else { return text }
+        return QuotedReplyPresentation.previewLine(for: reference)
     }
 
     /// `internal` (pas `private`) : `FocalNonMediaBlock` (`Row/`, correctif

@@ -23,6 +23,8 @@ enum RiverSystemNotice: Equatable {
 /// « La citation est une RÉFÉRENCE, pas une relecture » (§7ter A4) — une
 /// seule ligne tronquée, même règle que `FocalQuotedReplyView`.
 struct RiverReplyPreview: Equatable {
+    /// La citation telle qu'elle est servie : VoiceOver la dit par la loi des autres modes (#6122).
+    let reference: ReplyReference
     let authorDisplayName: String
     let text: String
     /// #8283 — l'aperçu du média cité (vignette, poster, vocal), sous la
@@ -38,8 +40,9 @@ struct RiverReplyPreview: Equatable {
     /// Le message cité vient d'un Bring (#26042).
     let bring: BringMark?
 
-    init(authorDisplayName: String, text: String, media: RiverQuotedMedia? = nil, capturesBlocked: Bool = false,
+    init(reference: ReplyReference, authorDisplayName: String, text: String, media: RiverQuotedMedia? = nil, capturesBlocked: Bool = false,
          contentCard: ContentLinkMatch? = nil, bring: BringMark? = nil) {
+        self.reference = reference
         self.authorDisplayName = authorDisplayName
         self.text = text
         self.media = media

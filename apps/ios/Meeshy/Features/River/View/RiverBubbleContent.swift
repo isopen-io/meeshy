@@ -208,6 +208,11 @@ extension RiverBubbleContent {
         }
         return text
     }
+
+    /// CE QU'IL DIT DE LA CITATION : la phrase de tous les modes, qui tait l'extrait sous un voile (#6122).
+    var spokenReply: String? {
+        MessageAccessibilityLabelComposer.replyAccessibilityLabel(replyPreview?.reference, isVeiled: withholdsText)
+    }
 }
 
 /// Ce qu'une tête de groupe montre de sa voix, au-delà du nom (R-5) : la

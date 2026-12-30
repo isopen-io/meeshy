@@ -672,14 +672,7 @@ struct RiverBubbleView: View, Equatable {
             parts.append(content.version.introduced(content.text))
         }
         parts.append(content.timeString)
-        if let reply = content.replyPreview {
-            parts.append(
-                String(
-                    format: String(localized: "riviere.bubble.replyTo", defaultValue: "en réponse à %@", bundle: .main),
-                    reply.authorDisplayName
-                )
-            )
-        }
+        if let reply = content.spokenReply { parts.append(reply) }
         return parts.text
     }
 }

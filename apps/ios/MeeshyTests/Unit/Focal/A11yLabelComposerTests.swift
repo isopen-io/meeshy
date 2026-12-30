@@ -192,6 +192,25 @@ final class A11yLabelComposerTests: XCTestCase {
         XCTAssertTrue(composed.contains("à quelle heure ?"))
     }
 
+    /// #6122 — sans texte, la citation dit ce que la ligne montre : le genre de la pièce, ou l'emoji d'une humeur.
+    func test_replyLabel_withoutText_saysTheKindOfItsPiece_neverUnderAVeil() throws {
+        let photo = ReplyReference(messageId: "m1", authorName: "Sami", previewText: "", attachmentType: "image/jpeg", attachmentIsProtected: true)
+        let mood = ReplyReference(messageId: "p1", authorName: "Sami", previewText: "", isStoryReply: true, moodEmoji: "🎉")
+        for (reference, said) in [(photo, try XCTUnwrap(AttachmentKind(quotedType: "image/jpeg")?.shortLabel)), (mood, "🎉")] {
+            let spoken = try XCTUnwrap(MessageAccessibilityLabelComposer.replyAccessibilityLabel(reference, isVeiled: false))
+            XCTAssertTrue(spoken.contains("Sami") && spoken.contains(said), spoken)
+            let veiled = try XCTUnwrap(MessageAccessibilityLabelComposer.replyAccessibilityLabel(reference, isVeiled: true))
+            XCTAssertFalse(veiled.contains(said), veiled)
+        }
+    }
+
+    /// Une story citée se dit par sa carte : son aperçu vide n'est pas un média sans nom.
+    func test_replyLabel_storyWithoutText_inventsNoKind() {
+        let story = ReplyReference.unavailableStory(storyId: "s1")
+        XCTAssertEqual(MessageAccessibilityLabelComposer.replyAccessibilityLabel(story, isVeiled: false),
+                       String(format: String(localized: "a11y.bubble.replyTo", bundle: .main), story.authorName))
+    }
+
     func test_compose_replyToSelf_usesYouLabel() {
         let expected = String(localized: "a11y.bubble.replyTo.you", bundle: .main)
         let reference = ReplyReference(authorName: "Ali", previewText: "ok", isMe: true)
