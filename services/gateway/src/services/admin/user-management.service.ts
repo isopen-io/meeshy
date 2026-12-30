@@ -1,5 +1,4 @@
 import { Prisma, PrismaClient, UserRole } from '@meeshy/shared/prisma/client';
-import { isReservedAgentUsername } from '@meeshy/shared/utils/official-agent';
 import {
   FullUser,
   UserFilters,
@@ -19,7 +18,7 @@ import { assertEmailDomainAllowed } from '../auth/email-domain-guard';
 import { logger, logWarn } from '../../utils/logger';
 import { recipientLanguage } from '../../utils/recipient-language';
 import { searchTokensFor } from '../../utils/search-tokens';
-import { candidatsDePseudo } from '../../utils/username-candidates';
+import { candidatsDePseudo, pseudoReserve } from '../../utils/username-candidates';
 import {
   ensureGlobalConversationMembership,
   type GlobalMembershipSocketManager,
@@ -418,7 +417,14 @@ export class UserManagementService {
       },
       select: { id: true },
     });
-    if (taken || isReservedAgentUsername(username)) throw new AdminIdentifierTakenError('username', await this.freeUsernameCandidates(username));
+    if (taken || (pseudoReserve(username) && !(await this.alreadyNamed(username, exceptUserId)))) throw new AdminIdentifierTakenError('username', await this.freeUsernameCandidates(username));
+  }
+
+  /** Le membre porte-t-il déjà ce pseudo ? Renvoyer sa fiche inchangée n'est pas en choisir un. */
+  private async alreadyNamed(username: string, userId?: string): Promise<boolean> {
+    if (!userId) return false;
+    const current = await this.prisma.user.findUnique({ where: { id: userId }, select: { username: true } });
+    return current?.username.toLowerCase() === username.toLowerCase();
   }
 
   /** Best-effort : une suggestion qui échoue ne change pas un 409 en 500. */
