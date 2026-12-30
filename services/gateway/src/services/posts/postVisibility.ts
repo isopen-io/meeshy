@@ -722,7 +722,7 @@ async function resolveRedirectTarget(
   prisma: PostAclPrisma,
   postId: string,
   userId: string | undefined,
-  verdict: (prisma: PostAclPrisma, post: PostVisibilityRecord, userId?: string) => Promise<boolean>,
+  verdict: PostVerdict,
 ): Promise<PostRedirectRecord | null> {
   // #6557 — un `postId` MALFORMÉ (jeton de mutation optimiste `cmid_<uuid>`,
   // id local `tmp_…`) est le même refus indistinct que « absent » ou « hors
@@ -735,7 +735,16 @@ async function resolveRedirectTarget(
   if (!isValidObjectId(postId)) return null;
 
   const post = await loadPostRedirectRecord(prisma, postId);
-  if (!post || !(await verdict(prisma, post, userId))) return null;
+  return post === null ? null : redirectLoadedPost(prisma, post, userId, verdict);
+}
+
+async function redirectLoadedPost(
+  prisma: PostAclPrisma,
+  post: PostRedirectRecord,
+  userId: string | undefined,
+  verdict: PostVerdict,
+): Promise<PostRedirectRecord | null> {
+  if (!(await verdict(prisma, post, userId))) return null;
 
   const rootId = simpleRepostRootId(post);
   if (rootId === null) return post;
@@ -747,6 +756,8 @@ async function resolveRedirectTarget(
   if (root.deletedAt != null || !(await verdict(prisma, root, userId))) return null;
   return { ...root, redirectedFrom: { id: post.id, authorId: post.authorId, type: post.type, commentsDisabled: post.commentsDisabled } };
 }
+
+type PostVerdict = (prisma: PostAclPrisma, post: PostVisibilityRecord, userId?: string) => Promise<boolean>;
 
 type RepostShape = {
   readonly id: string;
@@ -767,7 +778,7 @@ async function isRepostRootOpen(
   prisma: PostAclPrisma,
   post: RepostShape,
   userId: string | undefined,
-  verdict: (prisma: PostAclPrisma, post: PostVisibilityRecord, userId?: string) => Promise<boolean>,
+  verdict: PostVerdict,
 ): Promise<boolean> {
   const rootId = simpleRepostRootId(post);
   if (rootId === null) return true;
@@ -796,22 +807,62 @@ export function resolveConsumptionTarget(
 }
 
 /**
- * Redirection pour RÉAGIR et retirer sa réaction : qui voit une STORY peut y
- * réagir (#26885, décision du porteur du 2026-12-30). Tout autre contenu garde
- * les amis stricts de {@link resolveInteractionTarget}, jugés d'abord pour que
- * leur réponse et leur coût restent les mêmes. Une publication partagée en story
- * se touche par la story qui la montre, jamais par sa propre adresse.
+ * Redirection pour RÉAGIR : qui voit une STORY peut y réagir (#26885, décision
+ * du porteur du 2026-12-30). Tout autre contenu garde les amis stricts de
+ * {@link resolveInteractionTarget}, jugés d'abord. Une publication que SON AUTEUR
+ * partage en story se touche par cette story ; celle d'un autre garde sa règle.
+ * L'échéance se lit comme pour la salle ({@link resolveRoomTarget}).
  */
 export async function resolveReactionTarget(
   prisma: PostAclPrisma,
   postId: string,
   userId: string,
 ): Promise<PostRedirectRecord | null> {
-  const open = await resolveInteractionTarget(prisma, postId, userId);
-  if (open !== null) return open;
-  const seen = await resolveConsumptionTarget(prisma, postId, userId);
-  const shown = seen?.redirectedFrom?.type ?? seen?.type;
-  return shown === PostType.STORY ? seen : null;
+  if (!isValidObjectId(postId)) return null;
+  const post = await loadPostRedirectRecord(prisma, postId);
+  if (post === null) return null;
+  const open = await redirectLoadedPost(prisma, post, userId, canUserInteractWithPost);
+  if (open !== null || post.type !== PostType.STORY) return open;
+  const seen = await redirectLoadedPost(prisma, post, userId, roomVerdict(new Date()));
+  if (seen === null || seen.authorId !== post.authorId) return null;
+  return (await awaitsMessageRequest(prisma, post.authorId, userId)) ? null : seen;
+}
+
+/**
+ * Redirection pour RETIRER sa réaction : pouvoir la poser, ou l'avoir posée. Un
+ * lien rompu depuis n'enferme jamais une réaction chez l'autre.
+ */
+export async function resolveOwnReactionTarget(
+  prisma: PostAclPrisma & Pick<PrismaClient, 'postReaction'>,
+  postId: string,
+  userId: string,
+): Promise<PostRedirectRecord | null> {
+  const target = await resolveReactionTarget(prisma, postId, userId);
+  if (target !== null) return target;
+  const reacted = await resolveRedirectTarget(prisma, postId, userId, async () => true);
+  return reacted !== null && (await hasOwnPostReaction(prisma, reacted.id, userId)) ? reacted : null;
+}
+
+/** Une lecture qui échoue répond « rien à défaire » : le retrait se rejoue. */
+async function hasOwnPostReaction(prisma: Pick<PrismaClient, 'postReaction'>, postId: string, userId: string): Promise<boolean> {
+  try {
+    return (await prisma.postReaction.findFirst({ where: { postId, userId }, select: { id: true } })) !== null;
+  } catch {
+    return false;
+  }
+}
+
+/** L'auteur a-t-il encore à accepter la demande de message de cette personne ? Illisible : oui. */
+async function awaitsMessageRequest(prisma: PostAclPrisma, authorId: string, userId: string): Promise<boolean> {
+  try {
+    const pending = await prisma.participant.findFirst({
+      where: { userId: authorId, messageRequestAt: { not: null }, conversation: { type: 'direct', participants: { some: { userId } } } },
+      select: { id: true },
+    });
+    return pending !== null;
+  } catch {
+    return true;
+  }
 }
 
 /**
@@ -828,12 +879,16 @@ export function resolveRoomTarget(
   userId: string,
   now: Date = new Date(),
 ): Promise<PostRedirectRecord | null> {
-  return resolveRedirectTarget(prisma, postId, userId, async (db, post) => {
-    if (!(await canUserConsumePost(db, post, userId))) return false;
+  return resolveRedirectTarget(prisma, postId, userId, roomVerdict(now));
+}
+
+function roomVerdict(now: Date): PostVerdict {
+  return async (db, post, userId) => {
+    if (!userId || !(await canUserConsumePost(db, post, userId))) return false;
     const expired = post.expiresAt != null && post.expiresAt.getTime() <= now.getTime();
     if (!expired || post.authorId === userId) return true;
     return (await isReferenceStillOpen(db, post, userId, now)) || isHighlightedByItsAuthor(db, post);
-  });
+  };
 }
 
 /** Seul l'album de l'AUTEUR compte. Une lecture qui échoue ferme, comme pour une référence. */

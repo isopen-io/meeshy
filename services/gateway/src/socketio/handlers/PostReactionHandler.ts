@@ -32,7 +32,7 @@ import {
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import { SocketRateLimiter } from '../../utils/socket-rate-limiter.js';
 import { spendReactionBudget } from '../utils/reaction-budget.js';
-import { resolveReactionTarget, resolveConsumptionTarget, resolveRoomTarget } from '../../services/posts/postVisibility.js';
+import { resolveOwnReactionTarget, resolveReactionTarget, resolveConsumptionTarget, resolveRoomTarget } from '../../services/posts/postVisibility.js';
 import { DailyGestureLimitReached } from '../../services/engagement/DailyGestureGate.js';
 import { dailyGestureAck } from '../../utils/daily-gesture-refusal.js';
 import { SocialEventsHandler } from './SocialEventsHandler';
@@ -406,10 +406,10 @@ export class PostReactionHandler {
 
       // Retirer reste une interaction avec le post — même garde et même
       // redirection repost simple → racine que la pose
-      // (`resolveReactionTarget`), pour que ni l'ACL ni la cible ne
+      // (`resolveOwnReactionTarget`, qui admet aussi sa propre réaction), pour que ni l'ACL ni la cible ne
       // dépendent du sens du geste : retirer via un repost DIFFÉRENT de
       // celui qui a servi à poser retire bien la même réaction sur la racine.
-      const target = await resolveReactionTarget(this.prisma, validated.postId, userId);
+      const target = await resolveOwnReactionTarget(this.prisma, validated.postId, userId);
       if (!target) {
         this.logger.warn('[PostReactionHandler] post:reaction-remove denied (visibility)', { userId, postId: validated.postId });
         if (callback) callback({ success: false, error: 'Post not found' });

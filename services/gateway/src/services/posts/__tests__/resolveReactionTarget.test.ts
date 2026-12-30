@@ -7,7 +7,7 @@
  */
 import { describe, it, expect, jest } from '@jest/globals';
 import { PostVisibility } from '@meeshy/shared/prisma/client';
-import { resolveInteractionTarget, resolveReactionTarget } from '../postVisibility';
+import { resolveInteractionTarget, resolveOwnReactionTarget, resolveReactionTarget } from '../postVisibility';
 import { usableAccountsFindMany } from '../../../__tests__/helpers/usable-accounts';
 import { noBlockUserDelegate } from '../../../__tests__/helpers/separation-double';
 
@@ -21,16 +21,18 @@ const row = (id: string, over: Record<string, unknown> = {}) => ({
   expiresAt: null, isQuote: false, repostOfId: null, originalRepostOfId: null, commentsDisabled: false, deletedAt: null, ...over,
 });
 
-type Relation = { readonly friends?: boolean; readonly directContact?: boolean; readonly blocked?: boolean };
+type Relation = { readonly friends?: boolean; readonly directContact?: boolean; readonly blocked?: boolean; readonly highlighted?: boolean; readonly requestPending?: boolean; readonly reactedOn?: string };
 
-const prismaFor = (posts: readonly ReturnType<typeof row>[], { friends, directContact, blocked }: Relation) => ({
+const prismaFor = (posts: readonly ReturnType<typeof row>[], { friends, directContact, blocked, highlighted, requestPending, reactedOn }: Relation) => ({
+  postReaction: { findFirst: async ({ where }: any) => (where.userId === VIEWER && where.postId === reactedOn ? { id: 'r' } : null) },
+  storyHighlight: { findFirst: async () => (highlighted ? { id: 'h' } : null) },
   post: { findFirst: jest.fn(async ({ where }: any) => posts.find((post) => post.id === where.id) ?? null) },
   userRelation: { findUnique: async () => null, findMany: async () => [] },
   user: { ...noBlockUserDelegate(), findMany: usableAccountsFindMany(), findFirst: async () => (blocked ? { id: AUTHOR } : null) },
   friendRequest: { findFirst: async () => (friends ? { id: 'f', status: 'accepted', respondedAt: new Date(), updatedAt: new Date() } : null), findMany: async () => [] },
   communityMember: { findMany: async () => [], findFirst: async () => null },
   postMention: { findFirst: async () => null, findUnique: async () => null, findMany: async () => [] },
-  participant: { findMany: async () => (directContact ? [{ conversationId: 'dm' }] : []), findFirst: async () => (directContact ? { id: 'p' } : null) },
+  participant: { findMany: async () => (directContact ? [{ conversationId: 'dm' }] : []), findFirst: async ({ where }: any) => ((where.messageRequestAt ? requestPending : directContact) ? { id: 'p' } : null) },
 }) as any;
 
 const reacts = async (post: ReturnType<typeof row>, relation: Relation, also: readonly ReturnType<typeof row>[] = []) =>
@@ -69,7 +71,60 @@ describe('resolveReactionTarget', () => {
     expect(await reacts(root, { directContact: true })).toBeNull();
   });
 
+  it('une story ne prête pas la publication d’un autre : ni la sienne, ni celle d’un tiers', async () => {
+    const root = row(ROOT, { type: 'POST' });
+    for (const authorId of [VIEWER, '507f1f77bcf86cd799439099']) {
+      const shared = row(STORY, { authorId, visibility: PostVisibility.PUBLIC, repostOfId: ROOT, originalRepostOfId: ROOT });
+      expect(await reacts(shared, { directContact: true }, [root])).toBeNull();
+    }
+  });
+
+  it('une story expirée ne reçoit plus la réaction d’un contact direct, sauf si son auteur l’a mise à la une', async () => {
+    const past = row(STORY, { expiresAt: new Date(Date.now() - 1000) });
+    expect(await reacts(past, { directContact: true })).toBeNull();
+    expect(await reacts(past, { directContact: true, highlighted: true })).toBe(STORY);
+    expect(await reacts(row(STORY, { expiresAt: new Date(Date.now() + 60_000) }), { directContact: true })).toBe(STORY);
+  });
+
   it('commenter ne change pas : la cible d’interaction reste fermée au contact direct', async () => {
     expect(await resolveInteractionTarget(prismaFor([row(STORY)], { directContact: true }), STORY, VIEWER)).toBeNull();
+  });
+
+  it('une demande de message que l’auteur n’a pas acceptée ne fait pas un contact', async () => {
+    expect(await reacts(row(STORY), { directContact: true, requestPending: true })).toBeNull();
+  });
+
+  it('un refus ne lit la publication qu’une fois, et ne cherche rien de plus hors d’une story', async () => {
+    const missing = prismaFor([], {});
+    await resolveReactionTarget(missing, STORY, VIEWER);
+    expect(missing.post.findFirst).toHaveBeenCalledTimes(1);
+
+    const post = prismaFor([row(STORY, { type: 'POST' })], { directContact: true });
+    const contacts = jest.spyOn(post.participant, 'findMany');
+    await resolveReactionTarget(post, STORY, VIEWER);
+    expect(post.post.findFirst).toHaveBeenCalledTimes(1);
+    expect(contacts).not.toHaveBeenCalled();
+  });
+});
+
+describe('resolveOwnReactionTarget — on retire toujours la réaction qu’on a posée', () => {
+  const undoes = async (post: ReturnType<typeof row>, relation: Relation, also: readonly ReturnType<typeof row>[] = []) =>
+    (await resolveOwnReactionTarget(prismaFor([post, ...also], relation), post.id, VIEWER))?.id ?? null;
+
+  it('après un blocage, ou la conversation quittée', async () => {
+    expect(await undoes(row(STORY), { directContact: true, blocked: true, reactedOn: STORY })).toBe(STORY);
+    expect(await undoes(row(STORY), { reactedOn: STORY })).toBe(STORY);
+  });
+
+  it('par la publication elle-même, ou par la story qui la montrait', async () => {
+    const root = row(ROOT, { type: 'POST' });
+    const shared = row(STORY, { repostOfId: ROOT, originalRepostOfId: ROOT });
+    expect(await undoes(root, { reactedOn: ROOT })).toBe(ROOT);
+    expect(await undoes(shared, { reactedOn: ROOT }, [root])).toBe(ROOT);
+  });
+
+  it('sans réaction à soi, le refus reste celui de la pose', async () => {
+    expect(await undoes(row(STORY), {})).toBeNull();
+    expect(await undoes(row(STORY), { directContact: true })).toBe(STORY);
   });
 });

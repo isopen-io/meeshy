@@ -17,7 +17,7 @@ import {
   createSharedWriteRateLimitPreHandler,
   hardenedRateLimitConfig,
 } from './socialRateLimit';
-import { resolveReactionTarget } from '../../services/posts/postVisibility';
+import { resolveOwnReactionTarget, resolveReactionTarget } from '../../services/posts/postVisibility';
 import { idlePostRemovalSeparated } from '../../services/posts/idlePostRemovalGate';
 import { OnlyUnlinkedBudgetRefused, refuseOnlyUnlinkedBudget } from './onlyUnlinkedBudget';
 import { withOnlyUnlinkedBudget } from './onlyUnlinkedBudgetOnCreate';
@@ -321,9 +321,9 @@ export function registerInteractionRoutes(
       const requestedEmoji = parsed.data.emoji;
 
       // Retirer reste une interaction avec le post — même garde et même
-      // redirection repost simple → racine que la pose (`resolveReactionTarget`),
-      // pour que ni l'ACL ni la cible ne dépendent du sens du geste.
-      const target = await resolveReactionTarget(prisma, postId, authContext.registeredUser.id);
+      // redirection repost simple → racine que la pose, plus sa propre réaction :
+      // `resolveOwnReactionTarget` laisse toujours défaire ce qu'on a posé.
+      const target = await resolveOwnReactionTarget(prisma, postId, authContext.registeredUser.id);
       if (!target) {
         return sendNotFound(reply, 'Post not found', { code: 'POST_NOT_FOUND' });
       }

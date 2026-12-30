@@ -69,6 +69,11 @@ jest.mock('../../../services/posts/postVisibility', () => ({
       id: postId, authorId: 'author-1', visibility: 'PUBLIC', visibilityUserIds: [],
       isQuote: false, repostOfId: null, originalRepostOfId: null,
     })),
+  resolveOwnReactionTarget: jest.fn<(_p: unknown, postId: string) => Promise<unknown>>()
+    .mockImplementation((_prisma: unknown, postId: string) => Promise.resolve({
+      id: postId, authorId: 'author-1', visibility: 'PUBLIC', visibilityUserIds: [],
+      isQuote: false, repostOfId: null, originalRepostOfId: null,
+    })),
   // `post:join`/`post:leave` (review task-9, important #1) : même passthrough
   // par défaut que `resolveReactionTarget` ci-dessus — l'audience/la
   // redirection elles-mêmes restent couvertes par le vrai module dans
