@@ -39,12 +39,7 @@ export type SendQueueStorage = {
   readonly save: (jobs: readonly StoredSendJob[]) => Promise<void>;
 };
 
-export type QueuedSend = {
-  readonly id: string;
-  readonly viewerId: string;
-  readonly run: SendRun;
-  readonly labels: Readonly<Record<string, string>>;
-};
+export type QueuedSend = Pick<StoredSendJob, 'id' | 'viewerId' | 'entries' | 'payload' | 'labels'> & { readonly run: SendRun };
 
 export type SendQueue = {
   /** Écrit l'envoi, puis le joue à son tour. */
@@ -57,6 +52,10 @@ export type SendQueue = {
   readonly forget: (viewerId: string) => Promise<void>;
   /** Les envois du compte ACTIF — jamais ceux d'un autre. */
   readonly jobs: () => readonly QueuedSend[];
+  /** Ceux qui partent en ce moment sans qu'une feuille les montre (#26814) — jamais ceux qui attendent le réseau. */
+  readonly unattended: () => readonly QueuedSend[];
+  /** Une feuille montre cet envoi ; à sa fermeture, appeler ce que ceci rend. */
+  readonly attend: (id: string) => () => void;
   readonly subscribe: (listener: () => void) => () => void;
 };
 
@@ -143,6 +142,9 @@ export function createSendQueue(params: {
   const mine = (queued: QueuedSend): boolean => queued.viewerId === params.activeViewer();
   const activeJobs = (): readonly QueuedSend[] => [...live.values()].filter(mine);
 
+  let attended: string | null = null;
+  const isUnderway = ({ run }: QueuedSend): boolean => run.getState().phase !== 'done' && pendingKeysOf(run.getState()).length > 0;
+
   const settle = (id: string, run: SendRun, snapshot: SendRunSnapshot): void => {
     const job = stored.get(id);
     if (job === undefined) return;
@@ -176,7 +178,7 @@ export function createSendQueue(params: {
       ...(job.snapshot === undefined ? {} : { resume: job.snapshot }),
       onProgress: (snapshot) => settle(job.id, run, snapshot),
     });
-    const queued: QueuedSend = { id: job.id, viewerId: job.viewerId, run, labels: job.labels };
+    const queued: QueuedSend = { id: job.id, viewerId: job.viewerId, entries: job.entries, payload: job.payload, labels: job.labels, run };
     live.set(job.id, queued);
     return queued;
   };
@@ -242,6 +244,16 @@ export function createSendQueue(params: {
       await writing;
     },
     jobs: activeJobs,
+    unattended: () => activeJobs().filter((queued) => queued.id !== attended && isUnderway(queued)),
+    attend: (id) => {
+      attended = id;
+      notify();
+      return () => {
+        if (attended !== id) return;
+        attended = null;
+        notify();
+      };
+    },
     subscribe: (listener) => {
       listeners.add(listener);
       return () => void listeners.delete(listener);

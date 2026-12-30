@@ -5,7 +5,7 @@
  * (qui écrit) et `web-inbox.ts` (qui lit puis efface) sont des jumeaux : un seul
  * double servi aux deux est le témoin qui rougirait si leurs littéraux
  * (base, magasin, clé) divergeaient. Sous-ensemble strict : `open`,
- * `onupgradeneeded`, une transaction, `put` / `get` / `delete`, `oncomplete`, `deleteDatabase`.
+ * `onupgradeneeded`, une transaction, `put` / `get` / `getAllKeys` / `delete`, `oncomplete`, `deleteDatabase`.
  * `put` du double pose une ligne telle qu'une version ANTÉRIEURE l'aurait écrite.
  */
 type Handler = ((event: { readonly target: unknown }) => void) | null;
@@ -28,10 +28,11 @@ class Transaction {
     private readonly refusesWrites: () => boolean,
   ) {}
 
-  objectStore(): { put(value: unknown, key: string): Request; get(key: string): Request; delete(key: string): Request } {
+  objectStore(): { put(value: unknown, key: string): Request; get(key: string): Request; getAllKeys(): Request; delete(key: string): Request } {
     return {
       put: (value, key) => (this.refusesWrites() ? this.abort() : this.run(() => (this.rows.set(key, value), key))),
       get: (key) => this.run(() => this.rows.get(key)),
+      getAllKeys: () => this.run(() => [...this.rows.keys()].sort()),
       delete: (key) => this.run(() => (this.rows.delete(key), undefined)),
     };
   }

@@ -65,19 +65,23 @@ const fakeQueue = (status: TargetStatus) => {
       jobs.push(job);
       const key = job.entries[0]?.key ?? '';
       const run: SendRun = {
-        getState: () => ({ phase: 'done', order: [key], statuses: { [key]: status } }),
+        getState: () => ({ phase: 'done', order: [key], statuses: { [key]: status }, withdrawn: [], arrived: [] }),
         subscribe: () => () => undefined,
         start: async () => undefined,
         retry: async () => undefined,
         retryFailed: async () => undefined,
+        withdraw: () => false,
+        sentPart: () => null,
         snapshot: () => ({ statuses: {}, completed: {}, clientIds: {}, conversations: {}, uploads: {}, media: {} }),
       };
-      return { id: 'job-1', viewerId: job.viewerId, run, labels: job.labels };
+      return { id: 'job-1', viewerId: job.viewerId, entries: job.entries, payload: job.payload, labels: job.labels, run };
     },
     resume: async () => undefined,
     flush: async () => undefined,
     forget: async () => undefined,
     jobs: () => [],
+    unattended: () => [],
+    attend: () => () => undefined,
     subscribe: () => () => undefined,
   };
   return { queue, jobs };

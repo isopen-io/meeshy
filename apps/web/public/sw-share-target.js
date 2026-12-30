@@ -5,8 +5,8 @@
  * système envoie le partage en `POST /share` (multipart — fichiers, titre,
  * texte, adresse). Une page statique ne sait pas lire un POST ; le worker, si.
  * Il range le contenu dans IndexedDB et répond par une redirection 303 vers
- * `/share`, que la page lit (`src/lib/share-incoming/web-inbox.ts`), ouvre sur
- * la feuille d'envoi, puis purge.
+ * `/share?s=<partage>`, que la page lit (`src/lib/share-incoming/web-inbox.ts`),
+ * ouvre sur la feuille d'envoi, puis purge.
  *
  * Chargé par `importScripts` EN TÊTE du service worker généré
  * (`SERVICE_WORKER_SCRIPTS`, `vite.config.ts`). Il n'intercepte QUE ce POST.
@@ -21,17 +21,28 @@
  * fichiers ne restent que le temps d'être lus : la page les purge à la lecture,
  * et rejette tout partage de plus d'une heure.
  *
+ * ## LA PAGE N'ATTEND PAS LES FICHIERS (#26814)
+ *
+ * Le navigateur met des secondes à remettre un très gros partage, et l'écran
+ * reste celui d'avant tant que le worker n'a pas répondu. Il annonce donc le
+ * partage par une ligne vide, redirige, puis le range ; il tient pendant ce temps un
+ * verrou à son nom, que la page attend. Mort en route, le navigateur rend le
+ * verrou, et la ligne restée vide dit que le partage est perdu.
+ *
+ * Chaque partage a SA ligne : un second, lancé avant la fin du premier, n'en
+ * efface plus les fichiers.
+ *
  * ## UN ÉCHEC DE STOCKAGE N'EMPÊCHE PAS LE RETOUR
  *
- * Quota épuisé, IndexedDB refusée (navigation privée), corps illisible : la
- * redirection part quand même, vers `/share?failed=1`, et la page dit que le
- * partage n'a pas été reçu (#26812). Une réponse d'erreur sur un POST de
- * partage est une page blanche dans l'app qui partage.
+ * Quota épuisé, IndexedDB refusée (navigation privée) : la redirection part
+ * quand même, vers `/share?failed=1`, et la page dit que le partage n'a pas été
+ * reçu (#26812). Une réponse d'erreur sur un POST de partage est une page
+ * blanche dans l'app qui partage.
  *
  * ## LE JUMEAU
  *
- * Les quatre littéraux de base (nom, version, magasin, clé) sont ceux de
- * `src/lib/share-incoming/web-inbox.ts` : un script classique ne peut importer
+ * Les littéraux de la base (nom, version, magasin), du verrou et de l'adresse
+ * sont ceux de `src/lib/share-incoming/web-inbox.ts` et `share-target.ts` : un script classique ne peut importer
  * aucun module. `sw-share-target.test.ts` écrit avec ce fichier et lit avec le
  * module TypeScript sur le MÊME double d'IndexedDB.
  */
@@ -40,7 +51,8 @@ const SHARE_FAILED_PATH = '/share?failed=1';
 const SHARE_DB_NAME = 'meeshy-share';
 const SHARE_DB_VERSION = 1;
 const SHARE_STORE_NAME = 'incoming';
-const SHARE_KEY = 'current';
+const SHARE_LOCK_PREFIX = 'meeshy-share:';
+const SHARE_MAX_AGE_MS = 60 * 60 * 1000;
 const SHARE_MAX_FILES = 100;
 const SHARE_MAX_TOTAL_BYTES = 5 * 1024 * 1024 * 1024;
 const SHARE_MAX_TEXT_CHARS = 20000;
@@ -67,7 +79,10 @@ const filesOf = (form) => {
   return { files: kept, lost };
 };
 
-const store = (record) =>
+/** La clé d'un partage commence par son heure : c'est elle qui dit lesquels sont oubliés. */
+const isForgotten = (id) => Date.now() - Number.parseInt(id, 10) > SHARE_MAX_AGE_MS;
+
+const store = (record, id) =>
   new Promise((resolve, reject) => {
     try {
       const open = indexedDB.open(SHARE_DB_NAME, SHARE_DB_VERSION);
@@ -79,7 +94,10 @@ const store = (record) =>
         const db = open.result;
         try {
           const tx = db.transaction(SHARE_STORE_NAME, 'readwrite');
-          tx.objectStore(SHARE_STORE_NAME).put(record, SHARE_KEY);
+          const rows = tx.objectStore(SHARE_STORE_NAME);
+          const known = rows.getAllKeys();
+          known.onsuccess = () => known.result.filter(isForgotten).forEach((key) => rows.delete(key));
+          rows.put(record, id);
           tx.oncomplete = () => {
             db.close();
             resolve();
@@ -99,20 +117,25 @@ const store = (record) =>
     }
   });
 
-const receive = async (request) => {
-  try {
-    const form = await request.formData();
-    await store({
-      receivedAt: Date.now(),
-      ...filesOf(form),
-      text: textOf(form, 'text'),
-      title: textOf(form, 'title'),
-      url: textOf(form, 'url'),
-    });
-    return Response.redirect(self.location.origin + SHARE_PATH, 303);
-  } catch {
-    return Response.redirect(self.location.origin + SHARE_FAILED_PATH, 303);
-  }
+const contentOf = (form) => ({ ...filesOf(form), text: textOf(form, 'text'), title: textOf(form, 'title'), url: textOf(form, 'url') });
+
+/** Range le partage sous son verrou ; `announce` dès que la page peut s'ouvrir. */
+const keep = async (id, reading, announce) =>
+  self.navigator.locks.request(SHARE_LOCK_PREFIX + id, async () => {
+    const receivedAt = Date.now();
+    await store({ receivedAt, receiving: true }, id);
+    announce(true);
+    await store({ receivedAt, ...contentOf(await reading) }, id);
+  });
+
+const redirectTo = (address) => Response.redirect(self.location.origin + address, 303);
+
+const receive = (event) => {
+  const id = `${Date.now()}-${crypto.randomUUID()}`;
+  const opened = new Promise((announce) => {
+    event.waitUntil(keep(id, event.request.formData(), announce).catch(() => announce(false)));
+  });
+  event.respondWith(opened.then((isAnnounced) => redirectTo(isAnnounced ? `${SHARE_PATH}?s=${id}` : SHARE_FAILED_PATH)));
 };
 
 self.addEventListener('fetch', (event) => {
@@ -120,5 +143,5 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'POST') return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin || url.pathname !== SHARE_PATH) return;
-  event.respondWith(receive(request));
+  receive(event);
 });

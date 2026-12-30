@@ -6,9 +6,11 @@ import type { ConversationWriteRole } from '@meeshy/shared/types/conversation';
 import type { ConversationsDeps } from '@/lib/api/conversations';
 import type { MemberActionOutcome } from '@/lib/api/conversation-member-actions';
 import { performGroupPhotoUpdate, updateConversationSettings, type ConversationSettingsPatch } from '@/lib/api/conversation-settings';
+import { attachmentSrc } from '@/lib/api/media-url';
 import type { Conversation } from '@/lib/api/types';
 import { manageText, type ConversationManageCatalogKey } from '@/lib/i18n-conversation-manage-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { swapPreviewForServed, type ServedImageDecode } from '@/lib/media/served-image';
 import type { ProfileImageUploadDeps } from '@/lib/profile/image-upload';
 import { useEntityImageEdit, type EntityImageEditor } from '@/lib/profile/use-entity-image-edit';
 import { useImagesInFlight } from '@/lib/profile/use-images-in-flight';
@@ -60,8 +62,8 @@ export function ConversationSettingsSection({
   readonly deps: ConversationsDeps;
   readonly language: InterfaceLanguage;
   readonly management: ConversationManagement;
-  /** La retouche et la recompression de la photo — injectables pour les témoins. */
-  readonly photoDeps?: { readonly editor?: EntityImageEditor; readonly recompress?: ProfileImageUploadDeps['recompress'] };
+  /** La retouche, la recompression et le décodage de la photo — injectables pour les témoins. */
+  readonly photoDeps?: { readonly editor?: EntityImageEditor; readonly recompress?: ProfileImageUploadDeps['recompress']; readonly decode?: ServedImageDecode };
 }) {
   const t = (key: ConversationManageCatalogKey, params?: Readonly<Record<string, string>>) => manageText(language, key, params);
   const headingId = useId();
@@ -118,9 +120,10 @@ export function ConversationSettingsSection({
       onProgress: flight.report,
       ...(photoDeps.recompress === undefined ? {} : { recompress: photoDeps.recompress }),
     });
-    flight.land();
     if (result.status === 'applied') setStatus(statusOf(result.outcome, 'conversationManage.settings.saved'));
     else setStatus(result.status === 'cancelled' ? '' : t('conversationManage.settings.photo.failed'));
+    if (result.status !== 'applied' || !result.outcome.ok) return flight.land();
+    await swapPreviewForServed({ src: attachmentSrc(result.url), apply: flight.land, ...(photoDeps.decode === undefined ? {} : { decode: photoDeps.decode }) });
   };
   /* #17256 — la photo du groupe passe par la retouche de la capture, en rond
      1:1 ; seule l'image retouchée part, Annuler ne pose rien. */

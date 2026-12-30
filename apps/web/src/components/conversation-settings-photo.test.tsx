@@ -43,11 +43,20 @@ function KeepAsIs({ file, onDone }: EntityImageEditProps) {
   return <button type="button" data-fake-done onClick={() => onDone(file)} />;
 }
 
-async function pick(file: File) {
-  const uploads: { readonly req: HttpRequest; readonly refuse: () => void }[] = [];
+const NEW_PHOTO = 'https://cdn.test/apres.jpg';
+
+async function pick(file: File, decode?: (src: string) => Promise<void>) {
+  const uploads: { readonly req: HttpRequest; readonly refuse: () => void; readonly accept: () => void }[] = [];
   const { transport } = routedTransport((req) => {
+    if (req.method === 'PATCH') return Promise.resolve({ ok: true, status: 200, data: { id: 'c-1', avatar: NEW_PHOTO } });
     if (!pathOf(req).endsWith('/attachments/upload')) return undefined;
-    return new Promise((resolve) => uploads.push({ req, refuse: () => resolve({ ok: false, status: 500, error: 'non' }) }));
+    return new Promise((resolve) =>
+      uploads.push({
+        req,
+        refuse: () => resolve({ ok: false, status: 500, error: 'non' }),
+        accept: () => resolve({ ok: true, status: 200, data: { attachments: [{ id: 'a-1', fileUrl: NEW_PHOTO }] } }),
+      }),
+    );
   });
   const host = await mount(
     <QueryClientProvider client={new QueryClient()}>
@@ -58,7 +67,7 @@ async function pick(file: File) {
         deps={{ source: 'gateway', transport }}
         language="fr"
         management={{ editIdentity: true, editPermissions: false, addMembers: false, liftBans: false }}
-        photoDeps={{ editor: KeepAsIs, recompress: async (blob) => blob }}
+        photoDeps={{ editor: KeepAsIs, recompress: async (blob) => blob, ...(decode === undefined ? {} : { decode }) }}
       />
     </QueryClientProvider>,
   );
@@ -87,6 +96,19 @@ describe('changer la photo d’un groupe', () => {
     await settle();
     expect(veil(host)).toBeNull();
     expect(photo(host)).toContain('avant.jpg');
+  });
+
+  test('la photo servie ne prend la place de l’aperçu qu’une fois décodée', async () => {
+    const decoding: { readonly src: string; readonly done: () => void }[] = [];
+    const { host, uploads } = await pick(new File(['jpeg'], 'plage.jpg', { type: 'image/jpeg' }), (src) => new Promise((done) => decoding.push({ src, done })));
+    await act(async () => uploads[0]?.accept());
+    await settle();
+    expect(decoding.map(({ src }) => src)).toEqual([NEW_PHOTO]);
+    expect(photo(host)).toMatch(/^blob:/);
+    expect(veil(host)).not.toBeNull();
+    await act(async () => decoding[0]?.done());
+    await settle();
+    expect(veil(host)).toBeNull();
   });
 
   test('un HEIC que ce navigateur ne lit pas garde l’ancienne photo sous le voile', async () => {

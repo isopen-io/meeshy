@@ -59,4 +59,15 @@ describe('l’aperçu cède la place à l’image servie une fois celle-ci déco
     expect(await swapped).toBe(false);
     expect(events).toEqual(['révoqué blob:a']);
   });
+
+  test('une image servie qui n’arrive jamais ne retient pas l’aperçu', async () => {
+    const events: string[] = [];
+    await swapPreviewForServed({
+      src: '/media/a.jpg',
+      apply: () => events.push('servie'),
+      decode: () => new Promise(() => undefined),
+      patienceMs: 5,
+    });
+    expect(events).toEqual(['servie']);
+  });
 });
