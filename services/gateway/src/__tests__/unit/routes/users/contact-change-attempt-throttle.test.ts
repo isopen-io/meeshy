@@ -53,6 +53,8 @@ jest.mock('../../../../services/CacheStore', () => ({
     get: async (k: string) => { if (cacheLeve) throw new Error('cache indisponible'); return memoire.get(k) ?? null; },
     set: async (k: string, v: string) => { if (cacheLeve) throw new Error('cache indisponible'); memoire.set(k, v); },
     del: async (k: string) => { memoire.delete(k); },
+    setnxStrict: async () => true,
+    delIfStrict: async () => undefined,
   }),
 }));
 
@@ -66,7 +68,7 @@ const hache = (v: string) => createHash('sha256').update(v).digest('hex');
 
 function prismaAvecDemandeEnAttente() {
   const prisma: any = {
-    securityEvent: { create: jest.fn<any>().mockResolvedValue({}) },
+    securityEvent: { create: jest.fn<any>().mockResolvedValue({}), findFirst: jest.fn<any>().mockResolvedValue(null) },
     $transaction: jest.fn<any>((ecrire: any) => ecrire(prisma)),
     user: {
       findUnique: jest.fn<any>().mockResolvedValue({

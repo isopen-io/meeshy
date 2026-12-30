@@ -26,7 +26,9 @@ import { normalizePhoneWithCountry } from '../utils/normalize';
 import { enhancedLogger } from '../utils/logger-enhanced';
 import { unsetOrNull } from '../utils/prisma-unset';
 import { isContactRecoveryHeld } from './auth/contact-replacement';
+import { informOfPhoneRecoveryLimit, type RecoveryNotifier } from './auth/phone-recovery-notice';
 import { claimPhoneRecovery } from './auth/phone-recovery-quota';
+import { deferAfterResponse } from '../utils/after-response';
 
 // Logger dédié pour PhonePasswordResetService
 const logger = enhancedLogger.child({ module: 'PhonePasswordResetService' });
@@ -172,8 +174,22 @@ export class PhonePasswordResetService {
     private prisma: PrismaClient,
     private cache: CacheStore,
     private smsService: SmsService,
-    private geoIPService: GeoIPService
+    private geoIPService: GeoIPService,
+    /** Lu à l'appel : le service de notifications naît après l'enregistrement des routes. */
+    private readonly notifications: () => RecoveryNotifier | null | undefined = () => null
   ) {}
+
+  /** Une place par numéro et par compte (#26845) ; `null` quand il n'en reste plus. Le plafond du jour s'annonce au titulaire. */
+  private async claimRecovery(action: 'identity' | 'sms', account: { readonly userId: string; readonly phoneNumber: string | null }) {
+    const claim = await claimPhoneRecovery(this.cache, action, account);
+    const inform = () => {
+      if (!claim.dayReached) return;
+      deferAfterResponse(() => informOfPhoneRecoveryLimit({ prisma: this.prisma, cache: this.cache, notifications: this.notifications() }, account.userId), 'phone-recovery-limit');
+    };
+    if (claim.admitted) return { release: claim.release, inform };
+    inform();
+    return null;
+  }
 
   /**
    * Step 1: Lookup user by phone number
@@ -324,9 +340,8 @@ export class PhonePasswordResetService {
 
       // 2 bis. Par numéro et par compte, à l'heure et au jour (#26845)
       const account = { userId: token.userId, phoneNumber: token.user.phoneNumber };
-      if (!(await claimPhoneRecovery(this.cache, 'identity', account))) {
-        return { success: false, error: 'rate_limited' };
-      }
+      const attempt = await this.claimRecovery('identity', account);
+      if (!attempt) return { success: false, error: 'rate_limited' };
 
       // 3. Consume an identity attempt atomically (conditional cap guard — no check-then-act).
       // A separate `if (attempts >= MAX)` read + later `increment` is a TOCTOU: concurrent
@@ -354,6 +369,7 @@ export class PhonePasswordResetService {
       const emailMatch = token.user.email.toLowerCase() === fullEmail.toLowerCase().trim();
 
       if (!usernameMatch || !emailMatch) {
+        attempt.inform();
         // Attempt already consumed atomically above — do not double-count.
         const attemptsRemaining = MAX_IDENTITY_ATTEMPTS - token.identityAttempts - 1;
 
@@ -373,9 +389,10 @@ export class PhonePasswordResetService {
         };
       }
 
-      if (!(await claimPhoneRecovery(this.cache, 'sms', account))) {
-        return { success: false, error: 'rate_limited' };
-      }
+      await attempt.release();
+      const sending = await this.claimRecovery('sms', account);
+      if (!sending) return { success: false, error: 'rate_limited' };
+      sending.inform();
 
       // 5. Generate SMS code
       const code = this.generateCode();
@@ -574,9 +591,9 @@ export class PhonePasswordResetService {
       const resend = await claimAttempt(this.cache, `ratelimit:phone-reset:resends:${tokenId}`, MAX_CODE_RESENDS, RATE_LIMIT_WINDOW_SECONDS);
       if (resend === null) return { success: false, error: 'rate_limited' };
 
-      if (!(await claimPhoneRecovery(this.cache, 'sms', { userId: token.userId, phoneNumber: token.user.phoneNumber }))) {
-        return { success: false, error: 'rate_limited' };
-      }
+      const sending = await this.claimRecovery('sms', { userId: token.userId, phoneNumber: token.user.phoneNumber });
+      if (!sending) return { success: false, error: 'rate_limited' };
+      sending.inform();
 
       // Generate new code
       const code = this.generateCode();

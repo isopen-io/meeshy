@@ -120,7 +120,7 @@ const makeStore = (seed: UserRow) => {
         update: jest.fn(async () => ({ id: 'mlt-1' })),
         updateMany: jest.fn(async () => ({ count: 1 }))
       },
-      securityEvent: { create: jest.fn(async () => ({ id: 'sec-1' })) }
+      securityEvent: { create: jest.fn(async () => ({ id: 'sec-1' })), findFirst: async () => null }
     } as any
   };
 };

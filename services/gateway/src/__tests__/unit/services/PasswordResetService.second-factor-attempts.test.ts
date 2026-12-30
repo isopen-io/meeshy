@@ -101,7 +101,7 @@ const makeHarness = (options: { account?: Row; attempts?: ResetSecondFactorAttem
       updateMany: tokenWrite,
     },
     passwordHistory: { findMany: jest.fn(async (_args: Row) => [{ passwordHash: '$2b$12$ancien' }]) },
-    securityEvent: { create: jest.fn(async (_args: { data: Row }) => ({})) },
+    securityEvent: { create: jest.fn(async (_args: { data: Row }) => ({})), findFirst: async () => null },
     $transaction: jest.fn(async (work: (client: typeof tx) => Promise<unknown>) => work(tx)),
   };
   const cache = {

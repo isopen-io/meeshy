@@ -15,7 +15,8 @@
  * (`isContactRecoveryHeld`) ; il sert aussitôt à tout le reste, et le mot de
  * passe, l'autre contact et les sessions ouvertes servent toujours. Un compte
  * qui n'a NI mot de passe NI autre contact vérifié n'attend pas : ce contact est
- * sa seule entrée. Un contact vérifié à l'inscription ne passe pas par ici.
+ * sa seule entrée. Un contact vérifié à l'inscription ne passe pas par ici, et un
+ * contact changé par l'équipe lève l'attente (`recordTeamContactChange`).
  *
  * Un mot de passe donné est TOUJOURS vérifié : faux, il refuse, même là où rien
  * n'était demandé.
@@ -152,65 +153,122 @@ type ContactChangeRecord = {
   readonly proof: ContactProof;
 };
 
-/** Ce que le changement a fait au compte, et s'il s'annonce : un ajout prouvé par mot de passe ne prévient personne. */
-export function contactChangeToAnnounce({ channel, holder, proof }: ContactChangeRecord): ContactChangeKind | null {
-  if (hasVerifiedContact(channel, holder)) return 'replaced';
-  return proof !== 'password' && hasVerifiedContact(OTHER_CHANNEL[channel], holder) ? 'added' : null;
+/** Posé sans mot de passe, un contact attend avant de récupérer le compte, sauf s'il en est la seule entrée. */
+const waitsBeforeRecovery = ({ channel, holder, proof }: ContactChangeRecord): boolean =>
+  proof !== 'password' && (holder.password !== null || hasVerifiedContact(OTHER_CHANNEL[channel], holder));
+
+/** Ce que le changement a fait au compte, et s'il s'annonce : tout contact remplacé, et tout ajout qui attend. */
+export function contactChangeToAnnounce(change: ContactChangeRecord): ContactChangeKind | null {
+  if (hasVerifiedContact(change.channel, change.holder)) return 'replaced';
+  return waitsBeforeRecovery(change) ? 'added' : null;
 }
 
 const EVENTS = {
   email: {
     replaced: { eventType: 'EMAIL_REPLACED', severity: 'HIGH', description: 'Adresse e-mail vérifiée remplacée' },
     added: { eventType: 'EMAIL_ADDED', severity: 'MEDIUM', description: 'Adresse e-mail ajoutée' },
+    team: { eventType: 'EMAIL_CHANGED_BY_TEAM', severity: 'MEDIUM', description: 'Adresse e-mail changée par l’équipe' },
   },
   phone: {
     replaced: { eventType: 'PHONE_REPLACED', severity: 'HIGH', description: 'Numéro vérifié remplacé' },
     added: { eventType: 'PHONE_ADDED', severity: 'MEDIUM', description: 'Numéro ajouté' },
+    team: { eventType: 'PHONE_CHANGED_BY_TEAM', severity: 'MEDIUM', description: 'Numéro changé par l’équipe' },
   },
-} as const satisfies Record<ContactChannel, Record<ContactChangeKind, unknown>>;
+} as const satisfies Record<ContactChannel, Record<ContactChangeKind | 'team', unknown>>;
+
+const RECOVERY_HOLD_MS = DEVICE_SENIORITY_DELAYS_MS.changePassword;
+
+type SecurityEvents<Method extends 'create' | 'findFirst'> = { readonly securityEvent: Pick<Prisma.TransactionClient['securityEvent'], Method> };
+
+type ChangeMetadata = {
+  readonly recoveryHeld?: unknown;
+  /** La dernière adresse vérifiée AVANT l'attente : prévenue tant qu'elle dure, jamais servie (`forAdministration`). */
+  readonly emailBeforeHold?: unknown;
+};
+
+/** Le dernier changement du canal encore dans la fenêtre d'attente. */
+async function lastContactChange(
+  store: SecurityEvents<'findFirst'>,
+  { userId, channel }: { readonly userId: string; readonly channel: ContactChannel },
+  now: Date,
+): Promise<ChangeMetadata | null> {
+  const last = await store.securityEvent.findFirst({
+    where: {
+      userId,
+      eventType: { in: Object.values(EVENTS[channel]).map(({ eventType }) => eventType) },
+      createdAt: { gt: new Date(now.getTime() - RECOVERY_HOLD_MS) },
+    },
+    orderBy: { createdAt: 'desc' },
+    select: { metadata: true },
+  });
+  return last && ((last.metadata ?? {}) as ChangeMetadata);
+}
+
+const isHeld = (last: ChangeMetadata | null): last is ChangeMetadata => last !== null && last.recoveryHeld !== false;
+const addressIn = (last: ChangeMetadata | null): string | null => (typeof last?.emailBeforeHold === 'string' ? last.emailBeforeHold : null);
 
 /** À écrire dans la transaction qui pose le contact : l'un n'existe pas sans l'autre. */
 export async function recordContactReplacement(
-  tx: Pick<Prisma.TransactionClient, 'securityEvent'>,
+  tx: SecurityEvents<'create' | 'findFirst'>,
   { channel, holder, proof, now }: ContactChangeRecord & { readonly now: Date },
 ): Promise<void> {
-  const recoveryHeld = proof !== 'password' && (holder.password !== null || hasVerifiedContact(OTHER_CHANNEL[channel], holder));
+  const recoveryHeld = waitsBeforeRecovery({ channel, holder, proof });
+  const verified = hasVerifiedContact(channel, holder);
   await tx.securityEvent.create({
     data: {
       userId: holder.id,
-      ...EVENTS[channel][hasVerifiedContact(channel, holder) ? 'replaced' : 'added'],
+      ...EVENTS[channel][verified ? 'replaced' : 'added'],
       status: 'SUCCESS',
-      metadata: { proof, recoveryHeld },
+      metadata: { proof, recoveryHeld, ...(channel === 'email' ? await keptAddress(tx, holder, recoveryHeld, now) : {}) },
       createdAt: now,
     },
   });
 }
 
-const RECOVERY_HOLD_MS = DEVICE_SENIORITY_DELAYS_MS.changePassword;
+/** D'un changement à l'autre pendant la même attente, l'adresse retenue reste celle d'AVANT la première. */
+async function keptAddress(tx: SecurityEvents<'findFirst'>, holder: ContactHolder, recoveryHeld: boolean, now: Date) {
+  const last = await lastContactChange(tx, { userId: holder.id, channel: 'email' }, now);
+  const waiting = isHeld(last);
+  const address = (waiting ? addressIn(last) : null) ?? (hasVerifiedContact('email', holder) ? holder.email : null);
+  return address !== null && (recoveryHeld || waiting) ? { emailBeforeHold: address } : {};
+}
+
+/**
+ * Un contact changé par l'équipe est celui du titulaire : il lève l'attente du
+ * canal. À écrire dans la transaction qui le pose.
+ */
+export async function recordTeamContactChange(
+  tx: SecurityEvents<'create'>,
+  { userId, channel, now }: { readonly userId: string; readonly channel: ContactChannel; readonly now: Date },
+): Promise<void> {
+  await tx.securityEvent.create({
+    data: { userId, ...EVENTS[channel].team, status: 'SUCCESS', metadata: { recoveryHeld: false }, createdAt: now },
+  });
+}
+
+/**
+ * L'adresse vérifiée d'avant l'attente en cours, à prévenir EN PLUS de l'actuelle.
+ * Se lit après l'écriture du changement (`recordContactReplacement`).
+ */
+export async function emailBeforeHold(store: SecurityEvents<'findFirst'>, { channel, holder }: Pick<ContactChangeRecord, 'channel' | 'holder'>, now: Date = new Date()): Promise<string | null> {
+  const last = await lastContactChange(store, { userId: holder.id, channel: 'email' }, now);
+  return channel === 'email' || isHeld(last) ? addressIn(last) : null;
+}
 
 /**
  * Le contact actuel du compte attend-il encore avant de servir à le récupérer ?
- * Le DERNIER changement du canal décide : prouvé par mot de passe, il lève
- * l'attente d'un précédent ; l'autre canal garde la sienne. Les portes lisent
- * ceci APRÈS avoir lu le contact, et rendent leur réponse habituelle. Une lecture
- * en panne retient.
+ * Le DERNIER changement du canal décide : prouvé par mot de passe ou fait par
+ * l'équipe, il lève l'attente d'un précédent ; l'autre canal garde la sienne. Les
+ * portes lisent ceci APRÈS avoir lu le contact, et rendent leur réponse
+ * habituelle. Une lecture en panne retient.
  */
 export async function isContactRecoveryHeld(
-  prisma: Pick<PrismaClient, 'securityEvent'>,
+  prisma: SecurityEvents<'findFirst'>,
   account: { readonly userId: string; readonly channel: ContactChannel },
   now: Date = new Date(),
 ): Promise<boolean> {
   try {
-    const last = await prisma.securityEvent.findFirst({
-      where: {
-        userId: account.userId,
-        eventType: { in: [EVENTS[account.channel].replaced.eventType, EVENTS[account.channel].added.eventType] },
-        createdAt: { gt: new Date(now.getTime() - RECOVERY_HOLD_MS) },
-      },
-      orderBy: { createdAt: 'desc' },
-      select: { metadata: true },
-    });
-    return last !== null && (last.metadata as { readonly recoveryHeld?: unknown } | null)?.recoveryHeld !== false;
+    return isHeld(await lastContactChange(prisma, account, now));
   } catch (error) {
     logger.error('attente du contact illisible : le contact est retenu', error as Error);
     return true;
