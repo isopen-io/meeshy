@@ -94,6 +94,13 @@ describe('resolveReactionTarget', () => {
     expect(await reacts(row(STORY), { directContact: true, requestPending: true })).toBeNull();
   });
 
+  it('une story publique ne prête pas à une demande en attente la publication « Amis » qu’elle montre', async () => {
+    const root = row(ROOT, { type: 'POST' });
+    const shared = row(STORY, { visibility: PostVisibility.PUBLIC, repostOfId: ROOT, originalRepostOfId: ROOT });
+    expect(await reacts(shared, { directContact: true, requestPending: true }, [root])).toBeNull();
+    expect(await reacts(shared, { directContact: true }, [root])).toBe(ROOT);
+  });
+
   it('la personne nommée dans la story y réagit, même en attente d’être acceptée', async () => {
     expect(await reacts(row(STORY), { directContact: true, requestPending: true, named: true })).toBe(STORY);
   });

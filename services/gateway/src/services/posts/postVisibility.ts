@@ -830,7 +830,7 @@ export async function resolveReactionTarget(
   if (seen === null) return null;
   if (seen.authorId !== post.authorId && !(await canUserInteractWithPost(prisma, seen, userId))) return null;
   if (!(await awaitsMessageRequest(prisma, post.authorId, userId))) return seen;
-  return (await canUserViewPost(prisma, post, userId, { includeReferenced: true })) ? seen : null;
+  return redirectLoadedPost(prisma, post, userId, openWithoutConversation);
 }
 
 /**
@@ -849,6 +849,10 @@ export async function resolveOwnReactionTarget(
   const reacted = await resolveRedirectTarget(prisma, postId, userId, async () => true);
   return reacted !== null && (await hasOwnPostReaction(prisma, reacted.id, userId, emoji)) ? reacted : null;
 }
+
+/** L'accès qui ne doit rien à une conversation directe : l'audience déclarée, ou être nommé. */
+const openWithoutConversation: PostVerdict = async (db, post, userId) =>
+  Boolean(userId) && canUserViewPost(db, post, userId ?? '', { includeReferenced: true });
 
 /** Une lecture qui échoue répond « rien à défaire » : le retrait se rejoue. */
 async function hasOwnPostReaction(prisma: Pick<PrismaClient, 'postReaction'>, postId: string, userId: string, emoji?: string): Promise<boolean> {
