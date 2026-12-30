@@ -12,6 +12,7 @@ import { apiDeps } from '@/lib/api/deps';
 import { attachmentSrc } from '@/lib/api/media-url';
 import type { ProfileImageKind } from '@/lib/api/profile';
 import { translateAdmin, type AdminLanguage } from '@/lib/i18n-admin-catalog';
+import { swapPreviewForServed, type ServedImageDecode } from '@/lib/media/served-image';
 
 import { MemberSection, type SectionState } from './admin-member-parts';
 import { AdminUserImageSheet } from './admin-user-image-sheet';
@@ -28,7 +29,7 @@ import { AdminUserImageSheet } from './admin-user-image-sheet';
  *
  * L'aperçu est IMMÉDIAT : l'image choisie s'affiche avant même la fin du
  * téléversement (adresse `blob:` locale), et la valeur servie la remplace
- * quand la passerelle a répondu. Un échec retire l'aperçu : l'écran ne
+ * quand la passerelle a répondu ET que l'image est décodée (#26814). Un échec retire l'aperçu : l'écran ne
  * garde jamais une image que le serveur n'a pas.
  */
 export function AdminMemberImagesSection({
@@ -36,17 +37,22 @@ export function AdminMemberImagesSection({
   language,
   onAnnounce,
   deps = apiDeps,
+  decode,
 }: {
   readonly membre: AdminUserDetail;
   readonly language: AdminLanguage;
   readonly onAnnounce: (texte: string) => void;
   readonly deps?: AdminDeps;
+  /** Le décodage de l'image servie — injectable pour les témoins. */
+  readonly decode?: ServedImageDecode;
 }) {
   const client = useQueryClient();
   const [feuille, setFeuille] = useState<ProfileImageKind | null>(null);
   const [apercu, setApercu] = useState<Partial<Record<ProfileImageKind, string | null>>>({});
   const [etat, setEtat] = useState<SectionState>({ phase: 'idle' });
   const locales = useRef<string[]>([]);
+  /** Le dernier choix de chaque image : l'arrivée d'un choix dépassé ne retire pas l'aperçu du suivant. */
+  const choix = useRef<Partial<Record<ProfileImageKind, symbol>>>({});
 
   useEffect(
     () => () => {
@@ -60,6 +66,7 @@ export function AdminMemberImagesSection({
 
   const previsualiser = (kind: ProfileImageKind, url: string | null) => {
     if (url?.startsWith('blob:') === true) locales.current.push(url);
+    choix.current = { ...choix.current, [kind]: Symbol(kind) };
     setApercu((precedent) => ({ ...precedent, [kind]: url }));
   };
   const oublierApercu = (kind: ProfileImageKind) =>
@@ -67,6 +74,17 @@ export function AdminMemberImagesSection({
       const { [kind]: _oublie, ...reste } = precedent;
       return reste;
     });
+  const poser = (aJour: AdminUserDetail, kind: ProfileImageKind) => {
+    const servie = aJour[kind];
+    const pose = choix.current[kind];
+    if (servie !== '') setApercu((precedent) => (kind in precedent ? precedent : { ...precedent, [kind]: membre[kind] }));
+    client.setQueryData(adminUserDetailQueryKey(membre.id), aJour);
+    if (servie === '') return oublierApercu(kind);
+    const apply = () => {
+      if (choix.current[kind] === pose) oublierApercu(kind);
+    };
+    void swapPreviewForServed({ src: attachmentSrc(servie), apply, ...(decode === undefined ? {} : { decode }) });
+  };
 
   return (
     <MemberSection name="images" titre={translateAdmin(language, 'admin.gallery.title')} language={language} dirty={null} state={etat}>
@@ -108,8 +126,7 @@ export function AdminMemberImagesSection({
             setEtat({ phase: 'error', message });
           }}
           onSaved={(aJour, kind) => {
-            client.setQueryData(adminUserDetailQueryKey(membre.id), aJour);
-            oublierApercu(kind);
+            poser(aJour, kind);
             void client.invalidateQueries({ queryKey: ['admin', 'user', membre.id, 'media'] });
             void client.invalidateQueries({ queryKey: ['admin', 'users'] });
           }}

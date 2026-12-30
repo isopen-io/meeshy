@@ -19,7 +19,7 @@ import type { EntityImageEditProps } from './entity-image-retouch';
  * et un refus rend l'ancienne.
  */
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-const { mount, unmountAll, settle } = createActMounter();
+const { mount, rerender, unmountAll, settle } = createActMounter();
 
 beforeAll(async () => {
   ensureHappyDomRegistered();
@@ -58,10 +58,11 @@ async function pick(file: File, decode?: (src: string) => Promise<void>) {
       }),
     );
   });
-  const host = await mount(
-    <QueryClientProvider client={new QueryClient()}>
+  const client = new QueryClient();
+  const section = (conversation: Conversation) => (
+    <QueryClientProvider client={client}>
       <ConversationSettingsSection
-        conversation={group}
+        conversation={conversation}
         title="Voyage"
         accent="#4F46E5"
         deps={{ source: 'gateway', transport }}
@@ -69,8 +70,9 @@ async function pick(file: File, decode?: (src: string) => Promise<void>) {
         management={{ editIdentity: true, editPermissions: false, addMembers: false, liftBans: false }}
         photoDeps={{ editor: KeepAsIs, recompress: async (blob) => blob, ...(decode === undefined ? {} : { decode }) }}
       />
-    </QueryClientProvider>,
+    </QueryClientProvider>
   );
+  const host = await mount(section(group));
   const input = host.querySelector<HTMLInputElement>('[data-conversation-photo-input]');
   if (input === null) throw new Error('sélecteur absent');
   Object.defineProperty(input, 'files', { configurable: true, value: [file] });
@@ -78,7 +80,9 @@ async function pick(file: File, decode?: (src: string) => Promise<void>) {
   await settle();
   await act(async () => document.querySelector<HTMLButtonElement>('[data-fake-done]')?.click());
   await settle();
-  return { host, uploads };
+  /** La conversation relue porte la nouvelle photo, comme après le `PATCH`. */
+  const serve = () => rerender(host, section({ ...group, avatar: NEW_PHOTO }));
+  return { host, uploads, serve };
 }
 
 const veil = (host: ParentNode) => host.querySelector('[data-conversation-photo-uploading]');
@@ -115,5 +119,17 @@ describe('changer la photo d’un groupe', () => {
     const { host } = await pick(new File([new Uint8Array(16)], 'IMG_0042.HEIC', { type: '' }));
     expect(veil(host)).not.toBeNull();
     expect(photo(host)).toContain('avant.jpg');
+  });
+
+  test('un HEIC : l’ancienne photo reste jusqu’au décodage de la nouvelle, même quand la conversation la porte déjà', async () => {
+    const decoding: (() => void)[] = [];
+    const { host, uploads, serve } = await pick(new File([new Uint8Array(16)], 'IMG_0042.HEIC', { type: '' }), () => new Promise((done) => decoding.push(done)));
+    await act(async () => uploads[0]?.accept());
+    await settle();
+    await serve();
+    expect(photo(host)).toContain('avant.jpg');
+    await act(async () => decoding[0]?.());
+    await settle();
+    expect(photo(host)).toBe(NEW_PHOTO);
   });
 });

@@ -25,9 +25,12 @@ const decodeImage: ServedImageDecode = async (src) => {
   await image.decode();
 };
 
-async function decodedOrLate(decoding: Promise<void>, patienceMs: number): Promise<void> {
+async function decodedOrLate(decoding: Promise<void>, patienceMs: number, signal: AbortSignal | undefined): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<void>((resolve) => (timer = setTimeout(resolve, patienceMs)));
+  const late = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, patienceMs);
+    signal?.addEventListener('abort', () => resolve(), { once: true });
+  });
   await Promise.race([decoding.catch(() => undefined), late]);
   clearTimeout(timer);
 }
@@ -41,7 +44,7 @@ export async function swapPreviewForServed({
   revoke = (url) => URL.revokeObjectURL(url),
   patienceMs = SERVED_IMAGE_PATIENCE_MS,
 }: ServedImageSwap): Promise<boolean> {
-  await decodedOrLate(decode(src), patienceMs);
+  await decodedOrLate(decode(src), patienceMs, signal);
   const release = () => {
     if (preview !== undefined) revoke(preview);
   };
