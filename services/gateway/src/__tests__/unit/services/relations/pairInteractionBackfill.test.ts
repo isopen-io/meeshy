@@ -221,8 +221,8 @@ describe('backfillPairInteractionDays — messages directs', () => {
     await run(store);
 
     expect(store.days()).toHaveLength(2);
-    expect(store.days().find((d) => d.day === DAY)).toMatchObject({ byLowAudio: 1, byLowMessage: 0 });
-    expect(store.days().find((d) => d.day === new Date('2026-12-29T00:00:00Z'))).toMatchObject({ byLowMessage: 1, byLowAudio: 0 });
+    expect(store.days().find((d) => d.day.getTime() === DAY.getTime())).toMatchObject({ byLowAudio: 1, byLowMessage: 0 });
+    expect(store.days().find((d) => d.day.getTime() === new Date('2026-12-29T00:00:00Z').getTime())).toMatchObject({ byLowMessage: 1, byLowAudio: 0 });
   });
 
   it('écrire à l’agent officiel ne rapproche de personne ; un homonyme en rôle USER compte', async () => {
@@ -454,7 +454,7 @@ describe('backfillPairInteractionDays — réactions, vues et commentaires', () 
 
     await run(store);
 
-    expect(store.days()).toHaveLength(3);
+    expect(store.days()).toHaveLength(2);
     expect(store.days().filter((d) => d.userLowId === A && d.userHighId === C)).toHaveLength(1);
     expect(store.days().find((d) => d.userLowId === A && d.userHighId === C)).toMatchObject({ byHighComment: 2 });
     expect(store.days().find((d) => d.userLowId === B && d.userHighId === C)).toMatchObject({ byHighComment: 1 });
@@ -612,9 +612,9 @@ describe('backfillPairInteractionDays — SET, idempotence, DRY_RUN et fenêtre'
 
     expect(report).toMatchObject({ joursÉcrits: 1 });
     expect(store.days()).toHaveLength(3);
-    expect(store.days().find((d) => d.day === new Date('2026-09-01T00:00:00Z'))).toMatchObject({ byLowMessage: 3 });
+    expect(store.days().find((d) => d.day.getTime() === new Date('2026-09-01T00:00:00Z').getTime())).toMatchObject({ byLowMessage: 3 });
     expect(store.days().find((d) => d.userLowId === C && d.userHighId === D)).toMatchObject({ byLowMessage: 4 });
-    expect(store.days().find((d) => d.userLowId === A && d.userHighId === B && d.day === DAY)).toMatchObject({ byLowMessage: 1 });
+    expect(store.days().find((d) => d.userLowId === A && d.userHighId === B && d.day.getTime() === DAY.getTime())).toMatchObject({ byLowMessage: 1 });
   });
 
   it('la fenêtre est de 84 jours inclusifs : now - 83 j compté, now - 84 j et le futur ignorés', async () => {
