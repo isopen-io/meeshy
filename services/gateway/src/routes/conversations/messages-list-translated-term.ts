@@ -136,7 +136,7 @@ export async function messagesWithTranslatedTerm(
 }
 
 /** Le second contrôle, sur la ligne relue. Même loi que `someTranslationMatches`. */
-function traductionContient(translations: unknown, term: string): boolean {
+export function traductionContient(translations: unknown, term: string): boolean {
   if (!translations || typeof translations !== 'object') return false;
   return Object.values(translations as Record<string, unknown>).some((valeur) => {
     if (typeof valeur === 'string') return valeur.toLowerCase().includes(term);

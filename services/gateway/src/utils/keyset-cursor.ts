@@ -138,3 +138,10 @@ export function keysetBeforeClause(cursor: CursorData): {
     OR: Array<{ createdAt: { lt: Date } } | { createdAt: Date; id: { lt: string } }>;
   };
 }
+
+/** La ligne est-elle à ce curseur, ou plus récente, dans l'ordre `(createdAt desc, id desc)` ? */
+export function isAtOrNewerThan(row: { readonly createdAt: Date; readonly id: string }, cursor: CursorData): boolean {
+  const at = row.createdAt.getTime();
+  const cursorAt = new Date(cursor.createdAt).getTime();
+  return at > cursorAt || (at === cursorAt && row.id >= cursor.id);
+}

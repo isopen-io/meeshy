@@ -15,7 +15,9 @@ import { withoutCaptureNotices } from '../messaging/captureNoticeVisibility';
 import { withOrphanedSenderRepair } from '../messaging/withOrphanedSenderRepair';
 import { keepAliveForReader } from '../messaging/quoteCascade';
 import { appearsInSearch, SEARCH_EXIT_LAW_SELECT } from '../messaging/searchExitLaw';
-import { decodeCursor, encodeCursor, keysetBeforeClause, type CursorData } from '../../utils/keyset-cursor';
+import { AT_REST_SCAN_LIMIT, openForSearch, scanAtRest, searchKeyring } from '../messaging/atRestSearch';
+import type { AtRestKeyring } from '../messaging/serverAtRest';
+import { decodeCursor, encodeCursor, isAtOrNewerThan, keysetBeforeClause, type CursorData } from '../../utils/keyset-cursor';
 import {
   answeringPiece,
   SEARCH_HIT_ATTACHMENT_SELECT,
@@ -40,6 +42,9 @@ import {
  * - les avis de capture, qui ne se trouvent jamais par leur texte ici.
  *
  * Le texte SERVI est celui du Prisme du lecteur (`resolvePrismTranslation`).
+ *
+ * #14367 — un message `server`/`hybrid` se cherche ouvert (`atRestSearch.ts`),
+ * et se sert ouvert, quelle que soit la lecture qui l'a trouvé.
  *
  * #16957 — LE FLOU VOYAGE AVEC LE RÉSULTAT. Un flouté paraît (ce n'est pas une
  * disparition), mais porte `isBlurred` pour que le client le VOILE. Un client
@@ -119,6 +124,8 @@ const HIT_SELECT = {
   replyToId: true,
   isEncrypted: true,
   encryptionMode: true,
+  encryptedContent: true,
+  encryptionMetadata: true,
   ...SEARCH_EXIT_LAW_SELECT,
   attachments: SEARCH_HIT_ATTACHMENT_SELECT,
   sender: {
@@ -165,12 +172,6 @@ const translationMatches = (translations: unknown, needle: string): boolean => {
   });
 };
 
-const isNewerOrEqual = (row: { createdAt: Date; id: string }, bound: CursorData): boolean => {
-  const at = row.createdAt.getTime();
-  const boundAt = new Date(bound.createdAt).getTime();
-  return at > boundAt || (at === boundAt && row.id >= bound.id);
-};
-
 const byRecency = (a: { createdAt: Date; id: string }, b: { createdAt: Date; id: string }): number =>
   b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0);
 
@@ -183,21 +184,33 @@ const boundOf = (rows: readonly HitRow[], take: number): CursorData | null => {
 const newestBound = (bounds: ReadonlyArray<CursorData | null>): CursorData | null =>
   bounds
     .filter((bound): bound is CursorData => bound !== null)
-    .reduce<CursorData | null>((best, bound) => (best === null || !isNewerOrEqual({ createdAt: new Date(best.createdAt), id: best.id }, bound) ? bound : best), null);
+    .reduce<CursorData | null>((best, bound) => (best === null || !isAtOrNewerThan({ createdAt: new Date(best.createdAt), id: best.id }, bound) ? bound : best), null);
 
-type ScanOptions = { readonly needle: string; readonly limit: number; readonly cursor: CursorData | null; readonly transcripts: boolean };
+type ScanOptions = {
+  readonly needle: string;
+  readonly limit: number;
+  readonly cursor: CursorData | null;
+  readonly transcripts: boolean;
+  readonly keyring: AtRestKeyring;
+  /** Ce qu'il reste à ouvrir de messages chiffrés au repos dans cette requête. */
+  readonly sealedBudget: number;
+};
 
-const textAnswers = (row: HitRow, needle: string): boolean =>
+/** Ses traductions sont en clair ; celles d'un message `server`/`hybrid` se cherchent ouvertes. */
+const NOT_AT_REST = { OR: [{ encryptionMode: { isSet: false } }, { encryptionMode: null }] };
+
+const textAnswers = (row: Pick<HitRow, 'content' | 'translations'>, needle: string): boolean =>
   (row.content ?? '').toLowerCase().includes(needle) || translationMatches(row.translations, needle);
 
-async function scanCandidates(prisma: PrismaClient, scope: Scope, { needle, limit, cursor, transcripts }: ScanOptions) {
+async function scanCandidates(prisma: PrismaClient, scope: Scope, { needle, limit, cursor, transcripts, keyring, sealedBudget }: ScanOptions) {
   const base = withoutCaptureNotices({
     deletedAt: null,
     AND: [{ OR: scope.clauses }, ...(cursor ? [keysetBeforeClause(cursor)] : [])],
   });
   const contentTake = limit * 3 + 1;
-  const [contentRows, translationRows, transcriptRows] = (await withOrphanedSenderRepair(
-    { prisma, conversationIds: [...scope.participantByConversation.keys()] },
+  const repaired = <T>(read: () => Promise<T>): Promise<T> =>
+    withOrphanedSenderRepair({ prisma, conversationIds: [...scope.participantByConversation.keys()] }, read);
+  const [contentRows, translationRows, transcriptRows] = (await repaired(
     () =>
       Promise.all([
         prisma.message.findMany({
@@ -207,7 +220,7 @@ async function scanCandidates(prisma: PrismaClient, scope: Scope, { needle, limi
           take: contentTake,
         }),
         prisma.message.findMany({
-          where: { ...base, translations: { not: { equals: null } } },
+          where: { ...base, AND: [...base.AND, NOT_AT_REST], translations: { not: { equals: null } } },
           select: HIT_SELECT,
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           take: TRANSLATION_SCAN_SIZE,
@@ -222,21 +235,36 @@ async function scanCandidates(prisma: PrismaClient, scope: Scope, { needle, limi
           : Promise.resolve([]),
       ])
   )) as unknown as [HitRow[], HitRow[], HitRow[]];
-  const bound = newestBound([
+  const readBound = newestBound([
     boundOf(contentRows, contentTake),
     boundOf(translationRows, TRANSLATION_SCAN_SIZE),
     boundOf(transcriptRows, TRANSLATION_SCAN_SIZE),
   ]);
+  const sealed = await scanAtRest<HitRow>(prisma, {
+    where: readBound ? { AND: [base, { createdAt: { gte: new Date(readBound.createdAt) } }] } : base,
+    keyring,
+    answers: (row) => textAnswers(row as Pick<HitRow, 'content' | 'translations'>, needle),
+    read: async (ids) => (await repaired(() => prisma.message.findMany({
+      where: { AND: [base, { id: { in: [...ids] } }] },
+      select: HIT_SELECT,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: ids.length,
+    }))) as unknown as HitRow[],
+    wanted: contentTake,
+    budget: sealedBudget,
+  });
+  const bound = newestBound([readBound, sealed.stoppedAt]);
   const seen = new Set<string>();
   const merged = [
     ...contentRows,
     ...translationRows.filter((row) => translationMatches(row.translations, needle)),
     ...transcriptRows.filter((row) => answeringPiece(row.attachments, row, needle) !== null),
+    ...sealed.found,
   ]
     .filter((row) => (seen.has(row.id) ? false : (seen.add(row.id), true)))
-    .filter((row) => bound === null || isNewerOrEqual(row, bound))
+    .filter((row) => bound === null || isAtOrNewerThan(row, bound))
     .sort(byRecency);
-  return { merged, bound };
+  return { merged: await openForSearch(merged, keyring), bound, sealedBudget: sealedBudget - sealed.scanned };
 }
 
 const messageIsBlurred = (row: HitRow): boolean => !contentExitLaw(row).exportable;
@@ -273,10 +301,10 @@ async function collectServable(
   round = 1,
   gathered: readonly HitRow[] = []
 ): Promise<{ servable: HitRow[]; bound: CursorData | null }> {
-  const { merged, bound } = await scanCandidates(prisma, scope, options);
+  const { merged, bound, sealedBudget } = await scanCandidates(prisma, scope, options);
   const servable = [...gathered, ...(await servableForReader(prisma, scope, merged, options))];
-  const settled = servable.length > options.limit || bound === null || round >= MAX_SCAN_ROUNDS;
-  return settled ? { servable, bound } : collectServable(prisma, scope, { ...options, cursor: bound }, round + 1, servable);
+  const settled = servable.length > options.limit || bound === null || round >= MAX_SCAN_ROUNDS || sealedBudget <= 0;
+  return settled ? { servable, bound } : collectServable(prisma, scope, { ...options, cursor: bound, sealedBudget }, round + 1, servable);
 }
 
 type ConversationCard = MessageSearchHit['conversation'];
@@ -368,7 +396,9 @@ export async function searchMessagesForReader(prisma: PrismaClient, params: Glob
   if (!scope) return EMPTY_PAGE(limit);
 
   const cursor = params.cursor ? decodeCursor(params.cursor) : null;
-  const options: ScanOptions = { needle, limit, cursor, transcripts: protectionCaps };
+  const options: ScanOptions = {
+    needle, limit, cursor, transcripts: protectionCaps, keyring: searchKeyring(prisma), sealedBudget: AT_REST_SCAN_LIMIT,
+  };
   const { servable, bound } = await collectServable(prisma, scope, options);
   const pageFull = servable.length > limit;
   const rows = servable.slice(0, limit);
