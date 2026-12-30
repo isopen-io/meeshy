@@ -20,6 +20,7 @@
 import crypto from 'crypto';
 import { generateNumericCode } from '../utils/verification-code';
 import { claimAttempt } from '../utils/attempt-slots';
+import { revokeRecoveryForPhoneChange } from '../utils/password-reset-revocation';
 import { calculateProfileCompletionRate } from '../utils/profile-completion';
 import { withRetry } from '../utils/write-conflict-retry';
 import { PrismaClient } from '@meeshy/shared/prisma/client';
@@ -823,10 +824,15 @@ export class PhoneTransferService {
           profileCompletionRate: calculateProfileCompletionRate({ ...receiver, phoneNumber }),
         },
       });
-      if (contactChange) await recordContactReplacement(tx, { channel: 'phone', holder: receiver, proof: contactChange.proof, now });
+      // Le numéro que chacun quitte n'ouvre plus sa récupération.
+      if (contactChange) {
+        await revokeRecoveryForPhoneChange(tx, toUserId);
+        await recordContactReplacement(tx, { channel: 'phone', holder: receiver, proof: contactChange.proof, now });
+      }
 
       const phoneHash = this.hashForLog(phoneNumber);
       if (released.count > 0) {
+        await revokeRecoveryForPhoneChange(tx, fromUserId);
         await tx.securityEvent.create({
           data: {
             userId: fromUserId,

@@ -49,6 +49,8 @@ function makePrisma(overrides: {
       update: jest.fn<any>().mockResolvedValue({}),
     },
     securityEvent: { create: jest.fn<any>().mockResolvedValue({}) },
+    phonePasswordResetToken: { updateMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
+    passwordResetToken: { updateMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
   };
 
   return {
