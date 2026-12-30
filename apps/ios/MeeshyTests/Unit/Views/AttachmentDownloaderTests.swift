@@ -637,3 +637,36 @@ final class MediaTileVideoPresentationTests: XCTestCase {
         XCTAssertTrue(presentation.hostsPlayer)
     }
 }
+
+/// #26836 — un téléchargement coupé reprend où il en était, et la tuile le
+/// montre d'emblée : retomber à zéro ferait croire que tout est à refaire.
+@MainActor
+final class AttachmentDownloadCenterResumeTests: XCTestCase {
+
+    private func downloadedBytes(startingWith received: Int64) async -> [Int64] {
+        let center = AttachmentDownloadCenter(interruptedBytes: { _, _ in received })
+        let url = "https://cdn.example.invalid/reprise-\(UUID().uuidString).mp4"
+        let key = AttachmentDownloadCenter.key(for: url)
+        var seen: [Int64] = []
+        let subscription = center.events(for: key).sink { event in
+            if case .progress(let progress) = event { seen.append(progress.downloadedBytes) }
+        }
+        defer { subscription.cancel() }
+
+        center.start(urlString: url, expectedSize: 1000, cacheStore: .video, origin: .manual)
+        _ = await center.awaitEnd(of: key)
+        return seen
+    }
+
+    func test_start_afterAnInterruption_showsTheBytesAlreadyReceived() async {
+        let seen = await downloadedBytes(startingWith: 400)
+
+        XCTAssertEqual(seen, [0, 400])
+    }
+
+    func test_start_withNothingReceived_startsFromZero() async {
+        let seen = await downloadedBytes(startingWith: 0)
+
+        XCTAssertEqual(seen, [0])
+    }
+}

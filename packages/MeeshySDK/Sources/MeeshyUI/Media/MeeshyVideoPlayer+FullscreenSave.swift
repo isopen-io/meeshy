@@ -17,17 +17,10 @@ extension _FullscreenRenderer {
             do {
                 let tempFile = FileManager.default.temporaryDirectory
                     .appendingPathComponent("save_\(UUID().uuidString).mp4")
-                if let cached = CacheCoordinator.videoLocalFileURL(for: url.absoluteString) {
-                    // Cache-first : l'état .ready qui a permis la lecture implique
-                    // que le fichier est déjà dans le DiskCacheStore vidéo — le
-                    // copier évite de re-télécharger un média déjà sur disque.
-                    try FileManager.default.copyItem(at: cached, to: tempFile)
-                } else {
-                    // Pull from URLSession.download (streams to disk) — avoids
-                    // double-loading a 200MB file into memory like .data(from:) would.
-                    let (tempURL, _) = try await URLSession.shared.download(from: url)
-                    try FileManager.default.moveItem(at: tempURL, to: tempFile)
-                }
+                // Cache-first : l'état .ready qui a permis la lecture implique que le
+                // fichier est déjà dans le store vidéo. Sinon il descend vers le disque,
+                // et reprend là où une coupure l'avait arrêté (#26836).
+                try await CacheCoordinator.shared.video.copyFile(for: url.absoluteString, to: tempFile)
                 // Dédoublonné (#10370) : déjà dans l'album ⇒ rien n'est écrit, et on le dit.
                 let outcome = await PhotoLibraryManager.shared.addVideo(at: tempFile, alias: player.attachment.id)
                 let ok = outcome.isInAlbum

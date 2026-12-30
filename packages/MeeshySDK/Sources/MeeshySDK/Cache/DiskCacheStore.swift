@@ -12,7 +12,7 @@ public actor DiskCacheStore: ReadableCacheStore {
     let baseDirectory: URL
     let fileManager = FileManager.default
     let logger = MeeshyLog.logger(.diskCache, subsystem: .legacySDK)
-    var inFlightTasks: [String: InFlightDownload] = [:]
+    var inFlightTasks: [String: InFlightMediaDownload] = [:]
     var fileTimestamps: [String: Date] = [:]
     let readRegistry = CacheReadRegistry()
     let urlSession: URLSession
@@ -23,6 +23,9 @@ public actor DiskCacheStore: ReadableCacheStore {
     let readsWhileDownloading: Bool
     var readableTransfers: [String: ReadableTransfer] = [:]
     nonisolated let readableKeys = Locked<Set<String>>([])
+    /// Les débuts des téléchargements interrompus, repris au suivant (#26836).
+    nonisolated let partials: PartialDownloadShelf
+    let inventory: DiskCacheInventory
     /// Les TÊTES amorcées hors du cache, reprises à l'élection (#11288).
     var heads = ProgressiveHeadLedger()
 
@@ -41,19 +44,6 @@ public actor DiskCacheStore: ReadableCacheStore {
     /// itself is never a candidate. Loaded lazily on first pin/sweep access.
     var pinExpiries: [String: Date] = [:]
     var pinsLoaded = false
-
-    /// Wraps an in-flight network task with an identity token so a stale
-    /// completion never clears a NEWER entry registered under the same key.
-    struct InFlightDownload {
-        let id = UUID()
-        let task: Task<Data, Error>
-        let profile: MediaTransferProfile
-
-        init(task: Task<Data, Error>, profile: MediaTransferProfile = .standard) {
-            self.task = task
-            self.profile = profile
-        }
-    }
 
     /// Budget mémoire du L1 (Data brut par entrée). 80 MB par défaut — les
     /// stores audio/vidéo reçoivent un budget réduit du CacheCoordinator :
@@ -99,6 +89,8 @@ public actor DiskCacheStore: ReadableCacheStore {
             let root = FileManager.default.urls(for: searchPath, in: .userDomainMask).first!
             self.baseDirectory = root.appendingPathComponent("MeeshyMedia/\(subdir)", isDirectory: true)
         }
+        self.partials = PartialDownloadShelf(storeDirectory: self.baseDirectory)
+        self.inventory = DiskCacheInventory(directory: self.baseDirectory, partials: self.partials)
         let cache = NSCache<NSString, CacheBox>()
         cache.countLimit = 100
         cache.totalCostLimit = memoryBudgetBytes
@@ -181,8 +173,7 @@ public actor DiskCacheStore: ReadableCacheStore {
 
     public func invalidateAll() async {
         // Un transfert encore en vol réécrirait, dans le cache du compte suivant, un fichier du précédent.
-        inFlightTasks.values.forEach { $0.task.cancel() }
-        inFlightTasks.removeAll()
+        for fileKey in Array(inFlightTasks.keys) { abandonTransfer(of: fileKey) }
         heads.removeAll().forEach { $0.response.cancel() }
         erasures &+= 1
         DecodedBitmapStore.removeAll()
@@ -418,7 +409,7 @@ public actor DiskCacheStore: ReadableCacheStore {
     public func registerInFlightDownload(_ task: Task<Data, Error>, for key: String) -> Bool {
         let fileKey = Self.fileKey(for: key)
         guard inFlightTasks[fileKey] == nil else { return false }
-        let entry = InFlightDownload(task: task)
+        let entry = InFlightMediaDownload(task: task)
         inFlightTasks[fileKey] = entry
         Task {
             // On n'attend ici que la FIN du téléchargement pour libérer le
@@ -483,73 +474,51 @@ public actor DiskCacheStore: ReadableCacheStore {
     /// inside the actor, so a no-op when called from outside the actor
     /// context.
     public func estimatedDiskBytes() async -> Int {
-        guard let enumerator = fileManager.enumerator(
-            at: baseDirectory,
-            includingPropertiesForKeys: [.fileSizeKey],
-            options: [.skipsHiddenFiles]
-        ) else { return 0 }
-        var total = 0
-        while let fileURL = enumerator.nextObject() as? URL {
-            if let size = (try? fileURL.resourceValues(forKeys: [.fileSizeKey]))?.fileSize {
-                total += size
-            }
-        }
-        return total
+        inventory.items().reduce(0) { $0 + $1.bytes }
     }
 
     public func evictExpired() async {
-        guard let enumerator = fileManager.enumerator(at: baseDirectory, includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey], options: [.skipsHiddenFiles]) else { return }
         let now = Date()
         purgeExpiredPins(now: now)
-        var evictedCount = 0
-        while let fileURL = enumerator.nextObject() as? URL {
-            guard let values = try? fileURL.resourceValues(forKeys: [.contentModificationDateKey]),
-                  let modDate = values.contentModificationDate else { continue }
-            let age = now.timeIntervalSince(modDate)
-            if policy.freshness(age: age) == .expired {
-                let fileName = fileURL.lastPathComponent
-                if isPinActive(fileKey: fileName, now: now) { continue }
-                memoryCache.removeObject(forKey: fileName as NSString)
-                fileTimestamps.removeValue(forKey: fileName)
-                fileManager.removeItemLogging(at: fileURL, context: "cache TTL eviction", logger: logger)
-                evictedCount += 1
-            }
+        let expired = evictableItems().filter {
+            policy.freshness(age: now.timeIntervalSince($0.modifiedAt)) == .expired
+                && !isPinActive(fileKey: $0.fileName, now: now)
         }
-        if evictedCount > 0 { logger.debug("Evicted \(evictedCount) expired files") }
+        expired.forEach { evict($0, context: "cache TTL eviction") }
+        if !expired.isEmpty { logger.debug("Evicted \(expired.count) expired files") }
     }
 
     public func evictOverBudget() async {
-        let maxBytes: Int
-        if case .disk(_, let max) = policy.storageLocation {
-            maxBytes = max
-        } else { return }
-        guard let enumerator = fileManager.enumerator(at: baseDirectory, includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey], options: [.skipsHiddenFiles]) else { return }
+        guard case .disk(_, let maxBytes) = policy.storageLocation else { return }
         let now = Date()
         purgeExpiredPins(now: now)
-        var totalSize = 0
-        var files: [(url: URL, date: Date, size: Int)] = []
-        while let fileURL = enumerator.nextObject() as? URL {
-            guard let values = try? fileURL.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey]),
-                  let modDate = values.contentModificationDate,
-                  let size = values.fileSize else { continue }
-            files.append((fileURL, modDate, size))
-            totalSize += size
-        }
+        let items = evictableItems()
+        var totalSize = items.reduce(0) { $0 + $1.bytes }
         guard totalSize > maxBytes else { return }
-        let sorted = files.sorted { $0.date < $1.date }
-        for file in sorted {
+        // Un pin actif exempte le fichier du LRU. Borné dans le temps par
+        // construction (`until` obligatoire) : si tout est pinné, la passe
+        // ne libère rien MAINTENANT mais se résorbe à l'échéance des pins.
+        for item in items.sorted(by: { $0.modifiedAt < $1.modifiedAt }) where !isPinActive(fileKey: item.fileName, now: now) {
             guard totalSize > maxBytes else { break }
-            let fileName = file.url.lastPathComponent
-            // Un pin actif exempte le fichier du LRU. Borné dans le temps par
-            // construction (`until` obligatoire) : si tout est pinné, la passe
-            // ne libère rien MAINTENANT mais se résorbe à l'échéance des pins.
-            if isPinActive(fileKey: fileName, now: now) { continue }
-            memoryCache.removeObject(forKey: fileName as NSString)
-            fileTimestamps.removeValue(forKey: fileName)
-            fileManager.removeItemLogging(at: file.url, context: "cache budget eviction", logger: logger)
-            totalSize -= file.size
+            evict(item, context: "cache budget eviction")
+            totalSize -= item.bytes
         }
         logger.debug("Budget eviction: trimmed to \(totalSize) bytes (max \(maxBytes))")
+    }
+
+    /// Ce qu'une éviction peut prendre : jamais le début qu'un transfert complète.
+    func evictableItems() -> [DiskCacheInventory.Item] {
+        inventory.items().filter { !$0.isInterrupted || inFlightTasks[$0.fileName] == nil }
+    }
+
+    func evict(_ item: DiskCacheInventory.Item, context: String) {
+        guard !item.isInterrupted else {
+            partials.remove(item.fileName)
+            return
+        }
+        memoryCache.removeObject(forKey: item.fileName as NSString)
+        fileTimestamps.removeValue(forKey: item.fileName)
+        fileManager.removeItemLogging(at: item.url, context: context, logger: logger)
     }
 
     // MARK: - UIImage Cache
