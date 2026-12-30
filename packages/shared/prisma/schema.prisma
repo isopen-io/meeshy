@@ -5035,6 +5035,12 @@ model Post {
   /// balayage des stories expirées : la garde de blocage le lit (#14247).
   /// Absent sur les anciennes lignes et sur tout post qui ne copie rien.
   snapshotAuthorId   String?  @db.ObjectId
+  /// Auteur de l'AUDIENCE reprise : celui de la source immédiate republiée.
+  /// Distinct de l'auteur de l'œuvre : une œuvre peut revenir à son auteur sous
+  /// l'audience choisie par un autre. Survit au détachement comme
+  /// `snapshotAuthorId`. Absent sur une copie détachée : « choisie par un
+  /// autre » ; absent sans autre trace de copie : publication originale (#7422).
+  audienceAuthorId   String?  @db.ObjectId
   /// true = quote (avec contenu ajouté), false = repost simple
   isQuote    Boolean  @default(false)
 

@@ -21,7 +21,7 @@ export async function spendOnlyUnlinkedBudgetOnEdit(
   if (params.update.visibility === undefined && params.update.visibilityUserIds === undefined) return allowed;
   const stored = await prisma.post.findFirst({
     where: { id: params.postId, authorId: params.authorId },
-    select: { visibility: true, visibilityUserIds: true, authorId: true, repostOfId: true, originalRepostOfId: true, snapshotAuthorId: true },
+    select: { visibility: true, visibilityUserIds: true, authorId: true, repostOfId: true, originalRepostOfId: true, snapshotAuthorId: true, audienceAuthorId: true },
   });
   if (!stored || (params.update.visibility ?? stored.visibility) !== 'ONLY') return allowed;
   const written = await editedAudience(prisma, stored, params.update);

@@ -322,9 +322,15 @@ describe('updatePost — loi d’audience d’une republication (#7422)', () => 
   });
 
   it('copie de SON propre contenu, détachée : l’auteur garde la main', async () => {
-    arrange({ repost: { repostOfId: null, snapshotAuthorId: AUTHOR } });
+    arrange({ repost: { repostOfId: null, snapshotAuthorId: AUTHOR, audienceAuthorId: AUTHOR } });
     await service.updatePost(REPST_ID, AUTHOR, { visibility: PostVisibility.PUBLIC });
     expect(writtenData()).toMatchObject({ visibility: 'PUBLIC' });
+  });
+
+  // L'œuvre est revenue à son auteur, l'audience non (#7422) ; sans trace de qui l'a choisie, c'est un autre.
+  it.each(['user-relais', null])('copie de son œuvre sous l’audience d’un autre (%s), détachée : plafonnée', async (audienceAuthorId) => {
+    arrange({ repost: { repostOfId: null, snapshotAuthorId: AUTHOR, audienceAuthorId } });
+    await expectWidening({ visibility: PostVisibility.PUBLIC });
   });
 
   it('EXCEPT, source passée à une autre audience, liste seule : la liste héritée ne se vide pas', async () => {

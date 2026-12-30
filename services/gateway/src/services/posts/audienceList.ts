@@ -1,4 +1,4 @@
-import { copiesAnotherOnesWork } from './copyMarker';
+import { copiesAnotherOnesAudience, copiesAnotherOnesWork } from './copyMarker';
 
 /**
  * LA LISTE D'AUDIENCE d'une publication — `visibilityUserIds` — n'est servie
@@ -40,7 +40,8 @@ import { copiesAnotherOnesWork } from './copyMarker';
  * Le balayage des stories expirées détache `repostOfId` : la racine encore
  * reliée (`originalRepostOfId`), ou `snapshotAuthorId`
  * (ou le marqueur `copiesEphemeralSource`, qui le remplace sur le fil) dit alors
- * que la liste reste celle d'un autre (#7422).
+ * que la liste reste celle d'un autre (#7422). Et l'œuvre peut être revenue à
+ * son auteur sous l'audience d'un autre : `audienceAuthorId` le dit.
  */
 
 /** Ce que la décision lit — typé `unknown` pour juger aussi une ligne sérialisée. */
@@ -50,6 +51,8 @@ export type AudienceListSubject = {
   readonly originalRepostOfId?: unknown;
   readonly snapshotAuthorId?: unknown;
   readonly copiesEphemeralSource?: unknown;
+  readonly audienceAuthorId?: unknown;
+  readonly audienceChosenByAnother?: unknown;
 };
 
 export type WithoutAudienceList<T> = Omit<T, 'visibilityUserIds'>;
@@ -59,7 +62,8 @@ export type ServedAudienceList<T> = WithoutAudienceList<T> & Partial<T>;
 
 export function mayReadAudienceList(post: AudienceListSubject, viewerId: string | null | undefined): boolean {
   if (!viewerId || typeof post.authorId !== 'string') return false;
-  if (post.repostOfId || post.originalRepostOfId || post.copiesEphemeralSource || copiesAnotherOnesWork(post)) return false;
+  if (post.repostOfId || post.originalRepostOfId || post.copiesEphemeralSource || post.audienceChosenByAnother) return false;
+  if (copiesAnotherOnesWork(post) || copiesAnotherOnesAudience(post)) return false;
   return post.authorId === viewerId;
 }
 

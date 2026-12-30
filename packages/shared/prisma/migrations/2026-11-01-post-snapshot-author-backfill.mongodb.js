@@ -10,9 +10,14 @@
  * À REJOUER après le lot #7422 de décembre 2026 : jusque-là, republier par le composeur (`POST /posts` avec
  * `repostOfId`) n'écrivait pas `snapshotAuthorId`. Les mêmes règles rattrapent ces lignes ; `DRY_RUN=1` les compte.
  *
+ * Elle rattrape aussi `audienceAuthorId` (#7422), l'auteur de l'AUDIENCE reprise : celui de la source IMMÉDIATE, et non
+ * celui de l'œuvre. Bob qui republie la republication qu'Alice a faite de son humeur retrouve son œuvre, mais sous les
+ * choisis d'Alice. Une source à soi transmet l'auteur d'audience qu'elle porte ; si elle ne le porte plus, rien ne
+ * s'écrit et la copie reste « choisie par un autre ».
+ *
  * Règles :
- * - ne touche QUE les posts dont `repostOfId` vise une source STORY ou STATUS et dont `snapshotAuthorId` est absent ou
- *   nul — jamais une valeur posée ; rejouer ne trouve plus rien : idempotente ;
+ * - ne touche QUE les posts dont `repostOfId` vise une source STORY ou STATUS et dont l'un des deux champs est absent ou
+ *   nul — jamais une valeur posée ; rejouer n'écrit plus rien : idempotente ;
  * - écrit la valeur BSON de l'auteur telle quelle (ObjectId, comme `@db.ObjectId`) ;
  * - parcourt par `_id` croissant, par lots, sans charger la collection.
  *
@@ -28,22 +33,27 @@ const BATCH = 500;
 const EPHEMERAL = ['STORY', 'STATUS'];
 const posts = db.getCollection('Post');
 
-const missing = { $or: [{ snapshotAuthorId: null }, { snapshotAuthorId: { $exists: false } }] };
+const absent = (field) => [{ [field]: null }, { [field]: { $exists: false } }];
+const missing = { $or: [...absent('snapshotAuthorId'), ...absent('audienceAuthorId')] };
 
 let last = null;
 let scanned = 0;
 let filled = 0;
+let audienceFilled = 0;
+// Auteurs d'audience résolus par CE passage : une simulation n'écrit rien, une copie suivante doit pourtant les lire.
+const audienceOf = new Map();
 
 for (;;) {
   const filter = { repostOfId: { $ne: null }, ...missing, ...(last === null ? {} : { _id: { $gt: last } }) };
-  const copies = posts.find(filter, { _id: 1, repostOfId: 1 }).sort({ _id: 1 }).limit(BATCH).toArray();
+  const copies = posts.find(filter, { _id: 1, authorId: 1, repostOfId: 1, snapshotAuthorId: 1, audienceAuthorId: 1 }).sort({ _id: 1 }).limit(BATCH).toArray();
   if (copies.length === 0) break;
   last = copies[copies.length - 1]._id;
   scanned += copies.length;
 
   const sources = posts
-    .find({ _id: { $in: copies.map((copy) => copy.repostOfId) }, type: { $in: EPHEMERAL } }, { _id: 1, authorId: 1, snapshotAuthorId: 1 })
+    .find({ _id: { $in: copies.map((copy) => copy.repostOfId) }, type: { $in: EPHEMERAL } }, { _id: 1, authorId: 1, repostOfId: 1, originalRepostOfId: 1, snapshotAuthorId: 1, audienceAuthorId: 1 })
     .toArray();
+  const sourceOf = new Map(sources.map((source) => [String(source._id), source]));
   const originOf = new Map(sources.map((source) => [String(source._id), source.snapshotAuthorId || source.authorId]));
 
   // Une copie du lot peut republier une copie du même lot, écrite avant elle :
@@ -51,12 +61,24 @@ for (;;) {
   for (const copy of copies) {
     const origin = originOf.get(String(copy.repostOfId));
     if (!origin) continue;
-    if (originOf.has(String(copy._id))) originOf.set(String(copy._id), origin);
-    if (!dryRun) posts.updateOne({ _id: copy._id, ...missing }, { $set: { snapshotAuthorId: origin } });
-    filled += 1;
+    if (!copy.snapshotAuthorId) {
+      if (originOf.has(String(copy._id))) originOf.set(String(copy._id), origin);
+      if (!dryRun) posts.updateOne({ _id: copy._id, $or: absent('snapshotAuthorId') }, { $set: { snapshotAuthorId: origin } });
+      filled += 1;
+    }
+
+    const source = sourceOf.get(String(copy.repostOfId));
+    const ownSource = String(source.authorId) === String(copy.authorId);
+    const originalSource = !source.repostOfId && !source.originalRepostOfId && !source.snapshotAuthorId && !source.audienceAuthorId;
+    const audience = !ownSource || originalSource ? source.authorId : source.audienceAuthorId || audienceOf.get(String(source._id));
+    if (copy.audienceAuthorId || !audience) continue;
+    audienceOf.set(String(copy._id), audience);
+    if (!dryRun) posts.updateOne({ _id: copy._id, $or: absent('audienceAuthorId') }, { $set: { audienceAuthorId: audience } });
+    audienceFilled += 1;
   }
 }
 
 print(dryRun ? '===== SIMULATION — rien n’est écrit =====' : '===== Auteur d’origine des copies éphémères =====');
 print(`Republications examinées : ${scanned}`);
 print(`Copies d’une source éphémère rattrapées : ${filled}`);
+print(`Auteurs d’audience posés : ${audienceFilled}`);

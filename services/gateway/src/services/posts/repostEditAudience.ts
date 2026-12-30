@@ -1,6 +1,6 @@
 import type { PostVisibility, PrismaClient } from '@meeshy/shared/prisma/client';
 import { isRepostVisibilityAllowed, repostVisibilityInheritsAudienceList } from '@meeshy/shared/utils/repost-audience';
-import { copiesAnotherOnesWork } from './copyMarker';
+import { copiesAnotherOnesAudience, copiesAnotherOnesWork } from './copyMarker';
 
 /**
  * **LA LOI D'AUDIENCE DES REPUBLICATIONS, À LA PORTE D'ÉDITION** (#7422).
@@ -24,6 +24,7 @@ export type RepostMarks = {
   readonly repostOfId: string | null;
   readonly originalRepostOfId: string | null;
   readonly snapshotAuthorId: string | null;
+  readonly audienceAuthorId: string | null;
 };
 
 export type EditedPublication = RepostMarks & { readonly visibility: PostVisibility };
@@ -34,9 +35,9 @@ type SourceAudience = {
   readonly deletedAt?: Date | null;
 };
 
-/** Republication vivante, ou copie du contenu d'un autre dont la source a disparu. */
-export const carriesAnotherAudience = (post: EditedPublication): boolean =>
-  Boolean(post.repostOfId) || Boolean(post.originalRepostOfId) || copiesAnotherOnesWork(post);
+/** Republication vivante, ou copie du contenu ou de l'audience d'un autre dont la source a disparu. */
+export const carriesAnotherAudience = (post: RepostMarks): boolean =>
+  Boolean(post.repostOfId) || Boolean(post.originalRepostOfId) || copiesAnotherOnesWork(post) || copiesAnotherOnesAudience(post);
 
 export function repostEditWidens(post: EditedPublication, source: SourceAudience | null, requested: PostVisibility): boolean {
   if (requested === 'PRIVATE' || !carriesAnotherAudience(post)) return false;
@@ -89,6 +90,16 @@ export async function originAuthorId(prisma: Pick<PrismaClient, 'post'>, source:
   const root = await prisma.post.findFirst({ where: { id: rootId }, select: { authorId: true, snapshotAuthorId: true } });
   return root?.snapshotAuthorId ?? root?.authorId ?? source.authorId;
 }
+
+/**
+ * L'auteur de l'AUDIENCE qu'une republication reprend : celui de la source
+ * immédiate. Republier sa propre republication hérite de l'auteur d'audience
+ * qu'elle portait ; inconnu (écrite avant ce champ), il le reste et ferme.
+ */
+export const audienceAuthorOf = (source: RepostMarks, reposterId: string): string | null => {
+  if (source.authorId !== reposterId) return source.authorId;
+  return carriesAnotherAudience(source) ? source.audienceAuthorId ?? null : reposterId;
+};
 
 /** Ses propres choisis, resserrés : retirer une personne la retire, personne n'y entre. */
 function narrowedChoice(inherited: readonly string[], asked: readonly string[]): string[] {
@@ -181,7 +192,7 @@ export async function editedAudience(
   const source: ListSource | null = post.repostOfId
     ? await prisma.post.findFirst({
         where: { id: post.repostOfId },
-        select: { authorId: true, repostOfId: true, originalRepostOfId: true, snapshotAuthorId: true, visibility: true, visibilityUserIds: true, deletedAt: true },
+        select: { authorId: true, repostOfId: true, originalRepostOfId: true, snapshotAuthorId: true, audienceAuthorId: true, visibility: true, visibilityUserIds: true, deletedAt: true },
       })
     : null;
   if (edit.visibility !== undefined && repostEditWidens(post, source, edit.visibility)) {

@@ -155,7 +155,7 @@ export function withMentions<T extends { postMentions?: unknown; mentions?: unkn
   post: T,
   reader?: WireReader
 ): Omit<T, 'postMentions' | 'mentions'> & { mentions: PostReference[] } {
-  return servedWithMentions(withCopyMarkers(post), reader);
+  return servedWithMentions(withCopyMarkers(post, { routesAudience: reader?.broadcast === true }), reader);
 }
 
 function servedWithMentions<T extends { postMentions?: unknown; mentions?: unknown }>(

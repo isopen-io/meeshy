@@ -25,6 +25,7 @@ type HoldRow = {
   readonly authorId: string;
   readonly visibility: PostVisibility;
   readonly snapshotAuthorId: string | null;
+  readonly audienceAuthorId: string | null;
   readonly moderationHiddenAt: Date | null;
   readonly moderationPriorVisibility: PostVisibility | null;
   readonly repostOfId: string | null;
@@ -40,7 +41,7 @@ type SourceRow = {
 
 export type ModerationHoldPrisma = PostAclPrisma & Pick<PrismaClient, 'user'>;
 
-const HOLD_SELECT = { authorId: true, visibility: true, snapshotAuthorId: true, moderationHiddenAt: true, moderationPriorVisibility: true, repostOfId: true, originalRepostOfId: true } as const;
+const HOLD_SELECT = { authorId: true, visibility: true, snapshotAuthorId: true, audienceAuthorId: true, moderationHiddenAt: true, moderationPriorVisibility: true, repostOfId: true, originalRepostOfId: true } as const;
 const SOURCE_SELECT = { visibility: true, moderationHiddenAt: true, deletedAt: true, originalRepostOfId: true } as const;
 
 async function readHold(prisma: ModerationHoldPrisma, postId: string): Promise<HoldRow | null> {

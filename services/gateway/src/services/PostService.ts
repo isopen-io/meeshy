@@ -4,7 +4,7 @@ import type { Prisma } from '@meeshy/shared/prisma/client';
 import { PostVisibility, PostType } from '@meeshy/shared/prisma/client';
 import { PostReactionService } from './PostReactionService';
 import type { MobileTranscription } from './posts/mobile-transcription';
-import { editedAudienceList, originAuthorId, repostAudienceList, RepostAudienceWideningError } from './posts/repostEditAudience';
+import { editedAudienceList, audienceAuthorOf, originAuthorId, repostAudienceList, RepostAudienceWideningError } from './posts/repostEditAudience';
 import { repostCommunityId } from './posts/repostCommunity';
 import { PostAudioService } from './posts/PostAudioService';
 import { NOT_DELETED } from './posts/postIncludes';
@@ -214,6 +214,7 @@ export class PostService {
     let repostOfId: string | undefined;
     let originalRepostOfId: string | undefined;
     let snapshotAuthorId: string | undefined;
+    let audienceAuthorId: string | null | undefined;
     let voice: PublicationVoice | null = null;
 
     // #10524 (aucune puce « Reposté de ») et #9853 (aucun son retiré dans un post neuf),
@@ -227,7 +228,7 @@ export class PostService {
         where: { id: data.repostOfId, deletedAt: NOT_DELETED },
         // `visibility`/`visibilityUserIds` sont lus pour la LOI D'AUDIENCE
         // ci-dessous — sans eux ce chemin ne pouvait rien vérifier.
-        select: { id: true, authorId: true, type: true, snapshotAuthorId: true, repostOfId: true, originalRepostOfId: true, visibility: true, visibilityUserIds: true, communityId: true, audioUrl: true, audioDuration: true, media: { select: { fileUrl: true } } },
+        select: { id: true, authorId: true, type: true, snapshotAuthorId: true, audienceAuthorId: true, repostOfId: true, originalRepostOfId: true, visibility: true, visibilityUserIds: true, communityId: true, audioUrl: true, audioDuration: true, media: { select: { fileUrl: true } } },
       });
       if (!sourcePost) {
         const err: any = new Error('Repost source not found');
@@ -256,6 +257,7 @@ export class PostService {
 
       // Seule une source éphémère se balaie et se détache : cette trace garde
       // alors la loi d'audience et la séparation des bloqués (#7422, #14247).
+      audienceAuthorId = audienceAuthorOf(sourcePost, userId);
       if (isEphemeralPostType(sourcePost.type)) snapshotAuthorId = await originAuthorId(this.prisma, sourcePost);
       data = { ...data, communityId: repostCommunityId(sourcePost, data.communityId) };
       repostOfId = sourcePost.id;
@@ -334,7 +336,7 @@ export class PostService {
         expiresAt,
         ...(sharedPlace ? { metadata: { location: sharedPlace } as unknown as Prisma.InputJsonValue } : {}),
         ...geoColumnsWritten(geo),
-        ...(repostOfId !== undefined ? { repostOfId, originalRepostOfId } : {}),
+        ...(repostOfId !== undefined ? { repostOfId, originalRepostOfId, audienceAuthorId } : {}),
         ...(snapshotAuthorId !== undefined ? { snapshotAuthorId } : {}),
       },
       select: postInclude,
@@ -1917,7 +1919,7 @@ export class PostService {
             content: snapshotContent ?? undefined,
             originalLanguage: snapshotOriginalLanguage,
             repostOfId: postId, communityId: repostCommunityId(original, undefined),
-            originalRepostOfId, snapshotAuthorId: await originAuthorId(this.prisma, original),
+            originalRepostOfId, snapshotAuthorId: await originAuthorId(this.prisma, original), audienceAuthorId: audienceAuthorOf(original, userId),
             isQuote,
             ...(sourceMoodEmoji !== undefined ? { moodEmoji: sourceMoodEmoji } : {}),
             ...(expiresAt !== undefined ? { expiresAt } : {}),
@@ -2022,7 +2024,7 @@ export class PostService {
         content: content ?? undefined,
         originalLanguage,
         repostOfId: postId,
-        originalRepostOfId,
+        originalRepostOfId, audienceAuthorId: audienceAuthorOf(original, userId),
         isQuote, communityId: repostCommunityId(original, undefined),
         ...(expiresAt !== undefined ? { expiresAt } : {}),
       },
