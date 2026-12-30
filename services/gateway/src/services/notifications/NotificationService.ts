@@ -187,30 +187,63 @@ export class NotificationService {
    * résout `true` si au moins un appareil a reçu le push, `false` sinon, et
    * jamais en rejet. Une révocation qui lit `pushSent: false` pendant que
    * l'envoi est encore en cours attend cette promesse au lieu de conclure
-   * qu'il n'y a pas de bannière à retirer.
+   * qu'il n'y a pas de bannière à retirer. `userId` / `conversationId` /
+   * `type` permettent au marquage d'une conversation de retrouver les envois
+   * en vol que la lecture `pushSent: true` en base ne voit pas encore.
    */
-  private readonly pendingOriginalPushes = new Map<string, Promise<boolean>>();
+  private readonly pendingOriginalPushes = new Map<string, {
+    readonly promise: Promise<boolean>;
+    readonly userId: string;
+    readonly conversationId: string | undefined;
+    readonly type: string | undefined;
+  }>();
 
   /**
    * Enregistre l'envoi d'origine d'une ligne fraîchement créée, avant la
    * construction de la charge et l'emit socket : un retrait servi entre la
    * création et l'appel `sendToUser` doit déjà voir l'envoi en vol. Rend le
-   * règlement de l'envoi, ou `undefined` sans service push.
+   * règlement de l'envoi, ou `undefined` sans id exploitable. Inscrit même
+   * sans service push encore branché : le bloc push, lui, lit `this.pushService`
+   * plus tard — un branchement entre les deux ne doit pas perdre la trace.
    */
-  private trackOriginalPush(notificationId: string): ((delivered: boolean) => void) | undefined {
-    if (!this.pushService || typeof notificationId !== 'string' || notificationId === '') return undefined;
+  private trackOriginalPush(
+    notificationId: string,
+    userId: string,
+    conversationId: string | undefined,
+    type: string | undefined,
+  ): ((delivered: boolean) => void) | undefined {
+    if (typeof notificationId !== 'string' || notificationId === '') return undefined;
     let resolvePending!: (delivered: boolean) => void;
-    const pending = new Promise<boolean>((resolve) => { resolvePending = resolve; });
-    this.pendingOriginalPushes.set(notificationId, pending);
+    const promise = new Promise<boolean>((resolve) => { resolvePending = resolve; });
+    const entry = { promise, userId, conversationId, type };
+    this.pendingOriginalPushes.set(notificationId, entry);
     let settled = false;
     return (delivered: boolean) => {
       if (settled) return;
       settled = true;
-      if (this.pendingOriginalPushes.get(notificationId) === pending) {
+      if (this.pendingOriginalPushes.get(notificationId) === entry) {
         this.pendingOriginalPushes.delete(notificationId);
       }
       resolvePending(delivered);
     };
+  }
+
+  /**
+   * Les bannières d'une conversation dont l'envoi d'origine est encore en vol
+   * (#14274) : `pushedUnreadBanners` filtre `delivery.pushSent: true` en base,
+   * donc une création suivie d'une lecture immédiate ne lui montre rien, et
+   * la bannière survivrait à la lecture. `pushSent: false` ici est un
+   * placeholder : `revokeDeliveredPushes` attend la promesse et force le
+   * champ depuis son issue.
+   */
+  private pendingBannersFor(userId: string, conversationId: string): RetractedNotification[] {
+    const banners: RetractedNotification[] = [];
+    for (const [id, entry] of this.pendingOriginalPushes) {
+      if (entry.userId === userId && entry.conversationId === conversationId) {
+        banners.push({ id, userId, conversationId, type: entry.type ?? null, pushSent: false });
+      }
+    }
+    return banners;
   }
 
   constructor(
@@ -858,6 +891,11 @@ export class NotificationService {
     /** Les préférences déjà lues en lot par l'éventail (#26453) ; absentes, elles se lisent ici. */
     preferences?: NotifPrefs;
   }): Promise<Notification | null> {
+    // Règlement de l'envoi d'origine inscrit (#14274) : déclaré ici pour que
+    // le `catch` final solde une entrée dont la construction de la charge a
+    // levé avant l'appel `sendToUser` — sinon la promesse pendrait à jamais
+    // et bloquerait la file de révocation derrière elle.
+    let settleOriginalPush: ((delivered: boolean) => void) | undefined;
     try {
       // SECURITY: Validate notification type
       if (!SecuritySanitizer.isValidNotificationType(params.type)) {
@@ -985,7 +1023,12 @@ export class NotificationService {
       // #14274 — l'envoi en vol est inscrit dès la ligne écrite, avant socket
       // et charge push : un retrait immédiat attendra son issue, pas le
       // `pushSent` encore `false` de la ligne fraîche.
-      const settleOriginalPush = this.trackOriginalPush(notification.id);
+      settleOriginalPush = this.trackOriginalPush(
+        notification.id,
+        params.userId,
+        params.context.conversationId,
+        params.type,
+      );
 
       const formatted = this.formatNotification(notification);
 
@@ -1235,6 +1278,10 @@ export class NotificationService {
           // non-blocking
           settleOriginalPush?.(false);
         }
+      } else {
+        // Aucun service push : aucun envoi ne partira, l'entrée inscrite se
+        // solde `false` au lieu de pendre (#14274).
+        settleOriginalPush?.(false);
       }
 
       // Send immediate email for high-priority notifications to offline users.
@@ -1307,6 +1354,11 @@ export class NotificationService {
 
       return formatted;
     } catch (error) {
+      // Une entrée inscrite sans envoi parti se solde `false` : après l'appel
+      // `sendToUser`, le `.then`/`.catch` a déjà soldé (et ce `catch` ne
+      // s'atteint plus, le reste ne lève pas) — l'appel est donc sans effet
+      // là où l'envoi est déjà parti.
+      settleOriginalPush?.(false);
       notificationLogger.error('Failed to create notification', {
         error,
         userId: params.userId,
@@ -2816,7 +2868,13 @@ export class NotificationService {
 
     try {
       const readAt = new Date().toISOString();
-      const banners = contextKey === 'conversationId' ? await pushedUnreadBanners(this.prisma, { userId, conversationId: contextValue }) : [];
+      // Envois d'origine en vol, capturés AVANT la première attente : un push
+      // soldé pendant la lecture en base sortirait du registre avant
+      // l'enfilement, et la lecture `pushSent: true` ne l'a pas encore vu.
+      const pendingBanners = contextKey === 'conversationId' ? this.pendingBannersFor(userId, contextValue) : [];
+      const dbBanners = contextKey === 'conversationId' ? await pushedUnreadBanners(this.prisma, { userId, conversationId: contextValue }) : [];
+      const dbIds = new Set(dbBanners.map((banner) => banner.id));
+      const banners = [...dbBanners, ...pendingBanners.filter((banner) => !dbIds.has(banner.id))];
       const result = await (this.prisma as unknown as {
         $runCommandRaw: (cmd: Record<string, unknown>) => Promise<{ nModified?: number }>;
       }).$runCommandRaw({
@@ -3409,7 +3467,7 @@ export class NotificationService {
     const pending = new Map<string, Promise<boolean>>();
     for (const row of revoked) {
       const entry = this.pendingOriginalPushes.get(row.id);
-      if (entry) pending.set(row.id, entry);
+      if (entry) pending.set(row.id, entry.promise);
     }
     this.queueDeviceWork(async () => {
       const resolved = await this.waitForOriginalPushes(revoked, pending);

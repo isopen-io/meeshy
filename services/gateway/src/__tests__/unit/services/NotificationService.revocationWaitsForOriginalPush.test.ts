@@ -347,6 +347,116 @@ describe('NotificationService — la révocation ne précède jamais la bannièr
     expect(revocationCalls()).toHaveLength(1);
   });
 
+  it('lecture de la conversation juste après la création : la révocation attend aussi, même si `pushSent` n’est pas encore vrai en base', async () => {
+    const gate = gateOriginalPush();
+    prisma.$runCommandRaw.mockImplementation(async (command: Record<string, unknown>) => {
+      if (command.find === 'Notification') return { cursor: { firstBatch: [] } };
+      const updates = command.updates as Array<{ u?: { $set?: { isRead?: boolean } } }> | undefined;
+      if (command.update === 'Notification' && updates?.[0]?.u?.$set?.isRead === true) return { nModified: 1 };
+      return {};
+    });
+
+    await expect(createFresh()).resolves.not.toBeNull();
+    expect(originalCalls()).toHaveLength(1);
+
+    // La lecture ne voit rien en base (`pushSent` encore `false`) : seule la
+    // trace en vol doit faire partir la révocation, après le push.
+    await expect(service.markConversationNotificationsAsRead(RECIPIENT_ID, CONVERSATION_ID)).resolves.toBe(1);
+    await tick();
+    expect(revocationCalls()).toHaveLength(0);
+    expect(sendToUser).toHaveBeenCalledTimes(1);
+
+    await settleGatedRetraction(gate, DELIVERED);
+
+    expect(callTypes()).toEqual(['new_message', 'notification_revoked']);
+    expect(revocationCalls()[0]?.payload.data).toEqual(
+      expect.objectContaining({
+        type: 'notification_revoked',
+        notificationIds: NOTIF_ID,
+        conversationIds: CONVERSATION_ID,
+      }),
+    );
+  });
+
+  it('lecture juste après la création, push d’origine en échec : aucune révocation une fois l’attente soldée', async () => {
+    const gate = gateOriginalPush();
+    prisma.$runCommandRaw.mockImplementation(async (command: Record<string, unknown>) => {
+      if (command.find === 'Notification') return { cursor: { firstBatch: [] } };
+      const updates = command.updates as Array<{ u?: { $set?: { isRead?: boolean } } }> | undefined;
+      if (command.update === 'Notification' && updates?.[0]?.u?.$set?.isRead === true) return { nModified: 1 };
+      return {};
+    });
+
+    await createFresh();
+    await expect(service.markConversationNotificationsAsRead(RECIPIENT_ID, CONVERSATION_ID)).resolves.toBe(1);
+    await tick();
+    expect(revocationCalls()).toHaveLength(0);
+
+    gate.reject(new Error('apns down'));
+    await expect(service.flushPendingRevocations()).resolves.toBeUndefined();
+
+    expect(sendToUser).toHaveBeenCalledTimes(1);
+    expect(revocationCalls()).toHaveLength(0);
+  });
+
+  it('service push branché après l’inscription de l’envoi : le retrait attend quand même', async () => {
+    // Création sans service push, bloquée à l’émission socket — donc APRÈS
+    // l’inscription de l’envoi en vol, AVANT le bloc push qui lit
+    // `this.pushService`. Le branchement entre les deux doit garder la trace.
+    const seqGate = deferred<unknown>();
+    prisma.$runCommandRaw.mockImplementation(async (command: Record<string, unknown>) => {
+      if ('findAndModify' in command) {
+        await seqGate.promise;
+        return { value: { lastSeq: 1 } };
+      }
+      return {};
+    });
+    const offline = new NotificationService(prisma);
+    offline.setSocketIO(mockIO);
+
+    const createdPromise = offline.createNotification({
+      id: NOTIF_ID,
+      userId: RECIPIENT_ID,
+      type: 'new_message',
+      priority: 'normal',
+      lang: 'fr',
+      content: 'Hello',
+      context: { conversationId: CONVERSATION_ID, messageId: MESSAGE_ID },
+      metadata: {},
+    } as never);
+    await waitUntil(
+      () => (prisma.$runCommandRaw as jest.Mock).mock.calls.some((call: any[]) => 'findAndModify' in (call[0] ?? {})),
+      'émission socket bloquée',
+    );
+
+    const gate = deferred<unknown>();
+    sendToUser.mockImplementation(async (options: PushCall) =>
+      options.payload.data.type === 'notification_revoked' ? [] : gate.promise,
+    );
+    offline.setPushNotificationService({ sendToUser } as never);
+
+    seqGate.resolve(undefined);
+    await expect(createdPromise).resolves.not.toBeNull();
+    await waitUntil(() => originalCalls().length === 1, 'push d’origine parti');
+
+    prisma.notification.findUnique.mockResolvedValue({
+      userId: RECIPIENT_ID,
+      type: 'new_message',
+      context: { conversationId: CONVERSATION_ID },
+      delivery: { pushSent: false },
+    });
+    prisma.notification.delete.mockResolvedValue({});
+    await expect(offline.deleteNotification(NOTIF_ID, RECIPIENT_ID)).resolves.toBe(true);
+    await tick();
+    expect(revocationCalls()).toHaveLength(0);
+
+    gate.resolve(DELIVERED);
+    await offline.flushPendingRevocations();
+
+    expect(callTypes()).toEqual(['new_message', 'notification_revoked']);
+    expect(revocationCalls()[0]?.payload.data.notificationIds).toBe(NOTIF_ID);
+  });
+
   it('sans service push : création puis retrait ne pendent pas et n’émettent rien', async () => {
     const offline = new NotificationService(prisma);
     offline.setSocketIO(mockIO);
