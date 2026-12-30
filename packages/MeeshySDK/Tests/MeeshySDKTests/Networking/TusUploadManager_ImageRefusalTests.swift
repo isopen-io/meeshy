@@ -95,10 +95,11 @@ final class TusUploadManager_ImageRefusalTests: XCTestCase {
         }
     }
 
+    /// Un 503 SIGNÉ par la passerelle (un corps JSON) garde son statut ; sans signature, elle est absente (#26629).
     func test_openingRefusedByAServerThatIsDown_keepsItsStatus() async throws {
         let (manager, file) = try Self.makeManagerAndFile()
         defer { try? FileManager.default.removeItem(at: file) }
-        TusImageRefusalStub.exchanges = [.init(status: 503, headers: [:], body: Data())]
+        TusImageRefusalStub.exchanges = [.init(status: 503, headers: [:], body: Data(#"{"success":false,"error":"Service Unavailable"}"#.utf8))]
 
         do {
             _ = try await manager.performTusUpload(fileURL: file, mimeType: "image/heic", credential: .bearer("token"))
