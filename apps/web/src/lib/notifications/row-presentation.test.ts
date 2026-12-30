@@ -353,3 +353,57 @@ describe('les notifications du jeu', () => {
     }
   });
 });
+
+describe('une réaction relayée sur le contenu d’un ami (#14236, #14068)', () => {
+  const relayed = (partial: Partial<NotificationRecord>) =>
+    present(
+      record({
+        type: 'friend_content_reaction',
+        title: 'Kwame a réagi ❤️ à une publication de Yasmine',
+        content: '❤️',
+        actor: { id: 'u-kwame', username: 'kwame', displayName: 'Kwame', avatar: null },
+        context: { postId: 'p1' },
+        metadata: { postType: 'POST' },
+        ...partial,
+      }),
+    );
+
+  test('le titre servi tient, l’emoji en corps se tait et le pied dit la publication', () => {
+    const row = relayed({});
+    expect(row.title).toBe('Kwame a réagi ❤️ à une publication de Yasmine');
+    expect(row.leading).toEqual({ kind: 'avatar' });
+    expect(row.body).toBeNull();
+    expect(row.quote).toBeNull();
+    expect(row.footer).toEqual({ kind: 'content', content: 'post', text: 'Publication', expired: false });
+  });
+
+  test('le pied suit `postType` : story, humeur, et l’extrait du post quand la passerelle le sert', () => {
+    expect(relayed({ metadata: { postType: 'STORY' } }).footer).toEqual({ kind: 'content', content: 'story', text: 'Story', expired: false });
+    expect(relayed({ metadata: { postType: 'STATUS' } }).footer).toEqual({ kind: 'content', content: 'mood', text: 'Humeur', expired: false });
+    expect(relayed({ metadata: { postType: 'POST', postPreview: 'Le lac au matin' } }).footer).toEqual({
+      kind: 'content',
+      content: 'post',
+      text: 'Le lac au matin',
+      expired: false,
+    });
+  });
+
+  test('sans `postType`, le pied retombe sur la publication', () => {
+    const row = relayed({ metadata: {} });
+    expect(row.body).toBeNull();
+    expect(row.footer).toEqual({ kind: 'content', content: 'post', text: 'Publication', expired: false });
+  });
+
+  test('l’acteur « Meeshy Support » reste un acteur : avatar en tête, titre servi ou son nom, jamais la présentation système', () => {
+    const support = { id: 'u-support', username: 'support', displayName: 'Meeshy Support', avatar: null };
+    const servi = relayed({ title: 'Meeshy Support a réagi ❤️ à une publication de Yasmine', actor: support });
+    const sansTitre = relayed({ title: null, actor: support });
+    expect(servi.title).toBe('Meeshy Support a réagi ❤️ à une publication de Yasmine');
+    expect(sansTitre.title).toBe('Meeshy Support');
+    for (const row of [servi, sansTitre]) {
+      expect(row.leading).toEqual({ kind: 'avatar' });
+      expect(row.body).toBeNull();
+      expect(row.footer).toEqual({ kind: 'content', content: 'post', text: 'Publication', expired: false });
+    }
+  });
+});

@@ -210,3 +210,26 @@ describe('la vérification d’inactivité trouve sa famille (#18738)', () => {
     expect(categoryAccepts('all', { type: 'inactivity_alert', state: { isRead: true } })).toBe(true);
   });
 });
+
+describe('« X a réagi à une publication de Y » (#14236)', () => {
+  test('`friend_content_reaction` se range sous « Social », comme `friend_story_comment`, et jamais sous « Système »', () => {
+    expect(categoryQuery('social').types?.split(',')).toContain('friend_content_reaction');
+    expect(categoryQuery('system').types?.split(',') ?? []).not.toContain('friend_content_reaction');
+    expect(notificationFamily('friend_content_reaction')).toBe('social');
+    expect(categoryAccepts('social', { type: 'friend_content_reaction', state: { isRead: false } })).toBe(true);
+    expect(categoryAccepts('system', { type: 'friend_content_reaction', state: { isRead: false } })).toBe(false);
+  });
+
+  test('une fois lue, la réaction relayée quitte la cloche comme les autres types sociaux', () => {
+    const lue = { type: 'friend_content_reaction', state: { isRead: true } };
+    for (const category of NOTIFICATION_CATEGORIES) {
+      expect(categoryAccepts(category, lue)).toBe(false);
+    }
+    expect(categoryQuery('social').hideReadTypes?.split(',')).toContain('friend_content_reaction');
+  });
+
+  test('elle porte l’indigo de repli, celui d’iOS, et non une teinte de famille inventée', () => {
+    expect(notificationAccent('friend_content_reaction')).toBe('var(--ios-indigo-500)');
+    expect(notificationAccent('friend_content_reaction')).toBe(notificationAccent('type_de_demain'));
+  });
+});
