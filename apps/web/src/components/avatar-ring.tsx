@@ -4,11 +4,10 @@ import { RING_AVATAR_RADIUS, ringDecorFit, type AvatarRingDecor, type AvatarRing
 import { resolveAvatarAdornments } from '@meeshy/shared/utils/avatar-adornments';
 
 import { usePrefersReducedMotion } from '@/lib/lottie/use-reduced-motion';
-import { ringRadius } from '@/lib/view/ring-radius';
 
 import { RingArt } from './frame-art';
 import { PackLottieLayer } from './pack-lottie-layer';
-import { railRingBox } from './rail-tile';
+import { railRingBox, ringRadius } from './rail-tile';
 
 /**
  * **LE CONTOUR D'AVATAR** (#10632, § 8.1) — une COUCHE autour de l'avatar, qui

@@ -1,6 +1,6 @@
 import { AVATAR_ADORNMENT_LAW, resolveAvatarAdornments } from '@meeshy/shared/utils/avatar-adornments';
 import { BATTERY_TONE_COLOR as TONE_INK, type BatteryTone } from '@/lib/battery/battery-tone';
-import { ringRadius } from '@/lib/view/ring-radius';
+import { ringRadius } from './rail-tile';
 
 /**
  * **LE DESSIN D'UNE BATTERIE** (#14147) — pur, sans hook : `Avatar` est appelé comme une fonction par des témoins

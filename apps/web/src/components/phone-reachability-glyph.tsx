@@ -1,5 +1,5 @@
 import { AVATAR_ADORNMENT_LAW, resolveAvatarAdornments } from '@meeshy/shared/utils/avatar-adornments';
-import { ringRadius } from '@/lib/view/ring-radius';
+import { ringRadius } from './rail-tile';
 
 /**
  * **LE DESSIN D'UN TÉLÉPHONE, BARRÉ QUAND IL EST INJOIGNABLE** (#18737, TEL-01) — le pendant web d'`iphone.slash`

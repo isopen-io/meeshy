@@ -2,7 +2,7 @@ import '@/styles/circle-badge.css';
 import type { RelationLevel } from '@meeshy/shared/types/relation';
 import { AVATAR_ADORNMENT_LAW, resolveAvatarAdornments } from '@meeshy/shared/utils/avatar-adornments';
 
-import { ringRadius } from '@/lib/view/ring-radius';
+import { ringRadius } from './rail-tile';
 
 /**
  * **LA PASTILLE DE CERCLE D'UN AVATAR** (spec 2026-12-06 § 3, iso `AvatarCircleBadge` du SDK iOS, #20178) — une

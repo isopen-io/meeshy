@@ -6,12 +6,12 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 import { openPeekersSheet } from '@/lib/view/peekers-request';
 import { usePeekersIn } from '@/lib/view/use-conversation-peeking';
 import { peekerNameIn, usePeekSpoken, type NameOf } from '@/lib/view/use-peek-spoken';
-import { ringRadius } from '@/lib/view/ring-radius';
 
 import { Avatar } from './avatar';
 import type { AvatarProps } from './avatar-face';
 import { AvatarPeekBadge } from './avatar-peek-badge';
 import { useRingOuterRadius } from './avatar-ring';
+import { ringRadius } from './rail-tile';
 
 /**
  * **L'AVATAR D'UNE CONVERSATION LISTÉE** (#26258) — `Avatar`, plus 👀 tant

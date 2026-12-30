@@ -14,7 +14,7 @@
  */
 
 import { AVATAR_ADORNMENT_LAW, resolveAvatarAdornments } from '@meeshy/shared/utils/avatar-adornments';
-import { ringRadius } from './ring-radius';
+import { ringRadius } from '@/components/rail-tile';
 
 export const LISTENING_ORBIT_MIN_SIZE = AVATAR_ADORNMENT_LAW.orbit.minAvatar;
 

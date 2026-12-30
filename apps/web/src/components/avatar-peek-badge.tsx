@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 
 import { resolveAvatarAdornments } from '@meeshy/shared/utils/avatar-adornments';
-import { ringRadius } from '@/lib/view/ring-radius';
+import { ringRadius } from './rail-tile';
 
 /**
  * **👀 SUR L'AVATAR D'UNE CONVERSATION** (#26258) — quelqu'un la regarde sans

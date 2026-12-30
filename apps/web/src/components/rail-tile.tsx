@@ -31,7 +31,6 @@
  */
 
 import { resolveAvatarAdornments } from '@meeshy/shared/utils/avatar-adornments';
-import { ringRadius } from '@/lib/view/ring-radius';
 
 /** `AvatarContext.storyTray` — l'avatar du grand plateau. */
 export const RAIL_TILE_GRANDE = 88;
@@ -50,6 +49,12 @@ export const MIN_TOUCH_TARGET = 44;
 
 /** L'air du rail : entre deux cellules, au-dessus et au-dessous des anneaux du grand plateau, entre l'anneau et son nom. */
 export const RAIL_AIR = { gap: 8, block: 8, label: 4 } as const;
+
+/**
+ * Le rayon que peint un cadre, prêt à RÉPANDRE dans la loi des badges (`resolveAvatarAdornments`) : aucune clé sans cadre,
+ * donc la place d'un avatar nu (#20532).
+ */
+export const ringRadius = (outerRadius: number | undefined): { readonly outerRadius?: number } => (outerRadius === undefined ? {} : { outerRadius });
 
 export const railRingBox = (size: number): number => size + RING_OUTSET;
 
