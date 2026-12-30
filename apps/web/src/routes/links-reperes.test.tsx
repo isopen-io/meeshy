@@ -70,13 +70,13 @@ describe('le hub /links dit à quoi sert chaque type de lien', () => {
   } as const;
 
   test('sans aucun lien, les quatre familles disent à quoi elles servent, sans ouvrir un (i)', async () => {
-    const host = await mount(<LinksCreated language="fr" tickets={[]} filter="all" onFilter={noop} isPending={false} isError={false} onRetry={noop} />);
+    const host = await mount(<LinksCreated language="fr" tickets={[]} filter="all" onFilter={noop} expanded={false} onExpand={noop} isPending={false} isError={false} onRetry={noop} />);
     for (const [family, phrase] of Object.entries(PHRASES)) expect(seenIn(host, `[data-links-family="${family}"]`)).toBe(phrase);
     expect(host.querySelectorAll('button[aria-expanded]')).toHaveLength(0);
   });
 
   test('une famille choisie montre sa phrase au-dessus de ses liens', async () => {
-    const host = await mount(<LinksCreated language="fr" tickets={[]} filter="tracking" onFilter={noop} isPending={false} isError={false} onRetry={noop} />);
+    const host = await mount(<LinksCreated language="fr" tickets={[]} filter="tracking" onFilter={noop} expanded={false} onExpand={noop} isPending={false} isError={false} onRetry={noop} />);
     expect(host.querySelectorAll('[data-links-family]')).toHaveLength(1);
     expect(seenIn(host, '[data-links-family="tracking"]')).toBe(PHRASES.tracking);
   });

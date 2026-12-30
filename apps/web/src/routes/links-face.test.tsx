@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
+import type { ProfileLinkVisitStats } from '@meeshy/shared/utils/profile-link-visits';
 
 import { GlyphSvg } from '@/components/glyph';
 import { LINKS_GLYPHS } from '@/components/glyphs-links';
@@ -40,7 +41,8 @@ describe('le billet du lien de profil', () => {
   });
 
   test('avec les visites servies, le billet porte le compteur du mois ; celui du jour attend dans la feuille du QR', () => {
-    const html = renderToStaticMarkup(<LinksProfileTicket language="fr" username="aissa" onCopy={noop} onOpenCode={noop} onSend={noop} visits={{ today: 57, month: 1719 }} />).replace(/\s/gu, ' ');
+    const served: ProfileLinkVisitStats = { today: 57, month: 1719, series: [] };
+    const html = renderToStaticMarkup(<LinksProfileTicket language="fr" username="aissa" onCopy={noop} onOpenCode={noop} onSend={noop} visits={served} />).replace(/\s/gu, ' ');
     expect(html).toContain('1 719');
     expect(html).toContain('1 719 visites ce mois');
     expect(html).not.toMatch(/aujourd/iu);
