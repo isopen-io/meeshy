@@ -27,6 +27,7 @@ import me.meeshy.sdk.lang.displayed
 import me.meeshy.sdk.lang.followingTranslationDisplay
 import me.meeshy.sdk.lock.ConversationLockStore
 import me.meeshy.sdk.lock.ConversationUnlockSessionStore
+import me.meeshy.sdk.lock.KernelConversations
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.ConversationFilter
 import me.meeshy.sdk.model.MeeshyUser
@@ -90,6 +91,7 @@ class ConversationListViewModel @Inject constructor(
     /** #18930 — the realtime mood deltas the row moods follow. */
     socialSocketManager: SocialSocketManager? = null,
     private val openingMemory: ConversationOpeningMemory = ConversationOpeningMemory(),
+    shelfDeps: ConversationShelfDeps = ConversationShelfDeps.detached(),
 ) : ViewModel() {
 
     /**
@@ -100,7 +102,8 @@ class ConversationListViewModel @Inject constructor(
     private val firstFrame: List<ApiConversation> = if (firstReader == null) emptyList() else openingMemory.list()
 
     private val _state = MutableStateFlow(
-        ConversationListUiState(currentUserId = firstReader?.id, currentUser = firstReader).seededFrom(firstFrame),
+        ConversationListUiState(currentUserId = firstReader?.id, currentUser = firstReader)
+            .sheltering(lockStore.shelterOf(firstFrame)).seededFrom(firstFrame),
     )
     val state: StateFlow<ConversationListUiState> = _state.asStateFlow()
 
@@ -133,7 +136,24 @@ class ConversationListViewModel @Inject constructor(
         openConversation = { dialogs.onConversationOpened(it); openConversationRequests.trySend(it) },
         unlockSession = unlockSession,
         openInfo = { avatarEffectRequests.trySend(ConversationAvatarEffect.OpenInfo(it)) },
+        onLocked = { shelves.noteProtected(it) },
     )
+
+    /** Ce que la liste range à part (#26785) : archives, chats protégés, Kernel. */
+    internal val shelves: ConversationListShelves = ConversationListShelves(
+        scope = viewModelScope,
+        state = _state,
+        conversations = { rawConversations },
+        lockStore = lockStore,
+        kernel = shelfDeps.kernel ?: KernelConversations(lockStore, unlockSession),
+        deps = shelfDeps,
+        clearSearch = { setSearch("") },
+        onLocksRead = { messageSearcher.onLocksChanged() },
+        onPutAway = { protectedSettings.close() },
+    )
+
+    /** La roue dentée de « Chats protégés ». */
+    internal val protectedSettings: ProtectedChatsSettings = ProtectedChatsSettings(lockStore)
     private val actions = ConversationListRowActions(
         scope = viewModelScope,
         state = _state,
@@ -212,7 +232,9 @@ class ConversationListViewModel @Inject constructor(
         source = messageSearchSource,
         readerPrism = { ReaderPrism.displayed(_state.value.currentUser, ContentKind.MESSAGE, it) },
         conversations = { rawConversations },
-        isConcealed = { _state.value.isLocked(it) },
+        isConcealed = { _state.value.isLocked(it) || _state.value.scope.shelter.isPutAway(it) },
+        holdsServer = { lockStore.asksProtectedCode.value },
+        isCode = { shelves.isCode(it) },
     )
 
     /** La section « Messages » de la recherche (#14619) : un flux à part, la liste ne se recompose pas à chaque frappe. */
@@ -237,9 +259,10 @@ class ConversationListViewModel @Inject constructor(
                 },
             ).collect { result ->
                 rawConversations = result.rawListOr(rawConversations)
+                val shelter = lockStore.shelterOf(rawConversations)
                 loader.onStreamResult(result)
                 messagePrefetch.onListLoaded(sessionRepository, rawConversations)
-                _state.update { it.applyResultFlags(result, rawConversations).withVisible(rawConversations) }
+                _state.update { it.applyResultFlags(result, rawConversations).sheltering(shelter).withVisible(rawConversations) }
             }
         }
 
@@ -254,8 +277,9 @@ class ConversationListViewModel @Inject constructor(
             sessionRepository.currentUser.followingTranslationDisplay().collect { user ->
                 val remembered = if (user != null && rawConversations.isEmpty()) openingMemory.list() else emptyList()
                 if (remembered.isNotEmpty()) rawConversations = remembered
+                val shelter = lockStore.shelterOf(rawConversations)
                 _state.update {
-                    it.copy(currentUserId = user?.id, currentUser = user).seededFrom(remembered).withVisible(rawConversations)
+                    it.copy(currentUserId = user?.id, currentUser = user).sheltering(shelter).seededFrom(remembered).withVisible(rawConversations)
                 }
             }
         }
@@ -269,6 +293,7 @@ class ConversationListViewModel @Inject constructor(
         viewModelScope.launch { entryRequests.requested.collect { filter -> if (filter != null) selectFilter(filter).also { entryRequests.consume() } } }
         loader.start(networkMonitor.isOnline, socketManager.connectionState.map { it == SocketConnectionState.CONNECTED })
         viewModelScope.launch { lock.observe() }
+        shelves.start()
         observers.startCategories()
         realtime.start()
         observers.startLive()
@@ -294,7 +319,11 @@ class ConversationListViewModel @Inject constructor(
     fun setSearch(query: String) {
         _state.update { it.copy(searchText = query).withVisible(rawConversations) }
         messageSearcher.onQueryChanged(query)
+        shelves.onQueryChanged(query)
     }
+
+    /** « Chercher plus loin » : le serveur, retenu tant qu'un code ouvre les chats protégés (#26785). */
+    fun searchMessagesFurther() = messageSearcher.searchFurther()
 
     /** Opens or closes the search field; closing clears the query and restores the full list. */
     fun setSearchActive(active: Boolean) {

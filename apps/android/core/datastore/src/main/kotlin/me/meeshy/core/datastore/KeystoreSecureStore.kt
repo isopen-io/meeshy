@@ -140,9 +140,13 @@ class KeystoreSecureStore(
         attempt { prefs.edit().remove(SecureKeyNamespace.compose(account, key)).commit() }
     }
 
-    override fun keys(account: String?): Set<String> {
-        val prefs = prefs() ?: return emptySet()
-        val raw = attempt { prefs.all.keys.toList() } ?: return emptySet()
+    override fun keys(account: String?): Set<String> = listedKeys(account).orEmpty()
+
+    override fun readableKeys(account: String?): Set<String>? =
+        if (isRecoveryPending(account)) null else listedKeys(account)
+
+    private fun listedKeys(account: String?): Set<String>? {
+        val raw = prefs()?.let { prefs -> attempt { prefs.all.keys.toList() } } ?: return null
         return raw.mapNotNull { SecureKeyNamespace.bareKey(it, account) }.toSet()
     }
 

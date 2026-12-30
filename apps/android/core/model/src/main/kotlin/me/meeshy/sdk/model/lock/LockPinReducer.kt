@@ -60,6 +60,12 @@ public enum class LockPinMode {
      * The master PIN itself stays set — only the conversation locks are removed.
      */
     UNLOCK_ALL,
+
+    /**
+     * « Codes et protections » : le code PIN principal, demandé une fois, ouvre les réglages des codes (#26785, iOS
+     * `ConversationLockSheet.Mode.openProtections`). Rien ne change dans le coffre.
+     */
+    OPEN_PROTECTIONS,
 }
 
 /** Which localized header copy the sheet shows for the current `(mode, step)`. */
@@ -84,6 +90,9 @@ public enum class LockPinCopy {
 
     /** Remove flow — verify the master PIN to confirm its removal. */
     REMOVE_MASTER_PIN,
+
+    /** « Codes et protections » : le code PIN principal avant d'y entrer. */
+    OPEN_PROTECTIONS,
 }
 
 /** The failure surfaced under the PIN dots after an incorrect entry. */
@@ -107,7 +116,9 @@ public data class LockPinState(
             LockPinMode.SETUP_MASTER_PIN -> MASTER_PIN_LENGTH
             LockPinMode.LOCK_CONVERSATION -> if (step == 0) MASTER_PIN_LENGTH else CONVERSATION_PIN_LENGTH
             LockPinMode.UNLOCK_CONVERSATION, LockPinMode.OPEN_CONVERSATION -> CONVERSATION_PIN_LENGTH
-            LockPinMode.CHANGE_MASTER_PIN, LockPinMode.REMOVE_MASTER_PIN, LockPinMode.UNLOCK_ALL -> MASTER_PIN_LENGTH
+            LockPinMode.CHANGE_MASTER_PIN, LockPinMode.REMOVE_MASTER_PIN, LockPinMode.UNLOCK_ALL,
+            LockPinMode.OPEN_PROTECTIONS,
+            -> MASTER_PIN_LENGTH
         }
 
     /** The buffer being edited: the confirm buffer during step 2, else the primary buffer. */
@@ -135,6 +146,7 @@ public data class LockPinState(
             }
             LockPinMode.REMOVE_MASTER_PIN -> LockPinCopy.REMOVE_MASTER_PIN
             LockPinMode.UNLOCK_ALL -> LockPinCopy.UNLOCK_ALL
+            LockPinMode.OPEN_PROTECTIONS -> LockPinCopy.OPEN_PROTECTIONS
         }
 }
 
@@ -214,6 +226,7 @@ public class LockPinReducer(private val oracle: LockPinOracle) {
         LockPinMode.CHANGE_MASTER_PIN -> completeChange(state)
         LockPinMode.REMOVE_MASTER_PIN -> completeRemove(state)
         LockPinMode.UNLOCK_ALL -> completeUnlockAll(state)
+        LockPinMode.OPEN_PROTECTIONS -> completeOpenProtections(state)
     }
 
     private fun completeSetup(state: LockPinState): LockPinResult = when (state.step) {
@@ -287,6 +300,13 @@ public class LockPinReducer(private val oracle: LockPinOracle) {
     private fun completeUnlockAll(state: LockPinState): LockPinResult =
         if (oracle.verifyMasterPin(state.pin)) {
             LockPinResult(state, listOf(LockPinEffect.RemoveAllLocks, LockPinEffect.Completed))
+        } else {
+            verifyFailure(state, LockPinError.MASTER_PIN_INCORRECT)
+        }
+
+    private fun completeOpenProtections(state: LockPinState): LockPinResult =
+        if (oracle.verifyMasterPin(state.pin)) {
+            LockPinResult(state, listOf(LockPinEffect.Completed))
         } else {
             verifyFailure(state, LockPinError.MASTER_PIN_INCORRECT)
         }

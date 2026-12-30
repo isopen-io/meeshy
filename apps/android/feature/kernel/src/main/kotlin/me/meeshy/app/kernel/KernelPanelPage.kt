@@ -74,7 +74,14 @@ private fun KernelPanelContent(
         when (val shown = host) {
             KernelHost.Probing -> KernelLoading(stringResource(R.string.kernel_loading))
             KernelHost.Unavailable -> KernelMessage(stringResource(R.string.kernel_unavailable))
-            is KernelHost.Ready -> KernelVaultContent(shown.vault, viewModel, leave, onCreatePassword, pick, openConversation = { viewModel.leaveTo { goToChats(it) } })
+            is KernelHost.Ready -> KernelVaultContent(
+                shown.vault,
+                viewModel,
+                leave,
+                onCreatePassword,
+                pick,
+                KernelExits(conversation = { viewModel.leaveTo { goToChats(it) } }),
+            )
         }
     }
 }

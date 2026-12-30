@@ -1,8 +1,14 @@
 package me.meeshy.sdk.lock
 
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import me.meeshy.sdk.model.lock.ConversationShelter
+import me.meeshy.sdk.model.lock.ProtectedChatsCode
+import me.meeshy.sdk.model.lock.ProtectedChatsCredential
 import me.meeshy.sdk.model.security.SecureRead
 import me.meeshy.sdk.model.security.SecureStore
 
@@ -14,59 +20,103 @@ import me.meeshy.sdk.model.security.SecureStore
  * that actually gate a conversation. Keys are the historical bare ones
  * (`master_pin`, `lock_<id>`), so an update keeps every PIN valid.
  *
- * The flow is seeded lazily: nothing opens the Keystore at construction.
+ * Les chats rangés dans le Kernel suivent la même règle (`kernel_<id>`) : la clé dit le rangement, sa valeur ne se lit pas.
+ * Un coffre qui cesse de s'énumérer garde la dernière liste connue au lieu de rendre tous les chats.
+ *
+ * The flows are seeded lazily: nothing opens the Keystore at construction.
  */
-class EncryptedConversationLockStore(private val store: SecureStore) : ConversationLockStore {
+class EncryptedConversationLockStore(
+    private val store: SecureStore,
+    private val kernelServed: StateFlow<Boolean> = MutableStateFlow(false),
+) : ConversationLockStore {
+
+    private val writes = Any()
 
     override val lockedConversationIds: Set<String>
-        get() = computeLockedConversationIds()
+        get() = listed(LOCK_KEY_PREFIX) ?: _lockedConversationIdsFlow.value
+
+    /** Le coffre s'est énuméré une fois : toute écriture passant ici, la dernière liste fait foi. */
+    @Volatile
+    private var isKnown = false
 
     private val _lockedConversationIdsFlow: MutableStateFlow<Set<String>> by lazy {
-        MutableStateFlow(computeLockedConversationIds())
+        MutableStateFlow(listed(LOCK_KEY_PREFIX).also { isKnown = it != null }.orEmpty())
     }
     override val lockedConversationIdsFlow: StateFlow<Set<String>>
         get() = _lockedConversationIdsFlow.asStateFlow()
+
+    private val keptInKernel: MutableStateFlow<Set<String>> by lazy {
+        MutableStateFlow(listed(KERNEL_KEY_PREFIX).orEmpty())
+    }
 
     private val _masterPinConfigured: MutableStateFlow<Boolean> by lazy { MutableStateFlow(hasMasterPin()) }
     override val masterPinConfigured: StateFlow<Boolean>
         get() = _masterPinConfigured.asStateFlow()
 
-    private val _lockCount: MutableStateFlow<Int> by lazy { MutableStateFlow(computeLockedConversationIds().size) }
+    private val _lockCount: MutableStateFlow<Int> by lazy { MutableStateFlow(_lockedConversationIdsFlow.value.size) }
     override val lockCount: StateFlow<Int>
         get() = _lockCount.asStateFlow()
 
-    private fun computeLockedConversationIds(): Set<String> = store.keys()
-        .filter { it.startsWith(LOCK_KEY_PREFIX) }
-        .map { it.removePrefix(LOCK_KEY_PREFIX) }
-        .toSet()
+    private val _asksProtectedCode: MutableStateFlow<Boolean> by lazy { MutableStateFlow(readsProtectedCode()) }
+    override val asksProtectedCode: StateFlow<Boolean>
+        get() = _asksProtectedCode.asStateFlow()
 
-    private fun publish() {
-        val ids = computeLockedConversationIds()
-        _lockedConversationIdsFlow.value = ids
-        _lockCount.value = ids.size
+    override val shelter: ConversationShelter
+        get() = ConversationShelter.of(_lockedConversationIdsFlow.value, keptInKernel.value, kernelServed.value)
+
+    override val shelterFlow: Flow<ConversationShelter>
+        get() = combine(_lockedConversationIdsFlow, keptInKernel, kernelServed, ConversationShelter::of).distinctUntilChanged()
+
+    override fun shelterFor(conversationIds: Collection<String>): ConversationShelter {
+        val listed = shelter
+        if (isKnown || !isOpen()) return listed
+        fun posed(prefix: String) = conversationIds.filterTo(mutableSetOf()) { store.read(prefix + it) != SecureRead.Absent }
+        return ConversationShelter.of(
+            locked = _lockedConversationIdsFlow.value + posed(LOCK_KEY_PREFIX),
+            keptInKernel = keptInKernel.value + posed(KERNEL_KEY_PREFIX),
+            hasKernel = kernelServed.value,
+        )
     }
 
-    private fun publishMasterPin() {
-        _masterPinConfigured.value = hasMasterPin()
+    /** Un coffre perdu en entier ne ferme aucun chat (#19088) ; une entrée abîmée ne rend pas les autres. */
+    private fun isOpen(): Boolean = store.read(LOCK_KEY_PREFIX) != SecureRead.Unreadable
+
+    private fun listed(prefix: String): Set<String>? = store.readableKeys()
+        ?.filter { it.startsWith(prefix) }
+        ?.mapTo(mutableSetOf()) { it.removePrefix(prefix) }
+
+    /** [locked] et [kept] : ce que [change] fait à la dernière liste connue, quand le coffre ne s'énumère plus. */
+    private fun writing(
+        locked: (Set<String>) -> Set<String> = { it },
+        kept: (Set<String>) -> Set<String> = { it },
+        change: () -> Unit,
+    ) = synchronized(writes) {
+        val before = _lockedConversationIdsFlow.value
+        val keptBefore = keptInKernel.value
+        change()
+        _lockedConversationIdsFlow.value = listed(LOCK_KEY_PREFIX)?.also { isKnown = true } ?: locked(before)
+        _lockCount.value = _lockedConversationIdsFlow.value.size
+        keptInKernel.value = listed(KERNEL_KEY_PREFIX) ?: kept(keptBefore)
     }
 
     override fun hasMasterPin(): Boolean = store.get(MASTER_PIN_KEY) != null
 
     override fun setMasterPin(pin: String) {
         store.put(MASTER_PIN_KEY, PinHasher.hash(pin))
-        publishMasterPin()
+        _masterPinConfigured.value = hasMasterPin()
     }
 
     override fun verifyMasterPin(pin: String): Boolean =
         store.get(MASTER_PIN_KEY) == PinHasher.hash(pin)
 
     override fun removeMasterPin() {
-        if (lockedConversationIds.isEmpty()) forceRemoveMasterPin()
+        if (listed(LOCK_KEY_PREFIX)?.isEmpty() == true) forceRemoveMasterPin()
     }
 
     override fun forceRemoveMasterPin() {
         store.remove(MASTER_PIN_KEY)
-        publishMasterPin()
+        _masterPinConfigured.value = hasMasterPin()
+        removeProtectedCode()
     }
 
     override fun isLocked(conversationId: String): Boolean = store.get(lockKey(conversationId)) != null
@@ -74,31 +124,85 @@ class EncryptedConversationLockStore(private val store: SecureStore) : Conversat
     override fun isLockedOrUnknown(conversationId: String): Boolean = store.read(lockKey(conversationId)) != SecureRead.Absent
 
     override fun acknowledgeLostLocks() {
-        if (store.read(MASTER_PIN_KEY) == SecureRead.Unreadable) store.acknowledgeRecovery(null)
+        if (store.read(MASTER_PIN_KEY) != SecureRead.Unreadable) return
+        store.acknowledgeRecovery(null)
+        writing(change = {})
+        _asksProtectedCode.value = readsProtectedCode()
     }
 
-    override fun setLock(conversationId: String, pin: String) {
+    override fun setLock(conversationId: String, pin: String) = writing(locked = { it + conversationId }) {
         store.put(lockKey(conversationId), PinHasher.hash(pin))
-        publish()
     }
 
     override fun verifyLock(conversationId: String, pin: String): Boolean =
         store.get(lockKey(conversationId)) == PinHasher.hash(pin)
 
-    override fun removeLock(conversationId: String) {
+    override fun removeLock(conversationId: String) = writing({ it - conversationId }, { it - conversationId }) {
+        store.remove(kernelKey(conversationId))
         store.remove(lockKey(conversationId))
-        publish()
     }
 
-    override fun removeAllLocks() {
+    override fun removeAllLocks() = writing({ emptySet() }, { emptySet() }) {
+        (keptInKernel.value + listed(KERNEL_KEY_PREFIX).orEmpty()).forEach { store.remove(kernelKey(it)) }
         lockedConversationIds.forEach { store.remove(lockKey(it)) }
-        publish()
+    }
+
+    override fun removeLocksOutsideKernel() {
+        val outside = shelter.protectedIds
+        writing({ it - outside }, { it - outside }) {
+            outside.forEach {
+                store.remove(kernelKey(it))
+                store.remove(lockKey(it))
+            }
+        }
+    }
+
+    override fun moveToKernel(conversationId: String): Boolean {
+        if (!kernelServed.value || !isLocked(conversationId)) return false
+        var kept = false
+        writing(kept = { if (kept) it + conversationId else it }) { kept = store.put(kernelKey(conversationId), KEPT) }
+        return kept
+    }
+
+    override fun removeFromKernel(conversationId: String) =
+        writing(kept = { it - conversationId }) { store.remove(kernelKey(conversationId)) }
+
+    override fun releaseKernelConversations() = writing(kept = { emptySet() }) {
+        (keptInKernel.value + listed(KERNEL_KEY_PREFIX).orEmpty()).forEach { store.remove(kernelKey(it)) }
+    }
+
+    private fun readsProtectedCode(): Boolean = store.read(PROTECTED_CODE_KEY) != SecureRead.Absent
+
+    override fun guardsProtectedCode(): Boolean =
+        readsProtectedCode() && store.read(MASTER_PIN_KEY) != SecureRead.Absent
+
+    override fun setProtectedCode(code: String): Boolean {
+        val credential = ProtectedChatsCode.credentialFor(code) ?: return false
+        val kept = store.put(PROTECTED_CODE_KEY, credential.encoded)
+        _asksProtectedCode.value = readsProtectedCode()
+        return kept
+    }
+
+    override fun removeProtectedCode() {
+        store.remove(PROTECTED_CODE_KEY)
+        _asksProtectedCode.value = readsProtectedCode()
+    }
+
+    override fun isProtectedCode(text: String): Boolean {
+        if (!ProtectedChatsCode.isLongEnough(text)) return false
+        val credential = store.get(PROTECTED_CODE_KEY)?.let(ProtectedChatsCredential::decode) ?: return false
+        return ProtectedChatsCode.matches(text, credential)
     }
 
     private fun lockKey(conversationId: String) = "$LOCK_KEY_PREFIX$conversationId"
 
+    private fun kernelKey(conversationId: String) = "$KERNEL_KEY_PREFIX$conversationId"
+
     private companion object {
         private const val MASTER_PIN_KEY = "master_pin"
         private const val LOCK_KEY_PREFIX = "lock_"
+        private const val KERNEL_KEY_PREFIX = "kernel_"
+        private const val PROTECTED_CODE_KEY = "protected_code"
+        private const val KEPT = "1"
     }
 }

@@ -307,6 +307,34 @@ class LockPinReducerTest {
         assertThat(wrong.effects).isEmpty()
     }
 
+    // MARK: - « Codes et protections » (#26785)
+
+    @Test
+    fun the_master_pin_opens_the_protections_without_touching_the_vault() {
+        val gate = LockPinState(LockPinMode.OPEN_PROTECTIONS, conversationId = null)
+        assertThat(gate.pinLength).isEqualTo(MASTER_PIN_LENGTH)
+        assertThat(gate.copy).isEqualTo(LockPinCopy.OPEN_PROTECTIONS)
+
+        assertThat(reducer(masterPin = "123456").type(gate, "123456").effects).containsExactly(LockPinEffect.Completed)
+    }
+
+    @Test
+    fun a_wrong_master_pin_opens_no_protection() {
+        val wrong = reducer(masterPin = "123456").type(LockPinState(LockPinMode.OPEN_PROTECTIONS, null), "000000")
+
+        assertThat(wrong.effects).isEmpty()
+        assertThat(wrong.state.pin).isEmpty()
+        assertThat(wrong.state.error).isEqualTo(LockPinError.MASTER_PIN_INCORRECT)
+    }
+
+    @Test
+    fun once_the_protections_are_open_a_new_master_pin_is_chosen_without_the_old_one() {
+        val chosen = reducer(masterPin = "123456")
+            .type(LockPinState(LockPinMode.CHANGE_MASTER_PIN, null, step = 1), "654321654321")
+
+        assertThat(chosen.effects).containsExactly(LockPinEffect.CommitMasterPin("654321"), LockPinEffect.Completed).inOrder()
+    }
+
     // MARK: - Change master PIN (Settings: verify current → enter new → confirm new) flow
 
     @Test

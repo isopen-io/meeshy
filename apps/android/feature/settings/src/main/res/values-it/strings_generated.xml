@@ -118,7 +118,6 @@
     <string name="common_cancel">Annulla</string>
     <string name="common_delete">Elimina</string>
     <string name="common_done">Fine</string>
-    <string name="common_edit">Modifica</string>
     <string name="crash_kind_cpu">CPU</string>
     <string name="crash_kind_crash">Arresto anomalo</string>
     <string name="crash_kind_disk">Disco</string>
@@ -254,6 +253,20 @@
     <string name="security_lock_title_confirm_new">Conferma il nuovo PIN</string>
     <string name="security_lock_title_unlock_all">Sblocca tutto</string>
     <string name="security_lock_unlock_all">Sblocca tutto</string>
+    <string name="security_protections_cancel">Annulla</string>
+    <string name="security_protections_change_pin">Cambia il codice</string>
+    <string name="security_protections_chats">Chat protette</string>
+    <string name="security_protections_enter_pin">Inserisci il PIN principale</string>
+    <plurals name="security_protections_locks">
+        <item quantity="one">%1$d blocco</item>
+        <item quantity="many">%1$d blocchi</item>
+        <item quantity="other">%1$d blocchi</item>
+    </plurals>
+    <string name="security_protections_manage">Gestisci</string>
+    <string name="security_protections_master_pin">PIN principale</string>
+    <string name="security_protections_pin_still_needed">Alcune conversazioni sono ancora bloccate. Sbloccale prima.</string>
+    <string name="security_protections_title">Codici e protezioni</string>
+    <string name="security_protections_unlock_all_message">Queste chat perdono il codice e tornano nell’elenco.</string>
     <string name="sessions_activity_last">Ultima attività: %1$s</string>
     <string name="sessions_activity_now">Attiva ora</string>
     <string name="sessions_cancel">Annulla</string>

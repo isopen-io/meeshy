@@ -41,6 +41,8 @@ internal data class ConversationRowActions(
     val onCreateCategory: (String) -> Unit = {},
     val onLoadPreview: () -> Unit = {},
     val onLockToggle: () -> Unit = {},
+    /** « Kernel » (#26785) : le chat protégé se range dans le Kernel de l'appareil. */
+    val onMoveToKernel: () -> Unit = {},
     /** Glisser « Masquer » / « Supprimer » : ouvre la confirmation de retrait de la rangée. */
     val onRemove: () -> Unit = {},
     /** Glisser « Rendre obsolète » (#14645) : ouvre sa confirmation ; la rangée ne l'offre que si la loi l'accorde. */
@@ -135,6 +137,7 @@ internal data class ConversationRowActions(
             onRemoveCategory = { viewModel.removeCategory(conversationId) },
             onLoadPreview = { viewModel.openPreview(conversationId) },
             onLockToggle = { viewModel.dialogs.requestLock(conversationId) },
+            onMoveToKernel = { viewModel.shelves.moveToKernel(conversationId) },
             onRemove = { viewModel.dialogs.requestRemoval(conversationId) },
             onRequestObsolete = { viewModel.dialogs.requestObsolete(conversationId) },
             onRequestRename = { viewModel.dialogs.requestRename(conversationId) },
@@ -171,6 +174,8 @@ internal data class ConversationRowModel(
     val previewMessages: List<LocalMessage>?,
     val previewUnavailable: Boolean = false,
     val isLocked: Boolean,
+    /** « Kernel » se propose au bord de tête : jamais hors de « Chats protégés ». */
+    val canMoveToKernel: Boolean = false,
     /** The list's minute clock: relative time, preview countdowns and heat age with it. */
     val nowMillis: Long,
     /** Tablette: la rangée ouverte porte une barre d'accent, jamais un fond. */

@@ -64,4 +64,20 @@ class ConversationSwipeActionModelTest {
         assertThat(model(hasUnread = true)).isNotEqualTo(model(hasUnread = false))
         assertThat(model(isPinned = true)).isEqualTo(model(isPinned = true))
     }
+
+    @Test
+    fun `Kernel carries no state, putting a chat away is never undone from the row`() {
+        val row = ConversationSwipeActionModel.of(
+            isPinned = false,
+            isArchived = false,
+            hasUnread = false,
+            canToggleArchive = true,
+            offersKernel = true,
+        )
+
+        assertThat(row.leading).containsExactly(
+            ConversationSwipeItem(SwipeKind.PIN, active = false),
+            ConversationSwipeItem(SwipeKind.KERNEL, active = false),
+        ).inOrder()
+    }
 }

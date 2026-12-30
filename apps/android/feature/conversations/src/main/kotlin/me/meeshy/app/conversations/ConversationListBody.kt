@@ -64,9 +64,12 @@ internal fun ConversationListBody(
     val signals by viewModel.rowSignals.collectAsStateWithLifecycle()
     MeeshyRefreshableBox(
         onRefresh = {
-            viewModel.refresh()
-            onRefresh()
-            viewModel.state.first { !it.isUserRefreshing }
+            // Seul le premier tirage de la suite va chercher ; les suivants montrent une entrée de plus (#26785).
+            if (viewModel.shelves.notePull()) {
+                viewModel.refresh()
+                onRefresh()
+                viewModel.state.first { !it.isUserRefreshing }
+            }
         },
         modifier = Modifier.fillMaxSize(),
     ) {
@@ -118,7 +121,7 @@ internal fun ConversationListBody(
                         viewModel.onSectionToggled(section, expand)
                     },
                 ) {
-                    messageSearchItems(messageSearch, state.currentUserId, viewModel::conversationFor, onOpenMessage)
+                    messageSearchItems(messageSearch, state.currentUserId, viewModel::conversationFor, viewModel::searchMessagesFurther, onOpenMessage)
                     friendSuggestionBandItem(suggestionBand)
                 }
             }
@@ -238,6 +241,7 @@ private fun ConversationListRow(
             previewMessages = state.previewFor(conversation.id),
             previewUnavailable = state.isPreviewUnavailable(conversation.id),
             isLocked = state.isLocked(conversation.id),
+            canMoveToKernel = state.canMoveToKernel,
             nowMillis = now,
             hasPendingSync = signals.hasPendingSync(conversation.id),
             here = signals.peerHere(conversation, currentUserId).toAvatarHere(),

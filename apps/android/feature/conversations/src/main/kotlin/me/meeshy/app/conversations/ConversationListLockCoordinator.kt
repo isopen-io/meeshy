@@ -23,6 +23,8 @@ internal class ConversationListLockCoordinator(
     private val unlockSession: ConversationUnlockSessionStore = ConversationUnlockSessionStore(),
     /** Les détails d'une conversation, ouverts par le toucher de son avatar (#15989). */
     private val openInfo: (String) -> Unit = {},
+    /** Le chat vient d'être verrouillé : il quitte la liste (#26785). */
+    private val onLocked: (String) -> Unit = {},
     private val openConversation: (String) -> Unit,
 ) {
 
@@ -138,10 +140,11 @@ internal class ConversationListLockCoordinator(
                 is LockPinEffect.CommitLock -> {
                     lockStore.setLock(effect.conversationId, effect.pin)
                     unlockSession.revoke(effect.conversationId)
+                    if (lockStore.isLocked(effect.conversationId)) onLocked(effect.conversationId)
                 }
                 is LockPinEffect.RemoveLock -> lockStore.removeLock(effect.conversationId)
                 LockPinEffect.RemoveMasterPin -> lockStore.removeMasterPin()
-                LockPinEffect.RemoveAllLocks -> lockStore.removeAllLocks()
+                LockPinEffect.RemoveAllLocks -> lockStore.removeLocksOutsideKernel()
                 is LockPinEffect.OpenConversation -> {
                     unlockSession.unlock(effect.conversationId)
                     val wantsInfo = pendingInfoAfterUnlock == effect.conversationId

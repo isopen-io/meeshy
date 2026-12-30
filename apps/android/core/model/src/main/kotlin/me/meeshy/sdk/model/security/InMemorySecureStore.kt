@@ -5,6 +5,8 @@ class InMemorySecureStore(
     private val failWrites: Boolean = false,
     private val unreadableKeys: Set<String> = emptySet(),
     allUnreadable: Boolean = false,
+    /** Une entrée abîmée suffit : le coffre se lit clé par clé, mais ne s'énumère plus. */
+    private val unlistable: Boolean = false,
 ) : SecureStore {
 
     private val unreadableAccounts = if (allUnreadable) mutableSetOf<String?>(ALL) else mutableSetOf()
@@ -39,7 +41,12 @@ class InMemorySecureStore(
     }
 
     override fun keys(account: String?): Set<String> = synchronized(lock) {
-        raw.keys.mapNotNull { SecureKeyNamespace.bareKey(it, account) }.toSet()
+        if (unlistable) emptySet() else raw.keys.mapNotNull { SecureKeyNamespace.bareKey(it, account) }.toSet()
+    }
+
+    override fun readableKeys(account: String?): Set<String>? = synchronized(lock) {
+        val hidden = ALL in unreadableAccounts && account !in unreadableAccounts
+        if (unlistable || hidden) null else keys(account)
     }
 
     override fun clearAccount(account: String) {

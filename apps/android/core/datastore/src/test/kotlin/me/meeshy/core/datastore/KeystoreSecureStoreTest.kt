@@ -184,4 +184,28 @@ class KeystoreSecureStoreTest {
         }
         assertThat(KeystoreSecureStore(open = { throwing }).read("k", "A")).isEqualTo(SecureRead.Unreadable)
     }
+
+    @Test
+    fun `une entree abimee rend la liste inconnue, jamais vide`() {
+        val throwing = object : SharedPreferences by prefs("vault_unlistable") {
+            override fun getAll(): MutableMap<String, *> = throw SecurityException("tag")
+        }
+        val store = KeystoreSecureStore(open = { throwing })
+
+        assertThat(store.readableKeys()).isNull()
+        assertThat(store.keys()).isEmpty()
+    }
+
+    @Test
+    fun `une liste lisible se rend, et un coffre recree l'ignore jusqu'a la reconnaissance`() {
+        val store = store("vault_listed").apply { put("k", "v") }
+        assertThat(store.readableKeys()).containsExactly("k")
+
+        var calls = 0
+        val healthy = prefs("vault_relisted")
+        val recreated = KeystoreSecureStore(open = { if (calls++ == 0) throw GeneralSecurityException("bad tag") else healthy })
+        assertThat(recreated.readableKeys()).isNull()
+        recreated.acknowledgeRecovery(null)
+        assertThat(recreated.readableKeys()).isEmpty()
+    }
 }

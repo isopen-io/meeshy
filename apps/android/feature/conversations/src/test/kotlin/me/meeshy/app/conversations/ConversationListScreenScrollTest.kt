@@ -27,9 +27,11 @@ import io.mockk.mockk
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import me.meeshy.feature.conversations.R
+import me.meeshy.sdk.lock.InMemoryConversationLockStore
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.ApiConversationPreferences
 import me.meeshy.sdk.model.chrome.CollapsibleHeaderMetrics
+import me.meeshy.sdk.model.conversationlist.ConversationPullReveal
 import me.meeshy.sdk.model.search.ListMessageSearchState
 import me.meeshy.sdk.model.story.PinnedBandReveal
 import me.meeshy.ui.theme.MeeshyTheme
@@ -89,6 +91,11 @@ class ConversationListScreenScrollTest {
                 every { dialog } returns MutableStateFlow(null)
                 every { effects } returns emptyFlow()
             }
+            every { shelves } returns mockk<ConversationListShelves>(relaxed = true) {
+                every { reveal } returns MutableStateFlow(ConversationPullReveal())
+                every { notices } returns emptyFlow()
+            }
+            every { protectedSettings } returns ProtectedChatsSettings(InMemoryConversationLockStore())
         }
         compose.setContent {
             MeeshyTheme {

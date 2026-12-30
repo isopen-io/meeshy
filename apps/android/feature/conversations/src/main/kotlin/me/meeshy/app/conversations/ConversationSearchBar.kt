@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.GridView
@@ -47,6 +48,7 @@ import me.meeshy.sdk.model.conversationlist.ConversationSearchRestLaw
 import me.meeshy.ui.component.chrome.MeeshyGlassSurface
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
+import me.meeshy.ui.modifier.DiscreetKeyboard
 import me.meeshy.ui.motion.bounceOnFocus
 import me.meeshy.ui.motion.meeshyPopIn
 import me.meeshy.ui.motion.meeshyPopOut
@@ -156,31 +158,14 @@ internal fun ConversationSearchBar(
                                 .graphicsLayer { scaleX = iconScale; scaleY = iconScale },
                         )
                     }
-                    BasicTextField(
-                        value = query,
-                        onValueChange = onQueryChange,
-                        singleLine = true,
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = MeeshyTheme.tokens.textPrimary),
-                        cursorBrush = SolidColor(MeeshyPalette.Indigo500),
+                    SearchField(
+                        query = query,
+                        onQueryChange = onQueryChange,
                         modifier = Modifier
                             .weight(1f)
                             .padding(start = MeeshySpacing.sm)
                             .focusRequester(focusRequester)
                             .onFocusChanged { onFocusChanged(it.isFocused) },
-                        decorationBox = { inner ->
-                            Box(contentAlignment = Alignment.CenterStart) {
-                                if (query.isEmpty()) {
-                                    Text(
-                                        text = stringResource(R.string.conversations_search_hint),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MeeshyTheme.tokens.textMuted,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                inner()
-                            }
-                        },
                     )
                     AnimatedVisibility(
                         visible = query.isNotEmpty(),
@@ -229,5 +214,35 @@ internal fun ConversationSearchBar(
                 }
             }
         }
+    }
+}
+
+/** Un code peut se taper ici (#26785) : pour personne le clavier n'apprend ce qui s'y tape, sinon le réglage dirait qu'il existe. */
+@Composable
+private fun SearchField(query: String, onQueryChange: (String) -> Unit, modifier: Modifier = Modifier) {
+    DiscreetKeyboard {
+        BasicTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false),
+            textStyle = MaterialTheme.typography.bodyMedium.copy(color = MeeshyTheme.tokens.textPrimary),
+            cursorBrush = SolidColor(MeeshyPalette.Indigo500),
+            modifier = modifier,
+            decorationBox = { inner ->
+                Box(contentAlignment = Alignment.CenterStart) {
+                    if (query.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.conversations_search_hint),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MeeshyTheme.tokens.textMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    inner()
+                }
+            },
+        )
     }
 }

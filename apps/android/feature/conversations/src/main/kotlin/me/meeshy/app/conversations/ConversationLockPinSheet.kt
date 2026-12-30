@@ -26,6 +26,7 @@ internal fun LockPinCopy.titleRes(): Int = when (this) {
     LockPinCopy.NEW_MASTER_PIN -> R.string.conversations_lock_title_new_master
     LockPinCopy.CONFIRM_NEW_MASTER_PIN -> R.string.conversations_lock_title_confirm_new
     LockPinCopy.REMOVE_MASTER_PIN -> R.string.conversations_lock_title_remove_master
+    LockPinCopy.OPEN_PROTECTIONS -> R.string.conversations_lock_title_protections
 }
 
 /** Whether a [LockPinCopy]'s subtitle interpolates the conversation name. */
@@ -44,6 +45,7 @@ internal fun LockPinCopy.subtitleRes(): Int? = when (this) {
     LockPinCopy.OPEN -> R.string.conversations_lock_subtitle_open
     LockPinCopy.NEW_MASTER_PIN -> R.string.conversations_lock_subtitle_new_master
     LockPinCopy.UNLOCK_ALL -> R.string.conversations_lock_subtitle_unlock_all
+    LockPinCopy.OPEN_PROTECTIONS -> R.string.conversations_lock_subtitle_protections
     LockPinCopy.CONFIRM_MASTER_PIN, LockPinCopy.CONFIRM_NEW_MASTER_PIN, LockPinCopy.REMOVE_MASTER_PIN,
     LockPinCopy.VERIFY_MASTER_PIN, LockPinCopy.CHANGE_VERIFY_MASTER_PIN -> null
 }

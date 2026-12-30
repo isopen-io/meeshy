@@ -11,7 +11,7 @@ import me.meeshy.ui.theme.MeeshyPalette
 
 /**
  * Pose [content] dans le panneau d'actions révélées d'une rangée (iOS `ConversationSwipeActions`):
- * glisser vers le début de lecture révèle épingler, vers la fin archiver / lu-non lu
+ * glisser vers le début de lecture révèle épingler (et « Kernel » dans « Chats protégés »), vers la fin archiver / lu-non lu
  * (silence, verrou, suppression et « Rendre obsolète » vivent dans le menu d'appui long, #17244). Le panneau reste ouvert, une seule rangée l'est à la fois, chaque action est aussi une action
  * personnalisée TalkBack et le sens s'inverse en RTL — tout cela vit dans [SwipeableRow]; ici on ne
  * choisit que QUOI révéler et ce que chaque bouton déclenche.
@@ -29,6 +29,7 @@ internal fun ConversationSwipeActions(
         unarchive = stringResource(R.string.swipe_unarchive),
         markRead = stringResource(R.string.swipe_mark_read),
         markUnread = stringResource(R.string.swipe_mark_unread),
+        kernel = stringResource(R.string.conversations_kernel_action),
     )
     val revealed = remember(swipe, labels, actions) {
         swipe.leading.map { it.toAction(labels, actions) } to swipe.trailing.map { it.toAction(labels, actions) }
@@ -48,6 +49,7 @@ private data class SwipeLabels(
     val unarchive: String,
     val markRead: String,
     val markUnread: String,
+    val kernel: String,
 )
 
 private fun ConversationSwipeItem.toAction(labels: SwipeLabels, actions: ConversationRowActions): SwipeAction =
@@ -55,6 +57,9 @@ private fun ConversationSwipeItem.toAction(labels: SwipeLabels, actions: Convers
         SwipeKind.PIN -> SwipeAction(
             MeeshyIcons.PinFilled, if (active) labels.unpin else labels.pin,
             MeeshyPalette.PinnedBlue, actions.onTogglePin,
+        )
+        SwipeKind.KERNEL -> SwipeAction(
+            MeeshyIcons.ShieldFilled, labels.kernel, MeeshyPalette.Indigo600, actions.onMoveToKernel,
         )
         SwipeKind.ARCHIVE -> SwipeAction(
             if (active) MeeshyIcons.Unarchive else MeeshyIcons.Archive,

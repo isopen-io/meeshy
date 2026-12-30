@@ -35,4 +35,15 @@ class ServedKernelMemoryTest {
 
         assertThat(memory().isServed()).isFalse()
     }
+
+    @Test
+    fun `what the server says is followed live`() {
+        val memory = memory("https://live.meeshy.me")
+
+        memory.learn(served = true)
+        assertThat(memory.served.value).isTrue()
+
+        memory.learn(served = false)
+        assertThat(memory.served.value).isFalse()
+    }
 }
