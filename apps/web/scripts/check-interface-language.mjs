@@ -198,6 +198,8 @@ async function measure({ name, locale, stored, want }, viewport, scheme) {
     const family = document.querySelector('[data-kit-chip="share"]');
     return [document.querySelector('header h1'), family].map((el) => {
       if (!el) return { found: false };
+      /* « Mes liens » pose ses filtres sous le lien de profil : à 568 px de haut, on y arrive en défilant. */
+      el.scrollIntoView({ block: 'center' });
       const r = el.getBoundingClientRect();
       const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
       return {
