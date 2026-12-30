@@ -78,7 +78,7 @@ import {
   type ConversationMetadataBody,
 } from '../../services/conversations/conversation-metadata-update';
 import { withMutationVerdict } from '../../utils/withMutationLog';
-import { answered, mutationRefusal } from '../../utils/mutation-refusal';
+import { answered, mutationRefusal } from '../mutation-refusal';
 import { reopenDirect } from './reopen-direct';
 import { CREATE_CONVERSATION, CREATED_MEMBER_SELECT, conversationIdOfKey, createdConversationTitle, openedByAnEarlierTry, openingServedTo, replayedConversation, type OpenedConversation } from './creation-replay';
 import { withRetry } from '../../utils/write-conflict-retry';

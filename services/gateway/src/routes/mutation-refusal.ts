@@ -1,8 +1,8 @@
 import type { FastifyReply } from 'fastify';
 
 import { MutationInFlight } from '../services/MutationLogService';
-import { sendConflict, sendGone } from './response';
-import { MutationIdReusedError, MutationResultGone } from './withMutationLog';
+import { sendConflict, sendGone } from '../utils/response';
+import { MutationIdReusedError, MutationResultGone } from '../utils/withMutationLog';
 
 /** Levée par {@link answered} : l'op s'arrête, la réponse est déjà partie. */
 export class AnsweredByRefusal extends Error {
