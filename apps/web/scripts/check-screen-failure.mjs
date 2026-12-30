@@ -4,7 +4,7 @@
  *
  * Preact 11 abandonne toute sa file de rendu quand une erreur n'a pas de frontière : l'application se figeait. Le
  * témoin coupe le réseau sans service worker, ouvre par un lien un écran jamais chargé, lit l'état d'erreur, revient
- * en arrière, rouvre, puis rend le réseau : « Réessayer » ouvre l'écran.
+ * en arrière, rouvre, puis rend le réseau : l'écran s'ouvre seul, comme son texte l'annonce.
  */
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -47,10 +47,9 @@ try {
     check(await awaitFact(list, { state: 'visible' }), `${label} : le reste de l'application se repeint, le Flux revient`);
 
     await link.click();
-    await awaitFact(failure, { state: 'visible' });
+    check(await awaitFact(failure.getByRole('button', { name: 'Réessayer' }), { state: 'visible' }), `${label} : l'état offre « Réessayer »`);
     await context.setOffline(false);
-    await failure.getByRole('button', { name: 'Réessayer' }).click();
-    check((await awaitFact(failure, { state: 'detached' })) && (await awaitFact(page.locator('header h1'), { state: 'visible' })), `${label} : le réseau revenu, « Réessayer » ouvre l'écran`);
+    check((await awaitFact(failure, { state: 'detached' })) && (await awaitFact(page.locator('header h1'), { state: 'visible' })), `${label} : le réseau revenu, l'écran s'ouvre sans un geste`);
     await context.close();
   }
 } finally {

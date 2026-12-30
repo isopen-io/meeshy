@@ -19,10 +19,13 @@ type Failed = ReactNode | ((failure: { readonly error: unknown; readonly retry: 
 
 type BoundaryProps = { readonly children: ReactNode; readonly failed: Failed };
 
+/** Les reprises qui suivent un retour du réseau : le navigateur peut rendre une fois encore l'échec d'avant la coupure, puis la connexion mettre un instant à servir. */
+export const COMEBACK_DELAYS_MS: readonly number[] = [0, 1_500];
+
 /**
  * LA FRONTIÈRE D'UN CHUNK, celle du chrome optionnel comme celle d'un écran (`lib/router.tsx`). L'échec d'un
  * `retryableChunk` s'oublie une fois affiché : le retour du réseau, un « Réessayer » ou la prochaine montée le
- * rechargent (#12914). Une panne du composant lui-même n'est pas relancée par le réseau, qui n'y peut rien.
+ * rechargent (#12914) ; le retour du réseau insiste, un nombre borné de fois (`COMEBACK_DELAYS_MS`). Une panne du composant lui-même n'est pas relancée par le réseau, qui n'y peut rien.
  */
 export class ChunkFailureBoundary extends Component<BoundaryProps, State> {
   override state: State = { error: null };
@@ -31,19 +34,35 @@ export class ChunkFailureBoundary extends Component<BoundaryProps, State> {
     return { error: error ?? new Error('unknown') };
   }
 
+  private comeback: readonly number[] = [];
+  private pending: ReturnType<typeof setTimeout> | undefined;
+
   override componentDidCatch(error: unknown, info: ErrorInfo): void {
     console.error('[optional-chunk]', error, info.componentStack ?? '');
     if (!(error instanceof ChunkLoadError)) return;
     error.forget();
-    window.addEventListener('online', this.retry);
+    window.addEventListener('online', this.onOnline);
+    const [delay, ...later] = this.comeback;
+    this.comeback = later;
+    if (delay !== undefined) this.pending = setTimeout(this.retry, delay);
   }
 
   override componentWillUnmount(): void {
-    window.removeEventListener('online', this.retry);
+    this.disarm();
   }
 
+  private disarm(): void {
+    window.removeEventListener('online', this.onOnline);
+    clearTimeout(this.pending);
+  }
+
+  private readonly onOnline = (): void => {
+    this.comeback = COMEBACK_DELAYS_MS;
+    this.retry();
+  };
+
   readonly retry = (): void => {
-    window.removeEventListener('online', this.retry);
+    this.disarm();
     this.setState({ error: null });
   };
 
