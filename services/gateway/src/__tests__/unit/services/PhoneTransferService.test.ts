@@ -24,6 +24,7 @@ jest.mock('../../../utils/logger-enhanced', () => ({
 }));
 
 import { PhoneTransferService } from '../../../services/PhoneTransferService';
+import { PhoneNumberLockUnavailable } from '../../../services/auth/phone-number-lock';
 
 // ─── Factories ────────────────────────────────────────────────────────────────
 
@@ -65,19 +66,24 @@ function makePrisma(overrides: {
 
 function makeCache(initialData: Record<string, string | null> = {}) {
   const store: Record<string, string | null> = { ...initialData };
+  const read = async (key: string) => store[key] ?? null;
+  const claim = async (key: string, value: string) => {
+    if (store[key]) return false;
+    store[key] = value;
+    return true;
+  };
   return {
-    get: jest.fn<any>().mockImplementation(async (key: string) => store[key] ?? null),
+    get: jest.fn<any>().mockImplementation(read),
+    getStrict: jest.fn<any>().mockImplementation(read),
     set: jest.fn<any>().mockImplementation(async (key: string, value: string) => {
       store[key] = value;
     }),
     del: jest.fn<any>().mockImplementation(async (key: string) => {
       delete store[key];
     }),
-    setnx: jest.fn<any>().mockImplementation(async (key: string, value: string) => {
-      if (store[key]) return false;
-      store[key] = value;
-      return true;
-    }),
+    setnx: jest.fn<any>().mockImplementation(claim),
+    setnxStrict: jest.fn<any>().mockImplementation(claim),
+    delIfStrict: jest.fn<any>().mockImplementation(async (key: string, value: string) => store[key] === value && delete store[key]),
     _store: store,
   };
 }
@@ -578,6 +584,29 @@ describe('claimRegistrationProof', () => {
 
     await sut.releaseRegistrationProof(taken[0]!);
     expect(await sut.claimRegistrationProof('once', '+33612345678')).not.toBeNull();
+  });
+
+  it('a store that does not answer is not an unknown token: the same proof is presented again', async () => {
+    const { sut, cache } = makeSut({ cacheData: verifiedTransfer('silent', 'xfer-silent') });
+    cache.getStrict.mockRejectedValueOnce(new Error('store down'));
+
+    await expect(sut.claimRegistrationProof('silent', '+33612345678')).rejects.toBeInstanceOf(PhoneNumberLockUnavailable);
+    expect(await sut.claimRegistrationProof('silent', '+33612345678')).not.toBeNull();
+  });
+
+  it('a proof taken by a claim whose answer never came back is given back, never one taken by another', async () => {
+    const { sut, cache } = makeSut({ cacheData: verifiedTransfer('late', 'xfer-late') });
+    cache.setnxStrict.mockImplementationOnce(async (key: string, value: string) => {
+      cache._store[key] = value;
+      throw new Error('answer lost');
+    });
+
+    await expect(sut.claimRegistrationProof('late', '+33612345678')).rejects.toBeInstanceOf(PhoneNumberLockUnavailable);
+    expect(await sut.claimRegistrationProof('late', '+33612345678')).not.toBeNull();
+
+    cache.setnxStrict.mockRejectedValueOnce(new Error('store down'));
+    await expect(sut.claimRegistrationProof('late', '+33612345678')).rejects.toBeInstanceOf(PhoneNumberLockUnavailable);
+    expect(await sut.claimRegistrationProof('late', '+33612345678')).toBeNull();
   });
 });
 

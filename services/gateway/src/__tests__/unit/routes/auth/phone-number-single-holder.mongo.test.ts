@@ -269,6 +269,26 @@ describeWithMongod('un numéro vérifié n’a qu’un titulaire, sur un MongoDB
     expect(without.json().data.token).toEqual(expect.any(String));
   });
 
+  it.each([
+    ['la lecture de la preuve', '1', 'getStrict'],
+    ['la prise de la preuve', '2', 'setnxStrict'],
+  ] as const)('une inscription avec preuve dont %s ne répond pas se rejoue telle quelle', async (_etape, rank, method) => {
+    const phoneNumber = `+3361100993${rank}`;
+    await world.account(`preuve-muette-${rank}`, phoneNumber);
+    const proof = await world.prove(phoneNumber);
+    const attempt = () => world.register(`preuve-reprise-${rank}`, { phoneNumber, phoneTransferToken: proof.token });
+    const silent = jest.spyOn(getCacheStore(), method).mockRejectedValue(new Error('magasin muet'));
+
+    const postponed = await attempt();
+    silent.mockRestore();
+    const retried = await attempt();
+
+    expect(postponed.statusCode).toBe(503);
+    expect(postponed.json()).toMatchObject({ success: false, code: 'PHONE_CHECK_UNAVAILABLE' });
+    expect(retried.statusCode).toBe(200);
+    expect(await world.holders(phoneNumber)).toEqual([`preuve-reprise-${rank}`]);
+  });
+
   it('quand un autre compte tient le numéro trop longtemps, l’inscription dit aussi de réessayer', async () => {
     jest.spyOn(getCacheStore(), 'setnxStrict').mockResolvedValue(false);
 
