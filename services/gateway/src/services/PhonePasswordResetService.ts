@@ -25,6 +25,7 @@ import { GeoIPService } from './GeoIPService';
 import { normalizePhoneWithCountry } from '../utils/normalize';
 import { enhancedLogger } from '../utils/logger-enhanced';
 import { unsetOrNull } from '../utils/prisma-unset';
+import { isContactRecoveryHeld } from './auth/contact-replacement';
 
 // Logger dédié pour PhonePasswordResetService
 const logger = enhancedLogger.child({ module: 'PhonePasswordResetService' });
@@ -229,6 +230,11 @@ export class PhonePasswordResetService {
         return { success: false, error: 'phone_not_verified' };
       }
 
+      // 4 bis. Un numéro remplacé sans mot de passe attend 48 h (#26844)
+      if (await this.phoneHeld(user.id)) {
+        return { success: false, error: 'user_not_found' };
+      }
+
       // 5. Get geo location
       const geoData = await this.geoIPService.lookup(ipAddress);
 
@@ -311,6 +317,10 @@ export class PhonePasswordResetService {
 
       if (token.verificationStep !== 'IDENTITY_PENDING') {
         return { success: false, error: 'invalid_step' };
+      }
+
+      if (await this.phoneHeld(token.userId)) {
+        return { success: false, error: 'token_expired' };
       }
 
       // 3. Consume an identity attempt atomically (conditional cap guard — no check-then-act).
@@ -543,6 +553,10 @@ export class PhonePasswordResetService {
         return { success: false, error: 'invalid_step' };
       }
 
+      if (await this.phoneHeld(token.userId)) {
+        return { success: false, error: 'invalid_token' };
+      }
+
       // Rate limit resend (1 per 60 seconds)
       const resendKey = `ratelimit:phone-reset:resend:${tokenId}`;
       if (!(await this.cache.setnx(resendKey, '1', 60))) return { success: false, error: 'rate_limited' };
@@ -591,6 +605,11 @@ export class PhonePasswordResetService {
   // ============================================================================
   // Helper Methods
   // ============================================================================
+
+  /** Relu à chaque envoi : le numéro peut changer entre la recherche et le SMS (#26844). */
+  private phoneHeld(userId: string): Promise<boolean> {
+    return isContactRecoveryHeld(this.prisma, { userId, channel: 'phone' });
+  }
 
   private generateCode(): string {
     // Cryptographically secure 6-digit code (CWE-338) — single source of truth.

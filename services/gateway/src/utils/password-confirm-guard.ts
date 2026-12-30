@@ -1,3 +1,4 @@
+import type { FastifyReply, FastifyRequest } from 'fastify';
 import type { Redis } from 'ioredis';
 import { RateLimiter } from './rate-limiter';
 
@@ -22,3 +23,12 @@ export const passwordConfirmGuard = (redis?: Redis) =>
     },
     redis,
   ).middleware();
+
+/** Le même seau, sur une route où le mot de passe est FACULTATIF : seul un essai de mot de passe y compte. */
+export const optionalPasswordConfirmGuard = (redis?: Redis) => {
+  const guard = passwordConfirmGuard(redis);
+  return async (request: FastifyRequest, reply: FastifyReply) => {
+    const { currentPassword } = (request.body ?? {}) as { readonly currentPassword?: unknown };
+    if (currentPassword !== undefined) await guard(request, reply);
+  };
+};

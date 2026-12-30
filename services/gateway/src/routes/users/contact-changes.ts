@@ -1,7 +1,5 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
-import { scheduleContactJoinedAnnouncement } from '../../services/notifications/contact-joined';
 import { z } from 'zod';
-import { verifyPassword } from '../../utils/password-hash';
 import { passwordConfirmGuard } from '../../utils/password-confirm-guard';
 import { logError } from '../../utils/logger';
 import { enhancedLogger } from '../../utils/logger-enhanced';
@@ -25,8 +23,17 @@ import {
   oublierEssais,
   verifierPlafondValeurCible,
 } from './contact-change';
-import { revokePasswordResetTokensForEmailChange } from '../../utils/password-reset-revocation';
-import { creditContactProof } from '../../services/auth/contact-proof-engagement';
+import { currentSessionOf } from '../../services/auth/current-session';
+import { activateContactChange } from '../../services/auth/contact-change-activation';
+import {
+  CONTACT_HOLDER_SELECT,
+  admitContactReplacement,
+  contactReplacementRefusedSchema,
+  markPendingSecret,
+  readPendingSecret,
+  sendContactReplacementRefusal,
+  type ContactChannel,
+} from '../../services/auth/contact-replacement';
 import { isEmailDomainRefused, sendEmailDomainNotAllowed } from '../../services/auth/email-domain-guard';
 import { emailSecretLink } from '../../utils/email-secret-link';
 
@@ -50,16 +57,14 @@ import { emailSecretLink } from '../../utils/email-secret-link';
 
 const logger = enhancedLogger.child({ module: 'contact-changes' });
 
-type ContactChannel = 'email' | 'phone';
-
 /**
  * `POST /me/contact-changes` — schéma d'entrée (#4341, point 1).
  *
  * `currentPassword` est REQUIS : c'est la dernière asymétrie de la famille —
  * `PATCH /users/me/username` et `/password` (`profile.ts`) l'exigent déjà,
- * `change-email`/`change-phone` (l'ancienne surface) ne le font pas. La
- * comparaison passe par `verifyPassword` (`utils/password-hash`) — SITE UNIQUE
- * du hachage de mot de passe (#5216) —, jamais un `bcrypt.compare` direct.
+ * `change-email`/`change-phone` (l'ancienne surface) l'acceptent sans
+ * l'exiger. La loi commune aux deux est `services/auth/contact-replacement`
+ * (#26844), qui le compare par `verifyPassword` (#5216).
  */
 const contactChangeInitiateSchema = z.object({
   channel: z.enum(['email', 'phone']),
@@ -140,19 +145,17 @@ export async function initiateContactChange(fastify: FastifyInstance) {
 
       const user = await fastify.prisma.user.findUnique({
         where: { id: userId },
-        select: {
-          id: true, email: true, phoneNumber: true, password: true,
-          firstName: true, lastName: true, displayName: true,
-          ...RECIPIENT_LANG_SELECT,
-        }
+        select: CONTACT_HOLDER_SELECT
       });
       if (!user) {
         return sendNotFound(reply, 'User not found');
       }
 
-      const isPasswordValid = await verifyPassword(body.currentPassword, user.password);
-      if (!isPasswordValid) {
-        return sendBadRequest(reply, 'Current password is incorrect');
+      const verdict = await admitContactReplacement(fastify.prisma, {
+        channel: body.channel, holder: user, sessionId: currentSessionOf(request).sessionId, currentPassword: body.currentPassword,
+      });
+      if (verdict.kind !== 'admitted') {
+        return sendContactReplacementRefusal(reply, verdict, { channel: body.channel, language: recipientLanguage(user, 'fr') });
       }
 
       if (body.channel === 'email') {
@@ -185,7 +188,7 @@ export async function initiateContactChange(fastify: FastifyInstance) {
           where: { id: userId },
           data: {
             pendingEmail: newEmail,
-            pendingEmailVerificationToken: verificationTokenHash,
+            pendingEmailVerificationToken: markPendingSecret(verdict.proof, verificationTokenHash),
             pendingEmailVerificationExpiry: verificationExpiry,
           }
         });
@@ -230,7 +233,7 @@ export async function initiateContactChange(fastify: FastifyInstance) {
         where: { id: userId },
         data: {
           pendingPhoneNumber: newPhoneNumber,
-          pendingPhoneVerificationCode: hashedCode,
+          pendingPhoneVerificationCode: markPendingSecret(verdict.proof, hashedCode),
           pendingPhoneVerificationExpiry: codeExpiry,
         }
       });
@@ -298,6 +301,7 @@ export async function verifyContactChange(fastify: FastifyInstance) {
           }
         },
         401: errorResponseSchema,
+        403: contactReplacementRefusedSchema,
         429: {
           ...errorResponseSchema,
           properties: {
@@ -323,7 +327,7 @@ export async function verifyContactChange(fastify: FastifyInstance) {
       const user = await fastify.prisma.user.findUnique({
         where: { id: userId },
         select: {
-          id: true, email: true, phoneNumber: true,
+          ...CONTACT_HOLDER_SELECT,
           pendingEmail: true, pendingEmailVerificationToken: true, pendingEmailVerificationExpiry: true,
           pendingPhoneNumber: true, pendingPhoneVerificationCode: true, pendingPhoneVerificationExpiry: true,
         }
@@ -332,8 +336,13 @@ export async function verifyContactChange(fastify: FastifyInstance) {
         return sendNotFound(reply, 'User not found');
       }
 
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      let updatedUser: any;
+      const pending = readPendingSecret(channel === 'email' ? user.pendingEmailVerificationToken : user.pendingPhoneVerificationCode);
+      const admit = () => admitContactReplacement(fastify.prisma, {
+        channel, holder: user, sessionId: currentSessionOf(request).sessionId, pendingProof: pending.proof,
+      });
+      const language = recipientLanguage(user, 'fr');
+      const deps = { prisma: fastify.prisma, notifications: fastify.notificationService };
+      let updatedUser: Awaited<ReturnType<typeof activateContactChange>>;
 
       if (channel === 'email') {
         if (!user.pendingEmail || !user.pendingEmailVerificationToken) {
@@ -342,7 +351,7 @@ export async function verifyContactChange(fastify: FastifyInstance) {
         // Comparaison à TEMPS CONSTANT (#4184 c.4) — la vérification unifiée
         // l'applique aux DEUX canaux ; l'ancienne route e-mail comparait en
         // clair (`!==`), l'ancienne route téléphone déjà en temps constant.
-        if (!comparerEnTempsConstant(user.pendingEmailVerificationToken, hashedCode)) {
+        if (!comparerEnTempsConstant(pending.hash, hashedCode)) {
           return sendBadRequest(reply, 'Invalid verification token');
         }
         if (user.pendingEmailVerificationExpiry && user.pendingEmailVerificationExpiry < new Date()) {
@@ -357,31 +366,17 @@ export async function verifyContactChange(fastify: FastifyInstance) {
         if (existing) {
           return sendBadRequest(reply, 'This email address is no longer available');
         }
-        // Dans la MÊME écriture, révoquer les liens de réinitialisation encore
-        // valides de l'ancienne adresse (#6661).
-        updatedUser = await fastify.prisma.$transaction(async (tx) => {
-          const u = await tx.user.update({
-            where: { id: userId },
-            data: {
-              email: user.pendingEmail,
-              emailVerifiedAt: new Date(),
-              pendingEmail: null,
-              pendingEmailVerificationToken: null,
-              pendingEmailVerificationExpiry: null,
-            }
-          });
-          await revokePasswordResetTokensForEmailChange(tx, userId);
-          return u;
-        });
+        const verdict = await admit();
+        if (verdict.kind !== 'admitted') {
+          return sendContactReplacementRefusal(reply, verdict, { channel, language });
+        }
+        updatedUser = await activateContactChange(deps, { channel, holder: user, value: user.pendingEmail, proof: verdict.proof, language });
         logger.info(`[CONTACT_CHANGE] Email changed successfully for user ${userId}`);
-        // « X a rejoint Meeshy » (#8105) : un identifiant NEUVEMENT vérifié.
-        scheduleContactJoinedAnnouncement(fastify.prisma, userId);
-        creditContactProof({ prisma: fastify.prisma }, userId, 'profile.email_verified');
       } else {
         if (!user.pendingPhoneNumber || !user.pendingPhoneVerificationCode) {
           return sendBadRequest(reply, 'No pending phone change');
         }
-        if (!comparerEnTempsConstant(user.pendingPhoneVerificationCode, hashedCode)) {
+        if (!comparerEnTempsConstant(pending.hash, hashedCode)) {
           const { plafondAtteint } = await compterEssaiRate(userId);
           if (plafondAtteint) {
             await fastify.prisma.user.update({
@@ -403,21 +398,13 @@ export async function verifyContactChange(fastify: FastifyInstance) {
         if (existingPhone) {
           return sendBadRequest(reply, 'This phone number is no longer available');
         }
-        updatedUser = await fastify.prisma.user.update({
-          where: { id: userId },
-          data: {
-            phoneNumber: user.pendingPhoneNumber,
-            phoneVerifiedAt: new Date(),
-            pendingPhoneNumber: null,
-            pendingPhoneVerificationCode: null,
-            pendingPhoneVerificationExpiry: null,
-          }
-        });
+        const verdict = await admit();
+        if (verdict.kind !== 'admitted') {
+          return sendContactReplacementRefusal(reply, verdict, { channel, language });
+        }
+        updatedUser = await activateContactChange(deps, { channel, holder: user, value: user.pendingPhoneNumber, proof: verdict.proof, language });
         await oublierEssais(userId);
         logger.info(`[CONTACT_CHANGE] Phone changed successfully for user ${userId}`);
-        // « X a rejoint Meeshy » (#8105) : un identifiant NEUVEMENT vérifié.
-        scheduleContactJoinedAnnouncement(fastify.prisma, userId);
-        creditContactProof({ prisma: fastify.prisma }, userId, 'profile.phone_verified');
       }
 
       // La MATRICE, jamais une copie (#4152) — même garde que `profile.ts`.
@@ -509,7 +496,7 @@ export async function resendContactChangeVerification(fastify: FastifyInstance) 
       if (channel === 'email') {
         const user = await fastify.prisma.user.findUnique({
           where: { id: userId },
-          select: { id: true, firstName: true, lastName: true, displayName: true, ...RECIPIENT_LANG_SELECT, pendingEmail: true }
+          select: { id: true, firstName: true, lastName: true, displayName: true, ...RECIPIENT_LANG_SELECT, pendingEmail: true, pendingEmailVerificationToken: true }
         });
         if (!user) return sendNotFound(reply, 'User not found');
         if (!user.pendingEmail) return sendBadRequest(reply, 'No pending email change');
@@ -519,7 +506,10 @@ export async function resendContactChangeVerification(fastify: FastifyInstance) 
         const verificationExpiry = new Date(Date.now() + tokenExpiryHours * 60 * 60 * 1000);
         await fastify.prisma.user.update({
           where: { id: userId },
-          data: { pendingEmailVerificationToken: verificationTokenHash, pendingEmailVerificationExpiry: verificationExpiry }
+          data: {
+            pendingEmailVerificationToken: markPendingSecret(readPendingSecret(user.pendingEmailVerificationToken).proof, verificationTokenHash),
+            pendingEmailVerificationExpiry: verificationExpiry,
+          }
         });
         await cacheStore.set(rateLimitKey, Date.now().toString(), 60);
 
@@ -545,7 +535,7 @@ export async function resendContactChangeVerification(fastify: FastifyInstance) 
       // le plafond de 5 essais (#4184, c.4) se contournerait en renvoyant.
       const user = await fastify.prisma.user.findUnique({
         where: { id: userId },
-        select: { id: true, pendingPhoneNumber: true }
+        select: { id: true, pendingPhoneNumber: true, pendingPhoneVerificationCode: true }
       });
       if (!user) return sendNotFound(reply, 'User not found');
       if (!user.pendingPhoneNumber) return sendBadRequest(reply, 'No pending phone change');
@@ -555,7 +545,10 @@ export async function resendContactChangeVerification(fastify: FastifyInstance) 
       const codeExpiry = new Date(Date.now() + 10 * 60 * 1000);
       await fastify.prisma.user.update({
         where: { id: userId },
-        data: { pendingPhoneVerificationCode: hashedCode, pendingPhoneVerificationExpiry: codeExpiry }
+        data: {
+          pendingPhoneVerificationCode: markPendingSecret(readPendingSecret(user.pendingPhoneVerificationCode).proof, hashedCode),
+          pendingPhoneVerificationExpiry: codeExpiry,
+        }
       });
       await cacheStore.set(rateLimitKey, Date.now().toString(), 60);
 

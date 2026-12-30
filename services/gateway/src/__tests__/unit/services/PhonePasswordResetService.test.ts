@@ -176,6 +176,7 @@ function makePrisma(overrides: Record<string, any> = {}) {
     },
     securityEvent: {
       create: jest.fn<any>().mockResolvedValue({}),
+      findFirst: jest.fn<any>().mockResolvedValue(null),
     },
     ...overrides,
   } as unknown as PrismaClient;
