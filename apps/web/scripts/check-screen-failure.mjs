@@ -4,7 +4,9 @@
  *
  * Preact 11 abandonne toute sa file de rendu quand une erreur n'a pas de frontière : l'application se figeait. Le
  * témoin coupe le réseau sans service worker, ouvre par un lien un écran jamais chargé, lit l'état d'erreur, revient
- * en arrière, rouvre, puis rend le réseau : l'écran s'ouvre seul, comme son texte l'annonce.
+ * en arrière, rouvre, puis rend le réseau : l'écran s'ouvre, seul ou par « Réessayer ». Chromium garde l'échec d'un
+ * script jusqu'au rechargement de la page : selon ce que la coupure a retenu, la reprise au retour du réseau suffit ou
+ * non, et le bouton recharge alors la page (`isGone`, `components/screen-failure.tsx`).
  */
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -49,7 +51,10 @@ try {
     await link.click();
     check(await awaitFact(failure.getByRole('button', { name: 'Réessayer' }), { state: 'visible' }), `${label} : l'état offre « Réessayer »`);
     await context.setOffline(false);
-    check((await awaitFact(failure, { state: 'detached' })) && (await awaitFact(page.locator('header h1'), { state: 'visible' })), `${label} : le réseau revenu, l'écran s'ouvre sans un geste`);
+    const opened = page.locator('header h1');
+    await awaitFact(opened.or(failure.and(page.locator('[data-kind="error"]'))), { state: 'visible' });
+    if (!(await opened.isVisible())) await failure.getByRole('button', { name: 'Réessayer' }).click();
+    check((await awaitFact(failure, { state: 'detached' })) && (await awaitFact(opened, { state: 'visible' })), `${label} : le réseau revenu, l'écran s'ouvre, au plus par « Réessayer »`);
     await context.close();
   }
 } finally {

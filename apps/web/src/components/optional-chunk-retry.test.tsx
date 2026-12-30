@@ -5,7 +5,7 @@ import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { retryableChunk } from '@/lib/view/retryable-chunk';
 
-import { COMEBACK_DELAYS_MS, OptionalChunk } from './optional-chunk';
+import { OptionalChunk } from './optional-chunk';
 
 /**
  * UN CHROME OPTIONNEL DONT LE CHUNK A ÉCHOUÉ HORS LIGNE REVIENT AU RETOUR DU RÉSEAU (#12914) — `lazy()` garde le
@@ -140,7 +140,7 @@ describe('un chunk optionnel retenté au retour du réseau (#12914)', () => {
     expect(root.querySelector('[data-host]')).toBe(first);
   });
 
-  test('le réseau à peine revenu refuse encore le fichier : la reprise se retente sans second événement', () =>
+  test('un second échec reste silencieux, puis l’online suivant retente', () =>
     sansBruit(async () => {
       let calls = 0;
       const chunk = retryableChunk<{ readonly label: string }>(() => {
@@ -150,71 +150,24 @@ describe('un chunk optionnel retenté au retour du réseau (#12914)', () => {
           : Promise.resolve({ default: PresentHost });
       });
       const root = await mount(
-        <OptionalChunk failed={<span data-failed="">absent</span>}>
+        <OptionalChunk>
           <chunk.View label="présent" />
         </OptionalChunk>,
       );
       await settle();
 
       expect(calls).toBe(1);
+      expect(root.querySelector('[data-host]')).toBeNull();
 
       await goOnline();
-      await settle();
+
+      expect(calls).toBe(2);
+      expect(root.querySelector('[data-host]')).toBeNull();
+
+      await goOnline();
 
       expect(calls).toBe(3);
       expect(root.querySelector('[data-host]')?.textContent).toBe('présent');
-      expect(root.querySelector('[data-failed]')).toBeNull();
-    }));
-
-  test('un fichier qui ne vient toujours pas : les reprises s’arrêtent, puis l’online suivant recommence', () =>
-    sansBruit(async () => {
-      let calls = 0;
-      let served = false;
-      const chunk = retryableChunk<{ readonly label: string }>(() => {
-        calls += 1;
-        return served ? Promise.resolve({ default: PresentHost }) : Promise.reject(new TypeError('Failed to fetch dynamically imported module: /assets/host.js'));
-      });
-      const root = await mount(
-        <OptionalChunk>
-          <chunk.View label="présent" />
-        </OptionalChunk>,
-      );
-      await settle();
-      await goOnline();
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, COMEBACK_DELAYS_MS.reduce((sum, delay) => sum + delay, 100)));
-      });
-
-      expect(calls).toBe(2 + COMEBACK_DELAYS_MS.length);
-      await settle();
-      expect(calls).toBe(2 + COMEBACK_DELAYS_MS.length);
-      expect(root.querySelector('[data-host]')).toBeNull();
-
-      served = true;
-      await goOnline();
-
-      expect(root.querySelector('[data-host]')?.textContent).toBe('présent');
-    }));
-
-  test('démonté pendant une reprise en attente, plus rien ne se charge', () =>
-    sansBruit(async () => {
-      let calls = 0;
-      const chunk = retryableChunk<{ readonly label: string }>(() => {
-        calls += 1;
-        return Promise.reject(new TypeError('Failed to fetch dynamically imported module: /assets/host.js'));
-      });
-      await mount(
-        <OptionalChunk>
-          <chunk.View label="présent" />
-        </OptionalChunk>,
-      );
-      await settle();
-      await goOnline();
-      const before = calls;
-      unmountAll();
-      await new Promise((resolve) => setTimeout(resolve, COMEBACK_DELAYS_MS.reduce((sum, delay) => sum + delay, 100)));
-
-      expect(calls).toBe(before);
     }));
 
   test('la prochaine montée retente sans événement online', () =>
