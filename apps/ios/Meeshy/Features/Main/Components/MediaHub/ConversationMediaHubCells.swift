@@ -12,7 +12,7 @@ import MeeshyUI
 
 /// La trame d'une grille de médias : trois colonnes, d'un bord à l'autre. Les médias d'une conversation et ceux du
 /// Kernel la partagent (#26894).
-nonisolated enum MediaGridLayout {
+nonisolated enum MediaHubGridLayout {
     static let spacing: CGFloat = MeeshySpacing.xxs
     static let margin: CGFloat = MeeshySpacing.xxs
     static let columns = Array(repeating: GridItem(.flexible(), spacing: spacing), count: 3)
@@ -171,7 +171,7 @@ struct MediaHubSkeleton: View {
     var body: some View {
         Group {
             if kind == .visual {
-                LazyVGrid(columns: MediaGridLayout.columns, spacing: MediaGridLayout.spacing) {
+                LazyVGrid(columns: MediaHubGridLayout.columns, spacing: MediaHubGridLayout.spacing) {
                     ForEach(0..<9, id: \.self) { _ in
                         Color.clear
                             .aspectRatio(1, contentMode: .fit)

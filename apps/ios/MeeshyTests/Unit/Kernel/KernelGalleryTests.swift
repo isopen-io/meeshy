@@ -110,8 +110,8 @@ final class KernelGalleryTests: XCTestCase {
     }
 
     func test_kernelGrid_isTheMediaGridOfConversations() {
-        XCTAssertEqual(KernelTileGrid.columns.count, MediaGridLayout.columns.count)
-        XCTAssertEqual(KernelTileGrid.spacing, MediaGridLayout.spacing)
-        XCTAssertEqual(KernelTileGrid.margin, MediaGridLayout.margin)
+        XCTAssertEqual(KernelTileGrid.columns.count, MediaHubGridLayout.columns.count)
+        XCTAssertEqual(KernelTileGrid.spacing, MediaHubGridLayout.spacing)
+        XCTAssertEqual(KernelTileGrid.margin, MediaHubGridLayout.margin)
     }
 }

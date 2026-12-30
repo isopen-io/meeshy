@@ -4,9 +4,9 @@ import SwiftUI
 
 /// La trame des tuiles du Kernel, chargées ou en attente : celle de toutes les grilles de médias (#26894).
 enum KernelTileGrid {
-    static let spacing = MediaGridLayout.spacing
-    static let margin = MediaGridLayout.margin
-    static let columns = MediaGridLayout.columns
+    static let spacing = MediaHubGridLayout.spacing
+    static let margin = MediaHubGridLayout.margin
+    static let columns = MediaHubGridLayout.columns
 }
 
 /// Une grille de tuiles déchiffrées (#23820) : toucher ouvre ou coche, l'appui long ouvre le menu (#26895).
