@@ -397,6 +397,7 @@
     <string name="location_fullscreen_directions">المسار</string>
     <string name="location_fullscreen_mapStyle">نمط الخريطة</string>
     <string name="location_fullscreen_sharedPosition">موقع مشارَك</string>
+    <string name="lock_pin_kept_by_another_account">يحتفظ بها حساب آخر في Kernel الخاص به: يبقى رمزها.</string>
     <string name="lock_pin_wait">محاولات كثيرة جدًا. حاول مرة أخرى بعد %1$s</string>
     <string name="media_audio_open_fullscreen">فتح بملء الشاشة، التشغيل %1$d%%</string>
     <string name="media_audio_open_fullscreen_hint">يعرض واجهة ملء الشاشة مع خيارات الحفظ</string>

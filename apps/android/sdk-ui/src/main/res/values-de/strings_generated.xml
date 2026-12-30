@@ -377,6 +377,7 @@
     <string name="location_fullscreen_directions">Route</string>
     <string name="location_fullscreen_mapStyle">Kartenstil</string>
     <string name="location_fullscreen_sharedPosition">Geteilter Standort</string>
+    <string name="lock_pin_kept_by_another_account">Ein anderes Konto hat sie in seinem Kernel: Ihr Code bleibt.</string>
     <string name="lock_pin_wait">Zu viele Versuche. Versuchen Sie es in %1$s erneut</string>
     <string name="media_audio_open_fullscreen">Im Vollbild öffnen, Wiedergabe %1$d%%</string>
     <string name="media_audio_open_fullscreen_hint">Zeigt die Vollbildansicht mit den Speicheroptionen</string>

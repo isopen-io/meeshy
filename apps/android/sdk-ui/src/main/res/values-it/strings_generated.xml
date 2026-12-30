@@ -382,6 +382,7 @@
     <string name="location_fullscreen_directions">Itinerario</string>
     <string name="location_fullscreen_mapStyle">Stile mappa</string>
     <string name="location_fullscreen_sharedPosition">Posizione condivisa</string>
+    <string name="lock_pin_kept_by_another_account">Un altro account la tiene nel suo Kernel: il codice resta.</string>
     <string name="lock_pin_wait">Troppi tentativi. Riprova tra %1$s</string>
     <string name="media_audio_open_fullscreen">Apri a schermo intero, riproduzione %1$d%%</string>
     <string name="media_audio_open_fullscreen_hint">Mostra la vista a schermo intero con le opzioni di salvataggio</string>

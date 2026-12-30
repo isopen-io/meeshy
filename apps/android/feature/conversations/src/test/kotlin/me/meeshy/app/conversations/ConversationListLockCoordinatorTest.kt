@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Test
 import me.meeshy.sdk.lock.InMemoryConversationLockStore
+import me.meeshy.sdk.lock.InMemoryOpenAccount
 import me.meeshy.sdk.lock.EncryptedConversationLockStore
 import me.meeshy.sdk.lock.sealsContentOf
 import me.meeshy.sdk.model.security.InMemorySecureStore
@@ -206,6 +207,41 @@ class ConversationListLockCoordinatorTest {
         assertThat(h.prompt?.error).isEqualTo(LockPinError.CODE_NOT_SAVED)
         assertThat(h.prompt?.step).isEqualTo(1)
         assertThat(h.store.isLocked("c1")).isFalse()
+    }
+
+    /** Un groupe que deux comptes de l'appareil ont : l'un le range dans son Kernel, l'autre ne peut pas lever son code. */
+    private fun keptByAda(): InMemoryConversationLockStore {
+        val account = InMemoryOpenAccount("ada")
+        return InMemoryConversationLockStore(MutableStateFlow(true), account = account).apply {
+            setMasterPin("123456")
+            setLock("c1", "4321")
+            moveToKernel("c1")
+            account.id = "bob"
+        }
+    }
+
+    @Test
+    fun `le code d'un chat qu'un autre compte range reste, et la feuille le dit apres le bon code`() {
+        val h = harness(keptByAda())
+        h.coordinator.onLockToggle("c1")
+        h.enter("0000")
+        assertThat(h.prompt?.error).isEqualTo(LockPinError.CODE_INCORRECT)
+
+        h.enter("4321")
+
+        assertThat(h.prompt?.mode).isEqualTo(LockPinMode.UNLOCK_CONVERSATION)
+        assertThat(h.prompt?.error).isEqualTo(LockPinError.KEPT_BY_ANOTHER_ACCOUNT)
+        assertThat(h.prompt?.pin).isEmpty()
+        assertThat(h.store.verifyLock("c1", "4321")).isTrue()
+    }
+
+    @Test
+    fun `tout deverrouiller ne se propose pas quand il ne leverait rien`() {
+        val h = harness(keptByAda())
+
+        h.coordinator.onUnlockAll()
+
+        assertThat(h.prompt).isNull()
     }
 
     @Test

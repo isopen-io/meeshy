@@ -10,9 +10,11 @@
 | un autre compte | un simple chat protégé, derrière son propre code ; jamais derrière un Kernel qui ne l'ouvrirait pas |
 | personne | rangé, donc jamais nommé |
 
-- **Le propriétaire est la valeur de l'entrée** (`kernel_<id>` porte l'identifiant du compte). Une entrée écrite avant cette version (`1`), ou abîmée, n'est à personne : elle est à qui la lit. Un chat que deux comptes rangent porte les deux, et ne quitte que le Kernel de celui qui l'en sort.
-- **« Pas de Kernel » ou « Kernel effacé »** ne libère que les chats du compte ouvert, et ceux qui ne sont à personne.
-- **« Déverrouiller tout »** n'enlève le code d'aucun chat rangé, quel que soit le compte (`ConversationShelter.liftableIds`), et le compte affiché à côté ne les compte pas.
-- **Le compte ouvert est un flux** (`OpenAccount`) : tout écran qui suit `shelterFlow` se relit quand il change.
+- **Les propriétaires sont la valeur de l'entrée** (`kernel_<id>` porte les identifiants des comptes). Un chat de groupe que deux comptes rangent porte les deux : ranger ajoute le sien, sortir ne retire que le sien.
+- **Une entrée écrite avant cette version (`1`)** revient au premier compte ouvert qui la lit, et ne se partage pas. Une entrée abîmée ne se réécrit pas : elle nomme peut-être quelqu'un.
+- **« Pas de Kernel » ou « Kernel effacé »** ne libère que les rangements du compte ouvert. Un rangement qui ne se lit pas reste.
+- **Le code d'un chat qu'un autre compte range ne se retire pas** (`removeLock` rend `false`) : ce compte le retrouverait sans aucun code. La feuille le dit, une fois le bon code tapé.
+- **« Déverrouiller tout »** n'enlève le code d'aucun chat rangé (`ConversationShelter.liftableIds`), et le nombre affiché à côté ne compte que ce qu'il lève. C'est vrai aussi quand le serveur du compte ouvert ne connaît pas le Kernel, et pour un chat que les deux comptes rangent.
+- **Le compte ouvert est un flux** (`OpenAccount`) : tout écran qui suit `shelterFlow` se relit quand il change. Il se lit dans le profil, sinon avec les jetons : hors ligne, le profil peut manquer.
 
-**Preuve.** `ConversationShelterTest` (`:core:model`) ; `EncryptedConversationLockStoreTest`, `KernelConversationsTest`, `ConversationLockExitTest` (`:sdk-core`) ; `KernelChatShelfTest` (`:feature:kernel`) ; `ChatLockGateViewModelTest` (`:app`) ; `SecurityLockViewModelTest` (`:feature:settings`).
+**Preuve.** `ConversationShelterTest` (`:core:model`) ; `EncryptedConversationLockStoreTest`, `SessionOpenAccountTest`, `KernelConversationsTest`, `ConversationLockExitTest` (`:sdk-core`) ; `ConversationListLockCoordinatorTest`, `ConversationLockPinSheetTest` (`:feature:conversations`) ; `KernelChatShelfTest` (`:feature:kernel`) ; `ChatLockGateViewModelTest` (`:app`) ; `SecurityLockViewModelTest` (`:feature:settings`).

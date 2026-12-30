@@ -26,9 +26,9 @@ import kotlin.coroutines.EmptyCoroutineContext
  * that actually gate a conversation. Keys are the historical bare ones
  * (`master_pin`, `lock_<id>`), so an update keeps every PIN valid.
  *
- * Les chats rangés dans le Kernel suivent la même règle (`kernel_<id>`) : la clé dit le rangement, sa valeur quel compte
- * l'a fait. Une valeur sans compte (rangée avant que le compte ne se retienne, ou abîmée) est à qui la lit. Un coffre qui
- * cesse de s'énumérer garde la dernière liste connue au lieu de rendre tous les chats.
+ * Les chats rangés dans le Kernel suivent la même règle (`kernel_<id>`) : la clé dit le rangement, sa valeur les comptes
+ * qui l'ont fait. Rangé avant que le compte ne se retienne, un chat revient au premier compte ouvert qui le lit
+ * ([adopted]). Un coffre qui cesse de s'énumérer garde la dernière liste connue au lieu de rendre tous les chats.
  *
  * Les échecs d'un code se comptent à côté de lui (`attempts_<clé>`), hors des deux préfixes qui listent les chats.
  *
@@ -61,7 +61,7 @@ class EncryptedConversationLockStore(
     override val lockedConversationIdsFlow: StateFlow<Set<String>>
         get() = _lockedConversationIdsFlow.asStateFlow()
 
-    /** Chat rangé, et les comptes de l'appareil qui le rangent ; vide : il est à qui le lit. */
+    /** Chat rangé, et les comptes de l'appareil qui le rangent ; vide : on ne sait pas qui, personne n'en est exclu. */
     private val keptInKernel: MutableStateFlow<Map<String, Set<String>>> by lazy { MutableStateFlow(keptNow().orEmpty()) }
 
     private val _masterPinConfigured: MutableStateFlow<Boolean> by lazy { MutableStateFlow(hasMasterPin()) }
@@ -86,13 +86,34 @@ class EncryptedConversationLockStore(
         get() = combine(_lockedConversationIdsFlow, keptInKernel, kernelServed, account.ids, ::shelterOf).distinctUntilChanged()
 
     /** Personne de connecté ([reader] `null`) : tout chat rangé le reste, donc ne se nomme pas. */
-    private fun shelterOf(locked: Set<String>, kept: Map<String, Set<String>>, served: Boolean, reader: String?): ConversationShelter =
-        ConversationShelter.of(
+    private fun shelterOf(locked: Set<String>, kept: Map<String, Set<String>>, served: Boolean, reader: String?): ConversationShelter {
+        val keepers = if (reader == null) kept else adopted(kept, reader)
+        return ConversationShelter.of(
             locked = locked,
-            keptInKernel = kept.keys,
+            keptInKernel = keepers.filterValues { reader == null || it.isEmpty() || reader in it }.keys,
             hasKernel = served,
-            keptByOthers = if (reader == null) emptySet() else kept.filterValues { it.isNotEmpty() && reader !in it }.keys,
+            keptByOthers = keepers.filterValues { it.any { keeper -> keeper != reader } }.keys,
         )
+    }
+
+    /**
+     * Rangé avant que le compte ne se retienne : c'est au premier compte ouvert, pas à tous ceux de l'appareil (#20761). Une
+     * valeur qui ne se lit pas nomme peut-être quelqu'un : elle ne se réécrit pas.
+     */
+    private fun adopted(kept: Map<String, Set<String>>, reader: String): Map<String, Set<String>> {
+        val orphans = kept.filterValues(Set<String>::isEmpty).keys
+        if (orphans.isEmpty()) return kept
+        return synchronized(writes) {
+            val mine = orphans.filter { store.get(kernelKey(it)) != null && keepersOf(it).isEmpty() && keep(it, setOf(reader)) }
+            keptInKernel.value += mine.associateWith { setOf(reader) }
+            keptInKernel.value
+        }
+    }
+
+    private fun isKeptByAnotherAccount(conversationId: String): Boolean {
+        val keepers = keptInKernel.value[conversationId].orEmpty() + keepersOf(conversationId)
+        return keepers.isNotEmpty() && account.id.let { mine -> keepers.any { it != mine } }
+    }
 
     override fun shelterFor(conversationIds: Collection<String>): ConversationShelter {
         val listed = shelter
@@ -242,9 +263,13 @@ class EncryptedConversationLockStore(
 
     override fun attemptLock(conversationId: String, pin: String): PinAttemptOutcome = attempt(pin, lockKey(conversationId))
 
-    override fun removeLock(conversationId: String) = writing({ it - conversationId }, { it - conversationId }) {
-        store.remove(kernelKey(conversationId))
-        eraseCode(lockKey(conversationId))
+    override fun removeLock(conversationId: String): Boolean {
+        if (isKeptByAnotherAccount(conversationId)) return false
+        writing({ it - conversationId }, { it - conversationId }) {
+            store.remove(kernelKey(conversationId))
+            eraseCode(lockKey(conversationId))
+        }
+        return true
     }
 
     override fun removeAllLocks() = writing({ emptySet() }, { emptyMap() }) {
@@ -272,7 +297,9 @@ class EncryptedConversationLockStore(
 
     override fun removeFromKernel(conversationId: String) = leaveKernel(setOf(conversationId))
 
-    override fun releaseKernelConversations() = leaveKernel(everyKept())
+    /** Un rangement qui ne se lit pas est peut-être celui d'un autre : dans le doute, il reste. */
+    override fun releaseKernelConversations() =
+        leaveKernel(everyKept().filterTo(mutableSetOf()) { store.read(kernelKey(it)) != SecureRead.Unreadable })
 
     /** Un compte ne sort du Kernel que ses propres chats, et ceux qui ne sont à personne. */
     private fun leaveKernel(conversationIds: Set<String>) {
