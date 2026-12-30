@@ -16,6 +16,9 @@ export type KernelLockInfo = {
 /** Le portillon a refusé ce message (#26055). Le même geste, tout de suite, serait refusé pareil. */
 export type KernelKeptProblem = `kept:${KernelKeptRefusal}` | 'message-too-large';
 
+/** Le même geste échouerait pareil. `file-changed` : le fichier n'est plus celui que sa ligne tient, il se choisit de nouveau. */
+export type KernelFinalProblem = KernelKeptProblem | 'file-changed';
+
 /** Ce qu'un échec dit à la personne ; l'écran le traduit. */
 export type KernelProblem =
   | 'unavailable'
@@ -36,10 +39,10 @@ export type KernelProblem =
   | 'too-large'
   | 'position-refused'
   | 'generic'
-  | KernelKeptProblem;
+  | KernelFinalProblem;
 
 /** Réessayer ne changerait rien : l'élément s'abandonne. */
-export const isFinalProblem = (problem: string): problem is KernelKeptProblem => problem.startsWith('kept:') || problem === 'message-too-large';
+export const isFinalProblem = (problem: string): problem is KernelFinalProblem => problem.startsWith('kept:') || problem === 'message-too-large' || problem === 'file-changed';
 
 export type KernelPhase =
   | { readonly kind: 'loading' }
@@ -92,8 +95,15 @@ export class KernelTooLarge extends Error {
   }
 }
 
+/** Validé par un essai dont la réponse s'est perdue, puis changé, ou illisible : sa ligne ne tient plus lieu de ce fichier. */
+export class KernelFileChanged extends Error {
+  constructor() {
+    super('kernel: the file changed since it was kept');
+  }
+}
+
 /** Pourquoi un message ne se gardera pas : quitter le Kernel oublie son brouillon, là où un média se reprend. `unconfirmed` : sa validation était partie. */
-export type KernelKeepLoss = 'not-kept' | 'unconfirmed' | KernelKeptProblem;
+export type KernelKeepLoss = 'not-kept' | 'unconfirmed' | KernelFinalProblem;
 
 /** Le message n'a plus le droit d'être gardé : son dépôt est retiré, rien n'en reste. */
 export class KernelMessageRefused extends Error {
@@ -138,6 +148,7 @@ export function problemOf(error: unknown): KernelProblem {
   if (error instanceof KernelCategoryClosed) return 'category-closed';
   if (error instanceof KernelCodeNotProven) return 'code-not-proven';
   if (error instanceof KernelTooLarge) return 'too-large';
+  if (error instanceof KernelFileChanged) return 'file-changed';
   if (error instanceof KernelMessageRefused) return `kept:${error.reason}`;
   if (!(error instanceof KernelRefused)) return 'generic';
   const { refusal } = error;

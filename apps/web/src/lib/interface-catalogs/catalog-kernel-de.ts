@@ -86,6 +86,7 @@ const deKernel = {
   'kernel.keep.open': 'Öffnen',
   'kernel.keep.filedIn': 'Wird unter {0} abgelegt.',
   'kernel.keep.tooLarge': 'Diese Datei ist zu groß für den Kernel.',
+  'kernel.web.fileChanged': 'Diese Datei wurde geändert oder ist nicht mehr lesbar. Wähle sie erneut aus, um sie zu behalten.',
   'kernel.bookmark.linkOnly': 'Ein privater Link, keine Kopie.',
   'kernel.bookmark.done': 'Link im Kernel aufbewahrt',
   'kernel.bookmark.delete.question': 'Diesen Link aus dem Kernel entfernen? Der Beitrag selbst bleibt unverändert.',

@@ -86,6 +86,7 @@ const ptKernel = {
   'kernel.keep.open': 'Abrir',
   'kernel.keep.filedIn': 'Fica em {0}.',
   'kernel.keep.tooLarge': 'Este arquivo é grande demais para o Kernel.',
+  'kernel.web.fileChanged': 'Este arquivo mudou ou não pode mais ser lido. Escolha-o de novo para guardá-lo.',
   'kernel.bookmark.linkOnly': 'Um link privado, não uma cópia.',
   'kernel.bookmark.done': 'Link guardado no Kernel',
   'kernel.bookmark.delete.question': 'Remover este link do Kernel? A publicação não muda.',

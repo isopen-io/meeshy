@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { act } from 'react';
 
 import { kernelTextOf, loadKernelCatalog } from '@/lib/i18n-kernel';
-import { kernelLink, type KernelIncoming } from '@/lib/kernel/kernel-incoming';
+import { kernelIncoming, kernelLink, type KernelIncoming } from '@/lib/kernel/kernel-incoming';
 import type { KernelKeepEnd, KernelKeepItem } from '@/lib/kernel/kernel-keep-run';
 import { KernelRefused } from '@/lib/kernel/kernel-refusal';
 import { createKernelTransport, type KernelResponse, type KernelTransport } from '@/lib/kernel/kernel-transport';
@@ -117,6 +117,22 @@ describe('garder sans code (#25160)', () => {
     await until('fini', () => d.seen.ends.length === 1);
     expect(d.seen.ends[0]).toEqual({ reason: 'kept', kept: ['IMAGE', 'DOCUMENT'], rest: [] });
     expect([d.bench.gateway.items.size, twin.itemKey(), d.leftover.underWay.getState().size, d.leftover.store.getState()]).toEqual([2, null, 0, []]);
+  });
+
+  test('un fichier changé depuis une validation sans réponse : la fin le dit, sans « Réessayer » ni code (#26489)', async () => {
+    const d = await door();
+    let text = 'sable';
+    const source = Object.assign(new Blob([text]), { slice: (from?: number, to?: number): Blob => new Blob([text]).slice(from, to) });
+    d.loseTheCommit();
+    await d.keep([itemOf(async () => kernelIncoming({ source, name: 'plage.jpg', mimeType: 'image/jpeg' }))]);
+    await until('arrêté', () => d.seen.ends.length === 1);
+    d.bench.gateway.restore();
+    text = 'dunes';
+    await d.keep(d.leftover.among(['m1']));
+    await until('dit', () => d.seen.ends.length === 2);
+    const pill = keepEndPill(d.seen.ends[1]!, kernelTextOf('fr'), () => undefined);
+    expect([pill.message, pill.action]).toEqual(['Ce fichier a changé ou ne se lit plus. Choisis-le de nouveau pour le garder.', undefined]);
+    expect([d.seen.code, d.leftover.store.getState(), d.bench.gateway.items.size]).toEqual([[], [], 1]);
   });
 
   test('réseau coupé avant la validation, puis repris : le jumeau ne part toujours qu’une fois (#26489)', async () => {

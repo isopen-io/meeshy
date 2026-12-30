@@ -326,7 +326,7 @@ describe('un fichier qui change pendant qu’on le garde', () => {
     expect(committed(gateway)).toHaveLength(1);
     return { vault, gateway };
   };
-  const REFUSED = { kept: false, problem: 'generic' } as const;
+  const REFUSED = { kept: false, problem: 'file-changed' } as const;
 
   test('gardé sans que la réponse arrive, puis changé : la ligne de l’ancien contenu ne passe pas pour le nouveau', async () => {
     let text = PHOTO;
@@ -781,7 +781,7 @@ describe('un ajout sans code ne prouve rien par sa marque', () => {
     const { gateway, open } = await deposited(incoming, undefined, true);
     const vault = await open();
     text = SAME_SIZE;
-    expect(await vault.library.add(incoming)).toEqual({ kept: false, problem: 'generic' });
+    expect(await vault.library.add(incoming)).toEqual({ kept: false, problem: 'file-changed' });
     expect(gateway.items.size).toBe(1);
   });
 
@@ -796,7 +796,7 @@ describe('un ajout sans code ne prouve rien par sa marque', () => {
     const { gateway, open } = await deposited(incoming, undefined, true);
     const vault = await open();
     isGone = true;
-    expect(await vault.library.add(incoming)).toEqual({ kept: false, problem: 'generic' });
+    expect(await vault.library.add(incoming)).toEqual({ kept: false, problem: 'file-changed' });
     expect(gateway.items.size).toBe(1);
   });
 
@@ -815,7 +815,7 @@ describe('un ajout sans code ne prouve rien par sa marque', () => {
     const { gateway, open } = await deposited(incoming, undefined, true);
     const vault = await open();
     text = SAME_SIZE;
-    expect(await vault.library.add(incoming)).toEqual({ kept: false, problem: 'generic' });
+    expect(await vault.library.add(incoming)).toEqual({ kept: false, problem: 'file-changed' });
     expect(gateway.items.size).toBe(1);
   });
 

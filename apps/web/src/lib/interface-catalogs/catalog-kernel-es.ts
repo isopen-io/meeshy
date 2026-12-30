@@ -86,6 +86,7 @@ const esKernel = {
   'kernel.keep.open': 'Abrir',
   'kernel.keep.filedIn': 'Se guarda en {0}.',
   'kernel.keep.tooLarge': 'Este archivo es demasiado grande para el Kernel.',
+  'kernel.web.fileChanged': 'Este archivo cambió o ya no se puede leer. Elígelo de nuevo para guardarlo.',
   'kernel.bookmark.linkOnly': 'Un enlace privado, no una copia.',
   'kernel.bookmark.done': 'Enlace guardado en el Kernel',
   'kernel.bookmark.delete.question': '¿Quitar este enlace del Kernel? La publicación no cambia.',

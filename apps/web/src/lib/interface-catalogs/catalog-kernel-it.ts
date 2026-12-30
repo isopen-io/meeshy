@@ -86,6 +86,7 @@ const itKernel = {
   'kernel.keep.open': 'Apri',
   'kernel.keep.filedIn': 'Viene archiviato in {0}.',
   'kernel.keep.tooLarge': 'Questo file è troppo grande per il Kernel.',
+  'kernel.web.fileChanged': 'Questo file è cambiato o non è più leggibile. Sceglilo di nuovo per conservarlo.',
   'kernel.bookmark.linkOnly': 'Un link privato, non una copia.',
   'kernel.bookmark.done': 'Link conservato nel Kernel',
   'kernel.bookmark.delete.question': 'Rimuovere questo link dal Kernel? Il post non cambia.',

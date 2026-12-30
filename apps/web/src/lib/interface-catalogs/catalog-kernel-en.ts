@@ -86,6 +86,7 @@ const enKernel = {
   'kernel.keep.open': 'Open',
   'kernel.keep.filedIn': 'Filed in {0}.',
   'kernel.keep.tooLarge': 'This file is too large for the Kernel.',
+  'kernel.web.fileChanged': 'This file changed or can’t be read anymore. Choose it again to keep it.',
   'kernel.bookmark.linkOnly': 'A private link, not a copy.',
   'kernel.bookmark.done': 'Link kept in the Kernel',
   'kernel.bookmark.delete.question': 'Remove this link from the Kernel? The post itself does not change.',

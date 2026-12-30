@@ -88,6 +88,7 @@ const PROBLEMS: Readonly<Record<KernelProblem, KernelKey>> = {
   'kept:undecrypted': 'kernel.web.kept.undecrypted',
   'kept:unknownType': 'kernel.kept.refusal.unknownType',
   'message-too-large': 'kernel.kept.tooLarge',
+  'file-changed': 'kernel.web.fileChanged',
 };
 
 export const problemText = (text: KernelText, problem: KernelProblem): string => text.say(PROBLEMS[problem]);

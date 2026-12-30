@@ -10,7 +10,7 @@ import type { KernelDepositProvenance } from './kernel-deposit-provenance';
 import { depositObstacleOf, KernelDepositOutdated, KernelDepositStopped, sendDeposit } from './kernel-deposit-sender';
 import type { KernelDepositSending, KernelDepositTicket } from './kernel-deposit-service';
 import type { KernelIncoming } from './kernel-incoming';
-import { KernelMessageRefused, KernelTooLarge } from './kernel-laws';
+import { KernelFileChanged, KernelMessageRefused, KernelTooLarge } from './kernel-laws';
 import { identified } from './kernel-lookup';
 import { mayHaveBeenApplied } from './kernel-refusal';
 import type { KernelFolder, KernelStatus } from './kernel-wire';
@@ -130,7 +130,7 @@ export function createKernelDepositor(params: {
             try {
               const isKept = await sendDeposit(service, { ...job, started, abandoned }, signal);
               // Déjà gardée par un essai dont la réponse s'est perdue : elle ne tient que ce qu'il a scellé.
-              if (isKept && !provenance.holds(contentDigest)) throw new Error('kernel deposit: the file changed since it was kept');
+              if (isKept && !provenance.holds(contentDigest)) throw new KernelFileChanged();
               return isKept;
             } catch (error) {
               // Validée, sa ligne aurait porté la marque d'un autre contenu : elle s'en est allée, et l'ajout repart à neuf, une fois.

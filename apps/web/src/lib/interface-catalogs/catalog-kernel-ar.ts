@@ -115,6 +115,7 @@ const arKernel = {
   'kernel.keep.open': 'فتح',
   'kernel.keep.filedIn': 'يُحفظ في {0}.',
   'kernel.keep.tooLarge': 'هذا الملف كبير جدًا على الـ Kernel.',
+  'kernel.web.fileChanged': 'تغيّر هذا الملف أو لم يعد قابلًا للقراءة. اختره من جديد لحفظه.',
   'kernel.bookmark.linkOnly': 'رابط خاص، وليس نسخة.',
   'kernel.bookmark.done': 'حُفظ الرابط في Kernel',
   'kernel.bookmark.delete.question': 'هل تريد إزالة هذا الرابط من Kernel؟ المنشور نفسه لا يتغير.',

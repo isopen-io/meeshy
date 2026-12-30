@@ -6,6 +6,7 @@ import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import type { Bytes } from '@/lib/kernel/bytes';
 import type { KernelAdding, KernelAddingQueue } from '@/lib/kernel/kernel-adding';
 import { placeOf } from '@/lib/kernel/kernel-kept';
+import { isFinalProblem } from '@/lib/kernel/kernel-laws';
 
 import { CARD, CATEGORY_GLYPHS, INK, INK_2, problemText, TextButton, useKernelText, useThumbnailUrl } from './kernel-parts';
 import type { KernelReading } from './use-kernel-reading';
@@ -57,7 +58,7 @@ function AddingRow({ adding: { incoming, state }, queue }: { readonly adding: Ke
   const actions =
     state.kind === 'sending' ? null : (
       <span className="ms-auto flex flex-wrap justify-end">
-        {state.kind === 'failed' ? <TextButton onClick={() => queue.retry(clientItemId)}>{text.say('kernel.retry')}</TextButton> : null}
+        {state.kind === 'failed' && !isFinalProblem(state.problem) ? <TextButton onClick={() => queue.retry(clientItemId)}>{text.say('kernel.retry')}</TextButton> : null}
         <TextButton onClick={() => queue.discard(clientItemId)}>{text.say('kernel.web.discard')}</TextButton>
       </span>
     );

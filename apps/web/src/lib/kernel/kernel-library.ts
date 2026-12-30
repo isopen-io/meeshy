@@ -7,7 +7,7 @@ import { DEPOSIT_BATCH } from './kernel-deposit-service';
 import { cipherSize, KernelCryptoError, MAX_PLAIN_SIZE, openManifestText, openPart, partCount, readPart, sealManifest, sealPlainPart, unwrapItemKey, wrapItemKey } from './kernel-crypto';
 import { wipe, type Bytes } from './bytes';
 import { contentDigestOf, isHeld, type KernelIncoming } from './kernel-incoming';
-import { KernelLeftDuringOperation, KernelMessageRefused, KernelTooLarge, type KernelProblem } from './kernel-laws';
+import { KernelFileChanged, KernelLeftDuringOperation, KernelMessageRefused, KernelTooLarge, type KernelProblem } from './kernel-laws';
 import { identified, type KernelEdge, type KernelIdentified, type KernelLookup } from './kernel-lookup';
 import { decodeManifest, type KernelManifest } from './kernel-manifest';
 import type { KernelService } from './kernel-service';
@@ -355,7 +355,7 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
     if (created.kept) {
       await ensureKeepable(incoming, created, session);
       // Déjà validée par un essai dont la réponse s'est perdue : elle ne tient que ce qu'il a scellé.
-      if (contentDigest === null || contentDigest !== promised) throw new Error('kernel: the file changed since it was kept');
+      if (contentDigest === null || contentDigest !== promised) throw new KernelFileChanged();
     } else {
       // La passerelle vient de dire où en est l'élément : le doute d'un essai précédent est levé.
       provenance.settles();

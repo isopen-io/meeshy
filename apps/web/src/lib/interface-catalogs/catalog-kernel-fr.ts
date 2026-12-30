@@ -84,6 +84,7 @@ const frKernel = {
   'kernel.keep.open': 'Ouvrir',
   'kernel.keep.filedIn': 'Se range dans {0}.',
   'kernel.keep.tooLarge': 'Ce fichier est trop volumineux pour le Kernel.',
+  'kernel.web.fileChanged': 'Ce fichier a changé ou ne se lit plus. Choisis-le de nouveau pour le garder.',
   'kernel.bookmark.linkOnly': 'Un lien privé, pas une copie.',
   'kernel.bookmark.done': 'Lien gardé dans le Kernel',
   'kernel.bookmark.delete.question': 'Retirer ce lien du Kernel ? La publication, elle, ne change pas.',

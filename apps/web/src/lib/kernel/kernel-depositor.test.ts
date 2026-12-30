@@ -9,7 +9,7 @@ import { depositObstacleOf, KernelDepositStopped, sendDeposit } from './kernel-d
 import { createKernelDepositService, type KernelDepositSending } from './kernel-deposit-service';
 import { createKernelDepositor } from './kernel-depositor';
 import { contentDigestOf, isHeld, kernelIncoming } from './kernel-incoming';
-import { KernelMessageRefused } from './kernel-laws';
+import { KernelMessageRefused, problemOf } from './kernel-laws';
 import { decodeManifest } from './kernel-manifest';
 import { createKernelTransport } from './kernel-transport';
 import { KernelRefused, type KernelRefusal } from './kernel-refusal';
@@ -208,7 +208,7 @@ describe('le parcours sans code, Kernel fermé', () => {
     expect(depositObstacleOf(await failureOf(flaky.deposit(incoming, decision.pin, live())))).toBe('unanswered');
     lost = false;
     text = 'dune';
-    expect(depositObstacleOf(await failureOf(flaky.deposit(incoming, decision.pin, live())))).toBe('needs-code');
+    expect(problemOf(await failureOf(flaky.deposit(incoming, decision.pin, live())))).toBe('file-changed');
     expect(incoming.itemKey()).not.toBeNull();
     text = 'port';
     await flaky.deposit(incoming, decision.pin, live());

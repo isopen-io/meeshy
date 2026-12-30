@@ -3,6 +3,7 @@ import { act } from 'react';
 
 import { kernelTextOf, loadKernelCatalog } from '@/lib/i18n-kernel';
 import { kernelIncoming } from '@/lib/kernel/kernel-incoming';
+import type { KernelProblem } from '@/lib/kernel/kernel-laws';
 import { createKernelSession } from '@/lib/kernel/kernel-session';
 import { clearFeedbackPill, feedbackPillStore } from '@/lib/view/feedback-pill';
 import { createActMounter } from '@/test-support/act-mount';
@@ -54,7 +55,7 @@ async function opened(readFile: (file: File) => Promise<unknown>) {
     Object.defineProperty(picker, 'files', { value: files, configurable: true });
     return act(async () => void picker?.dispatchEvent(new Event('change', { bubbles: true })));
   };
-  return { ...bench, session, until, choose };
+  return { ...bench, session, until, choose, host };
 }
 
 const said = (): string | undefined => feedbackPillStore.getState().current?.message;
@@ -154,7 +155,7 @@ test('l’écran quitté, un fichier trouvé là et jamais annoncé reste dans l
 });
 
 /** Les fichiers choisis échouent une fois, puis se reprennent un à un. */
-async function failedOnce(names: readonly string[]) {
+async function failedOnce(names: readonly string[], problem: KernelProblem = 'offline') {
   const s = await opened(async () => undefined);
   const { library } = s.vault;
   const { add } = library;
@@ -163,7 +164,7 @@ async function failedOnce(names: readonly string[]) {
     add: async (...asked: Parameters<typeof add>) => {
       if (failures === 0) return add(...asked);
       failures -= 1;
-      return { kept: false, problem: 'offline' };
+      return { kept: false, problem };
     },
   });
   await s.choose(names.map((name) => new File(['port'], name, { type: 'application/pdf' })));
@@ -173,7 +174,8 @@ async function failedOnce(names: readonly string[]) {
   const idOf = (name: string): string => queue().find(({ incoming }) => incoming.name === name)?.incoming.clientItemId ?? '';
   const retry = (name: string): Promise<void> => act(async () => s.session.adding.retry(idOf(name)));
   const discard = (name: string): Promise<void> => act(async () => s.session.adding.discard(idOf(name)));
-  return { ...s, queue, retry, discard };
+  const actions = (): readonly (string | null)[] => [...s.host.querySelectorAll('[data-kernel-adding] button')].map(({ textContent }) => textContent);
+  return { ...s, queue, retry, discard, actions };
 }
 
 test('un ajout en échec, repris, est déjà là : il le dit, une fois par reprise (#26489)', async () => {
@@ -186,6 +188,14 @@ test('un ajout en échec, repris, est déjà là : il le dit, une fois par repri
   await s.retry('deux.pdf');
   await s.until('redit', () => said() !== undefined);
   expect([said(), s.queue().length, s.gateway.items.size]).toEqual(['Déjà dans ton Kernel', 0, 1]);
+});
+
+test('un fichier changé depuis se dit, et se choisit de nouveau : rien n’offre de réessayer (#26489)', async () => {
+  const s = await failedOnce(['un.pdf'], 'file-changed');
+  expect(s.host.querySelector('[role="alert"]')?.textContent).toBe('Ce fichier a changé ou ne se lit plus. Choisis-le de nouveau pour le garder.');
+  expect(s.actions()).toEqual(['Ne pas garder']);
+  const other = await failedOnce(['deux.pdf']);
+  expect(other.actions()).toEqual(['Réessayer', 'Ne pas garder']);
 });
 
 test('un ajout en échec, écarté ou gardé à la reprise, ne se dit pas « déjà » (#26489)', async () => {
