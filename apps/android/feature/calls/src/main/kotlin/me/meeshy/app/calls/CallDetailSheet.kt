@@ -81,6 +81,7 @@ internal fun CallDetailSheet(
         recordStartedAt = record.startedAt,
         youLabel = stringResource(R.string.call_avatar_you),
         participantLabel = participantLabel,
+        outsideConversation = true,
     )
     LaunchedEffect(transcriptRequest) { transcriptViewModel.load(transcriptRequest) }
     val transcript by transcriptViewModel.state.collectAsStateWithLifecycle()

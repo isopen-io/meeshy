@@ -45,6 +45,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import me.meeshy.feature.calls.R
 import me.meeshy.sdk.call.WebRtcEngine
 import me.meeshy.sdk.model.call.CallButtonRole
@@ -104,9 +105,11 @@ class CallLiveFrameOverlay @Inject constructor(
         val people = remember(state.peerName, remoteSharedName) { frame.people(state.peerName, remoteSharedName) }
         val call = frame.callContext()
         val texts by produceState(textsResolver.immediate(call), call) {
-            while (true) {
-                value = textsResolver.texts(call)
-                delay(TEXTS_RECHECK_MILLIS)
+            textsResolver.nameChanges.collectLatest {
+                while (true) {
+                    value = textsResolver.texts(call)
+                    delay(TEXTS_RECHECK_MILLIS)
+                }
             }
         }
         val remote by engine.remoteVideoTracks.collectAsState(initial = null)

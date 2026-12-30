@@ -16,6 +16,18 @@ fun ConversationLockStore.nameable(conversations: List<ApiConversation>): List<A
 fun ConversationLockStore.unprotected(conversations: List<ApiConversation>): List<ApiConversation> =
     conversations.filterNot { isLockedOrUnknown(it.id) }
 
+/** Le Kernel range ce chat : un écran de l'application, hors de lui, ne le nomme pas (#26800). */
+fun ConversationLockStore.isInKernel(conversationId: String): Boolean =
+    conversationId.isNotBlank() && shelterFor(listOf(conversationId)).isInKernel(conversationId)
+
+/** [isInKernel], pour ce qui se lit sans code hors de l'application : un coffre illisible y compte comme un rangement. */
+fun ConversationLockStore.mayBeInKernel(conversationId: String): Boolean = conversationId.isNotBlank() &&
+    (isInKernel(conversationId) || (isLockedOrUnknown(conversationId) && !isLocked(conversationId)))
+
+/** Émet aussitôt, puis chaque fois qu'un chat est protégé, rangé ou rendu : ce qui le nommait se redemande. */
+val ConversationLockStore.nameChanges: Flow<Unit>
+    get() = combine(lockedConversationIdsFlow, shelterFlow) { _, _ -> }
+
 /** [nameable], suivi en direct : un chat rangé pendant que l'écran est ouvert en sort aussitôt. */
 fun Flow<List<ApiConversation>>.nameableUnder(locks: ConversationLockStore): Flow<List<ApiConversation>> =
     combine(this, locks.shelterFlow) { conversations, _ -> locks.nameable(conversations) }
