@@ -13,10 +13,12 @@
  * ⚠ À jouer d'abord sur le staging ; en production SEULEMENT après feu vert
  * du porteur et sauvegarde vérifiée (#9223) — écriture de données de
  * production. Prévoir deux passes : un incrément du direct posé entre
- * balayage et `upsert` SET est écrasé, la seconde passe le restaure —
- * sauf le partage SIMPLE (`share.ts`), sans ligne source : son compteur
- * vivant retombe à 0 sur un jour mélangé et aucune passe ne le restaure,
- * comme les partages simples antérieurs au rattrapage.
+ * balayage et `upsert` SET est écrasé, la seconde passe le restaure.
+ * Le partage SIMPLE (`share.ts`), sans ligne source, n'est pas recomputé :
+ * ses deux compteurs `Share` prennent le MAXIMUM entre le recomputé et le
+ * vivant, donc un SET ne le fait pas retomber à 0 sur un jour mélangé.
+ * Seuls les partages simples antérieurs au rattrapage (pas de ligne
+ * vivante à préserver) restent non rattrapés.
  *
  * Usage :
  *   cd services/gateway

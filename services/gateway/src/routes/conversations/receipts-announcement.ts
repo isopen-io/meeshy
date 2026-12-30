@@ -26,13 +26,12 @@ export type WrittenReceipt = {
   /** L'horloge de cette passerelle, prise juste avant l'écriture. */
   readonly startedAt: Date;
   /**
-   * L'instantané du curseur AVANT l'écriture : le front lu par les routes
-   * (`CursorFront`) ou la position de #14033 (`CursorPosition`, `null` :
-   * aucune ligne). `undefined` quand l'instantané a été pris mais est
-   * illisible : rien ne prouve alors que rien n'a changé. Absent de l'objet :
-   * aucun instantané n'a été pris, et le repli horloge d'avant tranche.
+   * L'instantané du front du curseur AVANT l'écriture (`CursorFront`) :
+   * `undefined` quand l'instantané a été pris mais est illisible, rien ne
+   * prouve alors que rien n'a changé. Absent de l'objet : aucun instantané
+   * n'a été pris, et le repli horloge d'avant tranche.
    */
-  readonly cursorBefore?: CursorPosition | CursorFront | null;
+  readonly cursorBefore?: CursorFront;
 };
 
 /** Le front du curseur : où s'arrête chacun de ses deux fronts, et quand il s'y est arrêté. */
@@ -79,62 +78,6 @@ const sameFront = (before: CursorFront, after: CursorFront, field: 'delivered' |
     : sameInstant(before.lastReadAt, after.lastReadAt) && before.lastReadMessageId === after.lastReadMessageId;
 
 /**
- * La position d'un curseur, jamais son horloge : une avance se juge à ce que
- * l'écriture a déplacé, pas à une date à la milliseconde — deux écritures
- * dans la même milliseconde se confondent alors, et la précédente faisait
- * croire à celle-ci qu'elle avait avancé.
- */
-export type CursorPosition = {
-  readonly lastDeliveredMessageId: string | null;
-  readonly lastDeliveredMessageCreatedAt: Date | null;
-  readonly lastReadMessageId: string | null;
-  readonly lastReadMessageCreatedAt: Date | null;
-  readonly version: number | null;
-};
-
-/** Lit la position du curseur ; `undefined` quand la lecture lève. */
-export async function captureCursorPosition(
-  { prisma }: ReceiptContext,
-  { participantId, conversationId }: Pick<WrittenReceipt, 'participantId' | 'conversationId'>,
-): Promise<CursorPosition | null | undefined> {
-  try {
-    const cursor = await prisma.conversationReadCursor.findUnique({
-      where: { conversation_participant_cursor: { participantId, conversationId } },
-      select: {
-        lastDeliveredMessageId: true,
-        lastDeliveredMessageCreatedAt: true,
-        lastReadMessageId: true,
-        lastReadMessageCreatedAt: true,
-        version: true,
-      },
-    });
-    if (!cursor) return null;
-    return {
-      lastDeliveredMessageId: cursor.lastDeliveredMessageId ?? null,
-      lastDeliveredMessageCreatedAt: cursor.lastDeliveredMessageCreatedAt ?? null,
-      lastReadMessageId: cursor.lastReadMessageId ?? null,
-      lastReadMessageCreatedAt: cursor.lastReadMessageCreatedAt ?? null,
-      version: cursor.version ?? null,
-    };
-  } catch (error) {
-    logger.warn('Curseur illisible avant un accusé : repli sur l’horloge', { conversationId, error });
-    return undefined;
-  }
-}
-
-const sameDate = (a: Date | null, b: Date | null): boolean =>
-  a === b || (a !== null && b !== null && a.getTime() === b.getTime());
-
-const samePosition = (a: CursorPosition | null, b: CursorPosition | null): boolean =>
-  a === b ||
-  (a !== null && b !== null &&
-    a.lastDeliveredMessageId === b.lastDeliveredMessageId &&
-    sameDate(a.lastDeliveredMessageCreatedAt, b.lastDeliveredMessageCreatedAt) &&
-    a.lastReadMessageId === b.lastReadMessageId &&
-    sameDate(a.lastReadMessageCreatedAt, b.lastReadMessageCreatedAt) &&
-    a.version === b.version);
-
-/**
  * Les messages que la diffusion nomme un par un ; sans eux, elle n'en nomme qu'un, le dernier du fil.
  *
  * G-5 (#7347, G-8) — le lot RÉELLEMENT figé par CETTE écriture (le VETTÉ de `vetReportedMessages`, jamais le lot brut
@@ -147,18 +90,13 @@ const samePosition = (a: CursorPosition | null, b: CursorPosition | null): boole
 const namedBy = ({ type, targeted }: Pick<WrittenReceipt, 'type' | 'targeted'>): readonly string[] | undefined =>
   type === 'received' ? undefined : targeted;
 
-/** La position porte une `version`, le front non : c'est ce qui les distingue à la lecture. */
-const isCursorPosition = (
-  value: CursorPosition | CursorFront | null,
-): value is CursorPosition | null => value === null || 'version' in value;
-
 /**
  * Rien de figé ne veut pas dire rien de changé : relire après « marquer non lu » avance le curseur sur des messages
  * déjà gravés lus. On compare donc l'instantané d'avant l'écriture à celui d'après, jamais l'écriture à une horloge :
  * deux accusés dans la même milliseconde se confondraient, et le second rediffuserait ce que le premier a dit.
- * Le front ne juge que ses propres fronts (lecture : livraison et lecture, sinon livraison seule) ; la position,
- * elle, juge tout ce qu'elle lit — identifiants, dates des messages et version. Illisible, avant comme après, il
- * vaut « changé » : l'accusé se diffuse comme avant. Sans instantané pris, le repli horloge d'avant tranche.
+ * Le front ne juge que ses propres fronts (lecture : livraison et lecture, sinon livraison seule). Illisible,
+ * avant comme après, il vaut « changé » : l'accusé se diffuse comme avant. Sans instantané pris, le repli
+ * horloge d'avant tranche.
  */
 async function changedNothing(ctx: ReceiptContext, receipt: WrittenReceipt): Promise<boolean> {
   if (receipt.markedCount !== 0) return false;
@@ -179,10 +117,6 @@ async function changedNothing(ctx: ReceiptContext, receipt: WrittenReceipt): Pro
   }
   const cursorBefore = receipt.cursorBefore;
   if (cursorBefore === undefined) return false;
-  if (isCursorPosition(cursorBefore)) {
-    const after = await captureCursorPosition(ctx, receipt);
-    return after !== undefined && samePosition(cursorBefore, after);
-  }
   const after = await snapshotCursorFront(ctx, receipt);
   if (!after) return false;
   return receipt.type === 'read'

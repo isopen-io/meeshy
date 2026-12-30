@@ -470,6 +470,81 @@ describe('backfillPairInteractionDays — réactions, vues et commentaires', () 
     expect(store.days()[0]).toMatchObject({ day: DAY, byHighPostView: 1, byLowPostView: 0 });
   });
 
+  it('une PostView née d’une réaction ne compte pas en vue : la réaction seule compte', async () => {
+    // B réagit sans jamais afficher le post : le direct note la réaction
+    // (`creditEngagedReaderView` crée la PostView, sans `postView` noté).
+    const store = pairInteractionStore({
+      postReactions: [postReaction(1)],
+      postViews: [postView(1)],
+    });
+
+    await run(store);
+
+    expect(store.days()).toHaveLength(1);
+    expect(store.days()[0]).toMatchObject({ byHighReaction: 1, byHighPostView: 0 });
+
+    // Vue explicite AVANT la réaction : les deux comptent.
+    const before = pairInteractionStore({
+      postReactions: [postReaction(1)],
+      postViews: [postView(1, { viewedAt: new Date('2026-12-30T09:00:00Z') })],
+    });
+    await run(before);
+    expect(before.days()[0]).toMatchObject({ byHighReaction: 1, byHighPostView: 1 });
+  });
+
+  it('une PostView née d’un commentaire ne compte pas en vue : le commentaire seul compte', async () => {
+    const store = pairInteractionStore({
+      postComments: [postComment(1, { authorId: B })],
+      postViews: [postView(1, { userId: B })],
+    });
+
+    await run(store);
+
+    expect(store.days()).toHaveLength(1);
+    expect(store.days()[0]).toMatchObject({ byHighComment: 1, byHighPostView: 0 });
+  });
+
+  it('la PostView de la racine d’un repost ne compte pas : seule la vue du repost compte', async () => {
+    const rootId = oid('po', 1);
+    const repostId = oid('po', 2);
+    const store = pairInteractionStore({
+      postViews: [
+        postView(1, {
+          postId: repostId, userId: C,
+          post: { authorId: B, repostOfId: rootId, originalRepostOfId: rootId },
+          viewedAt: new Date('2026-12-30T09:00:00Z'),
+        }),
+        postView(2, {
+          postId: rootId, userId: C, post: { authorId: A },
+          viewedAt: new Date('2026-12-30T09:00:01Z'),
+        }),
+      ],
+    });
+
+    await run(store);
+
+    expect(store.days()).toHaveLength(1);
+    expect(store.days()[0]).toMatchObject({ userLowId: B, userHighId: C, byHighPostView: 1 });
+
+    // Racine vue AVANT le repost : vue explicite, les deux comptent.
+    const before = pairInteractionStore({
+      postViews: [
+        postView(1, {
+          postId: rootId, userId: C, post: { authorId: A },
+          viewedAt: new Date('2026-12-30T09:00:00Z'),
+        }),
+        postView(2, {
+          postId: repostId, userId: C,
+          post: { authorId: B, repostOfId: rootId, originalRepostOfId: rootId },
+          viewedAt: new Date('2026-12-30T09:00:01Z'),
+        }),
+      ],
+    });
+    await run(before);
+    expect(before.days()).toHaveLength(2);
+    expect(before.days().every((d) => d.byHighPostView === 1)).toBe(true);
+  });
+
   it('un PostComment compte envers l’auteur du post ET celui du parent, dédupliqués', async () => {
     const store = pairInteractionStore({
       postComments: [
@@ -580,6 +655,28 @@ describe('backfillPairInteractionDays — SET, idempotence, DRY_RUN et fenêtre'
       ...ZERO, byLowMessage: 2,
       expiresAt: new Date(DAY.getTime() + 120 * 86_400_000),
     });
+  });
+
+  it('le partage simple vivant n’est pas réinitialisé par le SET : les Share prennent le maximum', async () => {
+    const sourceId = oid('po', 1);
+    const store = pairInteractionStore({
+      // 3 partages simples vivants (sans ligne source) + un message : le
+      // recomputé ne voit qu’1 repost et 1 message.
+      days: [dayRow(1, A, B, DAY, { byHighShare: 3 })],
+      conversations: [directConversation([participantRow(1, A), participantRow(2, B)])],
+      messages: [msg(1)],
+      posts: [post(1), post(2, { authorId: B, repostOfId: sourceId, repostOf: { id: sourceId, authorId: A } })],
+    });
+
+    const first = await run(store);
+
+    expect(first).toMatchObject({ joursÉcrits: 1 });
+    expect(store.days()).toHaveLength(1);
+    expect(store.days()[0]).toMatchObject({ byLowMessage: 1, byHighShare: 3 });
+
+    const second = await run(store);
+    expect(second).toMatchObject({ joursÉcrits: 0, joursDéjàConformes: 1 });
+    expect(store.days()[0]).toMatchObject({ byLowMessage: 1, byHighShare: 3 });
   });
 
   it('jouée DEUX fois, laisse exactement le même état et ne réécrit plus rien', async () => {

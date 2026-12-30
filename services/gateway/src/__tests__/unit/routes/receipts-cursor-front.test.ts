@@ -1,11 +1,11 @@
 /**
- * La position du curseur tranche « rien n'a changé », pas l'horloge (#14033).
+ * Le front du curseur tranche « rien n'a changé », pas l'horloge (#26650).
  *
  * Deux écritures dans la même milliseconde se confondaient : l'accusé
  * suivant, sans rien avoir figé, croyait l'écriture précédente à lui et se
- * diffusait. `captureCursorPosition` lit la position AVANT l'écriture ;
- * `changedNothing` la compare à la position d'après. L'horloge ne sert que
- * de repli quand cette position n'a pas pu être lue.
+ * diffusait. `snapshotCursorFront` lit le front AVANT l'écriture ;
+ * `changedNothing` le compare au front d'après. L'horloge ne sert que de
+ * repli quand aucun instantané n'a été pris.
  *
  * La diffusion est doublée : ce que le témoin juge, c'est le `unchanged`
  * que `announceReceipt` lui transmet, jamais la diffusion elle-même.
@@ -15,8 +15,8 @@
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import {
   announceReceipt,
-  captureCursorPosition,
-  type CursorPosition,
+  snapshotCursorFront,
+  type CursorFront,
   type WrittenReceipt,
 } from '../../../routes/conversations/receipts-announcement';
 import type { ReceiptContext } from '../../../routes/conversations/receipts-contracts';
@@ -40,23 +40,17 @@ const BEFORE_START = new Date('2026-12-30T09:59:59.000Z');
 const AFTER_START = new Date('2026-12-30T10:00:01.000Z');
 
 type CursorRow = {
-  readonly lastDeliveredMessageId: string | null;
-  readonly lastDeliveredMessageCreatedAt: Date | null;
-  readonly lastReadMessageId: string | null;
-  readonly lastReadMessageCreatedAt: Date | null;
-  readonly version: number | null;
   readonly lastDeliveredAt: Date | null;
+  readonly lastDeliveredMessageId: string | null;
   readonly lastReadAt: Date | null;
+  readonly lastReadMessageId: string | null;
 };
 
 const row = (overrides: Partial<CursorRow> = {}): CursorRow => ({
-  lastDeliveredMessageId: 'message-1',
-  lastDeliveredMessageCreatedAt: BEFORE_START,
-  lastReadMessageId: null,
-  lastReadMessageCreatedAt: null,
-  version: 3,
   lastDeliveredAt: BEFORE_START,
+  lastDeliveredMessageId: 'message-1',
   lastReadAt: null,
+  lastReadMessageId: null,
   ...overrides,
 });
 
@@ -77,38 +71,42 @@ const receipt = (overrides: Partial<WrittenReceipt> = {}): WrittenReceipt => ({
 const unchangedSent = (): boolean | undefined =>
   (broadcastMock.mock.calls.at(-1)?.[1] as { unchanged?: boolean } | undefined)?.unchanged;
 
-describe('captureCursorPosition', () => {
-  it('rend la position lue, champs absents en null', async () => {
-    const ctx = ctxFor(jest.fn().mockResolvedValue(row({ lastDeliveredMessageId: null, version: null })));
+describe('snapshotCursorFront', () => {
+  it('rend le front lu, champs absents en null', async () => {
+    const ctx = ctxFor(jest.fn().mockResolvedValue(row({ lastDeliveredMessageId: null })));
 
-    await expect(captureCursorPosition(ctx, receipt())).resolves.toEqual({
+    await expect(snapshotCursorFront(ctx, receipt())).resolves.toEqual({
+      lastDeliveredAt: BEFORE_START,
       lastDeliveredMessageId: null,
-      lastDeliveredMessageCreatedAt: BEFORE_START,
+      lastReadAt: null,
       lastReadMessageId: null,
-      lastReadMessageCreatedAt: null,
-      version: null,
-    } satisfies CursorPosition);
+    } satisfies CursorFront);
   });
 
-  it('rend null quand aucune ligne n’existe, undefined quand la lecture lève', async () => {
-    await expect(captureCursorPosition(ctxFor(jest.fn().mockResolvedValue(null)), receipt())).resolves.toBeNull();
+  it('rend un front vide quand aucune ligne n’existe, undefined quand la lecture lève', async () => {
+    await expect(snapshotCursorFront(ctxFor(jest.fn().mockResolvedValue(null)), receipt())).resolves.toEqual({
+      lastDeliveredAt: null,
+      lastDeliveredMessageId: null,
+      lastReadAt: null,
+      lastReadMessageId: null,
+    });
     await expect(
-      captureCursorPosition(ctxFor(jest.fn().mockRejectedValue(new Error('base indisponible'))), receipt()),
+      snapshotCursorFront(ctxFor(jest.fn().mockRejectedValue(new Error('base indisponible'))), receipt()),
     ).resolves.toBeUndefined();
   });
 });
 
-describe('announceReceipt — la position du curseur tranche', () => {
+describe('announceReceipt — le front du curseur tranche', () => {
   beforeEach(() => {
     broadcastMock.mockClear();
   });
 
-  it('position inchangée : silencieux, même si l’horloge du curseur est postérieure au départ', async () => {
+  it('front inchangé : silencieux, même si l’horloge du front est au départ', async () => {
     // Deux écritures dans la même milliseconde : le repli horloge verrait
     // `lastDeliveredAt >= startedAt` et se diffuserait à tort.
-    const findUnique = jest.fn().mockResolvedValue(row({ lastDeliveredAt: AFTER_START }));
+    const findUnique = jest.fn().mockResolvedValue(row({ lastDeliveredAt: STARTED_AT }));
     const ctx = ctxFor(findUnique);
-    const cursorBefore = await captureCursorPosition(ctx, receipt());
+    const cursorBefore = await snapshotCursorFront(ctx, receipt());
 
     await announceReceipt(ctx, receipt({ cursorBefore }));
 
@@ -116,36 +114,49 @@ describe('announceReceipt — la position du curseur tranche', () => {
     expect(unchangedSent()).toBe(true);
   });
 
-  it('position déplacée : se diffuse, même si l’horloge du curseur est antérieure au départ', async () => {
+  it('front déplacé : se diffuse, même si l’horloge du front est antérieure au départ', async () => {
     const findUnique = jest
       .fn()
       .mockResolvedValueOnce(row())
-      .mockResolvedValue(row({ lastReadMessageId: 'message-2', version: 4, lastDeliveredAt: BEFORE_START }));
+      .mockResolvedValue(row({ lastDeliveredMessageId: 'message-2' }));
     const ctx = ctxFor(findUnique);
-    const cursorBefore = await captureCursorPosition(ctx, receipt());
+    const cursorBefore = await snapshotCursorFront(ctx, receipt());
 
     await announceReceipt(ctx, receipt({ cursorBefore }));
 
     expect(unchangedSent()).toBe(false);
   });
 
-  it('position illisible après l’écriture : l’accusé se diffuse, comme avant', async () => {
+  it('pour une lecture, le front de lecture seul déplacé se diffuse', async () => {
+    const findUnique = jest
+      .fn()
+      .mockResolvedValueOnce(row())
+      .mockResolvedValue(row({ lastReadAt: AFTER_START, lastReadMessageId: 'message-2' }));
+    const ctx = ctxFor(findUnique);
+    const cursorBefore = await snapshotCursorFront(ctx, receipt({ type: 'read' }));
+
+    await announceReceipt(ctx, receipt({ type: 'read', cursorBefore }));
+
+    expect(unchangedSent()).toBe(false);
+  });
+
+  it('front illisible après l’écriture : l’accusé se diffuse, comme avant', async () => {
     const findUnique = jest
       .fn()
       .mockResolvedValueOnce(row())
       .mockRejectedValue(new Error('base indisponible'));
     const ctx = ctxFor(findUnique);
-    const cursorBefore = await captureCursorPosition(ctx, receipt());
+    const cursorBefore = await snapshotCursorFront(ctx, receipt());
 
     await announceReceipt(ctx, receipt({ cursorBefore }));
 
     expect(unchangedSent()).toBe(false);
   });
 
-  it('rien figé mais un curseur déjà lu : l’accusé ne relit pas la position', async () => {
+  it('quelque chose figé : l’accusé ne relit pas le front', async () => {
     const findUnique = jest.fn().mockResolvedValue(row());
     const ctx = ctxFor(findUnique);
-    const cursorBefore = await captureCursorPosition(ctx, receipt());
+    const cursorBefore = await snapshotCursorFront(ctx, receipt());
 
     await announceReceipt(ctx, receipt({ markedCount: 1, cursorBefore }));
 
@@ -154,7 +165,7 @@ describe('announceReceipt — la position du curseur tranche', () => {
   });
 });
 
-describe('announceReceipt — repli horloge quand la position n’a pas été lue', () => {
+describe('announceReceipt — repli horloge quand aucun instantané n’a été pris', () => {
   beforeEach(() => {
     broadcastMock.mockClear();
   });

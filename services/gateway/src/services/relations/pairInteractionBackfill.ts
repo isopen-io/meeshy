@@ -16,10 +16,25 @@
  *   refusé ignoré. Une `Reaction` sur une ligne née masquée (`BORN_MASKED_AT`)
  *   ne compte pas, comme en direct (`ReactionService`) : la réaction ne
  *   rapproche pas la paire.
- * - Écriture : un seul `upsert` SET par jour calculé, posant les 18
- *   compteurs recomputés et `expiresAt = day + 120 j`. Une ligne déjà
- *   conforme n'est pas réécrite ; les lignes hors fenêtre et les jours sans
- *   source ne sont jamais touchés. Deux passes donnent le même état.
+ * - Vues : le direct ne note que la PREMIÈRE vue explicite du post AFFICHÉ
+ *   (`postReach.ts`, `isNewView`). Une `PostView` née d'un crédit
+ *   d'engagement (`creditEngagedReaderView` : première réaction ou
+ *   commentaire du lecteur) ou du crédit de la racine d'un repost
+ *   (`creditRoot`) n'est pas une vue explicite : elle est reconnue à son
+ *   horodatage — postérieure ou égale au premier engagement du même lecteur
+ *   sur le même post, ou postérieure à la première vue d'un descendant
+ *   dont elle est la racine — et ne compte pas. Une vue et un engagement
+ *   dans la même milliseconde sont indécidables : le doute tranche contre
+ *   la vue. Un engagement RETIRÉ avant le rattrapage ne laisse plus de
+ *   trace : sa `PostView` compte alors comme une vue (surcomptage résiduel,
+ *   indécidable depuis les seules sources — aucune marque n'est rangée).
+ * - Écriture : un seul `upsert` SET par jour calculé, posant les 16
+ *   compteurs reconstructibles et `expiresAt = day + 120 j` ; les deux
+ *   `Share` prennent le MAXIMUM entre le recomputé (reposts) et le vivant
+ *   (partage simple, sans ligne source : un SET le ferait retomber à 0 sur
+ *   un jour mélangé). Une ligne déjà conforme n'est pas réécrite ; les
+ *   lignes hors fenêtre et les jours sans source ne sont jamais touchés.
+ *   Deux passes donnent le même état.
  * - `dryRun` : même calcul et même rapport, zéro écriture.
  * - Aucun contenu n'est lu ni stocké : seuls ids, dates, types et MIME.
  *
@@ -114,6 +129,7 @@ type ReactionRow = {
 
 type PostReactionRow = {
   readonly id: string;
+  readonly postId: string;
   readonly userId: string;
   readonly createdAt: Date;
   readonly post: { readonly authorId: string } | null;
@@ -128,13 +144,19 @@ type CommentReactionRow = {
 
 type PostViewRow = {
   readonly id: string;
+  readonly postId: string;
   readonly userId: string;
   readonly viewedAt: Date;
-  readonly post: { readonly authorId: string } | null;
+  readonly post: {
+    readonly authorId: string;
+    readonly repostOfId?: string | null;
+    readonly originalRepostOfId?: string | null;
+  } | null;
 };
 
 type PostCommentRow = {
   readonly id: string;
+  readonly postId: string;
   readonly authorId: string;
   readonly createdAt: Date;
   readonly post: { readonly authorId: string } | null;
@@ -199,7 +221,7 @@ export interface PairInteractionBackfillDb {
     findMany(args: PageArgs & {
       readonly where: { readonly createdAt: { readonly gte: Date; readonly lte: Date } };
       readonly select: {
-        readonly id: true; readonly userId: true; readonly createdAt: true;
+        readonly id: true; readonly postId: true; readonly userId: true; readonly createdAt: true;
         readonly post: { readonly select: { readonly authorId: true } };
       };
     }): PromiseLike<ReadonlyArray<PostReactionRow>>;
@@ -217,8 +239,10 @@ export interface PairInteractionBackfillDb {
     findMany(args: PageArgs & {
       readonly where: { readonly viewedAt: { readonly gte: Date; readonly lte: Date } };
       readonly select: {
-        readonly id: true; readonly userId: true; readonly viewedAt: true;
-        readonly post: { readonly select: { readonly authorId: true } };
+        readonly id: true; readonly postId: true; readonly userId: true; readonly viewedAt: true;
+        readonly post: {
+          readonly select: { readonly authorId: true; readonly repostOfId: true; readonly originalRepostOfId: true };
+        };
       };
     }): PromiseLike<ReadonlyArray<PostViewRow>>;
   };
@@ -226,7 +250,7 @@ export interface PairInteractionBackfillDb {
     findMany(args: PageArgs & {
       readonly where: { readonly createdAt: { readonly gte: Date; readonly lte: Date } };
       readonly select: {
-        readonly id: true; readonly authorId: true; readonly createdAt: true;
+        readonly id: true; readonly postId: true; readonly authorId: true; readonly createdAt: true;
         readonly post: { readonly select: { readonly authorId: true } };
         readonly parent: { readonly select: { readonly authorId: true } };
       };
@@ -417,17 +441,34 @@ async function scanReactions(
   );
 }
 
+/** Premier engagement (réaction ou commentaire) d'un lecteur sur un post, en ms. */
+type FirstEngagements = Map<string, number>;
+
+const engagementKey = (postId: string, userId: string): string => `${postId}\0${userId}`;
+
+const noteFirstEngagement = (first: FirstEngagements, postId: string, userId: string, at: Date): void => {
+  const key = engagementKey(postId, userId);
+  const previous = first.get(key);
+  if (previous === undefined || at.getTime() < previous) first.set(key, at.getTime());
+};
+
 async function scanPostReactions(
   db: PairInteractionBackfillDb, accumulator: ReturnType<typeof createAccumulator>, window: Window, take: number,
+  firstEngagements: FirstEngagements,
 ): Promise<ScanResult> {
   return scanSource(
     (cursor) => db.postReaction.findMany({
       ...pageArgs(cursor, take),
       where: { createdAt: dateWindow(window) },
-      select: { id: true, userId: true, createdAt: true, post: { select: { authorId: true } } },
+      select: { id: true, postId: true, userId: true, createdAt: true, post: { select: { authorId: true } } },
     }),
     take,
-    (row) => accumulator.add(row.userId, row.post?.authorId, 'reaction', row.createdAt),
+    (row) => {
+      // `creditEngagedReaderView` ne crédite jamais l'auteur : son engagement
+      // ne peut pas avoir créé de `PostView`.
+      if (row.post?.authorId !== row.userId) noteFirstEngagement(firstEngagements, row.postId, row.userId, row.createdAt);
+      return accumulator.add(row.userId, row.post?.authorId, 'reaction', row.createdAt);
+    },
   );
 }
 
@@ -445,35 +486,84 @@ async function scanCommentReactions(
   );
 }
 
+/** Une `PostView` née d'un engagement : créée APRÈS (ou dans la ms de) le premier geste. */
+const isEngagedView = (row: PostViewRow, firstEngagements: FirstEngagements): boolean => {
+  if (!row.postId) return false;
+  const first = firstEngagements.get(engagementKey(row.postId, row.userId));
+  return first !== undefined && row.viewedAt.getTime() >= first;
+};
+
+const rootOf = (row: PostViewRow): string | null => row.post?.originalRepostOfId ?? row.post?.repostOfId ?? null;
+
+/**
+ * Première vue d'un descendant, par lecteur et par racine (en ms) — toute
+ * vue, explicite ou créditée : si la racine a été vue APRÈS un descendant,
+ * sa ligne n'a pu naître que du crédit de racine (`creditRoot`, posé à
+ * chaque vue du descendant) ; une vue directe de la racine la précède.
+ */
+const firstDescendantView = (rows: ReadonlyArray<PostViewRow>): Map<string, number> => {
+  const first = new Map<string, number>();
+  for (const row of rows) {
+    const root = rootOf(row);
+    if (!root || root === row.postId) continue;
+    const key = `${row.userId}\0${root}`;
+    const previous = first.get(key);
+    if (previous === undefined || row.viewedAt.getTime() < previous) first.set(key, row.viewedAt.getTime());
+  }
+  return first;
+};
+
 async function scanPostViews(
   db: PairInteractionBackfillDb, accumulator: ReturnType<typeof createAccumulator>, window: Window, take: number,
+  firstEngagements: FirstEngagements,
 ): Promise<ScanResult> {
-  return scanSource(
+  const rows: PostViewRow[] = [];
+  const collected = await scanSource(
     (cursor) => db.postView.findMany({
       ...pageArgs(cursor, take),
       where: { viewedAt: dateWindow(window) },
-      select: { id: true, userId: true, viewedAt: true, post: { select: { authorId: true } } },
+      select: {
+        id: true, postId: true, userId: true, viewedAt: true,
+        post: { select: { authorId: true, repostOfId: true, originalRepostOfId: true } },
+      },
     }),
     take,
-    (row) => accumulator.add(row.userId, row.post?.authorId, 'postView', row.viewedAt),
+    (row) => { rows.push(row); return true; },
   );
+  const descendants = firstDescendantView(rows);
+  let ignored = 0;
+  for (const row of rows) {
+    // Crédit d'engagement : la réaction / le commentaire compte, la vue non.
+    if (isEngagedView(row, firstEngagements)) { ignored += 1; continue; }
+    // Crédit de racine : la vue du repost compte envers son auteur, pas celle
+    // de la racine envers le sien. Une racine vue AVANT tout descendant est
+    // une vue explicite et compte.
+    const descendantAt = descendants.get(`${row.userId}\0${row.postId}`);
+    if (descendantAt !== undefined && descendantAt <= row.viewedAt.getTime()) { ignored += 1; continue; }
+    if (!accumulator.add(row.userId, row.post?.authorId, 'postView', row.viewedAt)) ignored += 1;
+  }
+  return { scanned: collected.scanned, ignored };
 }
 
 async function scanPostComments(
   db: PairInteractionBackfillDb, accumulator: ReturnType<typeof createAccumulator>, window: Window, take: number,
+  firstEngagements: FirstEngagements,
 ): Promise<ScanResult> {
   return scanSource(
     (cursor) => db.postComment.findMany({
       ...pageArgs(cursor, take),
       where: { createdAt: dateWindow(window) },
       select: {
-        id: true, authorId: true, createdAt: true,
+        id: true, postId: true, authorId: true, createdAt: true,
         post: { select: { authorId: true } },
         parent: { select: { authorId: true } },
       },
     }),
     take,
     (row) => {
+      if (row.post?.authorId !== row.authorId) {
+        noteFirstEngagement(firstEngagements, row.postId, row.authorId, row.createdAt);
+      }
       const targets = [...new Set([row.post?.authorId, row.parent?.authorId].filter(
         (id): id is string => typeof id === 'string' && id.length > 0,
       ))];
@@ -540,6 +630,24 @@ const isConforming = (row: ExistingDayRow, entry: DayEntry): boolean =>
   row.expiresAt.getTime() === addUtcDays(entry.day, PAIR_INTERACTION_RETENTION_DAYS).getTime()
   && COUNTER_COLUMNS.every((column) => counterValue(row, column) === entry.counters[column]);
 
+/**
+ * Les `Share` ne se reconstruisent que depuis les reposts ; le partage
+ * SIMPLE n'a pas de ligne source et vit en direct. Un SET à la valeur
+ * recomputée ferait retomber son compteur vivant à 0 sur un jour mélangé,
+ * sans passe pour le restaurer : on pose donc le MAXIMUM des deux.
+ */
+const withLiveShares = (entry: DayEntry, existing: ExistingDayRow | undefined): DayEntry => {
+  if (!existing) return entry;
+  return {
+    ...entry,
+    counters: {
+      ...entry.counters,
+      byLowShare: Math.max(entry.counters.byLowShare, counterValue(existing, 'byLowShare')),
+      byHighShare: Math.max(entry.counters.byHighShare, counterValue(existing, 'byHighShare')),
+    },
+  };
+};
+
 async function writeDays(
   db: PairInteractionBackfillDb, entries: ReadonlyArray<DayEntry>, dryRun: boolean,
 ): Promise<{ readonly joursÉcrits: number; readonly joursDéjàConformes: number }> {
@@ -553,7 +661,8 @@ async function writeDays(
       select: DAY_SELECT,
     });
     const match = existing.find((row) => row.day.getTime() === entry.day.getTime());
-    if (match && isConforming(match, entry)) {
+    const effective = withLiveShares(entry, match);
+    if (match && isConforming(match, effective)) {
       joursDéjàConformes += 1;
       continue;
     }
@@ -562,8 +671,8 @@ async function writeDays(
     const expiresAt = addUtcDays(entry.day, PAIR_INTERACTION_RETENTION_DAYS);
     await db.pairInteractionDay.upsert({
       where: { userLowId_userHighId_day: { userLowId: entry.userLowId, userHighId: entry.userHighId, day: entry.day } },
-      create: { userLowId: entry.userLowId, userHighId: entry.userHighId, day: entry.day, expiresAt, ...entry.counters },
-      update: { expiresAt, ...entry.counters },
+      create: { userLowId: entry.userLowId, userHighId: entry.userHighId, day: entry.day, expiresAt, ...effective.counters },
+      update: { expiresAt, ...effective.counters },
     });
   }
   return { joursÉcrits, joursDéjàConformes };
@@ -582,13 +691,16 @@ export async function backfillPairInteractionDays(
     postView: 0, postComment: 0, post: 0, callSession: 0,
   };
   let ignorés = 0;
+  // Les engagements d'abord : `scanPostViews` les lit pour écarter les vues
+  // créditée par une réaction / un commentaire (et le crédit de racine).
+  const firstEngagements: FirstEngagements = new Map();
   const scanners: ReadonlyArray<readonly [string, () => Promise<ScanResult>]> = [
     ['message', () => scanMessages(db, accumulator, window, take)],
     ['reaction', () => scanReactions(db, accumulator, window, take)],
-    ['postReaction', () => scanPostReactions(db, accumulator, window, take)],
+    ['postReaction', () => scanPostReactions(db, accumulator, window, take, firstEngagements)],
     ['commentReaction', () => scanCommentReactions(db, accumulator, window, take)],
-    ['postView', () => scanPostViews(db, accumulator, window, take)],
-    ['postComment', () => scanPostComments(db, accumulator, window, take)],
+    ['postComment', () => scanPostComments(db, accumulator, window, take, firstEngagements)],
+    ['postView', () => scanPostViews(db, accumulator, window, take, firstEngagements)],
     ['post', () => scanReposts(db, accumulator, window, take)],
     ['callSession', () => scanCalls(db, accumulator, window, take)],
   ];
