@@ -423,6 +423,76 @@ describe('GET /api/v1/me — la ville déclarée (#19389)', () => {
   });
 });
 
+// ═════════════════════════════════════════════════════════════════════════
+// #26009 — une panne de lecture du décor n'efface pas le contour affiché :
+// la clé s'omet, jamais un décor vide servi comme « aucun »
+// ═════════════════════════════════════════════════════════════════════════
+
+describe('GET /api/v1/me — le décor de profil (#26009)', () => {
+  const decorReadFails = async (args: { select?: Record<string, unknown> }) => {
+    if (args?.select && 'equippedAvatarRing' in args.select) throw new Error('mongo down');
+    return registeredUserRow();
+  };
+
+  it('une panne de lecture omet `profileDecor` (et la ville, lue dans la même lecture) et sert « qui suis-je »', async () => {
+    prisma.user.findUnique.mockImplementation(decorReadFails);
+    const res = await app.inject({ method: 'GET', url: PREFIXE_ME, headers: { authorization: `Bearer ${signJwt()}` } });
+    expect(res.statusCode).toBe(200);
+    const user = res.json().data.user;
+    expect('profileDecor' in user).toBe(false);
+    expect('city' in user).toBe(false);
+    expect('cityCircle' in user).toBe(false);
+    expect(user).toMatchObject({ id: USER_ID, username: 'alice', displayName: 'Alice Wonder' });
+  });
+
+  it('une panne de lecture omet aussi `profileDecor` quand ?fields= le nomme', async () => {
+    prisma.user.findUnique.mockImplementation(decorReadFails);
+    const res = await app.inject({
+      method: 'GET',
+      url: `${PREFIXE_ME}?fields=id,username,profileDecor`,
+      headers: { authorization: `Bearer ${signJwt()}` },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(Object.keys(res.json().data.user).sort()).toEqual(['id', 'username']);
+    expect(prisma.user.findUnique.mock.calls.some(([args]: any[]) => args?.select && 'equippedAvatarRing' in args.select)).toBe(true);
+  });
+
+  it('?fields= qui ne nomme pas le décor ne le lit pas et ne le sert pas', async () => {
+    const res = await app.inject({
+      method: 'GET',
+      url: `${PREFIXE_ME}?fields=id,username`,
+      headers: { authorization: `Bearer ${signJwt()}` },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(Object.keys(res.json().data.user).sort()).toEqual(['id', 'username']);
+    expect(prisma.user.findUnique.mock.calls.some(([args]: any[]) => args?.select && 'equippedAvatarRing' in args.select)).toBe(false);
+  });
+
+  it('une lecture réussie sans ligne sert un décor vide : l’assertion « aucun » est légitime', async () => {
+    prisma.user.findUnique.mockImplementation(async (args: { select?: Record<string, unknown> }) =>
+      args?.select && 'equippedAvatarRing' in args.select ? null : registeredUserRow()
+    );
+    const res = await app.inject({ method: 'GET', url: PREFIXE_ME, headers: { authorization: `Bearer ${signJwt()}` } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data.user.profileDecor).toEqual({ avatarRing: null, banner: null, bannerFrame: null });
+  });
+
+  it('une lecture réussie sert le contour équipé', async () => {
+    prisma.user.findUnique.mockImplementation(async (args: { select?: Record<string, unknown> }) =>
+      args?.select && 'equippedAvatarRing' in args.select
+        ? { equippedAvatarRing: 'contours-essentiels/filet', equippedBanner: null, equippedBannerFrame: null, city: null, cityCircle: null }
+        : registeredUserRow()
+    );
+    const res = await app.inject({ method: 'GET', url: PREFIXE_ME, headers: { authorization: `Bearer ${signJwt()}` } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data.user.profileDecor).toEqual({
+      avatarRing: { pack: 'contours-essentiels', item: 'filet', origin: 'builtin', contract: null },
+      banner: null,
+      bannerFrame: null,
+    });
+  });
+});
+
 describe('GET /api/v1/me — X-Session-Token (participant anonyme) — LE TÉMOIN QUI COMPTE', () => {
   it('rend 200 avec role: "ANONYMOUS" — la VRAIE garde createUnifiedAuthMiddleware(…, {allowAnonymous:true}) laisse passer', async () => {
     const res = await app.inject({ method: 'GET', url: PREFIXE_ME, headers: { 'x-session-token': 'session-anonyme-1' } });

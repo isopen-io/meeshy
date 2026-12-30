@@ -65,6 +65,39 @@ class SessionRepositoryMergeTest {
     }
 
     @Test
+    fun `adopt same account without the decor key keeps the held decor`() = runTest {
+        val repo = repo()
+        repo.adopt(local())
+
+        repo.adopt(MeeshyUser(id = "u1", username = "alice", displayName = "Alicia"))
+
+        val user = repo.currentUser.value!!
+        assertThat(user.displayName).isEqualTo("Alicia")
+        assertThat(user.profileDecor).isEqualTo(decor)
+    }
+
+    @Test
+    fun `adopt same account with a served empty decor clears the held decor`() = runTest {
+        val repo = repo()
+        repo.adopt(local())
+
+        repo.adopt(MeeshyUser(id = "u1", username = "alice", profileDecor = ServedProfileDecor.EMPTY))
+
+        assertThat(repo.currentUser.value?.profileDecor).isEqualTo(ServedProfileDecor.EMPTY)
+    }
+
+    @Test
+    fun `adopt another account receives no held decor`() = runTest {
+        val repo = repo()
+        repo.adopt(local())
+
+        repo.adopt(MeeshyUser(id = "u2", username = "bob"))
+
+        assertThat(repo.currentUserId).isEqualTo("u2")
+        assertThat(repo.currentUser.value?.profileDecor).isNull()
+    }
+
+    @Test
     fun `adoptMerging ignores an answer for another account or a closed session`() = runTest {
         val repo = repo()
         repo.adopt(local())
