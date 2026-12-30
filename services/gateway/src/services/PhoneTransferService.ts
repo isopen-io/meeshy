@@ -31,9 +31,10 @@ import { CONTACT_HOLDER_SELECT, hasVerifiedContact, recordContactReplacement, ty
 import { informFormerHolder, type FormerHolderNotices } from './auth/phone-former-holder';
 import { PhoneNumberLockUnavailable, numberHeldElsewhere, withPhoneNumberLock } from './auth/phone-number-lock';
 import { claimTransferSms } from './auth/phone-transfer-quota';
-import { PHONE_TRANSFER_CODE_MINUTES } from './auth/phone-transfer-sms';
+import { PHONE_TRANSFER_CODE_MINUTES, phoneTransferSmsLanguage } from './auth/phone-transfer-sms';
 import { authUserCacheKey } from '../middleware/auth';
 import { getSharedNotificationService } from './notifications/notification-service-registry';
+import { RECIPIENT_LANG_SELECT, recipientLanguages } from '../utils/recipient-language';
 import { compareFullNames, type NameSimilarity } from '../utils/name-similarity';
 import { enhancedLogger } from '../utils/logger-enhanced';
 
@@ -57,7 +58,7 @@ export interface PhoneTransferInitRequest {
   phoneNumber: string;
   phoneCountryCode: string;
   newUserId: string;
-  /** La langue de ce compte, pour le SMS. */
+  /** La langue de ce compte : celle du SMS quand aucune langue du titulaire n'a de texte. */
   language: string;
   ipAddress: string;
   userAgent: string;
@@ -99,7 +100,7 @@ export interface PhoneTransferForRegistrationInitRequest {
   phoneCountryCode: string;
   pendingUsername: string;
   pendingEmail: string;
-  /** La langue de la personne qui s'inscrit, pour le SMS. */
+  /** La langue de la personne qui s'inscrit : celle du SMS quand aucune langue du titulaire n'a de texte. */
   language: string;
   ipAddress: string;
   userAgent: string;
@@ -238,7 +239,7 @@ export class PhoneTransferService {
    * Initiate phone transfer - sends SMS code to existing owner's phone
    */
   async initiateTransfer(request: PhoneTransferInitRequest): Promise<PhoneTransferInitResult> {
-    const { phoneNumber, phoneCountryCode, newUserId, language, ipAddress, userAgent } = request;
+    const { phoneNumber, phoneCountryCode, newUserId, language: requesterLanguage, ipAddress, userAgent } = request;
 
     logger.info('[PhoneTransfer] 📱 transfert demandé', { phoneNumber, newUserId, ipAddress });
 
@@ -255,6 +256,7 @@ export class PhoneTransferService {
           displayName: true,
           username: true,
           email: true,
+          ...RECIPIENT_LANG_SELECT,
         },
       });
 
@@ -271,6 +273,7 @@ export class PhoneTransferService {
       if (!sending.admitted) return { success: false, error: 'rate_limited' };
 
       // 2. Generate SMS code
+      const language = phoneTransferSmsLanguage([...recipientLanguages(currentOwner), requesterLanguage]);
       const code = this.generateCode();
       const codeHash = crypto.createHash('sha256').update(code).digest('hex');
 
@@ -475,7 +478,7 @@ export class PhoneTransferService {
   async initiateTransferForRegistration(
     request: PhoneTransferForRegistrationInitRequest
   ): Promise<PhoneTransferForRegistrationInitResult> {
-    const { phoneNumber, phoneCountryCode, pendingUsername, pendingEmail, language, ipAddress, userAgent } = request;
+    const { phoneNumber, phoneCountryCode, pendingUsername, pendingEmail, language: requesterLanguage, ipAddress, userAgent } = request;
 
     logger.info('[PhoneTransfer] 📱 transfert demandé à l\'inscription', { phoneNumber, username: pendingUsername, ipAddress });
 
@@ -492,6 +495,7 @@ export class PhoneTransferService {
           displayName: true,
           username: true,
           email: true,
+          ...RECIPIENT_LANG_SELECT,
         },
       });
 
@@ -504,6 +508,7 @@ export class PhoneTransferService {
       if (!sending.admitted) return { success: false, error: 'rate_limited' };
 
       // 2. Generate SMS code
+      const language = phoneTransferSmsLanguage([...recipientLanguages(currentOwner), requesterLanguage]);
       const code = this.generateCode();
       const codeHash = crypto.createHash('sha256').update(code).digest('hex');
 

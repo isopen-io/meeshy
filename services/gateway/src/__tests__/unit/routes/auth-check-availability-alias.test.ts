@@ -21,8 +21,9 @@ jest.mock('../../../utils/logger-enhanced.js', () => ({
   enhancedLogger: { child: () => ({ error: jest.fn(), info: jest.fn(), warn: jest.fn() }) },
 }));
 
+const mockGetRequestContext = jest.fn(async () => ({ geoData: { country: 'FR' } }));
 jest.mock('../../../services/GeoIPService', () => ({
-  getRequestContext: async () => ({ geoData: { country: 'FR' } }),
+  getRequestContext: () => mockGetRequestContext(),
 }));
 
 jest.mock('../../../utils/rate-limiter.js', () => ({
@@ -77,6 +78,16 @@ describe('L’alias ne rend plus les champs qui fuyaient', () => {
     expect(data.phoneNumberValid).toBe(true);
     expect(data.phoneNumberE164).toBe('+33612345678');
 
+    await app.close();
+  });
+
+  it('depuis un pays sans numérotation propre, un numéro international reste valide', async () => {
+    mockGetRequestContext.mockResolvedValueOnce({ geoData: { country: 'AQ' } });
+    const app = await monter(true);
+
+    const res = await appeler(app, 'phoneNumber=%2B33612345678');
+
+    expect(res.json().data).toMatchObject({ phoneNumberValid: true, phoneNumberE164: '+33612345678' });
     await app.close();
   });
 });

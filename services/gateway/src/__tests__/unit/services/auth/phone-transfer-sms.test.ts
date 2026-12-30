@@ -1,10 +1,10 @@
 /**
  * Le SMS de reprise d'un numéro (#26845) dit que le numéro change de compte et de
- * garder le code pour soi, dans la langue de la personne qui demande, en un seul SMS.
+ * garder le code pour soi, dans la langue du titulaire, en un seul SMS.
  *
  * @jest-environment node
  */
-import { phoneTransferSms } from '../../../../services/auth/phone-transfer-sms';
+import { phoneTransferSms, phoneTransferSmsLanguage } from '../../../../services/auth/phone-transfer-sms';
 
 /** Les caractères de l'alphabet GSM 03.38 à un septet ; un seul autre fait passer le SMS entier à 70 caractères. */
 const GSM_7 = /^[@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !"#¤%&'()*+,\-./0-9:;<=>?¡A-ZÄÖÑÜ§¿a-zäöñüà]*$/;
@@ -34,5 +34,10 @@ describe('le SMS de reprise d’un numéro', () => {
 
   it('une langue sans texte reçoit le français', () => {
     expect(phoneTransferSms('482913', 'ja')).toBe(phoneTransferSms('482913', 'fr'));
+  });
+
+  it('sa langue est la première qui a un texte, le français sinon', () => {
+    expect(phoneTransferSmsLanguage(['ja', 'de', 'en'])).toBe('de');
+    expect(phoneTransferSmsLanguage(['ja', 'constructor'])).toBe('fr');
   });
 });
