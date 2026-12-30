@@ -27,7 +27,7 @@ import { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { CacheStore } from './CacheStore';
 import { SmsService } from './SmsService';
 import { maskEmail, maskUsername, maskDisplayName } from './PhonePasswordResetService';
-import { settleContactChange } from './auth/contact-change-activation';
+import { addressesOfChange, settleContactChange } from './auth/contact-change-activation';
 import { CONTACT_HOLDER_SELECT, hasVerifiedContact, recordContactReplacement, type ContactProof } from './auth/contact-replacement';
 import { informFormerHolder, type FormerHolderNotices } from './auth/phone-former-holder';
 import { PhoneNumberLockUnavailable, numberHeldElsewhere, withPhoneNumberLock } from './auth/phone-number-lock';
@@ -763,19 +763,16 @@ export class PhoneTransferService {
    * n'est pas concerné.
    */
   private async moveNumber(move: NumberMove): Promise<boolean> {
-    const { fromUserId, phoneNumber, contactChange } = move;
+    const { fromUserId, phoneNumber } = move;
     const moved = await withPhoneNumberLock(phoneNumber, () => withRetry(() => this.writeNumberMove(move)));
     if (!moved) return false;
     if (moved.released) {
       await this.forgetServedIdentity(fromUserId);
       informFormerHolder(this.prisma, { userId: fromUserId, phoneNumber }, this.notices);
     }
-    if (contactChange) {
+    if (moved.received) {
       const notifications = this.notices.notifications ?? getSharedNotificationService();
-      await settleContactChange(
-        { prisma: this.prisma, notifications },
-        { channel: 'phone', holder: moved.receiver, value: phoneNumber, ...contactChange },
-      );
+      await settleContactChange({ prisma: this.prisma, notifications }, moved.received.change, moved.received.addresses);
     }
     return true;
   }
@@ -783,7 +780,7 @@ export class PhoneTransferService {
   /**
    * En une transaction, sous le verrou du numéro : l'ancien titulaire perd CE
    * numéro — pas un autre qu'il aurait posé depuis —, le nouveau le reçoit vérifié.
-   * Rend le compte qui le reçoit tel qu'il était AVANT et si l'ancien titulaire
+   * Rend ce que le compte qui le reçoit doit apprendre, et si l'ancien titulaire
    * portait encore ce numéro. Rend `null` sans rien écrire quand le titulaire est
    * déjà le receveur, quand un troisième compte porte ce numéro, ou quand le
    * receveur porte un numéro vérifié qu'aucune preuve ne permet de remplacer.
@@ -822,10 +819,12 @@ export class PhoneTransferService {
         },
       });
       // Le numéro que chacun quitte n'ouvre plus sa récupération.
-      if (contactChange) {
+      const change = contactChange && { channel: 'phone' as const, holder: receiver, value: phoneNumber, ...contactChange };
+      if (change) {
         await revokeRecoveryForPhoneChange(tx, toUserId);
-        await recordContactReplacement(tx, { channel: 'phone', holder: receiver, proof: contactChange.proof, now });
+        await recordContactReplacement(tx, { ...change, now });
       }
+      const received = change && { change, addresses: await addressesOfChange(tx, change) };
 
       const phoneHash = this.hashForLog(phoneNumber);
       if (released.count > 0) {
@@ -853,7 +852,7 @@ export class PhoneTransferService {
           ipAddress,
         },
       });
-      return { receiver, released: released.count > 0 };
+      return { received, released: released.count > 0 };
     });
   }
 

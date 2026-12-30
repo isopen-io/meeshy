@@ -90,6 +90,30 @@ describeWithMongod('recevoir un numéro sur un compte existant, sur un MongoDB r
     expect(await getCacheStore().get(authUserCacheKey(receiver.id))).toBeNull();
   });
 
+  it('l’adresse d’avant l’attente est prévenue, même effacée aussitôt le transfert écrit', async () => {
+    await world.account('effacee-ancien', '+33611200015');
+    const receiver = await world.account('effacee-receveur', '+33611200016', { emailVerifiedAt: new Date() });
+    await world.prisma.securityEvent.create({
+      data: { userId: receiver.id, eventType: 'EMAIL_REPLACED', severity: 'HIGH', status: 'SUCCESS', metadata: { proof: 'none', recoveryHeld: true, emailBeforeHold: 'effacee-avant@example.com' } },
+    });
+    const { transferId } = (await initiate('0611200015', await world.signedIn(receiver.id, 72))).json().data;
+    const write = world.prisma.$transaction.bind(world.prisma) as (...args: unknown[]) => Promise<unknown>;
+    const spy = jest.spyOn(world.prisma, '$transaction').mockImplementation((async (...args: unknown[]) => {
+      const written = await write(...args);
+      await world.prisma.securityEvent.updateMany({ where: { userId: receiver.id, eventType: 'EMAIL_REPLACED' }, data: { metadata: { recoveryHeld: true } } });
+      return written;
+    }) as never);
+
+    const result = await world.phoneTransferService.verifyAndTransfer({
+      transferId, code: world.codes.at(-1)?.code ?? '', ipAddress: '127.0.0.1', callerUserId: receiver.id, proof: 'seniority', language: 'fr',
+    });
+    spy.mockRestore();
+    await world.settled();
+
+    expect(result).toMatchObject({ success: true });
+    expect(mockMails.map(({ to }) => to)).toEqual(expect.arrayContaining(['effacee-avant@example.com', 'effacee-receveur@example.com']));
+  });
+
   it('un compte sans numéro vérifié le reçoit d’un appareil récent, avec la même attente', async () => {
     await world.account('premier-ancien', '+33611200009');
     const receiver = await world.account('premier-receveur', null);

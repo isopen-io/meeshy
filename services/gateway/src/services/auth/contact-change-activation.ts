@@ -131,8 +131,7 @@ async function writeActivation(prisma: PrismaClient, change: ContactChange & Pic
       });
       await (channel === 'email' ? revokePasswordResetTokensForEmailChange(tx, holder.id) : revokeRecoveryForPhoneChange(tx, holder.id));
       await recordContactReplacement(tx, { channel, holder, proof, now });
-      // Lues ICI, avec l'écriture : un autre changement peut les effacer dès qu'elle est validée.
-      return { user, addresses: contactChangeToAnnounce(change) ? await addressesToInform(tx, change) : [] };
+      return { user, addresses: await addressesOfChange(tx, change) };
     })));
     return written ? { kind: 'activated', ...written } : { kind: 'value-taken' };
   } catch (error) {
@@ -155,15 +154,14 @@ export function sendContactRequestRefusal(reply: FastifyReply, channel: ContactC
 
 /**
  * Ce qui SUIT l'écriture du contact, une fois la transaction validée. Rien ici ne
- * fait échouer le changement. `informed` : les adresses à prévenir, lues avec
- * l'écriture ; sans elles, elles se lisent ici.
+ * fait échouer le changement. `addresses` : celles à prévenir, lues avec
+ * l'écriture (`addressesOfChange`).
  */
-export async function settleContactChange({ prisma, notifications }: ContactChangeDeps, change: ContactChange, informed?: readonly string[]): Promise<void> {
+export async function settleContactChange({ prisma, notifications }: ContactChangeDeps, change: ContactChange, addresses: readonly string[]): Promise<void> {
   const { channel, holder } = change;
   await forgetServedIdentity(holder.id);
   const kind = contactChangeToAnnounce(change);
   deferAfterResponse(async () => {
-    const addresses = kind ? informed ?? await addressesToInform(prisma, change) : [];
     await Promise.all([
       kind ? informOfContactChange(notifications, change, kind, addresses) : undefined,
       eraseAfter(channel)(prisma, holder.id),
@@ -218,6 +216,10 @@ async function addressesToInform(prisma: Pick<PrismaClient, 'securityEvent'>, { 
   });
   return [...new Set([current, before])].filter((address): address is string => address !== null && !(channel === 'email' && address === value));
 }
+
+/** À lire DANS la transaction du changement : un autre peut effacer ces adresses dès qu'elle est validée. */
+export const addressesOfChange = async (tx: Pick<PrismaClient, 'securityEvent'>, change: ContactChange): Promise<readonly string[]> =>
+  (contactChangeToAnnounce(change) ? addressesToInform(tx, change) : []);
 
 /**
  * Le contact déjà vérifié l'apprend : un e-mail (`addressesToInform`) et une
