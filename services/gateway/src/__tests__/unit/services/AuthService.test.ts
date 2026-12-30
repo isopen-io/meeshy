@@ -2310,7 +2310,7 @@ describe('AuthService - renvoi de vérification pendant la CONNEXION', () => {
     const unverifiedUser = { ...mockUser, twoFactorEnabledAt: null, emailVerifiedAt: null };
 
     mockPrisma.user.findFirst
-      .mockResolvedValueOnce(unverifiedUser); // authenticate lookup
+      .mockResolvedValue(unverifiedUser); // authenticate lookup
 
     mockBcryptCompare.mockResolvedValue(true);
     mockPrisma.user.update.mockResolvedValue(unverifiedUser);

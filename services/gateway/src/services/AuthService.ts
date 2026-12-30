@@ -169,7 +169,7 @@ export class AuthService {
       }
 
       // Rechercher l'utilisateur par username, email ou téléphone (E.164)
-      const user = await this.prisma.user.findFirst({
+      const found = await this.prisma.user.findFirst({
         where: {
           OR: [
             { username: { equals: normalizedIdentifier, mode: 'insensitive' } },
@@ -186,6 +186,16 @@ export class AuthService {
           password: true
         }
       });
+
+      // Un numéro que plusieurs comptes portent désigne celui qui l'a vérifié (#26845).
+      const holdsNumber = found?.phoneNumber === phoneNumber && Boolean(found?.phoneVerifiedAt);
+      const holder = found && phoneNumber && !holdsNumber
+        ? await this.prisma.user.findFirst({
+            where: { phoneNumber, phoneVerifiedAt: { not: null }, isActive: true },
+            select: { ...AUTH_USER_SELECT, password: true }
+          })
+        : null;
+      const user = holder ?? found;
 
       if (!user) {
         logger.warn(`[AUTH_SERVICE] ❌ Aucun utilisateur trouvé pour identifiant=${redactIdentifierForLog(normalizedIdentifier)}`);
