@@ -50,12 +50,12 @@ import {
  * lit en tête. Hors ligne, rien ne part et le bouton le dit en se désactivant.
  */
 
-type Feedback = 'links.create.error.conversation' | 'links.create.error.offline' | 'links.create.error.refused' | 'links.create.error.default';
+type Feedback = 'links.create.error.conversation' | 'linkFamilies.create.error.offline' | 'links.create.error.refused' | 'linkFamilies.create.error.default';
 
 const FAILURE: Readonly<Record<Extract<CreateShareLinkOutcome['status'], 'offline' | 'refused' | 'error'>, Feedback>> = {
-  offline: 'links.create.error.offline',
+  offline: 'linkFamilies.create.error.offline',
   refused: 'links.create.error.refused',
-  error: 'links.create.error.default',
+  error: 'linkFamilies.create.error.default',
 };
 
 export default function ShareLinkNewScreen() {

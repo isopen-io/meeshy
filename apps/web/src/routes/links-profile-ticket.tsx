@@ -35,15 +35,28 @@ export function LinksProfileTicket({
   onCopy,
   onOpenCode,
   onSend,
+  visits = null,
 }: {
   readonly language: InterfaceLanguage;
   readonly username: string;
   readonly onCopy: () => void;
   readonly onOpenCode: () => void;
   readonly onSend: (() => void) | undefined;
+  /** Les visites servies (#19341) ; `null` tant que rien ne l'est : le billet se tait, il n'invente pas un zéro. */
+  readonly visits?: { readonly today: number; readonly month: number } | null;
 }) {
   const url = profileShortUrl(username);
   const t = (key: PlainLinkFamiliesKey) => translateLinkFamilies(language, key);
+  const format = new Intl.NumberFormat(language);
+  const counted =
+    visits === null
+      ? {}
+      : {
+          figure: format.format(visits.month),
+          figureCaption: translateLinkFamilies(language, new Intl.PluralRules(language).select(visits.month) === 'one' ? 'links.face.profile.visits.one' : 'links.face.profile.visits.other', {
+            today: format.format(visits.today),
+          }),
+        };
   return (
     <section data-links-profile="" aria-label={t('links.face.profile.tag')} lang={language}>
       <MeeshyTicket
@@ -51,6 +64,7 @@ export function LinksProfileTicket({
         title={t('links.face.profile.tag')}
         code={addressHost(url)}
         codeTinted
+        {...counted}
         trailing={<MeeshyCodePlate payload={url} label={t('links.face.profile.codeLabel')} side={72} />}
         stub={
           <div style={{ display: 'flex', gap: 4, justifyContent: 'space-around' }}>

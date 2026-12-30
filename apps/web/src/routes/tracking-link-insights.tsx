@@ -29,7 +29,7 @@ export function TrackingFigures({
 }) {
   const format = new Intl.NumberFormat(language);
   const figures = [
-    { stat: 'clicks', value: stats?.totalClicks ?? link.totalClicks, unit: translateLinkFamilies(language, 'linkFamilies.tracking.figure.clicks') },
+    { stat: 'clicks', value: stats?.totalClicks ?? link.totalClicks, unit: translateLinkFamilies(language, 'links.face.figure.clicks.other') },
     { stat: 'unique', value: stats?.uniqueClicks ?? link.uniqueClicks, unit: translateLinkFamilies(language, 'linkFamilies.tracking.figure.unique') },
     { stat: 'countries', value: stats?.countries.length ?? null, unit: translateLinkFamilies(language, 'linkFamilies.tracking.figure.countries') },
   ] as const;

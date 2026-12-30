@@ -46,7 +46,7 @@ export function TrackingLinkEditSheet({
     >
       <form data-tracking-edit className="grid gap-4 px-4 pb-4 pt-1" onSubmit={submit}>
         <div className="grid divide-y overflow-hidden rounded-card" style={SECTION_CARD_STYLE}>
-          <Field id="tracking-edit-name" maxLength={TRACKING_NAME_MAX} label={translateLinkFamilies(language, 'linkFamilies.tracking.create.name')} placeholder={translateLinkFamilies(language, 'linkFamilies.tracking.create.name.placeholder')} value={draft.name} onChange={(value) => edit('name', value)} />
+          <Field id="tracking-edit-name" maxLength={TRACKING_NAME_MAX} label={translateLinkFamilies(language, 'links.create.name')} placeholder={translateLinkFamilies(language, 'linkFamilies.tracking.create.name.placeholder')} value={draft.name} onChange={(value) => edit('name', value)} />
           <Field id="tracking-edit-campaign" maxLength={TRACKING_UTM_MAX} label={translateLinkFamilies(language, 'linkFamilies.tracking.campaign')} placeholder={translateLinkFamilies(language, 'linkFamilies.tracking.create.campaign.placeholder')} value={draft.campaign} onChange={(value) => edit('campaign', value)} />
           <Field id="tracking-edit-source" maxLength={TRACKING_UTM_MAX} label={translateLinkFamilies(language, 'linkFamilies.tracking.source')} placeholder={translateLinkFamilies(language, 'linkFamilies.tracking.create.source.placeholder')} value={draft.source} onChange={(value) => edit('source', value)} />
           <Field id="tracking-edit-medium" maxLength={TRACKING_UTM_MAX} label={translateLinkFamilies(language, 'linkFamilies.tracking.medium')} placeholder={translateLinkFamilies(language, 'linkFamilies.tracking.create.medium.placeholder')} value={draft.medium} onChange={(value) => edit('medium', value)} />

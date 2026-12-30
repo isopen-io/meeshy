@@ -193,25 +193,34 @@ try {
 
       // ------------------------------------------------ 1. le hub, et plus l'écran d'attente
       await page.goto(`${BASE}/links`, { waitUntil: 'load' });
-      await page.waitForSelector('[data-links-family="share"]');
+      await page.waitForSelector('[data-created-family="affiliate"]');
       const menus = await page.waitForSelector('.floating-menus', { timeout: 8000 }).then(() => true, () => false);
       await page.waitForTimeout(300);
       check(menus, `${label} : les disques flottants sont posés sur le hub — l'atteignabilité se mesure contre eux`);
       check((await page.$('text=Cet écran arrive bientôt.')) === null, `${label} : l'écran d'attente a disparu`);
       check((await textOf(page, 'header h1')) === 'Mes liens', `${label} : le titre du hub`);
-      check((await page.$$('[data-links-family]')).length === 4, `${label} : le hub montre les quatre familles d'iOS`);
-      check((await page.getAttribute('[data-links-family-create]', 'href')) === '/links/share/new', `${label} : « + » mène à la création`);
+      const created = await page.$$eval('[data-created-family]', (els) => [...new Set(els.map((el) => el.getAttribute('data-created-family')))].sort());
+      check(JSON.stringify(created) === JSON.stringify(['affiliate', 'community', 'share', 'tracking']), `${label} : « Liens créés » mêle les quatre familles (#19341) — ${JSON.stringify(created)}`);
       await capture(page, `hub-${slug}`);
-      assertReach(label, 'le hub', await reachAtRest(page, { controls: 'header a, [data-links-family] a', texts: 'header h1, [data-links-family-title]' }), {
+      assertReach(label, 'le hub', await reachAtRest(page, { controls: 'header a, header button, [data-links-profile] button', texts: 'header h1, [data-links-profile] [data-kit-ticket-code]' }), {
         controls: 3,
         texts: 2,
       });
+      await page.click('header [data-row-action="more"]');
+      await page.waitForSelector('[data-row-action^="create-"]');
+      check((await page.$$('[data-row-action^="create-"]')).length === 3, `${label} : « + » propose les trois créations`);
+      await page.keyboard.press('Escape');
+      await page.click('[data-kit-chip="share"]');
+      await page.waitForSelector('[data-links-family="share"]');
+      const filtered = await page.$$eval('[data-created-family]', (els) => els.map((el) => el.getAttribute('data-created-family')));
+      check(filtered.length > 0 && filtered.every((family) => family === 'share'), `${label} : la puce « Partage » ne garde que ses liens — ${JSON.stringify(filtered)}`);
+      check((await page.getAttribute('[data-links-family-create]', 'href')) === '/links/share/new', `${label} : la carte de la famille mène à sa création`);
       await assertInks(label, 'le hub', page, {
         titre: 'header h1',
         famille: '[data-links-family-title]',
         'famille, description': '[data-links-family-description]',
       });
-      check((await page.$$('[data-links-family-description]')).length === 4, `${label} : chaque famille dit, sous son nom, à quoi elle sert (#17641)`);
+      check((await page.$$('[data-links-family-description]')).length === 1, `${label} : la famille filtrée dit, sous son nom, à quoi elle sert (#17641)`);
 
       // ------------------------------------------------ 2. la liste
       await page.click('[data-links-family-open]');

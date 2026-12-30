@@ -38,6 +38,20 @@ describe('le billet du lien de profil', () => {
     const bare = renderToStaticMarkup(<LinksProfileTicket language="fr" username="aissa" onCopy={noop} onOpenCode={noop} onSend={undefined} />);
     expect(bare).not.toContain('data-links-profile-action="send"');
   });
+
+  test('avec les visites servies, le billet porte le compteur du mois et du jour', () => {
+    const html = renderToStaticMarkup(<LinksProfileTicket language="fr" username="aissa" onCopy={noop} onOpenCode={noop} onSend={noop} visits={{ today: 57, month: 1719 }} />).replace(/\s/gu, ' ');
+    expect(html).toContain('1 719');
+    expect(html).toContain('57');
+    expect(html).toContain('visites');
+    expect(html).toMatch(/aujourd/iu);
+  });
+
+  test('sans visites servies, aucun chiffre n’est inventé', () => {
+    const html = render();
+    expect(html).not.toContain('visites');
+    expect(html).not.toContain('1 719');
+  });
 });
 
 describe('mes adresses', () => {

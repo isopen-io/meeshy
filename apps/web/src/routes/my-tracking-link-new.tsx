@@ -110,7 +110,7 @@ export default function MyTrackingLinkNewScreen() {
               <Field
                 id="tracking-name"
                 maxLength={TRACKING_NAME_MAX}
-                label={translateLinkFamilies(language, 'linkFamilies.tracking.create.name')}
+                label={translateLinkFamilies(language, 'links.create.name')}
                 note={linksHint(translateLinkFamilies(language, 'linkFamilies.tracking.create.name.question'), translateLinkFamilies(language, 'linkFamilies.tracking.create.name.note'))}
                 placeholder={translateLinkFamilies(language, 'linkFamilies.tracking.create.name.placeholder')}
                 value={draft.name}
@@ -143,7 +143,7 @@ export default function MyTrackingLinkNewScreen() {
             </FormSection>
             <FormError text={feedback === null ? null : translateLinkFamilies(language, feedback)} />
             <SubmitButton
-              label={translateLinkFamilies(language, submitting ? 'linkFamilies.create.inprogress' : 'linkFamilies.tracking.create.button')}
+              label={translateLinkFamilies(language, submitting ? 'linkFamilies.create.inprogress' : 'links.create.button')}
               submitting={submitting}
               disabled={submitting || !online || !ready}
             />

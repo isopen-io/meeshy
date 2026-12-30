@@ -392,7 +392,7 @@ export type RowMoreItem = {
  * l'action nominale ; le reste se range ici, atteignable en deux gestes. Le menu
  * se referme à Échap, à un toucher hors de lui, et après le choix.
  */
-export function RowMore({ label, items }: { readonly label: string; readonly items: readonly RowMoreItem[] }) {
+export function RowMore({ label, items, trigger }: { readonly label: string; readonly items: readonly RowMoreItem[]; /** Le glyphe du bouton quand ce n'est pas « ⋮ ». */ readonly trigger?: ReactNode }) {
   const [open, setOpen] = useState(false);
   const wrapper = useRef<HTMLSpanElement | null>(null);
   const menu = useLayerPresence(open ? items : null);
@@ -419,7 +419,7 @@ export function RowMore({ label, items }: { readonly label: string; readonly ite
         className={`${CHROME_ACTION_HIT_CLASS} focus-visible:outline-2`}
         style={{ color: INK_2, outlineColor: BRAND }}
       >
-        <Glyph name="dotsThreeVertical" size={18} />
+        {trigger ?? <Glyph name="dotsThreeVertical" size={18} />}
       </button>
       {menu.value !== null ? (
         <span role="group" aria-label={label} className="absolute end-0 top-full z-20 grid min-w-48 overflow-hidden rounded-card py-1" {...layerMotion(menu.leaving, { ...CARD_STYLE, boxShadow: '0 8px 24px color-mix(in srgb, var(--color-media-backdrop) 24%, transparent)' })}>

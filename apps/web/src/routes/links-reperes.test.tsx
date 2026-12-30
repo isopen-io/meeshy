@@ -13,7 +13,7 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 import AffiliateLinkNewScreen from './affiliate-link-new';
 import { AffiliateTokenRow } from './affiliate-links';
 import { FamilyEmpty } from './link-families-parts';
-import LinksScreen from './links';
+import { LinksCreated } from './links-created';
 import { ShareLinkRow, ShareLinksEmpty } from './links-parts';
 import MyTrackingLinkNewScreen from './my-tracking-link-new';
 import { TrackingLinkRow } from './my-tracking-links';
@@ -62,17 +62,23 @@ const seenIn = (host: ParentNode, selector: string): string => {
 const noop = () => undefined;
 
 describe('le hub /links dit à quoi sert chaque type de lien', () => {
-  test('chaque famille porte, sous son nom, une phrase lisible sans ouvrir un (i)', async () => {
-    const host = await mount(<LinksScreen />);
-    expect(seenIn(host, '[data-links-family="share"]')).toBe('Partage | Invitez des contacts à rejoindre vos conversations');
-    expect(seenIn(host, '[data-links-family="tracking"]')).toBe('Suivi | Suivez les performances de vos liens de référence');
-    expect(seenIn(host, '[data-links-family="community"]')).toBe('Communautés | Gérez les liens d’invitation vers vos communautés');
-    expect(seenIn(host, '[data-links-family="affiliate"]')).toBe('Parrainage | Invitez votre réseau sur Meeshy et suivez vos inscrits');
+  const PHRASES = {
+    share: 'Partage | Invitez des contacts à rejoindre vos conversations',
+    tracking: 'Suivi | Suivez les performances de vos liens de référence',
+    community: 'Communautés | Gérez les liens d’invitation vers vos communautés',
+    affiliate: 'Parrainage | Invitez votre réseau sur Meeshy et suivez vos inscrits',
+  } as const;
+
+  test('sans aucun lien, les quatre familles disent à quoi elles servent, sans ouvrir un (i)', async () => {
+    const host = await mount(<LinksCreated language="fr" tickets={[]} filter="all" onFilter={noop} isPending={false} isError={false} onRetry={noop} />);
+    for (const [family, phrase] of Object.entries(PHRASES)) expect(seenIn(host, `[data-links-family="${family}"]`)).toBe(phrase);
+    expect(host.querySelectorAll('button[aria-expanded]')).toHaveLength(0);
   });
 
-  test('la phrase étant visible, aucun (i) ne la redit', async () => {
-    const host = await mount(<LinksScreen />);
-    expect(host.querySelectorAll('button[aria-expanded]')).toHaveLength(0);
+  test('une famille choisie montre sa phrase au-dessus de ses liens', async () => {
+    const host = await mount(<LinksCreated language="fr" tickets={[]} filter="tracking" onFilter={noop} isPending={false} isError={false} onRetry={noop} />);
+    expect(host.querySelectorAll('[data-links-family]')).toHaveLength(1);
+    expect(seenIn(host, '[data-links-family="tracking"]')).toBe(PHRASES.tracking);
   });
 });
 
