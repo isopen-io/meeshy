@@ -24,8 +24,8 @@ const closedAddress = (): string => {
 };
 
 const keepsItsHistory = (): boolean => {
-  const [entry] = performance.getEntriesByType('navigation') as readonly PerformanceNavigationTiming[];
-  return entry?.type === 'reload' || entry?.type === 'back_forward';
+  const [entry] = performance.getEntriesByType('navigation');
+  return entry !== undefined && 'type' in entry && (entry.type === 'reload' || entry.type === 'back_forward');
 };
 
 export default function GlobalSearchCover({
