@@ -29,7 +29,7 @@ function makeSocket(userId: string): Socket {
   return { rooms, leave };
 }
 
-function buildWorld(mention: { expiredViewAt: Date | null } | null, postExpiresAt: Date, visibility = 'FRIENDS') {
+function buildWorld(mention: { expiredViewAt: Date | null } | null, postExpiresAt: Date, visibility = 'FRIENDS', album: { ownerId: string; storyIds: string[] } | null = null) {
   const reader = makeSocket(READER);
   const author = makeSocket(AUTHOR);
   const sockets = [reader, author];
@@ -56,6 +56,10 @@ function buildWorld(mention: { expiredViewAt: Date | null } | null, postExpiresA
       ...noBlockUserDelegate(),
       findMany: async ({ where }: { where?: { id?: { in?: string[] } } } = {}) =>
         (where?.id?.in ?? []).map((id) => ({ id })),
+    },
+    storyHighlight: {
+      findFirst: async ({ where }: { where: { ownerId: string; storyIds: { has: string } } }) =>
+        album !== null && album.ownerId === where.ownerId && album.storyIds.includes(where.storyIds.has) ? { id: 'album' } : null,
     },
     userRelation: { findUnique: async () => null },
     friendRequest: { findFirst: async () => null },
@@ -155,6 +159,23 @@ describe('ExpiredStoriesCleanupService — échéance de la fenêtre de référe
     await settle();
 
     expect(world.reader.leave).toHaveBeenCalledWith(ROOMS.post(POST));
+    expect(world.author.leave).not.toHaveBeenCalled();
+  });
+
+  // Mise à la une, la story se lit et se commente encore : sa salle suit, sous la même audience.
+  it.each([
+    ['PUBLIC, à la une de son auteur', 'PUBLIC', { ownerId: AUTHOR, storyIds: [POST] }, false],
+    ['FRIENDS, à la une, lecteur hors audience', 'FRIENDS', { ownerId: AUTHOR, storyIds: [POST] }, true],
+    ['PUBLIC, rangée dans l’album d’un autre', 'PUBLIC', { ownerId: READER, storyIds: [POST] }, true],
+    ['PUBLIC, retirée de l’album', 'PUBLIC', { ownerId: AUTHOR, storyIds: [] }, true],
+  ])('story expirée %s', async (_cas, visibility, album, leaves) => {
+    const world = buildWorld(null, new Date(Date.now() - HOUR), visibility, album);
+    setPostRoomAccessProvider(() => ({ io: world.io as never, prisma: world.aclPrisma as never }));
+
+    await new ExpiredStoriesCleanupService(world.cleanupPrisma as never).cleanup();
+    await settle();
+
+    expect(world.reader.leave.mock.calls.length > 0).toBe(leaves);
     expect(world.author.leave).not.toHaveBeenCalled();
   });
 
