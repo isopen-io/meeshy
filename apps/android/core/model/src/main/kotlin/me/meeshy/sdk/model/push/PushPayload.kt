@@ -57,6 +57,12 @@ public data class PushPayload(
     val communityId: String? = null,
     /** `true` : le push se DÉCLARE correction d'une notification déjà annoncée (`reproduced`, #7342) ; absent d'une passerelle antérieure. */
     val reproduced: Boolean? = null,
+    /**
+     * Le texte du MESSAGE dans sa langue d'origine, et elle ([originalLanguage]) : ce qui se range dans le fil. [body] n'est que
+     * la bannière, une synthèse depuis #14309 (« Message texte »). Absent d'un message protégé, sans texte ou trop long.
+     */
+    val content: String? = null,
+    val originalLanguage: String? = null,
     /** La personne que la notification NOMME, distincte de l'acteur : l'autre Sang de `blood_proximity` (#20540). */
     val userId: String? = null,
 ) {
@@ -143,6 +149,8 @@ public data class PushPayload(
                 communityId = text("communityId"),
                 reproduced = bool("reproduced"),
                 userId = text("userId"),
+                content = text("content"),
+                originalLanguage = text("originalLanguage"),
             )
         }
     }

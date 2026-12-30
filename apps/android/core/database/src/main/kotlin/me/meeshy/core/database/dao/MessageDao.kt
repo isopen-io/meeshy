@@ -149,6 +149,16 @@ public interface MessageDao {
     @Query("SELECT * FROM messages WHERE viewOnceOpenedAt IS NOT NULL OR payload LIKE '%\"consumedByMe\":true%'")
     public suspend fun openedViewOnceCandidates(): List<MessageEntity>
 
+    /**
+     * #26920 — the server rows whose payload names neither a sender nor an original language: what a push seeded and no
+     * served message completed. A candidate only: the caller decides from the decoded payload.
+     */
+    @Query(
+        "SELECT * FROM messages WHERE sendState IS NULL AND isEncrypted = 0 " +
+            "AND payload NOT LIKE '%\"sender\":%' AND payload NOT LIKE '%\"originalLanguage\":%'",
+    )
+    public suspend fun uncompletedSeedCandidates(): List<MessageEntity>
+
     /** The reader opened a view-once message: permanent, and invisible to a REST refresh. */
     @Query(
         "UPDATE messages SET viewOnceOpenedAt = :openedAt, changeVersion = changeVersion + 1 " +

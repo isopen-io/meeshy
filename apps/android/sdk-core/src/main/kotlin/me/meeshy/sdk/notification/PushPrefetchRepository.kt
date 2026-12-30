@@ -5,14 +5,17 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import me.meeshy.core.database.MeeshyDatabase
+import me.meeshy.core.database.entity.MessageEntity
 import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.conversation.ConversationRefreshSignal
 import me.meeshy.sdk.conversation.MessageEntityFactory
 import me.meeshy.sdk.conversation.MessageIdReconciliation
+import me.meeshy.sdk.conversation.MessageIngestPipeline
 import me.meeshy.sdk.conversation.toLocalMessage
 import me.meeshy.sdk.lock.ConversationLockStore
 import me.meeshy.sdk.lock.InMemoryConversationLockStore
 import me.meeshy.sdk.lock.sealsContentOf
+import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.EndToEndRegime
 import me.meeshy.sdk.model.MinimalMessageSeed
 import me.meeshy.sdk.model.push.PushMessageRef
@@ -33,9 +36,10 @@ fun interface PushPostPrefetcher {
 
 /**
  * Le préchargement d'un push (miroir de `NSEDataSync` + `NSEMessagePrePersister`, iOS) : quand un message ARRIVE, il est
- * rapatrié et inséré dans Room SANS remplacement (contenu ORIGINAL et langue d'origine, jamais la traduction ; horloge
- * serveur), le post d'une notification sociale rejoint le cache, et l'accusé de remise part. Un message que la socket
- * vivante a déjà remis ne coûte ni lecture ni accusé (#26650).
+ * rapatrié et rangé dans Room (contenu ORIGINAL et langue d'origine, jamais la traduction ; horloge serveur) : il complète la
+ * graine que ce push a semée, il ne remplace jamais un message déjà remis (#26920). Le post d'une notification sociale
+ * rejoint le cache, et l'accusé de remise part. Un message que la socket vivante a déjà remis ne coûte ni lecture ni accusé
+ * (#26650).
  *
  * Fail-closed : rien ne s'écrit sans utilisateur connecté ; une conversation chiffrée de bout en bout refuse un message
  * en clair ; une conversation verrouillée par code (ou dont le verrou est illisible) ne rapatrie pas son message. Tout échec est avalé : le préchargement est une avance, jamais un prérequis (le fil se rafraîchit à l'ouverture).
@@ -80,7 +84,7 @@ class PushPrefetchRepository @Inject constructor(
     private suspend fun holdsDelivered(payload: PushPayload): Boolean {
         val messageId = payload.messageId ?: return false
         val held = MessageIdReconciliation.locate(database, messageId) ?: return false
-        return !MinimalMessageSeed.isStillSeed(held.toLocalMessage().message)
+        return !isSeed(held)
     }
 
     private suspend fun prefetchMessage(ref: PushMessageRef, payload: PushPayload) {
@@ -95,12 +99,25 @@ class PushPrefetchRepository @Inject constructor(
             conversationId = ref.conversationId,
             threadEncrypted = EndToEndRegime.isEndToEnd(payload.conversationEncryptionMode),
         )
-        val inserted = database.withTransaction {
-            if (MessageIdReconciliation.locate(database, ref.messageId) != null) return@withTransaction false
-            database.messageDao().insertIfAbsent(listOf(row)).any { it != IGNORED }
+        val written = database.withTransaction {
+            val held = MessageIdReconciliation.locate(database, ref.messageId)
+            when {
+                held == null -> database.messageDao().insertIfAbsent(listOf(row)).any { it != IGNORED }
+                isSeed(held) -> completeSeed(served, ref.conversationId)
+                else -> false
+            }
         }
-        if (inserted) signal.notify(setOf(ref.conversationId))
+        if (written) signal.notify(setOf(ref.conversationId))
     }
+
+    private fun isSeed(row: MessageEntity): Boolean = MinimalMessageSeed.isStillSeed(row.toLocalMessage().message)
+
+    /**
+     * #26920 — le pré-enregistrement du MÊME push vient d'écrire sa ligne minimale : la refuser comme « déjà tenue » jetait le
+     * message entier qu'on vient de lire, et le fil gardait un texte sans expéditeur ni pièces jusqu'à son ouverture en ligne.
+     */
+    private suspend fun completeSeed(served: ApiMessage, conversationId: String): Boolean =
+        MessageIngestPipeline(database).mergeInTransaction(listOf(served), clock.nowMillis(), conversationId).conversations.isNotEmpty()
 
     private suspend fun <T> swallowing(what: String, block: suspend () -> T): T? =
         try {
