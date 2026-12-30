@@ -105,7 +105,7 @@ internal object BubbleQuotedReplyBuilder {
             mediaKind = when (face) {
                 QuotedMediaFace.Image -> ReplyMediaKind.Image
                 QuotedMediaFace.Video -> ReplyMediaKind.Video
-                QuotedMediaFace.File -> ReplyMediaKind.File
+                QuotedMediaFace.File -> if (representative?.isQuotedAudio == true) ReplyMediaKind.Audio else ReplyMediaKind.File
                 QuotedMediaFace.None -> ReplyMediaKind.None
             },
             thumbnailUrl = representative
