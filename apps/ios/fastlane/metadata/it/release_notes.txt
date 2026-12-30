@@ -5,7 +5,7 @@ Meeshy 1.3.3: la rete cade, i tuoi download riprendono.
 • Storie: reagisci alle storie che vedi con l'emoji che preferisci.
 • Risposte: la risposta a un messaggio vocale mostra ciò che dice quando è trascritto, e la risposta a un file ne mostra il nome.
 • My Kernel: un'aggiunta interrotta aspetta, cifrata, sul tuo dispositivo. Riprende quando riapri il Kernel con il tuo codice. Puoi conservarci anche le tue storie.
-• Conversazioni protette da un codice: un nuovo messaggio si annuncia come «Conversazione protetta», senza nome né testo.
+• Conversazioni protette da un codice: un nuovo messaggio si annuncia come «Conversazione protetta», senza nome né testo. Uscire dall'account non cancella più questi codici: conservali bene, un codice dimenticato non si recupera.
 • Suoni: un file audio pubblicato mantiene il suo nome e non appare più come messaggio vocale.
 • Foto di iCloud: un cerchio mostra a che punto è l'arrivo di una foto o di un video conservato su iCloud.
 • Correzioni: altri difetti sono corretti.
