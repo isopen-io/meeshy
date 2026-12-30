@@ -10,7 +10,7 @@
 import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import { applyPersonalHistoryHiding, type PersonalHistoryHiding } from '../../services/personalHistoryFilter';
 import { literal } from '../../utils/prisma-literal-text';
-import { appearsInSearch, SEARCH_EXIT_LAW_SELECT } from '../../services/messaging/searchExitLaw';
+import { appearsInSearch, DISCOVERABLE_RAW, SEARCH_EXIT_LAW_SELECT } from '../../services/messaging/searchExitLaw';
 import type { ContentExitProjection } from '@meeshy/shared/utils/content-exit-law';
 
 export type EnsembleDeRechercheParams = {
@@ -22,6 +22,8 @@ export type EnsembleDeRechercheParams = {
   readonly term: string;
   /** Taille de page demandée, `offset` compris — plus une ligne de sonde. */
   readonly wanted: number;
+  /** Demandé avant d'ouvrir plus de messages chiffrés au repos qu'à l'ordinaire pour une page vide. */
+  readonly mayGoLong?: () => Promise<boolean>;
 };
 
 export type LigneTrouvee = ContentExitProjection & { readonly id: string; readonly createdAt: Date; readonly translations?: unknown };
@@ -77,6 +79,7 @@ async function candidatesFrom(
         $match: {
           conversationId: { $oid: scope.conversationId },
           deletedAt: null,
+          ...DISCOVERABLE_RAW,
           createdAt: {
             $lte: { $date: new Date(from.at).toISOString() },
             ...(scope.since ? { $gte: { $date: scope.since.toISOString() } } : {}),

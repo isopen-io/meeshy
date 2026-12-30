@@ -12,6 +12,10 @@
  * messages sont ouverts. Arrêté avant la fin, il dit OÙ (`stoppedAt`) : la page
  * ne sert rien de plus ancien, et la suivante reprend là.
  *
+ * Une page VIDE ne s'arrête pas là : les clients livrés affichent « aucun
+ * résultat » sans demander la suite. Le balayage continue jusqu'au premier
+ * résultat, {@link AT_REST_EMPTY_SCAN_LIMIT} messages au plus.
+ *
  * Il ne décide d'aucun droit : `where` porte la portée du lecteur (membre,
  * plancher, masquage, curseur), et `read` relit ce qui répond par la requête
  * gardée de l'appelant, loi de sortie comprise.
@@ -26,6 +30,9 @@ const logger = enhancedLogger.child({ module: 'atRestSearch' });
 
 /** Messages ouverts par requête, au plus. */
 export const AT_REST_SCAN_LIMIT = 2000;
+
+/** Messages ouverts, au plus, tant que la page est VIDE : un client livré ne demande pas la suite d'une page sans résultat. */
+export const AT_REST_EMPTY_SCAN_LIMIT = 10_000;
 
 const OPENED_TOGETHER = 500;
 /** Identifiants relus à la fois : au-delà, une liste `in` coûte comme son carré. */
@@ -104,6 +111,12 @@ export type AtRestScanParams<T extends Placed> = {
   readonly read: (ids: readonly string[]) => Promise<readonly T[]>;
   readonly wanted: number;
   readonly budget?: number;
+  /** Le plafond tant que rien ne répond. */
+  readonly emptyBudget?: number;
+  /** La page a-t-elle déjà, hors de ce balayage, un résultat à cet endroit ou plus récent ? */
+  readonly answeredDownTo?: (reached: CursorData) => Promise<boolean>;
+  /** Demandé une fois, avant de dépasser `budget`. */
+  readonly mayGoLong?: () => Promise<boolean>;
   /** Faux : seul le texte compte, les traductions ne sont ni lues ni ouvertes. */
   readonly translationsToo?: boolean;
   /** Demandé avant d'ouvrir chaque lot ; faux : la recherche n'en rend aucun. */
@@ -112,15 +125,21 @@ export type AtRestScanParams<T extends Placed> = {
 
 export async function scanAtRest<T extends Placed>(
   prisma: Pick<PrismaClient, 'message'>,
-  { where, keyring, answers, read, wanted, budget = AT_REST_SCAN_LIMIT, translationsToo = true, mayOpen = async () => true }: AtRestScanParams<T>,
+  {
+    where, keyring, answers, read, wanted, budget = AT_REST_SCAN_LIMIT, emptyBudget = AT_REST_EMPTY_SCAN_LIMIT,
+    answeredDownTo = async () => false, mayGoLong = async () => true, translationsToo = true, mayOpen = async () => true,
+  }: AtRestScanParams<T>,
 ): Promise<AtRestScan<T>> {
   const readable = async (ids: readonly string[], found: readonly T[]): Promise<readonly T[]> =>
     ids.length === 0 || found.length > wanted
       ? found
       : readable(ids.slice(READ_TOGETHER), [...found, ...(await read(ids.slice(0, READ_TOGETHER)))]);
 
+  const goesOn = async (reached: CursorData, found: readonly T[], before: number, scanned: number): Promise<boolean> =>
+    found.length === 0 && scanned < emptyBudget && !(await answeredDownTo(reached)) && (before >= budget || (await mayGoLong()));
+
   const from = async (cursor: CursorData | null, gathered: readonly T[], before: number): Promise<AtRestScan<T>> => {
-    const take = Math.min(OPENED_TOGETHER, budget - before);
+    const take = Math.min(OPENED_TOGETHER, (before < budget ? budget : emptyBudget) - before);
     const rows = (await prisma.message.findMany({
       where: { AND: [where, translationsToo ? SEARCHED_BY_OPENING : SEALED_TEXT, ...(cursor ? [keysetBeforeClause(cursor)] : [])] },
       select: { ...TEXT_SELECT, translations: translationsToo },
@@ -139,7 +158,8 @@ export async function scanAtRest<T extends Placed>(
     }
     if (rows.length < take) return { found, stoppedAt: null, scanned };
     const last = placeOf(rows[rows.length - 1]);
-    return scanned >= budget || found.length === wanted ? { found, stoppedAt: last, scanned } : from(last, found, scanned);
+    const ends = found.length === wanted || (scanned >= budget && !(await goesOn(last, found, before, scanned)));
+    return ends ? { found, stoppedAt: last, scanned } : from(last, found, scanned);
   };
 
   return from(null, [], 0);

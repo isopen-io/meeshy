@@ -28,7 +28,8 @@ import { MESSAGE_PROTECTION_SELECT, mapMessageProtectionFields } from './message
 import { messagesWithTranslatedTerm } from './messages-list-translated-term';
 import { messagesAtRestWithTerm } from './messages-list-at-rest-term';
 import { messageKeysetWindow, totalMessageOrderBy, withKeysetWindow } from './messages-cursor-window';
-import { isAtOrNewerThan } from '../../utils/keyset-cursor';
+import { isAtOrNewerThan, keysetBeforeClause } from '../../utils/keyset-cursor';
+import { longScanAllowance } from '../../utils/at-rest-search-allowance';
 import { AT_REST_MESSAGE_SELECT, revealAtRestRowsForWire } from '../../services/messaging/serverAtRest';
 import { gatewayKeyring } from '../../services/messaging/atRestTranslationSource';
 import { validatePagination } from '../../utils/pagination';
@@ -52,7 +53,8 @@ import { withOrphanedSenderRepair } from '../../services/messaging/withOrphanedS
 import { servePostReplyCitations } from '../../services/messaging/servedPostReply';
 import { keepAliveForReader, withInheritedExpiry } from '../../services/messaging/quoteCascade';
 import { readerParticipantIdOf } from './readerParticipant';
-import { appearsInSearch, SEARCH_EXIT_LAW_SELECT } from '../../services/messaging/searchExitLaw';
+import { appearsInSearch, onlyDiscoverable, SEARCH_EXIT_LAW_SELECT } from '../../services/messaging/searchExitLaw';
+import { readVisibleRows } from '../../services/messaging/searchVisibleRows';
 import { withSearchTerm } from '../../services/messaging/searchTermMatch';
 import { readerShareLinkHasExpired, refuseExpiredShareLink } from '../../services/shareLinkReadGate';
 import { withoutBornMaskedQuotes } from '../../services/messaging/bornMaskedLines';
@@ -266,10 +268,12 @@ export function registerMessageSearchRoute(
 
       const searched = {
         conversationId,
-        base: applyHistoryFloor(afterCursor({ conversationId, deletedAt: null }), searchFloor),
+        base: onlyDiscoverable(applyHistoryFloor(afterCursor({ conversationId, deletedAt: null }), searchFloor)),
         hiding: searchHiding,
-        term: queryLower
+        term: queryLower,
+        mayGoLong: longScanAllowance(fastify, userId)
       };
+      const withTextInClear = applyPersonalHistoryHiding(onlyDiscoverable(applyHistoryFloor(afterCursor(matchingText), searchFloor)), searchHiding);
       const readByIds = (found: readonly { readonly id: string }[]) => found.length === 0 ? [] : prisma.message.findMany({
         where: applyPersonalHistoryHiding(
           applyHistoryFloor({ conversationId, deletedAt: null, id: { in: found.map((message) => message.id) } }, searchFloor),
@@ -281,24 +285,28 @@ export function registerMessageSearchRoute(
       });
 
       // Le contenu, les traductions (#26457) et les messages chiffrés au repos (#14367), cherchés en parallèle dans tout le fil.
-      const [contentMatches, translationMatches, { rows: atRestMatches, stoppedAt }] = await withOrphanedSenderRepair(
+      const [clearMatches, { rows: atRestMatches, stoppedAt }] = await withOrphanedSenderRepair(
         { prisma, conversationIds: [conversationId] },
-        () =>
-          Promise.all([
-            prisma.message.findMany({
-              where: applyPersonalHistoryHiding(applyHistoryFloor(afterCursor(matchingText), searchFloor), searchHiding),
+        () => {
+          const inClear = Promise.all([
+            readVisibleRows(searchLimit + 1, (after, take) => prisma.message.findMany({
+              where: after ? { AND: [withTextInClear, keysetBeforeClause(after)] } : withTextInClear,
               select: messageSelect,
               orderBy: newestFirst,
-              take: searchLimit + 1
-            }),
-            messagesWithTranslatedTerm(prisma, { ...searched, wanted: TRANSLATED_MATCHES }).then(readByIds),
-            messagesAtRestWithTerm(prisma, { ...searched, wanted: searchLimit + 1 })
+              take
+            })),
+            messagesWithTranslatedTerm(prisma, { ...searched, wanted: TRANSLATED_MATCHES }).then(readByIds)
+          ]).then(([content, translated]) => [...content.rows, ...translated.filter(appearsInSearch)]);
+          return Promise.all([
+            inClear,
+            messagesAtRestWithTerm(prisma, { ...searched, wanted: searchLimit + 1 }, inClear)
               .then(async (scan) => ({ rows: await readByIds(scan.found), stoppedAt: scan.stoppedAt }))
-          ])
+          ]);
+        }
       );
 
       // Rien de plus ancien que le dernier message ouvert : la page suivante le servira à sa place.
-      const merged = [...new Map([...contentMatches, ...translationMatches, ...atRestMatches]
+      const merged = [...new Map([...clearMatches, ...atRestMatches]
         .filter(appearsInSearch)
         .filter((message) => stoppedAt === null || isAtOrNewerThan(message, stoppedAt))
         .map((message) => [message.id, message] as const)).values()];

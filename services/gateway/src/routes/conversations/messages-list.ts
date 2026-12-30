@@ -12,6 +12,7 @@
  * (`registerMessagesRoutes`), qui appelle `registerMessagesListRoute`.
  */
 import { FastifyInstance } from 'fastify';
+import { longScanAllowance } from '../../utils/at-rest-search-allowance';
 import { servedPeopleForSurface } from '../identity-ref-surfaces';
 import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import type { MentionedUser } from '@meeshy/shared/types';
@@ -471,7 +472,7 @@ export function registerMessagesListRoute(
       // #14367 — le dernier message ouvert quand la recherche s'arrête avant la fin : la page suivante reprend là.
       let stoppedReadingAt: string | null = null;
       if (searchTerm !== undefined) {
-        const { ids: found, stoppedAt } = await resolveSearchMessageIds(prisma, { conversationId, base: whereClause, hiding: personalHiding, term: searchTerm, wanted: offset + limit + 1 });
+        const { ids: found, stoppedAt } = await resolveSearchMessageIds(prisma, { conversationId, base: whereClause, hiding: personalHiding, term: searchTerm, wanted: offset + limit + 1, mayGoLong: longScanAllowance(fastify, userId) });
         // Seule la page part vers la base : une liste `in` coûte comme son carré. `after` sert les plus anciens.
         const first = before ? 0 : offset;
         whereClause.id = idAmong(afterMode ? found.slice(-(limit + 1)) : found.slice(first, first + limit + 1));
@@ -496,7 +497,7 @@ export function registerMessagesListRoute(
           { conversationId, deletedAt: null, ...(whereClause.createdAt ? { createdAt: whereClause.createdAt } : {}) }, cursorWindow
         );
         const { ids: opened, stoppedAt } = await mediaAtRest(prisma, {
-          conversationId, scope, hiding: personalHiding, predicate: vue.predicate, ouverture: vue.ouverture,
+          conversationId, scope, hiding: personalHiding, predicate: vue.predicate, ouverture: vue.ouverture, mayGoLong: longScanAllowance(fastify, userId),
           ...(uncounted && !afterMode ? { wanted: limit + offset + 1 } : {})
         });
         openedMediaCount = opened.length;

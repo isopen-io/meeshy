@@ -38,7 +38,7 @@ jest.mock('../../../services/EncryptionService', () => {
 });
 
 import { registerMessagesRoutes } from '../../../routes/conversations/messages';
-import { AT_REST_SCAN_LIMIT } from '../../../services/messaging/atRestSearch';
+import { AT_REST_EMPTY_SCAN_LIMIT, AT_REST_SCAN_LIMIT } from '../../../services/messaging/atRestSearch';
 import { keyStore, keyTables, sealer } from '../../helpers/at-rest-messages';
 import { findManyIn, type Doc } from '../search/where-eval';
 
@@ -136,6 +136,9 @@ const ask = async (setting: Setting, path: string): Promise<Page & { readonly wi
   expect(response.statusCode).toBe(200);
   return { ...(response.json() as Page), wire: response.body };
 };
+const chatter = (template: Doc, length: number): Doc[] => Array.from({ length }, (_, n) => ({
+  ...template, id: `6700000000000000${String(n).padStart(8, '0')}`, createdAt: new Date(Date.UTC(2026, 10, 2) + n * 1000),
+}));
 const contents = (page: Page) => page.data.map((message) => message.content);
 
 describe.each([
@@ -223,27 +226,74 @@ describe.each([
     expect(await walk(null, [])).toEqual([['plage 6', 'plage 5'], ['plage 4', 'plage 3'], ['plage 2', 'plage 1'], ['plage 0']]);
   });
 
-  it('dit qu’il reste à chercher quand le balayage s’arrête avant la fin, et reprend où il s’est arrêté', async () => {
+  it('descend sous les derniers messages ouverts plutôt que de rendre une page vide', async () => {
+    const { store, clear, sealed } = thread();
+    const messages = [await sealed('plage tout en bas'), clear('plage claire tout en bas'), ...chatter(await sealed('bavardage'), AT_REST_SCAN_LIMIT + 50)];
+
+    const page = await search({ store, messages }, 'plage');
+
+    expect(contents(page)).toEqual(['plage claire tout en bas', 'plage tout en bas']);
+    expect(page.cursorPagination.hasMore).toBe(false);
+  });
+
+  it('s’arrête au plafond ordinaire quand la page a déjà une réponse, et reprend là', async () => {
     const { store, clear, sealed } = thread();
     const bottom = await sealed('plage tout en bas');
-    const clearBottom = clear('plage claire tout en bas');
-    const template = await sealed('bavardage');
-    const noise = Array.from({ length: AT_REST_SCAN_LIMIT + 50 }, (_, n) => ({ ...template, id: `6700000000000000${String(n).padStart(8, '0')}`, createdAt: new Date(Date.UTC(2026, 10, 2) + n * 1000) }));
-    const setting = { store, messages: [bottom, clearBottom, ...noise] };
+    const noise = chatter(await sealed('bavardage'), AT_REST_SCAN_LIMIT + 50);
+    const setting = { store, messages: [bottom, ...noise, clear('plage récente', { createdAt: new Date(Date.UTC(2026, 11, 1)) })] };
+
+    const first = await search(setting, 'plage');
+    expect(contents(first)).toEqual(['plage récente']);
+    expect(first.cursorPagination.hasMore).toBe(true);
+    expect(contents(await search(setting, 'plage', { cursor: first.cursorPagination.nextCursor }))).toEqual(['plage tout en bas']);
+  });
+
+  it('dit qu’il reste à chercher quand même le long balayage s’arrête avant la fin, et reprend où il s’est arrêté', async () => {
+    const { store, sealed } = thread();
+    const setting = { store, messages: [await sealed('plage tout en bas'), ...chatter(await sealed('bavardage'), AT_REST_EMPTY_SCAN_LIMIT + 50)] };
 
     const first = await search(setting, 'plage');
     expect(contents(first)).toEqual([]);
     expect(first.cursorPagination.hasMore).toBe(true);
 
     const second = await search(setting, 'plage', { cursor: first.cursorPagination.nextCursor });
-    expect(contents(second)).toEqual(['plage claire tout en bas', 'plage tout en bas']);
+    expect(contents(second)).toEqual(['plage tout en bas']);
     expect(second.cursorPagination.hasMore).toBe(false);
+  });
+
+  it.each(['chiffrée au repos', 'en clair'])('la page et sa suite ne disent rien du texte d’une vue unique %s', async (kind) => {
+    const { store, clear, sealed } = thread();
+    const ordinary = [clear('le code est 44'), clear('le code est 44')];
+    const target = kind === 'en clair' ? clear('le code est 4471', { isViewOnce: true }) : await sealed('le code est 4471', { isViewOnce: true });
+    const ask = async (messages: readonly Doc[]) => {
+      const page = await search({ store, messages }, 'code est 44', { limit: 1 });
+      return { data: page.data.map(({ id }) => id), hasMore: page.cursorPagination.hasMore, nextCursor: page.cursorPagination.nextCursor };
+    };
+
+    const without = await ask(ordinary);
+    expect(without.hasMore).toBe(true);
+    expect(await ask([...ordinary, target])).toEqual(without);
   });
 });
 
 describe('GET …/messages?view=media — l’index des messages chiffrés au repos', () => {
   const index = (setting: Setting, query: string) => ask(setting, `messages?view=media&${query}`);
   const pdf = (originalName: string): Doc => ({ id: originalName, mimeType: 'application/pdf', originalName, isViewOnce: false, isBlurred: false, effectFlags: 0, encryptionMode: null });
+
+  it.each(['chiffrée au repos', 'en clair'])('cherchée par un mot, ni son total ni sa suite ne disent rien d’une flamme %s', async (kind) => {
+    const { store, clear, sealed } = thread();
+    const flame = { effectFlags: MESSAGE_EFFECT_FLAGS.EPHEMERAL, ephemeralDuration: 30, expiresAt: new Date(Date.now() - 60_000) };
+    const answer = async (secret: string) => {
+      const target = kind === 'en clair' ? clear(secret, flame) : await sealed(secret, flame);
+      const page = await index({ store, messages: [{ ...ordinary }, { ...target, id: '660000000000000000999999' }] }, 'kinds=link&q=plage&limit=1');
+      return { data: page.data.map(({ id }) => id), pagination: page.pagination, cursor: page.cursorPagination };
+    };
+    const ordinary = clear('plage https://exemple.test/a');
+
+    const without = await answer('https://exemple.test/b');
+    expect(without.pagination?.total).toBe(1);
+    expect(await answer('plage https://exemple.test/b')).toEqual(without);
+  });
 
   it('range un message chiffré sous « liens » et « conversations », avec un total juste', async () => {
     const { store, clear, sealed } = thread();
@@ -306,13 +356,30 @@ describe('GET …/messages?view=media — l’index des messages chiffrés au re
     expect(page.pagination).toMatchObject({ total: 1 });
   });
 
-  it('dit qu’il reste à lire quand le balayage s’arrête avant la fin, et reprend où il s’est arrêté', async () => {
+  it('descend sous les derniers messages ouverts plutôt que de rendre une page vide', async () => {
+    const { store, clear, sealed } = thread();
+    const setting = { store, messages: [await sealed('https://exemple.test/bas'), clear('https://exemple.test/clair'), ...chatter(await sealed('bavardage'), AT_REST_SCAN_LIMIT + 50)] };
+
+    const page = await index(setting, 'kinds=link');
+
+    expect(contents(page)).toEqual(['https://exemple.test/clair', 'https://exemple.test/bas']);
+    expect(page.cursorPagination.hasMore).toBe(false);
+  });
+
+  it('s’arrête au plafond ordinaire quand la page a déjà un lien en clair', async () => {
     const { store, clear, sealed } = thread();
     const bottom = await sealed('https://exemple.test/bas');
-    const clearBottom = clear('https://exemple.test/clair');
-    const template = await sealed('bavardage');
-    const noise = Array.from({ length: AT_REST_SCAN_LIMIT + 50 }, (_, n) => ({ ...template, id: `6700000000000000${String(n).padStart(8, '0')}`, createdAt: new Date(Date.UTC(2026, 10, 2) + n * 1000) }));
-    const setting = { store, messages: [bottom, clearBottom, ...noise] };
+    const noise = chatter(await sealed('bavardage'), AT_REST_SCAN_LIMIT + 50);
+    const setting = { store, messages: [bottom, ...noise, clear('https://exemple.test/haut', { createdAt: new Date(Date.UTC(2026, 11, 1)) })] };
+
+    const page = await index(setting, 'kinds=link');
+    expect(contents(page)).toEqual(['https://exemple.test/haut']);
+    expect(page.cursorPagination.hasMore).toBe(true);
+  });
+
+  it('dit qu’il reste à lire quand même le long balayage s’arrête avant la fin, et reprend où il s’est arrêté', async () => {
+    const { store, sealed } = thread();
+    const setting = { store, messages: [await sealed('https://exemple.test/bas'), ...chatter(await sealed('bavardage'), AT_REST_EMPTY_SCAN_LIMIT + 50)] };
 
     const first = await index(setting, 'kinds=link');
     expect(contents(first)).toEqual([]);
@@ -320,7 +387,7 @@ describe('GET …/messages?view=media — l’index des messages chiffrés au re
     expect(first.pagination).toMatchObject({ hasMore: true });
 
     const second = await index(setting, `kinds=link&before=${first.cursorPagination.nextCursor}`);
-    expect(contents(second)).toEqual(['https://exemple.test/clair', 'https://exemple.test/bas']);
+    expect(contents(second)).toEqual(['https://exemple.test/bas']);
     expect(second.cursorPagination.hasMore).toBe(false);
   });
 });

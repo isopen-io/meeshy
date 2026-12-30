@@ -4,7 +4,7 @@ import { generateDefaultConversationTitle } from '@meeshy/shared/utils/conversat
 import { resolveParticipantAvatar, resolveParticipantDisplayName } from '@meeshy/shared/utils/participant-helpers';
 import { sharedTranslationServerReadsMessage } from '@meeshy/shared/utils/shared-translation-eligibility';
 import type { GlobalSearchPagination, MessageSearchHit } from '@meeshy/shared/types/global-search';
-import { contentExitLaw } from '@meeshy/shared/utils/content-exit-law';
+import { contentExitLaw, type ContentExitProjection } from '@meeshy/shared/utils/content-exit-law';
 
 import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
 import { withExistingConversations } from '../conversations/existingConversations';
@@ -14,8 +14,9 @@ import { applyPersonalHistoryHiding, loadPersonalHistoryHidingByConversation, NO
 import { withoutCaptureNotices } from '../messaging/captureNoticeVisibility';
 import { withOrphanedSenderRepair } from '../messaging/withOrphanedSenderRepair';
 import { keepAliveForReader } from '../messaging/quoteCascade';
-import { appearsInSearch, SEARCH_EXIT_LAW_SELECT } from '../messaging/searchExitLaw';
-import { AT_REST_SCAN_LIMIT, openForSearch, scanAtRest, searchKeyring } from '../messaging/atRestSearch';
+import { appearsInSearch, SEARCH_EXIT_LAW_SELECT, onlyDiscoverable } from '../messaging/searchExitLaw';
+import { readVisibleRows, type VisibleRows } from '../messaging/searchVisibleRows';
+import { AT_REST_EMPTY_SCAN_LIMIT, AT_REST_SCAN_LIMIT, openForSearch, scanAtRest, searchKeyring } from '../messaging/atRestSearch';
 import type { AtRestKeyring } from '../messaging/serverAtRest';
 import { decodeCursor, encodeCursor, isAtOrNewerThan, keysetBeforeClause, type CursorData } from '../../utils/keyset-cursor';
 import {
@@ -59,6 +60,8 @@ export type GlobalMessageSearchParams = {
   readonly limit: number;
   readonly cursor?: string;
   readonly protectionCaps?: boolean;
+  /** Demandé avant d'ouvrir plus de messages qu'à l'ordinaire pour une page vide. */
+  readonly mayGoLong?: () => Promise<boolean>;
 };
 
 export type GlobalMessageSearchPage = {
@@ -139,7 +142,7 @@ const HIT_SELECT = {
   },
 } as const;
 
-type HitRow = {
+type HitRow = ContentExitProjection & {
   readonly id: string;
   readonly conversationId: string;
   readonly content: string | null;
@@ -194,6 +197,9 @@ type ScanOptions = {
   readonly keyring: AtRestKeyring;
   /** Ce qu'il reste à ouvrir de messages chiffrés au repos dans cette requête. */
   readonly sealedBudget: number;
+  /** Les tours précédents ont déjà trouvé : inutile d'ouvrir plus qu'à l'ordinaire. */
+  readonly answered: boolean;
+  readonly mayGoLong?: () => Promise<boolean>;
 };
 
 /** Ses traductions sont en clair ; celles d'un message `server`/`hybrid` se cherchent ouvertes. */
@@ -202,23 +208,24 @@ const NOT_AT_REST = { OR: [{ encryptionMode: { isSet: false } }, { encryptionMod
 const textAnswers = (row: Pick<HitRow, 'content' | 'translations'>, needle: string): boolean =>
   (row.content ?? '').toLowerCase().includes(needle) || translationMatches(row.translations, needle);
 
-async function scanCandidates(prisma: PrismaClient, scope: Scope, { needle, limit, cursor, transcripts, keyring, sealedBudget }: ScanOptions) {
-  const base = withoutCaptureNotices({
+async function scanCandidates(prisma: PrismaClient, scope: Scope, options: ScanOptions) {
+  const { needle, limit, cursor, transcripts, keyring, sealedBudget, answered, mayGoLong } = options;
+  const base = withoutCaptureNotices(onlyDiscoverable({
     deletedAt: null,
     AND: [{ OR: scope.clauses }, ...(cursor ? [keysetBeforeClause(cursor)] : [])],
-  });
+  }));
   const contentTake = limit * 3 + 1;
   const repaired = <T>(read: () => Promise<T>): Promise<T> =>
     withOrphanedSenderRepair({ prisma, conversationIds: [...scope.participantByConversation.keys()] }, read);
-  const [contentRows, translationRows, transcriptRows] = (await repaired(
+  const [content, translationRows, transcriptRows] = (await repaired(
     () =>
       Promise.all([
-        prisma.message.findMany({
-          where: { ...base, content: { contains: needle, mode: 'insensitive' } },
+        readVisibleRows(contentTake, async (after, take) => (await prisma.message.findMany({
+          where: { ...base, AND: [...base.AND, ...(after ? [keysetBeforeClause(after)] : [])], content: { contains: needle, mode: 'insensitive' } },
           select: HIT_SELECT,
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-          take: contentTake,
-        }),
+          take,
+        })) as unknown as HitRow[]),
         prisma.message.findMany({
           where: { ...base, AND: [...base.AND, NOT_AT_REST], translations: { not: { equals: null } } },
           select: HIT_SELECT,
@@ -234,31 +241,40 @@ async function scanCandidates(prisma: PrismaClient, scope: Scope, { needle, limi
             })
           : Promise.resolve([]),
       ])
-  )) as unknown as [HitRow[], HitRow[], HitRow[]];
+  )) as unknown as [VisibleRows<HitRow>, HitRow[], HitRow[]];
   const readBound = newestBound([
-    boundOf(contentRows, contentTake),
+    content.bound,
     boundOf(translationRows, TRANSLATION_SCAN_SIZE),
     boundOf(transcriptRows, TRANSLATION_SCAN_SIZE),
   ]);
+  const inClear = [
+    ...content.rows,
+    ...translationRows.filter((row) => translationMatches(row.translations, needle)),
+    ...transcriptRows.filter((row) => answeringPiece(row.attachments, row, needle) !== null),
+  ];
   const sealed = await scanAtRest<HitRow>(prisma, {
     where: readBound ? { AND: [base, { createdAt: { gte: new Date(readBound.createdAt) } }] } : base,
     keyring,
     answers: (row) => textAnswers(row as Pick<HitRow, 'content' | 'translations'>, needle),
-    read: async (ids) => (await repaired(() => prisma.message.findMany({
+    // La loi de sortie AVANT le compte : un message protégé qui répond ne remplit pas la page, il ne la fait pas finir non plus.
+    read: async (ids) => ((await repaired(() => prisma.message.findMany({
       where: { AND: [base, { id: { in: [...ids] } }] },
       select: HIT_SELECT,
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: ids.length,
-    }))) as unknown as HitRow[],
+    }))) as unknown as HitRow[]).filter(appearsInSearch),
     wanted: contentTake,
     budget: sealedBudget,
+    emptyBudget: sealedBudget + AT_REST_EMPTY_SCAN_LIMIT - AT_REST_SCAN_LIMIT,
+    // Ce que le lecteur RECEVRA, pas ce que la base a trouvé : une réponse morte avec ce qu'elle cite ne répond pas.
+    answeredDownTo: async (reached) =>
+      answered || (await servableForReader(prisma, scope, inClear.filter((row) => isAtOrNewerThan(row, reached)), options)).length > 0,
+    mayGoLong,
   });
   const bound = newestBound([readBound, sealed.stoppedAt]);
   const seen = new Set<string>();
   const merged = [
-    ...contentRows,
-    ...translationRows.filter((row) => translationMatches(row.translations, needle)),
-    ...transcriptRows.filter((row) => answeringPiece(row.attachments, row, needle) !== null),
+    ...inClear,
     ...sealed.found,
   ]
     .filter((row) => (seen.has(row.id) ? false : (seen.add(row.id), true)))
@@ -281,7 +297,7 @@ async function servableForReader(prisma: PrismaClient, scope: Scope, rows: reado
       messageEncryptionMode: row.encryptionMode,
     }))
     .filter((row) => answersFor(row, options))
-    .filter((row) => appearsInSearch(row as never))
+    .filter(appearsInSearch)
     .filter((row) => options.transcripts || !messageIsBlurred(row));
   const groups = [...new Set(readable.map((row) => row.conversationId))];
   const alive = await Promise.all(
@@ -304,7 +320,7 @@ async function collectServable(
   const { merged, bound, sealedBudget } = await scanCandidates(prisma, scope, options);
   const servable = [...gathered, ...(await servableForReader(prisma, scope, merged, options))];
   const settled = servable.length > options.limit || bound === null || round >= MAX_SCAN_ROUNDS || sealedBudget <= 0;
-  return settled ? { servable, bound } : collectServable(prisma, scope, { ...options, cursor: bound, sealedBudget }, round + 1, servable);
+  return settled ? { servable, bound } : collectServable(prisma, scope, { ...options, cursor: bound, sealedBudget, answered: servable.length > 0 }, round + 1, servable);
 }
 
 type ConversationCard = MessageSearchHit['conversation'];
@@ -390,14 +406,14 @@ function toHit(row: HitRow, card: ConversationCard, prism: ContentPrism, options
 }
 
 export async function searchMessagesForReader(prisma: PrismaClient, params: GlobalMessageSearchParams): Promise<GlobalMessageSearchPage> {
-  const { userId, languages, query, limit, protectionCaps = false } = params;
+  const { userId, languages, query, limit, protectionCaps = false, mayGoLong } = params;
   const needle = query.trim().toLowerCase();
   const scope = await readerScope(prisma, userId);
   if (!scope) return EMPTY_PAGE(limit);
 
   const cursor = params.cursor ? decodeCursor(params.cursor) : null;
   const options: ScanOptions = {
-    needle, limit, cursor, transcripts: protectionCaps, keyring: searchKeyring(prisma), sealedBudget: AT_REST_SCAN_LIMIT,
+    needle, limit, cursor, transcripts: protectionCaps, keyring: searchKeyring(prisma), sealedBudget: AT_REST_SCAN_LIMIT, answered: false, mayGoLong,
   };
   const { servable, bound } = await collectServable(prisma, scope, options);
   const pageFull = servable.length > limit;

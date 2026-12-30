@@ -10,6 +10,7 @@
  */
 import { it, expect, beforeAll, afterAll, jest } from '@jest/globals';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { MESSAGE_EFFECT_FLAGS } from '@meeshy/shared/types/message-effect-flags';
 import { describeWithMongod, startReplicaSet, type ReplicaSet } from '../../helpers/mongod-suite';
 import { createGatewayPrisma } from '../../../utils/gateway-prisma';
 import { EncryptionService } from '../../../services/EncryptionService';
@@ -93,6 +94,41 @@ describeWithMongod('la recherche dans les messages chiffrés au repos', () => {
       conversationId: CONV, base: { conversationId: CONV, deletedAt: null }, hiding: NO_PERSONAL_HIDING, term: 'zygomatique', wanted: 21,
     });
     expect({ found: ids.map(rank), stoppedAt }).toEqual({ found: [1100, 900, 800, 700, 3], stoppedAt: null });
+  });
+
+  it('ne lit pas la base une fois de plus quand un message protégé porte le mot, et trouve ce qui ne disparaît pas', async () => {
+    const thread = id(2, 9);
+    await prisma.conversation.create({ data: { id: thread, identifier: 'proteges', type: 'group', encryptionMode: 'server' } });
+    const { VIEW_ONCE, EPHEMERAL, EPHEMERAL_AFTER_READ, BLURRED, CONFETTI } = MESSAGE_EFFECT_FLAGS;
+    const translations = { fr: { text: 'mirabelle prune' } };
+    const own: readonly object[] = [
+      { content: 'mirabelle ordinaire' },
+      { content: 'mirabelle floutée', isBlurred: true, effectFlags: BLURRED },
+      { content: 'mirabelle à confettis', effectFlags: CONFETTI, ephemeralDuration: null, expiresAt: null },
+      ...[
+        { isViewOnce: true }, { effectFlags: VIEW_ONCE }, { ephemeralDuration: 30 }, { expiresAt: at(1) }, { effectFlags: EPHEMERAL },
+        { effectFlags: EPHEMERAL | EPHEMERAL_AFTER_READ }, { effectFlags: EPHEMERAL_AFTER_READ | BLURRED | CONFETTI },
+      ].flatMap((protection) => [{ content: 'mirabelle prune', ...protection }, { content: 'autre', translations, ...protection }]),
+    ];
+    await prisma.message.createMany({ data: own.map((over, n) => ({
+      id: id(18, n), conversationId: thread, senderId: AUTHOR, originalLanguage: 'fr', deletedAt: null, createdAt: at(n), ...over,
+    })) as never });
+
+    const ask = async (term: string) => {
+      const operations: string[] = [];
+      const counted = prisma.$extends({ query: { message: { $allOperations: ({ operation, args, query }) => { operations.push(operation); return query(args); } } } });
+      const { ids } = await resolveSearchMessageIds(counted as unknown as PrismaClient, {
+        conversationId: thread, base: { conversationId: thread, deletedAt: null }, hiding: NO_PERSONAL_HIDING, term, wanted: 1,
+      });
+      return { found: ids.map(rank), operations: operations.length };
+    };
+
+    const absent = await ask('introuvable');
+    expect(await ask('mirabelle prune')).toEqual({ found: [], operations: absent.operations });
+    const { ids } = await resolveSearchMessageIds(prisma, {
+      conversationId: thread, base: { conversationId: thread, deletedAt: null }, hiding: NO_PERSONAL_HIDING, term: 'mirabelle', wanted: 21,
+    });
+    expect(ids.map(rank)).toEqual([2, 1, 0]);
   });
 
   it('trouve les mêmes depuis la liste des conversations, ouverts, et ne range rien de ce qu’elle a ouvert', async () => {

@@ -63,11 +63,12 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { applyPersonalHistoryHiding } from '../../services/personalHistoryFilter';
 import { GENRES_DE_MEDIA, lireGenres, ouvertureDeMedia, predicatDeMedia, type OuvertureDeMedia } from './messages-media-kinds';
-import { appearsInSearch, SEARCH_EXIT_LAW_SELECT } from '../../services/messaging/searchExitLaw';
+import { onlyDiscoverable, SEARCH_EXIT_LAW_SELECT } from '../../services/messaging/searchExitLaw';
+import { readVisibleRows } from '../../services/messaging/searchVisibleRows';
 import { withSearchTerm } from '../../services/messaging/searchTermMatch';
 import { messagesWithTranslatedTerm, type EnsembleDeRechercheParams, type LigneTrouvee } from './messages-list-translated-term';
 import { messagesAtRestWithTerm } from './messages-list-at-rest-term';
-import { isAtOrNewerThan, type CursorData } from '../../utils/keyset-cursor';
+import { isAtOrNewerThan, keysetBeforeClause, type CursorData } from '../../utils/keyset-cursor';
 
 /** Les cinq sous-collections que `?view=` sait désigner. */
 export type CollectionView = 'timeline' | 'thread' | 'pinned' | 'search' | 'media';
@@ -310,24 +311,25 @@ export const MESSAGES_VIEW_QUERY_PROPERTIES = {
  */
 export async function resolveSearchMessageIds(
   prisma: PrismaClient,
-  params: EnsembleDeRechercheParams
+  demande: EnsembleDeRechercheParams
 ): Promise<{ readonly ids: string[]; readonly stoppedAt: CursorData | null }> {
+  const params = { ...demande, base: onlyDiscoverable(demande.base) };
   const { base, hiding, term, wanted } = params;
-  const [parContenu, parTraduction, auRepos] = await Promise.all([
-    prisma.message.findMany({
-      // Le terme NU : le client Prisma l'échappe (`utils/prisma-literal-text.ts`), l'échapper ici le ferait deux fois.
-      where: applyPersonalHistoryHiding(withSearchTerm(base, term), hiding),
-      orderBy: { createdAt: 'desc' },
-      take: wanted,
+  // Le terme NU : le client Prisma l'échappe (`utils/prisma-literal-text.ts`), l'échapper ici le ferait deux fois.
+  const portantLeTerme = applyPersonalHistoryHiding(withSearchTerm(base, term), hiding);
+  const enClair = Promise.all([
+    readVisibleRows<LigneTrouvee>(wanted, async (after, take) => (await prisma.message.findMany({
+      where: after ? { AND: [portantLeTerme, keysetBeforeClause(after)] } : portantLeTerme,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take,
       select: { id: true, createdAt: true, ...SEARCH_EXIT_LAW_SELECT },
-    }) as unknown as Promise<ReadonlyArray<LigneTrouvee>>,
+    })) as unknown as LigneTrouvee[]),
     messagesWithTranslatedTerm(prisma, params),
-    messagesAtRestWithTerm(prisma, params),
-  ]);
+  ]).then(([parContenu, parTraduction]) => [...parContenu.rows, ...parTraduction]);
+  const [trouvesEnClair, auRepos] = await Promise.all([enClair, messagesAtRestWithTerm(prisma, params, enClair)]);
   const { stoppedAt } = auRepos;
 
-  const ordinaires = parContenu.filter(appearsInSearch);
-  const uniques = new Map([...ordinaires, ...parTraduction, ...auRepos.found].map((m) => [m.id, m]));
+  const uniques = new Map([...trouvesEnClair, ...auRepos.found].map((m) => [m.id, m]));
   const ids = [...uniques.values()]
     .filter((m) => stoppedAt === null || isAtOrNewerThan(m, stoppedAt))
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime() || (a.id < b.id ? 1 : -1))

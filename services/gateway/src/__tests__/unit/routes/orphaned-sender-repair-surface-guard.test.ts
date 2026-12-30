@@ -149,7 +149,7 @@ const ROUTE_SURFACES: Record<string, Classification> = {
   'conversations/messages-after-read.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'conversations/messages-list-views.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'conversations/messages-list-translated-term.ts': { kind: 'exempt', reads: 2, why: DOES_NOT_SELECT_SENDER },
-  'conversations/messages-list-at-rest-term.ts': { kind: 'exempt', reads: 3, why: DOES_NOT_SELECT_SENDER },
+  'conversations/messages-list-at-rest-term.ts': { kind: 'exempt', reads: 4, why: DOES_NOT_SELECT_SENDER },
   'conversations/messages-read-status.ts': { kind: 'exempt', reads: 3, why: DOES_NOT_SELECT_SENDER },
   'conversations/messages-view-once.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },
   'conversations/polls.ts': { kind: 'exempt', reads: 1, why: DOES_NOT_SELECT_SENDER },

@@ -11,7 +11,7 @@ import { sharedTranslationServerReadsMessage } from '@meeshy/shared/utils/shared
 import { applyPersonalHistoryHiding, type PersonalHistoryHiding } from '../../services/personalHistoryFilter';
 import { appearsInSearch, SEARCH_EXIT_LAW_SELECT } from '../../services/messaging/searchExitLaw';
 import { scanAtRest, searchKeyring, type AtRestScan } from '../../services/messaging/atRestSearch';
-import type { CursorData } from '../../utils/keyset-cursor';
+import { isAtOrNewerThan, type CursorData } from '../../utils/keyset-cursor';
 import { messageKeysetWindow } from './messages-cursor-window';
 import type { OuvertureDeMedia } from './messages-media-kinds';
 import { traductionContient, type EnsembleDeRechercheParams, type LigneTrouvee } from './messages-list-translated-term';
@@ -26,7 +26,9 @@ const serverStillReads = async (prisma: Pick<PrismaClient, 'conversation'>, conv
 
 export function messagesAtRestWithTerm(
   prisma: PrismaClient,
-  { conversationId, base, hiding, term, wanted }: EnsembleDeRechercheParams,
+  { conversationId, base, hiding, term, wanted, mayGoLong }: EnsembleDeRechercheParams,
+  /** Ce que la recherche en clair rend pour la même page. */
+  inClear: Promise<readonly LigneTrouvee[]>,
 ): Promise<AtRestScan<LigneTrouvee>> {
   const readable = applyPersonalHistoryHiding(base, hiding);
   return scanAtRest<LigneTrouvee>(prisma, {
@@ -44,10 +46,16 @@ export function messagesAtRestWithTerm(
       return rows.filter(appearsInSearch);
     },
     wanted,
+    answeredDownTo: async (reached) => (await inClear).some((row) => isAtOrNewerThan(row, reached)),
+    mayGoLong,
   });
 }
 
 const NEWEST_FIRST = [{ createdAt: 'desc' as const }, { id: 'desc' as const }];
+
+const atOrNewerThan = ({ createdAt, id }: CursorData): Prisma.MessageWhereInput => ({
+  OR: [messageKeysetWindow({ field: 'createdAt', side: 'higher', value: new Date(createdAt), id }) as Prisma.MessageWhereInput, { id }],
+});
 
 /** L'index des médias : les messages que la base ne sait y ranger qu'une fois OUVERTS. */
 export type MediaAtRest = {
@@ -64,8 +72,9 @@ export async function mediaAtRest(prisma: PrismaClient, params: {
   readonly predicate: Prisma.MessageWhereInput;
   readonly ouverture: OuvertureDeMedia;
   readonly wanted?: number;
+  readonly mayGoLong?: () => Promise<boolean>;
 }): Promise<MediaAtRest> {
-  const { conversationId, scope, hiding, predicate, ouverture, wanted = Number.POSITIVE_INFINITY } = params;
+  const { conversationId, scope, hiding, predicate, ouverture, mayGoLong, wanted = Number.POSITIVE_INFINITY } = params;
   const readable = applyPersonalHistoryHiding(scope, hiding);
   const fragmentsByMessage = new Map<string, readonly string[]>();
   const { found, stoppedAt } = await scanAtRest<{ readonly id: string; readonly createdAt: Date }>(prisma, {
@@ -90,17 +99,19 @@ export async function mediaAtRest(prisma: PrismaClient, params: {
       return indexed.filter(({ id }) => !already.has(id));
     },
     wanted,
+    answeredDownTo: async (reached) =>
+      (await prisma.message.findFirst({ where: { AND: [readable, predicate, atOrNewerThan(reached)] }, select: { id: true } })) !== null,
+    mayGoLong,
   });
   return { ids: found.map(({ id }) => id), stoppedAt };
 }
 
 /** Le prédicat de la page : l'index en clair, les messages ouverts de cette page, et rien de plus ancien que l'arrêt du balayage. */
 export function withMediaAtRest(predicate: Prisma.MessageWhereInput, ids: readonly string[], stoppedAt: CursorData | null): Prisma.MessageWhereInput {
-  const reached = stoppedAt && messageKeysetWindow({ field: 'createdAt', side: 'higher', value: new Date(stoppedAt.createdAt), id: stoppedAt.id });
   return {
     AND: [
       { OR: [predicate, { id: { in: [...ids] } }] },
-      ...(stoppedAt && reached ? [{ OR: [reached as Prisma.MessageWhereInput, { id: stoppedAt.id }] }] : []),
+      ...(stoppedAt ? [atOrNewerThan(stoppedAt)] : []),
     ],
   };
 }

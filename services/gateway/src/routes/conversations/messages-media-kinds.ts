@@ -38,6 +38,7 @@
  */
 
 import type { Prisma } from '@meeshy/shared/prisma/client';
+import { onlyDiscoverable } from '../../services/messaging/searchExitLaw';
 import { prefixRange } from '../../utils/prefix-range';
 import { differsOrUnset } from '../../utils/prisma-unset';
 
@@ -171,6 +172,8 @@ export function predicatDeMedia(
   const clauses = clausesSelon(texte);
   const recherche: Prisma.MessageWhereInput[] = terme
     ? [
+        // #14367 — un index qu'on interroge par un MOT est une recherche : un message qui disparaît n'y répond pas.
+        onlyDiscoverable({}),
         {
           OR: [
             texte(terme),
@@ -209,6 +212,7 @@ export function ouvertureDeMedia(genres: readonly GenreDeMedia[], terme: string 
   return {
     fragments,
     candidats: {
+      ...(terme ? onlyDiscoverable({}) : {}),
       NOT: { isViewOnce: true },
       ...(adresses.length > 0 ? {} : { OR: genres.map((genre) => clausesSelon(contient)[genre]) }),
     },

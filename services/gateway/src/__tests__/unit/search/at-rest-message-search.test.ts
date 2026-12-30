@@ -30,8 +30,9 @@ jest.mock('../../../services/EncryptionService', () => {
 });
 
 import { registerGlobalMessageSearchRoute } from '../../../routes/search/global-search';
+import { searchMessagesForReader } from '../../../services/search/globalMessageSearch';
 import { getEncryptionService } from '../../../services/EncryptionService';
-import { AT_REST_SCAN_LIMIT } from '../../../services/messaging/atRestSearch';
+import { AT_REST_EMPTY_SCAN_LIMIT, AT_REST_SCAN_LIMIT } from '../../../services/messaging/atRestSearch';
 import { keyStore, keyTables, sealer, type KeyStore } from '../../helpers/at-rest-messages';
 import { findManyIn, matchesWhere, projected, type Doc } from './where-eval';
 
@@ -87,11 +88,13 @@ type Setting = {
   readonly clearedBefore?: Readonly<Record<string, Date>>;
   readonly hidden?: readonly { readonly messageId: string; readonly conversationId: string }[];
   readonly display?: 'original' | 'translated';
+  /** Ce que le lecteur a reçu, et quand : le décompte d'une flamme en part. */
+  readonly received?: readonly Doc[];
   /** Cette lecture de messages tombe sur un expéditeur disparu. */
   readonly broken?: (args: { select?: Record<string, unknown> }) => boolean;
 };
 
-const prismaFor = ({ store, messages, members = [CONV_SERVER, CONV_HYBRID, CONV_CLEAR, CONV_E2EE], joined = {}, clearedBefore = {}, hidden = [], display = 'translated', broken = () => false }: Setting) => {
+const prismaFor = ({ store, messages, members = [CONV_SERVER, CONV_HYBRID, CONV_CLEAR, CONV_E2EE], joined = {}, clearedBefore = {}, hidden = [], display = 'translated', received = [], broken = () => false }: Setting) => {
   const { conversationKeys, serverEncryptionKey } = keyTables(store);
   const seats: Doc[] = members.map((conversationId) => ({
     id: `p-${conversationId}`, userId: READER, conversationId, isActive: true, bannedAt: null, role: 'member', joinedAt: new Date('2026-01-01'),
@@ -110,7 +113,7 @@ const prismaFor = ({ store, messages, members = [CONV_SERVER, CONV_HYBRID, CONV_
     },
     userPreferences: { findUnique: async () => ({ application: { translationDisplay: display } }) },
     userMessageDeletion: { findMany: async () => hidden.map((line) => ({ ...line, message: { conversationId: line.conversationId } })) },
-    messageStatusEntry: { findMany: async () => [] },
+    messageStatusEntry: { findMany: async () => received },
     serverEncryptionKey,
     message: { findMany: jest.fn(async (args: { where?: Doc; select?: Record<string, unknown>; take?: number }) => {
       const rows = findManyIn(messages, args);
@@ -264,22 +267,93 @@ describe('GET /messages/search — les messages chiffrés au repos (#14367)', ()
     expect(await walk(null, [])).toEqual([['plage 6', 'plage 5'], ['plage 4', 'plage 3'], ['plage 2', 'plage 1'], ['plage 0']]);
   });
 
-  it('dit qu’il reste à chercher quand le balayage s’arrête avant la fin, et reprend où il s’est arrêté', async () => {
+  const chatter = (template: Doc, length: number): Doc[] => Array.from({ length }, (_, n) => ({
+    ...template, id: `6700000000000000${String(n).padStart(8, '0')}`, createdAt: new Date(Date.UTC(2026, 10, 2) + n * 1000),
+  }));
+
+  it('descend sous les derniers messages ouverts plutôt que de rendre une page vide', async () => {
     const { store, clear, sealed } = world();
-    const oldest = await sealed('plage tout en bas');
-    const clearOld = clear('plage claire tout en bas');
-    const template = await sealed('bavardage');
-    const messages = [oldest, clearOld, ...Array.from({ length: AT_REST_SCAN_LIMIT + 50 }, (_, n) => ({
-      ...template, id: `6700000000000000${String(n).padStart(8, '0')}`, createdAt: new Date(Date.UTC(2026, 10, 2) + n * 1000),
-    }))];
+    const messages = [await sealed('plage tout en bas'), clear('plage claire tout en bas'), ...chatter(await sealed('bavardage'), AT_REST_SCAN_LIMIT + 50)];
+
+    const page = await search({ store, messages }, 'plage');
+
+    expect(found(page)).toEqual(['plage claire tout en bas', 'plage tout en bas']);
+    expect(page.pagination).toMatchObject({ hasMore: false, nextCursor: null });
+  });
+
+  it('s’arrête au plafond ordinaire quand la page a déjà une réponse, et reprend là', async () => {
+    const { store, clear, sealed } = world();
+    const bottom = await sealed('plage tout en bas');
+    const noise = chatter(await sealed('bavardage'), AT_REST_SCAN_LIMIT + 50);
+    const top = clear('plage récente', { createdAt: new Date(Date.UTC(2026, 11, 1)) });
+    const setting = { store, messages: [bottom, ...noise, top] };
+
+    const first = await search(setting, 'plage');
+    expect(found(first)).toEqual(['plage récente']);
+    expect(first.pagination.hasMore).toBe(true);
+    expect(found(await search(setting, 'plage', `&cursor=${first.pagination.nextCursor}`))).toEqual(['plage tout en bas']);
+  });
+
+  it('dit qu’il reste à chercher quand même le long balayage s’arrête avant la fin, et reprend où il s’est arrêté', async () => {
+    const { store, sealed } = world();
+    const messages = [await sealed('plage tout en bas'), ...chatter(await sealed('bavardage'), AT_REST_EMPTY_SCAN_LIMIT + 50)];
 
     const first = await search({ store, messages }, 'plage');
     expect(found(first)).toEqual([]);
     expect(first.pagination.hasMore).toBe(true);
 
     const second = await search({ store, messages }, 'plage', `&cursor=${first.pagination.nextCursor}`);
-    expect(found(second)).toEqual(['plage claire tout en bas', 'plage tout en bas']);
+    expect(found(second)).toEqual(['plage tout en bas']);
     expect(second.pagination).toMatchObject({ hasMore: false, nextCursor: null });
+  });
+
+  it.each(['chiffrée au repos', 'en clair'])('la pagination ne dit rien du texte d’une vue unique %s', async (kind) => {
+    const { store, clear, sealed } = world();
+    const viewOnce = (content: string, conversationId: string) =>
+      kind === 'en clair' ? Promise.resolve(clear(content, { isViewOnce: true, conversationId })) : sealed(content, { isViewOnce: true }, conversationId);
+    const ordinary = clear('le code est 44, le code est 45', {});
+    const target = await viewOnce('le code est 4471', CONV_SERVER);
+    const probes: Doc[] = [];
+    for (let n = 0; n < 60; n += 1) probes.push(await viewOnce('le code est 44, le code est 45', CONV_HYBRID));
+    const ask = async (messages: readonly Doc[], query: string) => {
+      const page = await search({ store, messages }, query, '&limit=1');
+      return { data: found(page), pagination: page.pagination };
+    };
+
+    for (const probed of [0, 3, 19, 20, 60]) {
+      const without = await ask([ordinary, ...probes.slice(0, probed)], 'code est 44');
+      expect(await ask([ordinary, target, ...probes.slice(0, probed)], 'code est 44')).toEqual(without);
+      expect(await ask([target, ...probes.slice(0, probed)], 'code est 44')).toEqual(await ask([target, ...probes.slice(0, probed)], 'code est 45'));
+      expect(without.data).toEqual(['le code est 44, le code est 45']);
+    }
+  });
+
+  it.each([
+    ['vue unique', { isViewOnce: true }],
+    ['flamme à durée', { ephemeralDuration: 60, expiresAt: new Date(Date.now() + 60_000) }],
+    ['flamme après lecture, sans durée ni échéance', { effectFlags: MESSAGE_EFFECT_FLAGS.EPHEMERAL | MESSAGE_EFFECT_FLAGS.EPHEMERAL_AFTER_READ }],
+    ['flamme après lecture à confettis', { effectFlags: MESSAGE_EFFECT_FLAGS.EPHEMERAL_AFTER_READ | MESSAGE_EFFECT_FLAGS.CONFETTI }],
+  ])('n’interroge pas la base une fois de plus quand une %s porte le mot', async (_kind, protection) => {
+    const { store, clear, sealed } = world();
+    const reads = async (secret: string) => {
+      const setting = { store, messages: [clear('plage'), clear(secret, protection), await sealed(secret, protection)] };
+      const prisma = prismaFor(setting);
+      const page = await searchMessagesForReader(prisma as never, { userId: READER, languages: ['fr'], query: 'plage', limit: 1 });
+      return { found: page.data.map((hit) => hit.originalContent), pagination: page.pagination, reads: prisma.message.findMany.mock.calls.length };
+    };
+    expect(await reads('la plage')).toEqual(await reads('le jardin'));
+  });
+
+  it('ne s’arrête pas sur une réponse morte avec la flamme qu’elle cite', async () => {
+    const { store, clear, sealed } = world();
+    const lapsed = clear('vieille flamme', { effectFlags: MESSAGE_EFFECT_FLAGS.EPHEMERAL, ephemeralDuration: 30, expiresAt: new Date(Date.UTC(2026, 10, 1)) });
+    const messages = [
+      lapsed, await sealed('plage tout en bas'), ...chatter(await sealed('bavardage'), AT_REST_SCAN_LIMIT + 50),
+      clear('plage morte', { replyToId: lapsed.id, createdAt: new Date(Date.UTC(2026, 11, 1)) }),
+    ];
+    const at = new Date(Date.UTC(2026, 10, 1));
+    const received = [{ messageId: lapsed.id, participantId: `p-${CONV_CLEAR}`, ephemeralExpiresAt: at }];
+    expect(found(await search({ store, messages, received }, 'plage'))).toEqual(['plage tout en bas']);
   });
 
   it('ne déballe la clé d’une conversation qu’une fois par requête, présente ou absente', async () => {
