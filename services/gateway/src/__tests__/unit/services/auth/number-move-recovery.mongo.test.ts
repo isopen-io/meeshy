@@ -48,19 +48,34 @@ describeWithMongod('la récupération d’un compte dont le numéro s’en va, s
     expect(await whatRemains()).toEqual(REVOKED);
   });
 
-  it('un compte existant qui reprend le numéro révoque celle de l’ancien titulaire, et la sienne sur son numéro remplacé', async () => {
-    const old = await world.account('quitte-2', '+33611400002');
-    const receiver = await world.account('reprend-2', '+33611400003');
-    const [oldRemains, receiverRemains] = [await startRecovery(old.id), await startRecovery(receiver.id)];
-    const caller = await world.signedIn(receiver.id, 48);
+  describe('quand un compte existant reprend le numéro', () => {
+    const takeOver = async (receiverId: string, phoneNumber: string) => {
+      const caller = await world.signedIn(receiverId, 48);
+      const opened = await world.post('/phone-transfer/initiate', { phoneNumber, newUserId: receiverId }, caller);
+      return world.post('/phone-transfer/verify', { transferId: opened.json().data?.transferId ?? '', code: world.codes.at(-1)?.code ?? '' }, caller);
+    };
 
-    const opened = await world.post('/phone-transfer/initiate', { phoneNumber: '+33611400002', newUserId: receiver.id }, caller);
-    const moved = await world.post('/phone-transfer/verify', { transferId: opened.json().data?.transferId ?? '', code: world.codes.at(-1)?.code ?? '' }, caller);
+    it('celle de l’ancien titulaire est révoquée', async () => {
+      const old = await world.account('quitte-2', '+33611400002');
+      const receiver = await world.account('reprend-2', null);
+      const whatRemains = await startRecovery(old.id);
 
-    expect([opened.statusCode, moved.statusCode]).toEqual([200, 200]);
-    expect(await world.holders('+33611400002')).toEqual(['reprend-2']);
-    expect(await oldRemains()).toEqual(REVOKED);
-    expect(await receiverRemains()).toEqual(REVOKED);
+      expect((await takeOver(receiver.id, '+33611400002')).statusCode).toBe(200);
+
+      expect(await world.holders('+33611400002')).toEqual(['reprend-2']);
+      expect(await whatRemains()).toEqual(REVOKED);
+    });
+
+    it('celle du compte qui reçoit l’est aussi : son numéro précédent est remplacé', async () => {
+      await world.account('quitte-4', '+33611400007');
+      const receiver = await world.account('reprend-4', '+33611400003');
+      const whatRemains = await startRecovery(receiver.id);
+
+      expect((await takeOver(receiver.id, '+33611400007')).statusCode).toBe(200);
+
+      expect(await world.holders('+33611400007')).toEqual(['reprend-4']);
+      expect(await whatRemains()).toEqual(REVOKED);
+    });
   });
 
   it('un compte qui revient sans le numéro qu’un autre porte revient sans la récupération de ce numéro', async () => {
