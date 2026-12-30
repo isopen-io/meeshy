@@ -392,8 +392,10 @@ try {
       await freshPage.click('[data-call-back-prompt-action="call"]').catch(() => undefined);
       const calling = await freshPage.waitForSelector('[data-call-screen]', { timeout: 5000 }).then(() => true, () => false);
       const freshScreen = calling ? await freshPage.$eval('[data-call-screen]', (el) => el.getAttribute('aria-label')) : null;
+      /* La question part en fondu : elle doit avoir quitté le document en une seconde. */
+      const questionPartie = await freshPage.waitForSelector('[data-call-back-prompt]', { state: 'detached', timeout: 1000 }).then(() => true, () => false);
       check(
-        calling && freshScreen === 'Appel avec Kwame Mensah' && (await freshPage.$('[data-call-back-prompt]')) === null,
+        calling && freshScreen === 'Appel avec Kwame Mensah' && questionPartie,
         `${label} : « Appeler » compose l'appel vers Kwame Mensah et retire la question (${freshScreen})`,
       );
       await capture(freshPage, `appels-rappel-onglet-neuf-${slug}`);

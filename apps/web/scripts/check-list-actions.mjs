@@ -943,6 +943,8 @@ if (eligibles >= 1) {
     retour.length > 0,
     `choisir une conversation ANNONCE le résultat du lien (obtenu : « ${retour} ») — un geste invisible sans retour est un geste perdu`,
   );
+  /* La feuille redescend avant de se fermer : une seconde au plus. */
+  await enTetePage.waitForFunction(() => document.querySelector('dialog[open]') === null, undefined, { timeout: 1000 }).catch(() => {});
   const feuilleFermee = await enTetePage.locator('dialog[open]').count();
   check(feuilleFermee === 0, `la feuille se referme après le choix (dialogues ouverts : ${feuilleFermee})`);
 }
