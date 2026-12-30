@@ -1,4 +1,4 @@
-import { memo, useCallback, type ReactNode } from 'react';
+import { lazy, memo, Suspense, useCallback, type ReactNode } from 'react';
 
 import { colorForName } from '@meeshy/shared/utils/conversation-colors';
 
@@ -20,11 +20,14 @@ import { href, Link, navigate } from '@/routes/route-table';
 /**
  * **« EN COMMUN » SUR LA VITRINE D'UN AUTRE** (#19343, planche `Autre-Commun`) — miroir de `ProfileInCommonSection`
  * (`packages/MeeshySDK/Sources/MeeshyUI/Profile/ProfileInCommonSection.swift`) : le résumé, puis nos communautés (K43),
- * nos amis (K48) et nos médias (K49). Une partie que le cercle commun ferme ne se montre pas (#19674) et ne compte
+ * nos amis (K48), notre histoire (K53, #20538) et nos médias (K49). Une partie que le cercle commun ferme ne se montre pas (#19674) et ne compte
  * pas ; « rien en commun » ne se dit qu'une fois tout connu, avec le premier message pour sortie quand on peut écrire.
  *
  * Aucune présence : ce n'est pas la fiche d'un autre qui dit qui, parmi nos amis, est en ligne.
  */
+
+/* La frise et le pas-à-pas du kit ne se chargent que si une histoire est servie. */
+const ProfileHistorySection = lazy(() => import('@/routes/user-profile-history').then((m) => ({ default: m.ProfileHistorySection })));
 
 const SUMMARY_KEY = {
   conversations: { one: 'userProfile.inCommon.summary.conversationsOne', many: 'userProfile.inCommon.summary.conversations' },
@@ -221,6 +224,11 @@ export const ProfileInCommonSection = memo(function ProfileInCommonSection({ lan
           {children}
           {digest.communities.length === 0 ? null : <Communities language={language} communities={digest.communities} total={digest.communitiesTotal} />}
           {digest.friends.length === 0 ? null : <Friends language={language} friends={digest.friends} total={digest.friendsTotal} />}
+          {digest.history.length === 0 ? null : (
+            <Suspense fallback={null}>
+              <ProfileHistorySection language={language} steps={digest.history} />
+            </Suspense>
+          )}
           {digest.mediaTotal === 0 ? null : <Media language={language} media={digest.media} total={digest.mediaTotal} />}
         </>
       )}

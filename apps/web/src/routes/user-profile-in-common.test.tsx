@@ -4,7 +4,7 @@ import type { InCommon } from '@/lib/api/in-common';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { inCommonDigestOf } from '@/lib/profile/in-common';
 import { kitMount } from '@/test-support/kit-mount';
-import type { ReactNode } from 'react';
+import { act, type ReactNode } from 'react';
 
 import { ProfileConversationsSection } from './user-profile-conversations';
 
@@ -111,5 +111,34 @@ describe('ProfileInCommonSection', () => {
     const media = container.querySelector('[data-in-common-media]');
     expect(media).not.toBeNull();
     expect(media?.querySelector('img')?.getAttribute('alt')).toBe('');
+  });
+
+  test('« Notre histoire » relie ses étapes et vient avant les médias partagés (#20538)', async () => {
+    await import('./user-profile-history');
+    const at = (month: number, day: number) => new Date(new Date().getFullYear(), month, day, 12).getTime();
+    const container = view(
+      {
+        ...none,
+        media: { state: 'open', total: 1, items: [{ id: 'm1', kind: 'image', conversationId: 'c1', src: '/t/1.jpg', name: '' }] },
+        history: [{ kind: 'first-message', at: at(0, 3) }, { kind: 'level', level: 'FRIEND', at: at(1, 6) }, { kind: 'messages-milestone', count: 1000, at: at(1, 9) }],
+      },
+      1,
+    );
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    const history = container.querySelector('[data-in-common-history]');
+    const steps = [...(history?.querySelectorAll('[role="listitem"]') ?? [])].map((step) => step.textContent?.replace(/\s/gu, ' ') ?? '');
+    expect(steps).toHaveLength(3);
+    expect(steps[0]).toContain('Premier message3 janv.');
+    expect(steps[1]).toContain('Ami');
+    expect(steps[2]).toContain('1 000 messages');
+    const media = container.querySelector('[data-in-common-media]');
+    expect(history !== null && media !== null && Boolean(history.compareDocumentPosition(media) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+  });
+
+  test('sans histoire servie, ou réduite à une étape, aucun bloc', () => {
+    expect(view(none, 1).querySelector('[data-in-common-history]')).toBeNull();
+    expect(inCommonDigestOf({ conversations: 1, served: { ...none, history: [{ kind: 'first-message', at: 0 }] } })?.history).toEqual([]);
   });
 });

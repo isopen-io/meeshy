@@ -282,9 +282,9 @@ function Track({ value, label, stops, onChange, describeStop = defaultDescribeSt
   );
 }
 
-function Milestones({ value, label, stops, stateLabels, drawsTrace, fill }: MeeshyStepperProps & { readonly stops: readonly MeeshyStepperStop[]; readonly drawsTrace: boolean; readonly fill: number }) {
+function Milestones({ value, label, stops, stateLabels, drawsTrace }: MeeshyStepperProps & { readonly stops: readonly MeeshyStepperStop[]; readonly drawsTrace: boolean }) {
   return (
-    <ol className="kit-stepper__milestones" role="list" aria-label={label} style={{ '--kit-stepper-fill': fill } as never} {...(drawsTrace ? { 'data-enters': '' } : {})}>
+    <ol className="kit-stepper__milestones" role="list" aria-label={label} {...(drawsTrace ? { 'data-enters': '' } : {})}>
       {stops.map((stop, index) => {
         const state = index < value ? 'done' : index === value ? 'current' : 'todo';
         return (
@@ -317,7 +317,7 @@ export const MeeshyStepper = memo(function MeeshyStepper(props: MeeshyStepperPro
     <div className={className === undefined ? 'kit-stepper' : `kit-stepper ${className}`} data-kit-stepper="" data-kind={kind} data-size={size ?? 'regular'} style={meeshyStepperStyle(recipe, tint)}>
       {kind === 'buttons' ? <Buttons {...props} canDecrement={recipe.canDecrement} canIncrement={recipe.canIncrement} /> : null}
       {kind === 'track' ? <Track {...props} stops={stops} fill={recipe.fill} /> : null}
-      {kind === 'milestones' ? <Milestones {...props} stops={stops} drawsTrace={recipe.drawsTrace} fill={recipe.fill} /> : null}
+      {kind === 'milestones' ? <Milestones {...props} stops={stops} drawsTrace={recipe.drawsTrace} /> : null}
       {footer === undefined || footer === null ? null : <div className="kit-stepper__footer">{footer}</div>}
     </div>
   );

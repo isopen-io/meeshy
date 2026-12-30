@@ -27,7 +27,7 @@ describe('inCommonDigestOf — ce que la Vitrine d’un autre montre de nous', (
       conversations: 0,
       served: { communities: { state: 'locked', circle: 'COMMUNITY' }, friends: { state: 'locked', circle: 'FRIEND' }, media: { state: 'locked', circle: 'ACQUAINTANCE' } },
     });
-    expect(digest).toEqual({ figures: [], communities: [], communitiesTotal: 0, friends: [], friendsTotal: 0, media: [], mediaTotal: 0, isNothingInCommon: true });
+    expect(digest).toEqual({ figures: [], communities: [], communitiesTotal: 0, friends: [], friendsTotal: 0, media: [], mediaTotal: 0, history: [], isNothingInCommon: true });
   });
 
   test('« rien en commun » n’est dit qu’une fois les conversations ET la réponse connues', () => {
