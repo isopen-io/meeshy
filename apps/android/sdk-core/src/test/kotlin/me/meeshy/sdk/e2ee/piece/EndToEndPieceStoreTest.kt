@@ -35,7 +35,7 @@ class EndToEndPieceStoreTest {
     private fun EndToEndPieceStore.token(piece: E2eeAttachmentCipher.Sealed = sealed): String =
         requireNotNull(addressOf(blobId, "text/plain", "plan.txt", piece.secret)).substringAfterLast('/')
 
-    private fun files() = directory.listFiles().orEmpty().toList()
+    private fun files() = directory.walkTopDown().filter { it.isFile }.toList()
 
     @Test
     fun aPiece_opensInMemory_andOnlyItsCipherIsKept() {
