@@ -43,7 +43,7 @@ afterEach(() => {
   mounter.unmountAll();
 });
 
-const sendingState: SendRunState = { phase: 'sending', order: ['a'], statuses: {}, withdrawn: [], arrived: [] };
+const sendingState: SendRunState = { phase: 'running', order: ['a'], statuses: {}, withdrawn: [], arrived: [] };
 const settled = async (): Promise<void> => undefined;
 const run: SendRun = {
   getState: () => sendingState,
@@ -73,7 +73,8 @@ function queueOf(ids: readonly string[]) {
       throw new Error('aucun envoi dans ce témoin');
     },
     resume: settled,
-    dismiss: () => undefined,
+    flush: settled,
+    forget: settled,
   };
   const keep = (next: readonly string[]) =>
     act(() => {
@@ -105,7 +106,7 @@ async function bench(ids: readonly string[]) {
     <>
       <SceneExportTray />
       <SendProgressTray queue={queue} />
-      <CallFeedbackCard prompt={{ callId: 'call-1', title: 'Ana' }} language="fr" onRate={() => undefined} onSkip={() => undefined} />
+      <CallFeedbackCard prompt={{ callId: 'call-1', title: 'Ana', media: 'audio' }} language="fr" onRate={() => undefined} onSkip={() => undefined} />
     </>,
   );
   await act(async () => {
