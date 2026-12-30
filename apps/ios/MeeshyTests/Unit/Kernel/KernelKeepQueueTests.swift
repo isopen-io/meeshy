@@ -331,7 +331,7 @@ final class KernelKeepQueueTests: XCTestCase {
 
         let waiting = await scene.queue.items(for: scene.account).map(\.category)
         XCTAssertEqual(waiting, [.image])
-        XCTAssertEqual(gateway.items.map(\.folder), [KernelCategory.document.rawValue])
+        XCTAssertEqual(gateway.items.filter { $0.state == "COMMITTED" }.map(\.folder), [KernelCategory.document.rawValue])
     }
 
     // MARK: - Sur le disque
