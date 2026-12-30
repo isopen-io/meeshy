@@ -8,8 +8,9 @@ Un compte gardé se rouvre sans mot de passe. Or toute sortie de session effaça
 - Le dernier compte gardé retiré depuis l'écran de connexion les efface aussi : le compte suivant n'hérite pas d'un code qu'il ne connaît pas.
 - Une ouverture déjà accordée ne survit pas à la sortie : laissez-passer, fenêtre détachée et liste « Chats protégés » se referment (`.conversationLockSessionDidExit`).
 - Un trousseau muet ne dit pas « aucun compte gardé » : rien ne s'efface, et la question se repose quand il répond.
-- **Un chat rangé dans le Kernel appartient au compte qui l'a rangé** (`KernelShelfOwnership`). Un autre compte ne le libère pas en ouvrant son propre Kernel, même vide ; il le voit, s'il en est membre, comme un simple chat protégé, derrière son code. Le tenir pour rangé sous tous les comptes ouvrait en boucle un Kernel qui ne pouvait pas l'admettre. « Déverrouiller tout » ne sort rien d'aucun Kernel.
+- **Un chat rangé dans le Kernel retient les comptes qui l'ont rangé** (`KernelShelfOwnership`), et chacun n'en retire que son rangement. Tant qu'un autre compte le range, son code ne se retire pas non plus : ce compte le retrouverait ouvert. Un autre compte ne le libère pas en ouvrant son propre Kernel, même vide ; il le voit, s'il en est membre, comme un simple chat protégé, derrière son code. Le tenir pour rangé sous tous les comptes ouvrait en boucle un Kernel qui ne pouvait pas l'admettre. « Déverrouiller tout » ne sort rien d'aucun Kernel.
 - Un écran ouvert sur un contenu protégé, liste ou fil, est couvert dans le sélecteur d'apps (`ProtectedContentCover`, #26800).
+- Une photo, un vocal ou une feuille ouverts PAR-DESSUS un fil protégé n'y sont pas couverts : #26827.
 - La même loi vaut sur Android.
 
 ## Alternative rejetée

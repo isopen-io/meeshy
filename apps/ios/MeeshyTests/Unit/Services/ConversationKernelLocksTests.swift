@@ -207,6 +207,63 @@ final class ConversationKernelLocksTests: XCTestCase {
         XCTAssertEqual(sut.kernelConversationIds, [chat])
     }
 
+    /// Un groupe que les deux comptes ont rangé : chacun n'en retire que son rangement.
+    func test_aChatKeptByTwoAccounts_staysKeptForTheOther() {
+        let capability = Capability()
+        let sut = makeSUT(capability: capability)
+        protect(chat, in: sut)
+        capability.account = "alice"
+        XCTAssertTrue(sut.moveToKernel(chat))
+
+        for leaves in [{ _ = sut.removeFromKernel(self.chat) }, { sut.releaseKernelConversations() }] {
+            capability.account = "bob"
+            XCTAssertTrue(sut.moveToKernel(chat))
+            XCTAssertTrue(sut.isInKernel(chat))
+            leaves()
+            XCTAssertFalse(sut.isInKernel(chat))
+            capability.account = "alice"
+            XCTAssertTrue(sut.isInKernel(chat))
+        }
+    }
+
+    /// Son code retiré sous un autre compte, le premier l'aurait retrouvé sans aucun code.
+    func test_removeLock_whileAnotherAccountKeepsTheChat_changesNothing() {
+        let capability = Capability()
+        capability.account = "alice"
+        let sut = makeSUT(capability: capability)
+        protect(chat, in: sut)
+        sut.moveToKernel(chat)
+
+        capability.account = "bob"
+        XCTAssertFalse(sut.removeLock(conversationId: chat))
+        XCTAssertTrue(sut.isLocked(chat))
+
+        capability.account = "alice"
+        XCTAssertTrue(sut.isInKernel(chat))
+        XCTAssertTrue(sut.removeLock(conversationId: chat))
+        XCTAssertFalse(sut.isLocked(chat))
+    }
+
+    /// Le serveur du second compte ne connaît pas le Kernel : celui du premier n'en perd rien.
+    func test_removeLocksOutsideKernel_onAServerWithoutKernel_leavesWhatAnotherAccountKeeps() {
+        let capability = Capability()
+        capability.account = "alice"
+        let sut = makeSUT(capability: capability)
+        protect(chat, other, in: sut)
+        sut.moveToKernel(chat)
+
+        capability.account = "bob"
+        capability.hasKernel = false
+        XCTAssertEqual(sut.removableLockIds, [other], "« Déverrouiller tout » ne compte que ce qu'il lève")
+        sut.removeLocksOutsideKernel()
+
+        XCTAssertTrue(sut.isLocked(chat))
+        XCTAssertFalse(sut.isLocked(other))
+        capability.account = "alice"
+        capability.hasKernel = true
+        XCTAssertTrue(sut.isInKernel(chat))
+    }
+
     func test_whileNobodyIsConnected_everyKeptChatStaysKept() {
         let capability = Capability()
         capability.account = "alice"
@@ -219,17 +276,25 @@ final class ConversationKernelLocksTests: XCTestCase {
         XCTAssertTrue(sut.mayBeInKernel(chat))
     }
 
-    /// La liste écrite avant les propriétaires reste lue, par le compte ouvert.
+    /// La liste écrite avant les propriétaires revient au premier compte ouvert depuis, et le reste après une relance.
     func test_aListWithoutOwners_belongsToTheOpenedAccount() {
         let vault = InMemoryConversationLockVault(), capability = Capability()
+        let defaults = UserDefaults(suiteName: "kernel-locks-\(UUID().uuidString)")!
         capability.account = "alice"
         vault.write("[\"\(chat)\"]", for: "meeshy_kernel_conversations")
-        let sut = makeSUT(vault: vault, capability: capability)
+        let sut = makeSUT(vault: vault, defaults: defaults, capability: capability)
         protect(chat, in: sut)
-
         XCTAssertEqual(sut.kernelConversationIds, [chat])
-        sut.releaseKernelConversations()
-        XCTAssertEqual(sut.protectedConversationIds, [chat])
+
+        capability.account = "bob"
+        let relaunched = makeSUT(vault: vault, defaults: defaults, capability: capability)
+        XCTAssertEqual(relaunched.protectedConversationIds, [chat])
+        relaunched.releaseKernelConversations()
+
+        capability.account = "alice"
+        XCTAssertEqual(relaunched.kernelConversationIds, [chat])
+        relaunched.releaseKernelConversations()
+        XCTAssertEqual(relaunched.protectedConversationIds, [chat])
     }
 
     // MARK: - Ce qu'un autre écran a le droit de nommer (#26800)

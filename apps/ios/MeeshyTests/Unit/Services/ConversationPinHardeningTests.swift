@@ -370,13 +370,17 @@ final class ConversationPinHardeningTests: XCTestCase {
         XCTAssertTrue(vault.items.isEmpty, "restes : \(vault.items.keys.sorted())")
     }
 
-    /// Un trousseau muet ne dit pas « aucun compte gardé » : rien ne s'efface, et la question se repose quand il répond.
+    /// Un trousseau muet, ou qui répond « rien » scellé, ne dit pas « aucun compte gardé » : rien ne s'efface, et la
+    /// question se repose quand il répond.
     func test_sessionDidExit_whileTheVaultIsMute_decidesOnceItAnswers() async throws {
-        for (kept, staysLocked) in [(Set(["alice"]), true), (Set<String>(), false)] {
+        let cases = [(Set(["alice"]), true, false), (Set<String>(), false, false), (Set(["alice"]), true, true)]
+        for (kept, staysLocked, answersNothing) in cases {
             let vault = InMemoryConversationLockVault(), center = NotificationCenter()
+            vault.answersNotFoundWhileSealed = answersNothing
             let sut = ConversationLockManager(
                 vault: vault, defaults: UserDefaults(suiteName: "pin-hardening-\(UUID().uuidString)")!,
-                biometrics: StubBiometricUnlocker(), iterations: 1_000, isProtectedDataAvailable: { true }, hasKernel: { true },
+                biometrics: StubBiometricUnlocker(), iterations: 1_000,
+                isProtectedDataAvailable: { !(vault.sealed && answersNothing) }, hasKernel: { true },
                 notificationCenter: center, keptAccountIds: { vault.sealed ? [] : kept }
             )
             sut.setLock(conversationId: conversationId, pin: "4321")
@@ -420,8 +424,8 @@ final class InMemoryConversationLockVault: ConversationLockVault {
     /// `true` : l'effacement en bloc échoue (erreur du système) alors que
     /// les écritures passent.
     var refusesDeleteAll = false
-    /// `true` : scellé, le trousseau répond « aucun élément » à l'effacement
-    /// en bloc au lieu de le refuser — sans rien effacer.
+    /// `true` : scellé, le trousseau répond « aucun élément » au lieu de se
+    /// taire ou de refuser l'effacement en bloc — sans rien effacer.
     var answersNotFoundWhileSealed = false
 
     init(items: [String: String] = [:]) {
@@ -429,7 +433,8 @@ final class InMemoryConversationLockVault: ConversationLockVault {
     }
 
     func accounts() -> [String]? {
-        enumerable && !sealed ? Array(items.keys) : nil
+        guard !sealed else { return answersNotFoundWhileSealed ? [] : nil }
+        return enumerable ? Array(items.keys) : nil
     }
 
     func read(_ key: String) -> String? {

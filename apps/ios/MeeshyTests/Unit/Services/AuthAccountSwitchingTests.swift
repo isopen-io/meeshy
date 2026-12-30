@@ -161,7 +161,9 @@ final class AuthAccountSwitchingTests: XCTestCase {
         XCTAssertTrue(locks.moveToKernel(Self.chat))
 
         await suspendAndWaitForTheExit(center)
+        let reread = XCTNSNotificationExpectation(name: .conversationContentLocksDidChange, object: nil, notificationCenter: center)
         await signIn(Self.bob, token: "tB")
+        await fulfillment(of: [reread], timeout: 5)
         locks.releaseKernelConversations()
         XCTAssertTrue(locks.isLocked(Self.chat))
         XCTAssertFalse(locks.isInKernel(Self.chat), "le Kernel de Bob n'ouvrirait pas le chat d'Alice")
