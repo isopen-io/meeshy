@@ -78,10 +78,11 @@ public object PushNotificationActions {
      * depuis l'écran verrouillé, sans le code. Toucher la bannière ouvre la conversation, que la porte du routeur garde.
      */
     public fun offer(payload: PushPayload, conversationLocked: Boolean = false): PushActionOffer {
-        val callBack = callBackOf(payload).takeUnless { conversationLocked }
+        if (conversationLocked) return PushActionOffer.NONE
+        val callBack = callBackOf(payload)
         return when {
             callBack != null -> PushActionOffer(reply = false, markRead = false, callBack = callBack)
-            isMessage(payload) && payload.mediaMayTravel && !conversationLocked -> PushActionOffer(reply = true, markRead = true)
+            isMessage(payload) && payload.mediaMayTravel -> PushActionOffer(reply = true, markRead = true)
             isCommentable(payload) -> PushActionOffer(reply = false, markRead = false, comment = true)
             else -> PushActionOffer.NONE
         }

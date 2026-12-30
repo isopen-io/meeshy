@@ -21,6 +21,9 @@ import me.meeshy.app.push.MeeshyFcmService.Companion.EXTRA_CONVERSATION_ID
 import me.meeshy.app.push.MeeshyFcmService.Companion.EXTRA_GROUP_TITLE
 import me.meeshy.app.push.MeeshyFcmService.Companion.EXTRA_IS_GROUP_CONVERSATION
 import me.meeshy.app.push.MeeshyFcmService.Companion.EXTRA_IS_VIDEO
+import me.meeshy.sdk.lock.ConversationLockStore
+import me.meeshy.sdk.lock.InMemoryConversationLockStore
+import me.meeshy.sdk.lock.sealsContentOf
 import me.meeshy.sdk.model.call.CallStopPush
 import me.meeshy.sdk.model.call.IncomingCallPush
 import me.meeshy.sdk.model.call.group.GroupCallEvidence
@@ -35,12 +38,16 @@ import javax.inject.Singleton
  *    [IncomingCallRingStore]) ;
  *  - a **stop-ring** data push (`call_cancel` / `call_answered_elsewhere`) cancels it so
  *    the device stops ringing for a call that ended or was answered elsewhere.
+ *
+ * Un appel qui sonne dit qui appelle, même pour un chat à code : c'est une sonnerie, pas une annonce. Il ne dit jamais dans
+ * quel groupe (#26800), et n'offre pas d'y écrire depuis l'écran verrouillé.
  */
 @Singleton
 class IncomingCallNotificationPresenter @Inject constructor(
     @ApplicationContext private val context: Context,
     private val launchProof: LaunchIntentProof,
     private val fullScreenInvitation: FullScreenCallInvitation = FullScreenCallInvitation(context),
+    private val locks: ConversationLockStore = InMemoryConversationLockStore(),
 ) : CallRingSilencing {
 
     fun cancel(push: CallStopPush) {
@@ -63,7 +70,9 @@ class IncomingCallNotificationPresenter @Inject constructor(
         manager.cancel(callId.hashCode())
     }
 
-    fun show(push: IncomingCallPush) {
+    fun show(received: IncomingCallPush) {
+        val isProtected = received.conversationId?.let(locks::sealsContentOf) ?: false
+        val push = if (isProtected) received.copy(conversationTitle = null) else received
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.createNotificationChannel(
             NotificationChannel(
@@ -166,7 +175,7 @@ class IncomingCallNotificationPresenter @Inject constructor(
             .setStyle(NotificationCompat.CallStyle.forIncomingCall(caller, declinePendingIntent, answerPendingIntent))
             // « Répondre par message » : saisie directe qui refuse puis écrit dans la conversation.
             .apply {
-                if (!push.conversationId.isNullOrBlank() || !push.callerUserId.isNullOrBlank()) {
+                if (!isProtected && (!push.conversationId.isNullOrBlank() || !push.callerUserId.isNullOrBlank())) {
                     addAction(IncomingCallNotificationFactory.replyAction(context, push))
                 }
             }

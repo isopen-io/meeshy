@@ -5,8 +5,14 @@ import android.app.NotificationManager
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.app.push.MeeshyFcmService.Companion.EXTRA_CALLER_NAME
+import me.meeshy.app.push.MeeshyFcmService.Companion.EXTRA_GROUP_TITLE
+import me.meeshy.app.push.MeeshyFcmService.Companion.EXTRA_IS_GROUP_CONVERSATION
+import me.meeshy.sdk.lock.ConversationLockStore
+import me.meeshy.sdk.lock.InMemoryConversationLockStore
 import me.meeshy.sdk.model.call.IncomingCallPush
 import me.meeshy.sdk.model.call.IncomingCallPushParser
+import me.meeshy.sdk.model.security.InMemorySecureStore
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -34,8 +40,8 @@ class IncomingCallGroupTitleNotificationTest {
             ) + extra,
         )!!
 
-    private fun posted(push: IncomingCallPush): Notification {
-        IncomingCallNotificationPresenter(context, LaunchIntentProof(context)).show(push)
+    private fun posted(push: IncomingCallPush, locks: ConversationLockStore = InMemoryConversationLockStore()): Notification {
+        IncomingCallNotificationPresenter(context, LaunchIntentProof(context), locks = locks).show(push)
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         return shadowOf(manager).getNotification(push.callId.hashCode())
     }
@@ -56,6 +62,36 @@ class IncomingCallGroupTitleNotificationTest {
 
         assertThat(notification.text(Notification.EXTRA_SUB_TEXT)).isNull()
         assertThat(notification.text(Notification.EXTRA_TITLE)).isEqualTo("Alice")
+    }
+
+    private val groupRing = push("conversationType" to "group", "conversationTitle" to "Design Team")
+
+    private fun assertCallerWithoutGroup(notification: Notification) {
+        assertThat(notification.text(Notification.EXTRA_TITLE)).isEqualTo("Alice")
+        assertThat(notification.text(Notification.EXTRA_SUB_TEXT)).isNull()
+        val opened = shadowOf(notification.contentIntent).savedIntent
+        assertThat(opened.getStringExtra(EXTRA_CALLER_NAME)).isEqualTo("Alice")
+        assertThat(opened.hasExtra(EXTRA_GROUP_TITLE)).isFalse()
+        assertThat(opened.getBooleanExtra(EXTRA_IS_GROUP_CONVERSATION, false)).isTrue()
+    }
+
+    @Test
+    fun `#26800 the ring of a group with a code names the caller, never the group, and takes no written answer`() {
+        val open = posted(groupRing).actions.orEmpty().size
+        val locks = InMemoryConversationLockStore().apply { setMasterPin("123456"); setLock("g-1", "1234") }
+
+        val notification = posted(groupRing, locks)
+
+        assertCallerWithoutGroup(notification)
+        assertThat(notification.actions.orEmpty().any { it.remoteInputs?.isNotEmpty() == true }).isFalse()
+        assertThat(notification.actions.orEmpty().size).isEqualTo(open - 1)
+    }
+
+    @Test
+    fun `#26800 a code that cannot be read hides the group of the ring too`() {
+        val locks = InMemoryConversationLockStore(vault = InMemorySecureStore(allUnreadable = true))
+
+        assertCallerWithoutGroup(posted(groupRing, locks))
     }
 
     @Test

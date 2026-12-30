@@ -31,8 +31,10 @@ import me.meeshy.sdk.model.push.PushDelivery
 import me.meeshy.sdk.model.push.PushDeliveryContext
 import me.meeshy.sdk.model.push.PushDeliveryGate
 import me.meeshy.sdk.model.push.PushGrouping
+import me.meeshy.sdk.model.push.PushPayload
 import me.meeshy.sdk.notification.ActiveConversationStore
 import me.meeshy.sdk.notification.NotificationPreferencesStore
+import me.meeshy.ui.R as UiR
 import timber.log.Timber
 import java.time.LocalDateTime
 import javax.inject.Inject
@@ -42,7 +44,7 @@ import javax.inject.Singleton
  * Renders every non-call, non-revocation push — data-only (app in background or killed)
  * and legacy `notification + data` (foreground) alike — the Android counterpart of the iOS
  * Notification Service Extension :
- *  0. **seal** (conversation locked by PIN : label only, no text, no media, no avatar, no action) ;
+ *  0. **seal** (conversation locked by PIN : a neutral title and a label, no name, no text, no media, no avatar, no action) ;
  *  1. **dedup** on `notificationId` (a push delivered twice posts once) — except a CORRECTION (message edited,
  *     [me.meeshy.sdk.model.push.PushPayload.isCorrection]) : it is never a first delivery, it is rendered silently and only when
  *     the banner it corrects is still shown (never a second alert for a message already seen) ;
@@ -147,19 +149,33 @@ class PushNotificationPipeline @Inject constructor(
             // « Sons » coupé, livraison passive ou correction d'un message déjà vu ⇒ ni son ni vibration.
             .setSilent(!playSound || correction)
             .setOnlyAlertOnce(correction)
-        ConversationBannerExtra.of(payload.type, payload.conversationId)
-            ?.takeIf { addressee == null }
-            ?.let { builder.addExtras(Bundle().apply { putString(ConversationBannerExtra.KEY, it) }) }
+        builder.addExtras(traces(payload, forActiveAccount = addressee == null))
 
         val request = EnrichmentRequest(push, preferences, channelId, groupKey, badge, passive, deadline, notificationId)
         enrich(builder, request)
         addressee?.let { addressTo(builder, it) }
 
+        // Un code posé pendant la composition : la bannière qui nomme encore ce chat ne paraît pas, ou ne reste pas.
+        fun isProtectedSince() = !isLocked && payload.conversationId?.let(lockStore::sealsContentOf) == true
+        if (isProtectedSince()) return false
         payload.replacesNotificationId?.let { manager.cancel(MessageNotificationId.forNotification(it)) }
         manager.notify(notificationId, builder.build())
+        if (isProtectedSince()) {
+            manager.cancel(notificationId)
+            return false
+        }
         interactions.emit(PushInteraction.Displayed(payload.notificationId))
         groupKey?.let { summaryNotifier.post(it, channelId) }
         return true
+    }
+
+    /** Ce qui retrouve cette bannière plus tard : le fil qu'elle annonce, et le chat dont elle parle quel que soit son type. */
+    private fun traces(payload: PushPayload, forActiveAccount: Boolean): Bundle = Bundle().apply {
+        ConversationBannerExtra.of(payload.type, payload.conversationId)
+            ?.takeIf { forActiveAccount }
+            ?.let { putString(ConversationBannerExtra.KEY, it) }
+        payload.conversationId?.takeIf { it.isNotBlank() }?.let { putString(ConversationBannerExtra.ABOUT_KEY, it) }
+        putBoolean(ConversationBannerExtra.SEALED_KEY, PushConversationLockSeal.isSealed(payload))
     }
 
     /** La bannière d'un autre compte dit à qui elle s'adresse, et n'agit pour personne : son toucher ouvre ce compte. */
@@ -169,13 +185,13 @@ class PushNotificationPipeline @Inject constructor(
     }
 
     /**
-     * Le verrou PIN protège le CONTENU (iOS `NSEAttachmentPolicy`) : la charge d'une conversation verrouillée est scellée
-     * AVANT toute lecture — texte, avatar et média n'existent plus pour les étapes suivantes, qui ne rendent que le
-     * libellé. Un verrou illisible scelle (fail-closed) : mieux vaut une bannière muette qu'un secret en clair.
+     * La charge d'une conversation verrouillée est scellée AVANT toute lecture (iOS `NSEAttachmentPolicy`) — noms, texte,
+     * avatar et média n'existent plus pour les étapes suivantes, qui ne rendent qu'un titre neutre et un libellé. Un verrou
+     * illisible scelle (fail-closed) : mieux vaut une bannière muette qu'un secret en clair.
      */
     private fun sealed(push: IncomingPush): IncomingPush = IncomingPush.of(
         data = PushConversationLockSeal.seal(push.data),
-        notificationTitle = push.notificationTitle,
+        notificationTitle = context.getString(UiR.string.conversation_protected_name),
         notificationBody = context.getString(R.string.push_placeholder_locked),
         hasNotificationBlock = push.hasNotificationBlock,
     )

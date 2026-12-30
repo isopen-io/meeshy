@@ -47,6 +47,8 @@ import me.meeshy.app.navigation.VisitorLinkGate
 import me.meeshy.sdk.battery.BatteryAskGateway
 import me.meeshy.sdk.auth.AuthRepository
 import me.meeshy.sdk.auth.LoginHandoffs
+import me.meeshy.sdk.lock.ConversationLockStore
+import me.meeshy.sdk.lock.sealsContentOf
 import me.meeshy.sdk.model.auth.LoginAccountIntent
 import me.meeshy.sdk.model.push.PushAccountRoute
 import me.meeshy.app.navigation.WarmDeepLink
@@ -190,6 +192,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var sessionRepository: SessionRepository
+
+    @Inject
+    lateinit var conversationLocks: ConversationLockStore
 
     /** La carte de présence unique de la session : [LocalPresenceStore] la fournit aux avatars. */
     @Inject
@@ -614,7 +619,8 @@ class MainActivity : ComponentActivity() {
      */
     private fun dialMissedCall(request: MissedCallBackRequest): String? {
         NotificationManagerCompat.from(this).cancel(request.bannerId)
-        val launch = request.launch(getString(R.string.push_someone), authRepository.activeUserId) ?: return null
+        val isProtected = conversationLocks.sealsContentOf(request.conversationId)
+        val launch = request.launch(getString(R.string.push_someone), authRepository.activeUserId, isProtected) ?: return null
         pendingTapNotificationId = launch.consumedNotificationId
         return launch.route
     }
