@@ -33,8 +33,11 @@ beforeEach(() => {
     return new Promise<never>(() => undefined);
   };
 });
-afterEach(() => {
+afterEach(async () => {
   transport.request = requestBefore;
+  /* La déconnexion garde le compte LISTÉ, et la liste vit dans le module : laissée, l'écran de connexion du fichier suivant s'ouvre dessus. */
+  const { accountVault } = await import('./device-accounts');
+  accountVault.list().forEach(({ user }) => accountVault.forget(user.id));
   globalThis.localStorage.clear();
 });
 
