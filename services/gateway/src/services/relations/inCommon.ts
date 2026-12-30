@@ -127,7 +127,7 @@ export async function commonCommunities(
 
 /**
  * L'effectif actif de chaque communauté de la PAGE, en une lecture groupée sur
- * l'index `[communityId, isActive, joinedAt]` (#19379) — jamais un `_count`
+ * un index commençant par `communityId` (#19379) — jamais un `_count`
  * relationnel sur les mille lignes du balayage, dont la page ne sert qu'une
  * tranche. Une communauté sans ligne active comptée vaut 0.
  */

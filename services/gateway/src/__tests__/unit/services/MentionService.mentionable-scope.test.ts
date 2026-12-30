@@ -129,7 +129,7 @@ type ParticipantRow = {
   shareLinkId?: string | null;
 };
 type LinkRow = { id: string; expiresAt: Date | null };
-type CommunityRow = { isPrivate: boolean; isActive: boolean; deletedAt?: Date | null };
+type CommunityRow = { isPrivate: boolean; deletedAt: Date | null };
 /** `community` : la communauté du salon (#24377) — rendue SEULEMENT si la lecture la demande. */
 type ConversationRow = { id: string; type: string; community?: CommunityRow };
 type FriendRow = { senderId: string; receiverId: string; status: string };
@@ -543,10 +543,10 @@ describe('salon d’une communauté — la portée suit l’ouverture de la comm
   function communityWorld(): World {
     const base = world();
     const salons: ConversationRow[] = [
-      { id: OPEN_SALON, type: 'group', community: { isPrivate: false, isActive: true } },
-      { id: PRIVATE_SALON, type: 'group', community: { isPrivate: true, isActive: true } },
-      { id: DEAD_SALON, type: 'group', community: { isPrivate: false, isActive: false } },
-      { id: DELETED_SALON, type: 'group', community: { isPrivate: false, isActive: true, deletedAt: new Date('2026-12-01') } },
+      { id: OPEN_SALON, type: 'group', community: { isPrivate: false, deletedAt: null } },
+      { id: PRIVATE_SALON, type: 'group', community: { isPrivate: true, deletedAt: null } },
+      { id: DEAD_SALON, type: 'group', community: { isPrivate: false, deletedAt: new Date('2026-11-01T00:00:00Z') } },
+      { id: DELETED_SALON, type: 'group', community: { isPrivate: false, deletedAt: new Date('2026-12-01') } },
     ];
     return {
       ...base,
@@ -588,7 +588,7 @@ describe('salon d’une communauté — la portée suit l’ouverture de la comm
   it.each([
     ['privée', PRIVATE_SALON],
     ['désactivée', DEAD_SALON],
-    ['datée supprimée mais encore isActive', DELETED_SALON],
+    ['datée supprimée', DELETED_SALON],
   ])('communauté %s : ni proposé ni accepté hors des membres', async (_label, salon) => {
     const { service } = serviceFor(communityWorld());
 
@@ -613,7 +613,7 @@ describe('salon d’une communauté — la portée suit l’ouverture de la comm
     expect(usernames(await service.getUserSuggestionsForConversation(OPEN_SALON, ME.id, 'me'))).toContain('meeshy');
 
     const salon = w.conversations.find(c => c.id === OPEN_SALON)!;
-    salon.community = { isPrivate: true, isActive: true };
+    salon.community = { isPrivate: true, deletedAt: null };
 
     expect(usernames(await service.getUserSuggestionsForConversation(OPEN_SALON, ME.id, 'me'))).toEqual(['melanie']);
   });

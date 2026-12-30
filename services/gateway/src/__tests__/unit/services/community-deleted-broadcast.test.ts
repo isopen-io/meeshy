@@ -7,6 +7,7 @@
  */
 
 import { describe, it, expect } from '@jest/globals';
+import { matchesMongoWhere, type MongoDocument } from '../../helpers/mongo-where';
 import {
   deliverCommunityDeleted,
   readCommunityDeletedAudience,
@@ -20,14 +21,14 @@ const OTHER = '6650c0000000000000000002';
 const CREATOR = 'u-creator';
 const NOW = new Date('2026-11-18T06:00:00Z');
 
-type CommunityRow = { readonly id: string; readonly isActive: boolean; readonly createdBy: string; readonly name?: string };
-type MemberRow = { readonly communityId: string; readonly userId: string; readonly isActive: boolean; readonly email?: string };
+type CommunityRow = { readonly id: string; readonly deletedAt: Date | null; readonly createdBy: string; readonly name?: string };
+type MemberRow = { readonly communityId: string; readonly userId: string; readonly leftAt: Date | null; readonly email?: string };
 
 const community = (overrides: Partial<CommunityRow> = {}): CommunityRow => ({
-  id: COMMUNITY, isActive: true, createdBy: CREATOR, name: 'ne part jamais', ...overrides,
+  id: COMMUNITY, deletedAt: null, createdBy: CREATOR, name: 'ne part jamais', ...overrides,
 });
 const member = (userId: string, overrides: Partial<MemberRow> = {}): MemberRow => ({
-  communityId: COMMUNITY, userId, isActive: true, email: `${userId}@example.com`, ...overrides,
+  communityId: COMMUNITY, userId, leftAt: null, email: `${userId}@example.com`, ...overrides,
 });
 
 type Select = Readonly<Record<string, unknown>>;
@@ -36,15 +37,15 @@ const project = <T extends object>(row: T, select: Select): Partial<T> =>
 
 const fakePrisma = (communities: readonly CommunityRow[], members: readonly MemberRow[]) => ({
   community: {
-    findFirst: async (args: { where: { id: string; isActive: boolean }; select: Select }) => {
-      const row = communities.find((c) => c.id === args.where.id && c.isActive === args.where.isActive);
+    findFirst: async (args: { where: MongoDocument; select: Select }) => {
+      const row = communities.find((c) => matchesMongoWhere(c, args.where));
       return row === undefined ? null : project(row, args.select);
     },
   },
   communityMember: {
-    findMany: async (args: { where: { communityId: string; isActive: boolean }; select: Select }) =>
+    findMany: async (args: { where: MongoDocument; select: Select }) =>
       members
-        .filter((row) => row.communityId === args.where.communityId && row.isActive === args.where.isActive)
+        .filter((row) => matchesMongoWhere(row, args.where))
         .map((row) => project(row, args.select)),
   },
 });
@@ -66,14 +67,14 @@ describe('readCommunityDeletedAudience', () => {
 
   it("n'y met ni un ancien membre, ni le membre d'une autre communauté", async () => {
     const audience = await readCommunityDeletedAudience(
-      fakePrisma([community()], [member('u-a'), member('u-gone', { isActive: false }), member('u-elsewhere', { communityId: OTHER })]) as never,
+      fakePrisma([community()], [member('u-a'), member('u-gone', { leftAt: NOW }), member('u-elsewhere', { communityId: OTHER })]) as never,
       COMMUNITY,
     );
     expect([...(audience.kind === 'read' ? audience.audience : [])].sort()).toEqual(['u-a', CREATOR].sort());
   });
 
   it("rend une audience vide pour une communauté déjà désactivée ou inconnue : elle n'existait déjà plus pour personne", async () => {
-    const prisma = fakePrisma([community({ isActive: false })], [member('u-a')]) as never;
+    const prisma = fakePrisma([community({ deletedAt: NOW })], [member('u-a')]) as never;
     expect(await readCommunityDeletedAudience(prisma, COMMUNITY)).toEqual({ kind: 'read', audience: [] });
     expect(await readCommunityDeletedAudience(prisma, OTHER)).toEqual({ kind: 'read', audience: [] });
   });

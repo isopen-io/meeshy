@@ -6,6 +6,7 @@ import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import { scheduleCommunityAddedAnnouncement } from '../notifications/community-added';
 import type { CommunityMemberAnnounce } from '../community-member-broadcast';
 import { ADDABLE_ACCOUNT_WHERE } from '../relations/usableAccount';
+import { memberIsActive } from '../community-activity-reads';
 import { entriesWrittenBefore } from '../community-member-entry';
 import type { CommunityAdditionVerdict, UndoableCommunityAddition } from '../../utils/community-addition-budget';
 
@@ -134,12 +135,15 @@ export async function admitSalonOccupantsUnderBudget(
 
   const rows = await prisma.communityMember.findMany({
     where: { communityId: request.communityId, userId: { in: occupants } },
-    select: { id: true, userId: true, isActive: true },
+    select: { id: true, userId: true, leftAt: true },
   });
   const rowOf = new Map(
-    [...rows].sort((a, b) => Number(a.isActive) - Number(b.isActive)).map((row) => [row.userId, row]),
+    [...rows].sort((a, b) => Number(memberIsActive(a)) - Number(memberIsActive(b))).map((row) => [row.userId, row]),
   );
-  const former = occupants.filter((userId) => rowOf.has(userId) && rowOf.get(userId)?.isActive !== true);
+  const former = occupants.filter((userId) => {
+    const row = rowOf.get(userId);
+    return row !== undefined && !memberIsActive(row);
+  });
   const strangers = occupants.filter((userId) => !rowOf.has(userId));
   if (strangers.length === 0) return { kind: 'admitted', outsiders: former };
 

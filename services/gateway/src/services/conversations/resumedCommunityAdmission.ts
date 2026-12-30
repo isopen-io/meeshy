@@ -17,7 +17,7 @@ export type SalonOpening = {
  *
  * La conversation s'écrit avant l'entrée de ses participants dans la communauté : si l'entrée échoue, le rejeu rendrait
  * 201 à des gens qui n'y sont pas. On replanifie donc sous la loi d'aujourd'hui (`planCommunityAdmission`), et sans
- * ramener personne : un départ ou un retrait POSTÉRIEUR au salon, ou sans date, dit que l'entrée a eu lieu et qu'on en
+ * ramener personne : un départ ou un retrait POSTÉRIEUR au salon dit que l'entrée a eu lieu et qu'on en
  * est sorti. `null` : rien à écrire, ou plus le droit de le faire.
  */
 export async function planResumedAdmission(prisma: PrismaClient, opening: SalonOpening): Promise<Admitted | null> {
@@ -28,13 +28,13 @@ export async function planResumedAdmission(prisma: PrismaClient, opening: SalonO
       where: { id: communityId, ...openCommunities },
       select: { createdBy: true, isPrivate: true, members: { where: { userId: actorId, ...activeMembers }, select: { role: true }, take: 1 } },
     }),
-    prisma.communityMember.findMany({ where: { communityId, userId: { in: userIds } }, select: { userId: true, isActive: true, leftAt: true } }),
+    prisma.communityMember.findMany({ where: { communityId, userId: { in: userIds } }, select: { userId: true, leftAt: true } }),
   ]);
   if (!community) return null;
   const actorRole = community.members[0]?.role ?? null;
   if (actorRole === null && community.createdBy !== actorId) return null;
 
-  const settled = new Set(rows.filter((row) => row.isActive || !row.leftAt || row.leftAt >= openedAt).map((row) => row.userId));
+  const settled = new Set(rows.filter((row) => row.leftAt === null || row.leftAt >= openedAt).map((row) => row.userId));
   const participantIds = opening.participantIds.filter((userId) => !settled.has(userId));
   const plan = await planCommunityAdmission(prisma, {
     communityId,

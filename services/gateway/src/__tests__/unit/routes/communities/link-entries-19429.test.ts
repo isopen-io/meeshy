@@ -10,6 +10,8 @@
  * @jest-environment node
  */
 
+import { activeMembers } from '../../../../services/community-activity-reads';
+import { activeMembersAsked } from '../../../helpers/community-activity-asked';
 import { withBlockRawRead } from '../../../helpers/block-raw-read';
 import { describe, it, expect, jest, afterEach } from '@jest/globals';
 import Fastify, { FastifyInstance } from 'fastify';
@@ -169,7 +171,7 @@ describe('GET /communities/:id/entries/stats', () => {
     expect(data.series30).toHaveLength(30);
     expect(data.series30[29].count).toBe(1);
     expect(prisma.communityMember.findMany.mock.calls[0][0].take).toBeGreaterThan(0);
-    expect(prisma.communityMember.count).toHaveBeenCalledWith({ where: { communityId: COMM, isActive: true, joinedVia: 'link' } });
+    expect(prisma.communityMember.count).toHaveBeenCalledWith({ where: { communityId: COMM, ...activeMembers, joinedVia: 'link' } });
   });
 
   it('rend un 404 générique à un MEMBRE simple', async () => {
@@ -469,8 +471,8 @@ describe('Les demandes en attente', () => {
 
   it('accepter réactive une ligne laissée par un départ au lieu d\'en créer une seconde', async () => {
     const prisma = makePrisma({ viewerRole: 'moderator', request: pending });
-    const left = { id: ROW, isActive: false };
-    prisma.communityMember.findFirst.mockImplementation(async ({ where }: any) => (where.isActive ? null : left));
+    const left = { id: ROW, leftAt: new Date('2026-11-01T00:00:00Z') };
+    prisma.communityMember.findFirst.mockImplementation(async ({ where }: any) => (activeMembersAsked(where) ? null : left));
     const app = await build(prisma);
     const res = await app.inject({ method: 'POST', url: `/communities/${COMM}/join-requests/${REQUEST}/accept` });
     expect(res.statusCode).toBe(200);

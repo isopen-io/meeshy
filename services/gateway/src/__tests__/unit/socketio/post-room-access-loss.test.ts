@@ -5,7 +5,7 @@
  *
  * Chaque geste est joué à travers sa route (ou sa fonction de geste) sur un
  * double Prisma d'ÉTAT : la lecture d'accès qui suit l'écriture voit le
- * `isActive: false` posé, comme en production. Le lecteur joint avant le geste
+ * départ posé, comme en production. Le lecteur joint avant le geste
  * doit sortir de la salle ; l'auteur, lui, y reste.
  *
  * @jest-environment node
@@ -23,6 +23,7 @@ jest.mock('../../../utils/participant-lookup-cache', () => ({
   invalidateParticipantLookup: jest.fn(),
 }));
 
+import { matchesMongoWhere } from '../../helpers/mongo-where';
 import { registerLeaveRoutes } from '../../../routes/conversations/leave';
 import { performConversationDeleteForMe } from '../../../routes/conversations/delete-for-me';
 import { bannirParticipant } from '../../../routes/conversations/participant-ban-core';
@@ -46,6 +47,10 @@ function matches(row: Row, where: Row = {}): boolean {
   for (const [key, value] of Object.entries(where)) {
     if (key === 'conversation') {
       if (typeof value === 'object' && value !== null && 'type' in value && row.conversationType !== (value as Row).type) return false;
+      continue;
+    }
+    if (key === 'OR') {
+      if (!(value as Row[]).some((clause) => matchesMongoWhere(row, clause))) return false;
       continue;
     }
     if (typeof value === 'object' && value !== null && 'in' in value) {
@@ -118,9 +123,9 @@ function buildWorld(post: Row) {
     { id: 'p-admin', conversationId: CONV, userId: ADMIN, role: 'admin', displayName: 'Modo', isActive: true, bannedAt: null, conversationType: 'direct' },
   ];
   const communityMembers: Row[] = [
-    { id: 'm-author', communityId: COMM, userId: AUTHOR, role: 'admin', isActive: true },
-    { id: 'm-reader', communityId: COMM, userId: READER, role: 'member', isActive: true },
-    { id: 'm-admin', communityId: COMM, userId: ADMIN, role: 'admin', isActive: true },
+    { id: 'm-author', communityId: COMM, userId: AUTHOR, role: 'admin', leftAt: null },
+    { id: 'm-reader', communityId: COMM, userId: READER, role: 'member', leftAt: null },
+    { id: 'm-admin', communityId: COMM, userId: ADMIN, role: 'admin', leftAt: null },
   ];
   const posts: Row[] = [post];
   const prisma: Record<string, unknown> = {
@@ -156,7 +161,7 @@ function buildWorld(post: Row) {
       findMany: async () => [],
     },
     community: {
-      findFirst: async () => ({ id: COMM, createdBy: AUTHOR, isPrivate: false, isActive: true, members: [{ role: 'admin' }] }),
+      findFirst: async () => ({ id: COMM, createdBy: AUTHOR, isPrivate: false, deletedAt: null, members: [{ role: 'admin' }] }),
     },
     conversation: {
       findFirst: async () => ({ id: CONV, type: 'direct', isActive: true }),
@@ -332,7 +337,7 @@ describe('communauté perdue — la salle post:<id> se réévalue', () => {
   it('l’AUTEUR est retiré de la communauté : ses lecteurs perdent ses publications Communauté', async () => {
     const world = buildWorld({ ...communityPost(), communityId: null });
     world.prisma.community = {
-      findFirst: async () => ({ id: COMM, createdBy: ADMIN, isPrivate: false, isActive: true, members: [{ role: 'admin' }] }),
+      findFirst: async () => ({ id: COMM, createdBy: ADMIN, isPrivate: false, deletedAt: null, members: [{ role: 'admin' }] }),
     };
     const app: FastifyInstance = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
     app.decorate('authenticate', async (req: Record<string, unknown>) => {

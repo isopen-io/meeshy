@@ -22,7 +22,7 @@ const LAST_NAMED = account(5, 'compte-5', { lastName: 'ZEBULON' });
 const CLOSED = account(6, 'compte-6', { firstName: 'Zebulon', isActive: false });
 const CROWD = Array.from({ length: 7 }, (_, rank) => account(10 + rank, `foule-${rank}`));
 
-const community = (rank: number, name: string, more: { identifier?: string; description?: string; isPrivate?: boolean; isActive?: boolean } = {}) =>
+const community = (rank: number, name: string, more: { identifier?: string; description?: string; isPrivate?: boolean; deletedAt?: Date } = {}) =>
   ({ id: id('c', rank), identifier: `mshy_groupe-${rank}`, name, isPrivate: false, createdBy: READER, createdAt: new Date(Date.UTC(2026, 0, rank)), ...more });
 const BY_NAME = community(1, 'Les amis de Zebulon');
 const BY_IDENTIFIER = community(2, 'Deux', { identifier: 'mshy_zebulon-club' });
@@ -32,12 +32,12 @@ const [WITH_NAMED, WITH_DISPLAYED, WITH_FIRST_NAMED, WITH_LAST_NAMED] = BY_MEMBE
 const ONLY_A_LEAVER = community(8, 'Huit');
 const ONLY_A_CLOSED_ACCOUNT = community(9, 'Neuf');
 const PRIVATE = community(10, 'Zebulon privé', { isPrivate: true });
-const DEACTIVATED = community(11, 'Zebulon fermé', { isActive: false });
+const DEACTIVATED = community(11, 'Zebulon fermé', { deletedAt: new Date(Date.UTC(2026, 2, 1)) });
 const ELSEWHERE = Array.from({ length: 40 }, (_, rank) => community(12 + (rank % 17), `Ailleurs ${rank}`)).map((row, rank) => ({ ...row, id: id('c', 100 + rank), identifier: `mshy_ailleurs-${rank}` }));
 const FOUND_NEWEST_FIRST = [WITH_LAST_NAMED, WITH_FIRST_NAMED, WITH_DISPLAYED, WITH_NAMED, BY_DESCRIPTION, BY_IDENTIFIER, BY_NAME].map((row) => row.id);
 
 const joined = (rank: number) => new Date(Date.UTC(2026, 1, 1, 0, rank));
-const member = (communityId: string, userId: string, rank: number, isActive = true) => ({ communityId, userId, isActive, joinedAt: joined(rank) });
+const member = (communityId: string, userId: string, rank: number, present = true) => ({ communityId, userId, joinedAt: joined(rank), ...(present ? {} : { leftAt: new Date(Date.UTC(2026, 2, 1)) }) });
 
 type Served = {
   readonly id: string; readonly name: string; readonly description: string | null; readonly memberCount: number; readonly conversationCount: number;

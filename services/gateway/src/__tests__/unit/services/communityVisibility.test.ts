@@ -9,6 +9,7 @@
  */
 
 import { describe, it, expect, jest } from '@jest/globals';
+import { activeMembers } from '../../../services/community-activity-reads';
 import {
   getCommunityCoMemberIds,
   doUsersShareCommunity,
@@ -145,7 +146,7 @@ describe('isActiveCommunityMember', () => {
     const result = await isActiveCommunityMember(prisma, 'u-1', 'c-1');
     expect(result).toBe(true);
     expect(prisma.communityMember.findFirst).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { userId: 'u-1', communityId: 'c-1', isActive: true } }),
+      expect.objectContaining({ where: { userId: 'u-1', communityId: 'c-1', ...activeMembers } }),
     );
   });
 

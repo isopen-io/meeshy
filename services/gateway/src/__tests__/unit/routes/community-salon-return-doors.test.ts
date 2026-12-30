@@ -51,6 +51,8 @@ jest.mock('../../../middleware/auth', () => ({
   UnifiedAuthRequest: {},
 }));
 
+import { activeMembersAsked } from '../../helpers/community-activity-asked';
+import { departedMembers } from '../../../services/community-activity-reads';
 import { leverBannissementDeParticipant } from '../../../routes/conversations/participant-ban-core';
 import { announceConversationLanguageChange } from '../../../services/message-translation/conversationLanguageChanges';
 import { registerCoreRoutes } from '../../../routes/communities/core';
@@ -62,7 +64,7 @@ const CIBLE = '507f1f77bcf86cd799439033';
 const COMMUNAUTE = '507f1f77bcf86cd799439044';
 const CREATEUR = '507f1f77bcf86cd7994390c0';
 
-type Ligne = { readonly userId: string; readonly role: string; readonly isActive: boolean };
+type Ligne = { readonly userId: string; readonly role: string; readonly leftAt: Date | null };
 type Monde = {
   readonly isPrivate?: boolean;
   readonly desactivee?: boolean;
@@ -83,8 +85,8 @@ type Monde = {
   readonly conversationAbsente?: boolean;
 };
 
-const membre = (userId: string, role = 'member'): Ligne => ({ userId, role, isActive: true });
-const ancien = (userId: string): Ligne => ({ userId, role: 'member', isActive: false });
+const membre = (userId: string, role = 'member'): Ligne => ({ userId, role, leftAt: null });
+const ancien = (userId: string): Ligne => ({ userId, role: 'member', leftAt: new Date('2026-11-01T00:00:00Z') });
 
 /** La communauté, ses lignes, et la vérification « compte vivant sans blocage ». */
 function communauteDouble(monde: Monde) {
@@ -97,8 +99,8 @@ function communauteDouble(monde: Monde) {
           id: COMMUNAUTE,
           createdBy: monde.createur ?? CREATEUR,
           isPrivate: monde.isPrivate ?? true,
-          isActive: monde.desactivee !== true,
-          members: monde.lignes.filter((l) => l.userId === where.userId && l.isActive === (where.isActive ?? true)),
+          deletedAt: monde.desactivee === true ? new Date('2026-11-01T00:00:00Z') : null,
+          members: monde.lignes.filter((l) => l.userId === where.userId && (l.leftAt === null) === (activeMembersAsked(where) ?? true)),
         };
       }),
     },
@@ -110,7 +112,7 @@ function communauteDouble(monde: Monde) {
         if (monde.relecturePanne) throw new Error('mongo indisponible');
         if (args.where.communityId !== COMMUNAUTE) return null;
         if ((monde.retiresApresVerdict ?? []).includes(args.where.userId)) return null;
-        const ligne = monde.lignes.find((l) => l.userId === args.where.userId && l.isActive);
+        const ligne = monde.lignes.find((l) => l.userId === args.where.userId && l.leftAt === null);
         return ligne ? { id: `cm-${ligne.userId}` } : null;
       }),
       updateMany: jest.fn<any>(async () => {
@@ -196,7 +198,7 @@ describe('#16703 — débannir dans un salon d’une communauté privée', () =>
       data: { bannedAt: null, isActive: true, leftAt: null },
     });
     expect(prisma.communityMember.updateMany).toHaveBeenCalledWith({
-      where: { id: { in: [`cm-${CIBLE}`] }, isActive: false },
+      where: { id: { in: [`cm-${CIBLE}`] }, ...departedMembers },
       data: { isActive: true, leftAt: null, role: 'member' },
     });
   });

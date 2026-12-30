@@ -268,7 +268,7 @@ describe('POST /communities/:id/invite et /members — budget de la CIBLE (#1981
   it('un 409 « déjà membre » ne débite pas la cible', async () => {
     const h = await build();
     const victim = targetId(9);
-    h.prisma.communityMember.findFirst.mockResolvedValue({ id: ROW, isActive: true });
+    h.prisma.communityMember.findFirst.mockResolvedValue({ id: ROW, leftAt: null });
     await inSequence(COMMUNITY_ADDITION_BUDGET.targetPerDay + 2, (i) => {
       h.as(actorId(i));
       return invite(h, victim);
@@ -292,7 +292,7 @@ describe('POST /communities/:id/invite et /members — course sur l’index uniq
   it('invite perdante, ligne ACTIVE relue : 409, aucune annonce ni seconde écriture', async () => {
     const h = await build();
     const victim = targetId(1);
-    loseRace(h, { id: ROW, communityId: COMM, userId: victim, role: 'member', isActive: true });
+    loseRace(h, { id: ROW, communityId: COMM, userId: victim, role: 'member', leftAt: null });
 
     const res = await invite(h, victim);
 
@@ -307,7 +307,7 @@ describe('POST /communities/:id/invite et /members — course sur l’index uniq
   it('invite perdante, ligne INACTIVE relue : réactivation par son id, une seule annonce', async () => {
     const h = await build();
     const victim = targetId(2);
-    loseRace(h, { id: ROW, communityId: COMM, userId: victim, role: 'admin', isActive: false });
+    loseRace(h, { id: ROW, communityId: COMM, userId: victim, role: 'admin', leftAt: new Date('2026-11-01T00:00:00Z') });
 
     const res = await invite(h, victim);
 
@@ -325,7 +325,7 @@ describe('POST /communities/:id/invite et /members — course sur l’index uniq
   it('ajout perdant, ligne ACTIVE relue : membre existant servi, pas de double annonce', async () => {
     const h = await build();
     const victim = targetId(3);
-    loseRace(h, { id: ROW, communityId: COMM, userId: victim, role: 'member', isActive: true });
+    loseRace(h, { id: ROW, communityId: COMM, userId: victim, role: 'member', leftAt: null });
 
     const res = await add(h, victim);
 
@@ -340,7 +340,7 @@ describe('POST /communities/:id/invite et /members — course sur l’index uniq
   it('ajout perdant, ligne INACTIVE relue : réactivation par son id, une seule annonce', async () => {
     const h = await build();
     const victim = targetId(4);
-    loseRace(h, { id: ROW, communityId: COMM, userId: victim, role: 'admin', isActive: false });
+    loseRace(h, { id: ROW, communityId: COMM, userId: victim, role: 'admin', leftAt: new Date('2026-11-01T00:00:00Z') });
 
     const res = await add(h, victim);
 

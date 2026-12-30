@@ -313,7 +313,7 @@ describe('GET /communities/search — member presence gate', () => {
 
 describe('GET /communities/search — member preview freshness', () => {
   it('previews only active memberships', async () => {
-    const res = await searchWith({ communities: [makeCommunity({ members: [makeMember(MEMBER_A, { isActive: false }), makeMember(MEMBER_B, { isActive: true })] })] });
+    const res = await searchWith({ communities: [makeCommunity({ members: [makeMember(MEMBER_A, { leftAt: new Date('2025-03-01') }), makeMember(MEMBER_B, { leftAt: null })] })] });
     expect(res.json().data[0].members.map((member: { userId: string }) => member.userId)).toEqual([MEMBER_B]);
   });
 });

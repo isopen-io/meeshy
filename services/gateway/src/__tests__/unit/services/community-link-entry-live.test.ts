@@ -6,6 +6,7 @@
  * @jest-environment node
  */
 import { describe, it, expect, jest } from '@jest/globals';
+import { activeMembers } from '../../../services/community-activity-reads';
 import { announceCommunityLinkEntry } from '../../../services/community-link-entry-announce';
 import { scheduleCommunityMemberBroadcastFrom } from '../../../services/community-member-broadcast';
 import type { CommunityLinkEntryInput, LinkActivityRelay } from '../../../socketio/linkActivityEvents';
@@ -48,7 +49,7 @@ describe('announceCommunityLinkEntry', () => {
     expect(entries).toHaveLength(1);
     expect([...entries[0].recipientIds].sort()).toEqual(['u-admin', 'u-creator', 'u-mod']);
     expect(entries[0]).toMatchObject({ communityId: 'c-1', linkId: 'mshy_club', entries: 4, at });
-    expect(prisma.communityMember.count).toHaveBeenCalledWith({ where: { communityId: 'c-1', isActive: true, joinedVia: 'link' } });
+    expect(prisma.communityMember.count).toHaveBeenCalledWith({ where: { communityId: 'c-1', ...activeMembers, joinedVia: 'link' } });
   });
 
   it("se tait pour une communauté désactivée ou disparue, et n'échoue jamais", async () => {

@@ -8,6 +8,8 @@
  */
 
 import { describe, it, expect, jest } from '@jest/globals';
+import { activeMembers } from '../../../services/community-activity-reads';
+import { activeMembersAsked } from '../../helpers/community-activity-asked';
 import {
   countOnlineMembers,
   ONLINE_COUNT_ANONYMITY_FLOOR,
@@ -48,9 +50,9 @@ type AccountFilter = {
 };
 
 const fakes = (people: readonly Person[], viewerBlocks: readonly string[] = []) => {
-  const memberFindMany = jest.fn(async ({ where }: { where: { communityId: string; isActive: boolean; userId: { not: string } } }) =>
+  const memberFindMany = jest.fn(async ({ where }: { where: { communityId: string; userId: { not: string } } }) =>
     people
-      .filter((p) => (p.communityId ?? COMMUNITY) === where.communityId && (p.memberActive ?? true) === where.isActive && p.id !== where.userId.not)
+      .filter((p) => (p.communityId ?? COMMUNITY) === where.communityId && (p.memberActive ?? true) === activeMembersAsked(where) && p.id !== where.userId.not)
       .map((p) => ({ userId: p.id })),
   );
   /** Le filtre BRUT que le service demande, appliqué à chaque compte ; un compte à deux adhésions n'est rendu qu'une fois. */
@@ -120,7 +122,7 @@ describe('countOnlineMembers (#18014)', () => {
   // #26473 — le filtre par la relation `user` joignait, deux fois, chaque compte de la communauté.
   it('ne filtre jamais les adhésions par la relation du compte', async () => {
     const { memberFindMany } = await countFor([...crowd(10), online('u-a')]);
-    expect(memberFindMany.mock.calls.map(([args]) => Object.keys(args.where))).toEqual([['communityId', 'isActive', 'userId']]);
+    expect(memberFindMany.mock.calls.map(([args]) => Object.keys(args.where))).toEqual([['communityId', ...Object.keys(activeMembers), 'userId']]);
   });
 
   it('le plancher ne compte ni le lecteur ni les anciens membres', async () => {

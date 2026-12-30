@@ -36,6 +36,8 @@ jest.mock('../../../utils/logger-enhanced.js', () => ({
   },
 }));
 
+import { activeMembers } from '../../../services/community-activity-reads';
+import { matchesMongoWhere } from '../../helpers/mongo-where';
 import { registerCoreRoutes } from '../../../routes/communities/core';
 import { registerMemberRoutes } from '../../../routes/communities/members';
 import { registerMembershipRoutes } from '../../../routes/communities/membership';
@@ -53,7 +55,8 @@ const INVENTED = '507f1f77bcf86cd799430299';
 const CONVERSATION = '507f1f77bcf86cd799430301';
 
 type Row = Record<string, unknown>;
-type Membership = { readonly id: string; readonly communityId: string; readonly userId: string; readonly role: string; readonly isActive: boolean };
+const LEFT = new Date('2026-11-01T00:00:00Z');
+type Membership = { readonly id: string; readonly communityId: string; readonly userId: string; readonly role: string; readonly leftAt: Date | null };
 
 const communityRow = (id: string, isPrivate: boolean): Row => ({
   id,
@@ -64,6 +67,7 @@ const communityRow = (id: string, isPrivate: boolean): Row => ({
   banner: null,
   isPrivate,
   isActive: true,
+  deletedAt: null,
   requiresJoinApproval: false,
   joinLinkPausedAt: null,
   createdBy: OWNER,
@@ -76,15 +80,15 @@ const communityRow = (id: string, isPrivate: boolean): Row => ({
 const COMMUNITIES: readonly Row[] = [communityRow(PRIVATE, true), communityRow(PUBLIC, false)];
 
 const MEMBERSHIPS: readonly Membership[] = [PRIVATE, PUBLIC].flatMap((communityId, index) => [
-  { id: `m${index}1`, communityId, userId: OWNER, role: 'admin', isActive: true },
-  { id: `m${index}2`, communityId, userId: MEMBER, role: 'member', isActive: true },
-  { id: `m${index}3`, communityId, userId: FORMER, role: 'admin', isActive: false },
+  { id: `m${index}1`, communityId, userId: OWNER, role: 'admin', leftAt: null },
+  { id: `m${index}2`, communityId, userId: MEMBER, role: 'member', leftAt: null },
+  { id: `m${index}3`, communityId, userId: FORMER, role: 'admin', leftAt: LEFT },
 ]);
 
 const isObject = (value: unknown): value is Row => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const scalarMatch = (row: Row, where: unknown): boolean =>
-  !isObject(where) || Object.entries(where).every(([key, value]) => isObject(value) || row[key] === value);
+  !isObject(where) || matchesMongoWhere(row, where);
 
 const membersOf = (communityId: string, shape: unknown): Membership[] => {
   const where = isObject(shape) ? shape.where : undefined;
@@ -249,7 +253,7 @@ describe('#21978 — la garde ne lit que la ligne du LECTEUR', () => {
     await app.inject({ method: 'GET', url: `/communities/${PRIVATE}/members` });
 
     const args = prisma.community.findFirst.mock.calls[0]?.[0] as { select: { members: Row } };
-    expect(args.select.members.where).toEqual({ userId: STRANGER, isActive: true });
+    expect(args.select.members.where).toEqual({ userId: STRANGER, ...activeMembers });
     expect(args.select.members.take).toBe(1);
     await app.close();
   });

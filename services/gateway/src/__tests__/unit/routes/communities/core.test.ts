@@ -32,7 +32,7 @@ import { communityRoutes } from '../../../../routes/communities/index';
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const USER_ID = 'usr-community-001';
-const COMMUNITY_ID = 'comm-001';
+const COMMUNITY_ID = '507f1f77bcf86cd799430201';
 const CONVERSATION_ID = 'conv-001';
 
 const mockCommunity = {
@@ -212,9 +212,7 @@ describe('GET /communities/:id — found by ID', () => {
 describe('GET /communities/:id — found by identifier (fallback)', () => {
   it('returns 200 when found via identifier lookup', async () => {
     const prisma = makePrisma();
-    prisma.community.findFirst = jest.fn<any>()
-      .mockResolvedValueOnce(null)            // not found by ID
-      .mockResolvedValueOnce(mockCommunity);  // found by identifier
+    prisma.community.findFirst = jest.fn<any>(async ({ where }: any) => (where.identifier === 'mshy_test' ? mockCommunity : null));
     const { app } = await buildApp({ prisma });
     const res = await app.inject({ method: 'GET', url: '/communities/mshy_test' });
     expect(res.statusCode).toBe(200);

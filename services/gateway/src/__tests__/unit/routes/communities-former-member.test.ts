@@ -1,5 +1,5 @@
 /**
- * Un ANCIEN membre (`CommunityMember.isActive: false`, laissé par `POST /leave`
+ * Un ANCIEN membre (`CommunityMember.leftAt` daté, laissé par `POST /leave`
  * ou un retrait) n'est plus membre nulle part (#16603).
  *
  * #6378 a fermé le détail ; la liste, les conversations d'une communauté et le
@@ -29,6 +29,7 @@ jest.mock('../../../utils/sanitize', () => ({
   SecuritySanitizer: { sanitizeText: jest.fn((text: string) => text) },
 }));
 
+import { matchesMongoWhere } from '../../helpers/mongo-where';
 import { registerCoreRoutes } from '../../../routes/communities/core';
 
 const ALICE = '507f1f77bcf86cd799430011';
@@ -45,7 +46,8 @@ const CONV_FROM_LEFT_SOURCE = '507f1f77bcf86cd799430031';
 const CONV_FROM_KEPT_SOURCE = '507f1f77bcf86cd799430032';
 
 type Row = Record<string, unknown>;
-type Membership = { readonly communityId: string; readonly userId: string; readonly role: string; readonly isActive: boolean };
+const LEFT = new Date('2026-02-01T00:00:00Z');
+type Membership = { readonly communityId: string; readonly userId: string; readonly role: string; readonly leftAt: Date | null };
 
 const community = (id: string, createdBy: string, name: string): Row => ({
   id,
@@ -55,6 +57,7 @@ const community = (id: string, createdBy: string, name: string): Row => ({
   avatar: null,
   isPrivate: true,
   isActive: true,
+  deletedAt: null,
   createdBy,
   createdAt: new Date('2026-01-01'),
   updatedAt: new Date('2026-01-01'),
@@ -70,14 +73,14 @@ const COMMUNITIES: readonly Row[] = [
 ];
 
 const MEMBERSHIPS: readonly Membership[] = [
-  { communityId: LEFT_PRIVATE, userId: BOB, role: 'admin', isActive: true },
-  { communityId: LEFT_PRIVATE, userId: ALICE, role: 'admin', isActive: false },
-  { communityId: STILL_PRIVATE, userId: BOB, role: 'admin', isActive: true },
-  { communityId: STILL_PRIVATE, userId: ALICE, role: 'member', isActive: true },
-  { communityId: OWN, userId: ALICE, role: 'admin', isActive: true },
-  { communityId: OWN, userId: CAROL, role: 'member', isActive: false },
-  { communityId: SOURCE_LEFT, userId: ALICE, role: 'admin', isActive: false },
-  { communityId: SOURCE_KEPT, userId: ALICE, role: 'admin', isActive: true },
+  { communityId: LEFT_PRIVATE, userId: BOB, role: 'admin', leftAt: null },
+  { communityId: LEFT_PRIVATE, userId: ALICE, role: 'admin', leftAt: LEFT },
+  { communityId: STILL_PRIVATE, userId: BOB, role: 'admin', leftAt: null },
+  { communityId: STILL_PRIVATE, userId: ALICE, role: 'member', leftAt: null },
+  { communityId: OWN, userId: ALICE, role: 'admin', leftAt: null },
+  { communityId: OWN, userId: CAROL, role: 'member', leftAt: LEFT },
+  { communityId: SOURCE_LEFT, userId: ALICE, role: 'admin', leftAt: LEFT },
+  { communityId: SOURCE_KEPT, userId: ALICE, role: 'admin', leftAt: null },
 ];
 
 const conversation = (id: string, communityId: string): Row => ({
@@ -94,8 +97,7 @@ const CONVERSATIONS: readonly Row[] = [
 const isObject = (value: unknown): value is Row => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 function memberMatches(member: Membership, where: unknown): boolean {
-  if (!isObject(where)) return true;
-  return Object.entries(where).every(([key, value]) => (member as unknown as Row)[key] === value);
+  return !isObject(where) || matchesMongoWhere(member as unknown as Row, where);
 }
 
 const membersOf = (communityId: string, where: unknown): Membership[] =>

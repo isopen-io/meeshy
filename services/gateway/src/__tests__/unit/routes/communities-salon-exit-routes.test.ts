@@ -23,6 +23,7 @@ jest.mock('../../../services/conversations/communitySalonExit', () => {
   return { ...actual, exitCommunitySalons: (...args: unknown[]) => exitCommunitySalons(...args) };
 });
 
+import { openCommunitiesAsked } from '../../helpers/community-activity-asked';
 import { registerMembershipRoutes } from '../../../routes/communities/membership';
 import { registerMemberRoutes } from '../../../routes/communities/members';
 
@@ -42,12 +43,12 @@ function prismaDouble(monde: Monde) {
   return {
     community: {
       findFirst: jest.fn<any>(async (args: any) => {
-        if (args.where.isActive === true && monde.isActive === false) return null;
+        if (openCommunitiesAsked(args.where) && monde.isActive === false) return null;
         return {
           id: COMMUNITY,
           createdBy: CREATEUR,
           isPrivate: monde.isPrivate,
-          isActive: monde.isActive ?? true,
+          deletedAt: monde.isActive === false ? new Date('2026-11-01T00:00:00Z') : null,
           members: monde.acteurRole ? [{ role: monde.acteurRole }] : [],
         };
       }),

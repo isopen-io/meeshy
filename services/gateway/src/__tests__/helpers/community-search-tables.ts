@@ -3,10 +3,11 @@
  * des adhésions et des comptes, son `_count` les effectifs groupés. Un double qui servirait encore `members` et
  * `_count` DANS la communauté décrirait une lecture que la route ne fait plus.
  *
- * `isActive` est honoré sur les adhésions, et une ligne ne sort que par les colonnes demandées (`select`).
+ * Le départ (`leftAt`) est honoré sur les adhésions, et absent il vaut « active » ; une ligne ne sort que par les colonnes demandées (`select`).
  * La recherche d'un membre par son nom ne trouve personne : `community-search-mongod.test.ts` la prouve.
  */
 import { jest } from '@jest/globals';
+import { activeMembersAsked } from './community-activity-asked';
 
 type Row = Record<string, unknown>;
 export type SearchedCommunity = Row & {
@@ -40,7 +41,7 @@ export function communitySearchTables(communities: readonly SearchedCommunity[])
     },
     communityMember: {
       findMany: jest.fn(async ({ where, select, take }: { where: Row; select?: Row; take?: number }) =>
-        membersOf(where.communityId).filter((member) => where.isActive === undefined || (member.isActive ?? true) === where.isActive).slice(0, take).map((member) => projected(member, select))),
+        membersOf(where.communityId).filter((member) => activeMembersAsked(where) === undefined || ((member.leftAt ?? null) === null) === activeMembersAsked(where)).slice(0, take).map((member) => projected(member, select))),
       groupBy: jest.fn(grouped('members')),
     },
     conversation: { groupBy: jest.fn(grouped('Conversation')) },

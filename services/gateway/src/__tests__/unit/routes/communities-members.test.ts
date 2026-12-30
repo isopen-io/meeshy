@@ -11,6 +11,7 @@
 
 import { describe, it, expect, jest, beforeAll, afterAll } from '@jest/globals';
 import Fastify, { FastifyInstance } from 'fastify';
+import { activeMembers } from '../../../services/community-activity-reads';
 import { findFirstHonouringWhere } from '../../helpers/find-first-honouring-where';
 
 // ─── Mocks ────────────────────────────────────────────────────────────────────
@@ -757,7 +758,7 @@ describe('DELETE /communities/:id/members/:memberId — success', () => {
     expect(res.json().success).toBe(true);
     expect(prisma.communityMember.deleteMany).not.toHaveBeenCalled();
     expect(prisma.communityMember.updateMany).toHaveBeenCalledWith({
-      where: { communityId: COMMUNITY_ID, userId: MEMBER_ID, isActive: true },
+      where: { communityId: COMMUNITY_ID, userId: MEMBER_ID, ...activeMembers },
       data: { isActive: false, leftAt: expect.any(Date) },
     });
   });

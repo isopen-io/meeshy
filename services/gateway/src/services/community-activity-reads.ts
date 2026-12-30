@@ -1,32 +1,32 @@
 /**
  * « Actif » ou « parti », pour un membre ; « ouverte » ou « fermée », pour une communauté : la SEULE source des
- * filtres de lecture (#21110). Jumelle de `community-activity-pair.ts`, qui tient les écritures.
+ * lectures (#21110). Jumelle de `community-activity-pair.ts`, qui tient les écritures.
  *
- * Chaque valeur se SPREADE dans un `where` (`{ communityId, ...activeMembers }`) ; le cliquet
- * `community-activity-read-sweep.test.ts` refuse un `isActive` écrit à la main dans un filtre de ces deux modèles.
+ * C'est la DATE qui décide (`leftAt`, `deletedAt`), jamais la colonne `isActive`, qui ne vit plus que pour être servie
+ * aux clients et finira par quitter le schéma. Une communauté datée est donc fermée partout, quoi que dise sa colonne
+ * (#21107). Une ligne `createMany` n'a pas la colonne de date : « sans date » se lit nul OU absent (`unsetOrNull`).
  *
- * Elle décide encore sur `isActive`, et c'est voulu : tant que la migration de cohérence (#21108) n'est pas jouée,
- * une ligne `isActive: false` SANS date existe peut-être, et la lire par la date rouvrirait la communauté à qui
- * l'a quittée. Une fois la migration jouée et ses index posés, la bascule se fait ICI, en un seul fichier :
- *
- *   activeMembers    -> unsetOrNull('leftAt')     (une ligne `createMany` n'a pas la colonne)
- *   departedMembers  -> { leftAt: { not: null } }
- *   activeMembersMatch (Mongo brut) -> { leftAt: null }, qui apparie aussi l'absence
- *
- * et de même sur `deletedAt` pour la communauté. `unsetOrNull` rend un `OR` : le cliquet refuse donc dès aujourd'hui
- * qu'un filtre spreadé ici côtoie un `OR` au même niveau, que l'un des deux écraserait sans bruit.
+ * Chaque filtre se SPREADE dans un `where` (`{ communityId, ...activeMembers }`). `unsetOrNull` rend un `OR` : à côté
+ * d'un autre `OR`, l'un des deux écraserait l'autre sans bruit — ranger alors le filtre sous `AND`. Le cliquet
+ * `community-activity-read-sweep.test.ts` refuse cette rencontre, toute colonne d'état (`isActive`, `leftAt`, `deletedAt`)
+ * écrite à la main dans un filtre de ces deux modèles, et `isActive` chargé ailleurs que dans une réponse qui le sert.
  */
+import { unsetOrNull } from '../utils/prisma-unset';
 
-export const activeMembers = { isActive: true } as const;
-export const departedMembers = { isActive: false } as const;
+export const activeMembers = unsetOrNull('leftAt');
+export const departedMembers = { leftAt: { not: null } } as const;
 export const membersByActivity = (active: boolean) => (active ? activeMembers : departedMembers);
 
-/** L'adhésion active d'abord, quand une course ancienne a laissé deux lignes à la même personne. */
-export const activeMembersFirst = { isActive: 'desc' } as const;
+/** L'adhésion active d'abord (Mongo range le nul et l'absent avant toute date), quand une course ancienne a laissé deux lignes. */
+export const activeMembersFirst = { leftAt: 'asc' } as const;
 
-/** Pour un `$match` d'`aggregateRaw`, qui lit Mongo sans passer par les filtres de Prisma. */
-export const activeMembersMatch = { isActive: true } as const;
+/** Pour un `$match` d'`aggregateRaw` : en Mongo brut, `null` apparie aussi la colonne absente. */
+export const activeMembersMatch = { leftAt: null } as const;
 
-export const openCommunities = { isActive: true } as const;
-export const closedCommunities = { isActive: false } as const;
+export const openCommunities = unsetOrNull('deletedAt');
+export const closedCommunities = { deletedAt: { not: null } } as const;
 export const communitiesByActivity = (open: boolean) => (open ? openCommunities : closedCommunities);
+
+/** La même question sur une ligne déjà LUE. La date est exigée par le type : une lecture qui l'oublie ne compile pas. */
+export const memberIsActive = ({ leftAt }: { readonly leftAt: Date | null }): boolean => leftAt === null;
+export const communityIsOpen = ({ deletedAt }: { readonly deletedAt: Date | null }): boolean => deletedAt === null;

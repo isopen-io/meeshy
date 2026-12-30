@@ -49,9 +49,9 @@ const fakePrisma = ({ isPrivate, countFails = false }: { isPrivate: boolean; cou
       .map((row) => ({ _id: { $oid: row.userId }, isOnline: row.online, lastActiveAt: { $date: new Date().toISOString() } }));
   });
   const findFirst = jest.fn(async (args: { where: { id?: string; isActive?: boolean } }) => {
-    if (args.where.id !== 'comm-1') return null;
+    if (args.where.id !== '507f1f77bcf86cd799430201') return null;
     return {
-      id: 'comm-1',
+      id: '507f1f77bcf86cd799430201',
       identifier: 'mshy_club',
       name: 'Club',
       isPrivate,
@@ -88,7 +88,7 @@ const detailAs = async (viewer: string, options: { isPrivate: boolean; countFail
   });
   await app.register(communityRoutes);
   await app.ready();
-  const response = await app.inject({ method: 'GET', url: '/communities/comm-1' });
+  const response = await app.inject({ method: 'GET', url: '/communities/507f1f77bcf86cd799430201' });
   await app.close();
   return { response, count: fakes.count };
 };

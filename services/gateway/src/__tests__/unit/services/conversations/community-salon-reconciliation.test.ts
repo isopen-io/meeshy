@@ -27,6 +27,7 @@ jest.mock('../../../../utils/logger-enhanced', () => ({
   enhancedLogger: { child: () => ({ info: jest.fn(), debug: jest.fn(), warn: jest.fn(), error: jest.fn() }) },
 }));
 
+import { activeMembersAsked } from '../../../helpers/community-activity-asked';
 import {
   reconcileCommunitySalons,
   reconcilePrivateCommunitySalons,
@@ -41,8 +42,8 @@ const DEPARTED = '507f1f77bcf86cd799439033';
 const MEMBER = '507f1f77bcf86cd799439022';
 const NOW = new Date('2026-11-29T00:00:00Z');
 
-type Membre = { readonly id: string; readonly communityId: string; readonly userId: string; readonly isActive: boolean };
-type Communaute = { readonly id: string; readonly createdBy: string; readonly isPrivate: boolean; readonly isActive?: boolean };
+type Membre = { readonly id: string; readonly communityId: string; readonly userId: string; readonly leftAt: Date | null };
+type Communaute = { readonly id: string; readonly createdBy: string; readonly isPrivate: boolean; readonly deletedAt: Date | null };
 
 const hexId = (n: number) => n.toString(16).padStart(24, '0');
 
@@ -57,7 +58,7 @@ function monde(spec: { communautes: readonly Communaute[]; membres: readonly Mem
     if (spec.panne) throw new Error('mongo down');
     return spec.membres
       .filter((m) => m.communityId === where.communityId)
-      .filter((m) => m.isActive === where.isActive)
+      .filter((m) => (m.leftAt === null) === activeMembersAsked(where))
       .filter((m) => (where.userId?.in ? where.userId.in.includes(m.userId) : true))
       .filter((m) => (where.id?.gt ? m.id > where.id.gt : true))
       .sort((a, b) => a.id.localeCompare(b.id))
@@ -75,8 +76,8 @@ function monde(spec: { communautes: readonly Communaute[]; membres: readonly Mem
   return { deps: { prisma: prisma as never, socketIOHandler: null }, communityFindFirst, communityFindMany, memberFindMany, participantCount };
 }
 
-const prive: Communaute = { id: COMMUNITY, createdBy: CREATOR, isPrivate: true };
-const membre = (id: number, userId: string, isActive: boolean, communityId = COMMUNITY): Membre => ({ id: hexId(id), communityId, userId, isActive });
+const prive: Communaute = { id: COMMUNITY, createdBy: CREATOR, isPrivate: true, deletedAt: null };
+const membre = (id: number, userId: string, present: boolean, communityId = COMMUNITY): Membre => ({ id: hexId(id), communityId, userId, leftAt: present ? null : NOW });
 
 const sortisDuDernierAppel = (): readonly string[] => {
   const call = exitCommunitySalonsOf.mock.calls.at(-1) as [unknown, { userIds: readonly string[] }] | undefined;
@@ -151,7 +152,7 @@ describe('reconcileCommunitySalons — #16711', () => {
   });
 
   it('une communauté publique DÉSACTIVÉE n’est pas rattrapée (la désactivation décide seule, #16739)', async () => {
-    const { deps } = monde({ communautes: [{ ...prive, isPrivate: false, isActive: false }], membres: [membre(1, DEPARTED, false)] });
+    const { deps } = monde({ communautes: [{ ...prive, isPrivate: false, deletedAt: NOW }], membres: [membre(1, DEPARTED, false)] });
 
     await reconcileCommunitySalons(deps, { communityId: COMMUNITY, now: NOW, mode: 'apply' });
 
@@ -159,7 +160,7 @@ describe('reconcileCommunitySalons — #16711', () => {
   });
 
   it('une communauté privée DÉSACTIVÉE reste gardée : ses anciens membres sortent', async () => {
-    const { deps } = monde({ communautes: [{ ...prive, isActive: false }], membres: [membre(1, DEPARTED, false)] });
+    const { deps } = monde({ communautes: [{ ...prive, deletedAt: NOW }], membres: [membre(1, DEPARTED, false)] });
 
     await reconcileCommunitySalons(deps, { communityId: COMMUNITY, now: NOW, mode: 'apply' });
 
@@ -182,7 +183,7 @@ describe('reconcileCommunitySalons — #16711', () => {
     await reconcileCommunitySalons(deps, { communityId: COMMUNITY, now: NOW, mode: 'apply' });
 
     expect(sortisDuDernierAppel()).toHaveLength(total);
-    const pages = memberFindMany.mock.calls.filter(([args]: any) => args.where.isActive === false);
+    const pages = memberFindMany.mock.calls.filter(([args]: any) => activeMembersAsked(args.where) === false);
     expect(pages.length).toBeGreaterThanOrEqual(2);
     pages.forEach(([args]: any) => expect(args.take).toBe(SALON_RECONCILIATION_PAGE));
   });
@@ -199,8 +200,8 @@ describe('reconcilePrivateCommunitySalons — le balayage tournant, #16711', () 
   beforeEach(() => exitCommunitySalonsOf.mockClear());
 
   it('ne parcourt que les communautés privées, dans l’ordre, et rend le curseur d’une page pleine', async () => {
-    const publique: Communaute = { id: '507f1f77bcf86cd799439000', createdBy: CREATOR, isPrivate: false };
-    const autre: Communaute = { id: OTHER_COMMUNITY, createdBy: CREATOR, isPrivate: true };
+    const publique: Communaute = { id: '507f1f77bcf86cd799439000', createdBy: CREATOR, isPrivate: false, deletedAt: null };
+    const autre: Communaute = { id: OTHER_COMMUNITY, createdBy: CREATOR, isPrivate: true, deletedAt: null };
     const { deps, communityFindMany } = monde({
       communautes: [publique, prive, autre],
       membres: [membre(1, DEPARTED, false), membre(2, MEMBER, false, OTHER_COMMUNITY)],

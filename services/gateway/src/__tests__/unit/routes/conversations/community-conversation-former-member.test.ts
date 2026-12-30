@@ -3,7 +3,7 @@
  *
  * `POST /conversations` avec un `communityId` chargeait TOUTES les lignes
  * `CommunityMember` et admettait sur la seule EXISTENCE de la ligne de
- * l'appelant. Un départ ou un retrait laisse `isActive: false` : l'ancien
+ * l'appelant. Un départ ou un retrait date la ligne (`leftAt`) : l'ancien
  * membre passait la garde, et `reconcileCommunityMembership` réactivait
  * ensuite sa ligne — il rentrait dans une communauté PRIVÉE dont un
  * administrateur venait de le retirer.
@@ -61,6 +61,8 @@ jest.mock('../../../../services/achievements/CerclesAchievements', () => ({
   })),
 }));
 
+import { matchesMongoWhere } from '../../../helpers/mongo-where';
+import { openCommunitiesAsked } from '../../../helpers/community-activity-asked';
 import { registerCreateConversationRoute } from '../../../../routes/conversations/core-lifecycle';
 import { sendForbidden, sendNotFound } from '../../../../utils/response';
 
@@ -69,21 +71,21 @@ const MOI = '507f1f77bcf86cd799439022';
 const AUTRE = '507f1f77bcf86cd799439033';
 const COMMUNITY = '507f1f77bcf86cd799439044';
 
-type Ligne = { readonly userId: string; readonly role: string; readonly isActive: boolean };
+type Ligne = { readonly userId: string; readonly role: string; readonly leftAt: Date | null };
 
 type Communaute = { readonly isPrivate?: boolean; readonly isActive?: boolean; readonly vivants?: readonly string[] };
 
 function prismaDouble(lignes: readonly Ligne[], communaute: Communaute = {}) {
   const garde = (ligne: Ligne, where: Record<string, unknown> | undefined) =>
-    !where || Object.entries(where).every(([k, v]) => (ligne as unknown as Record<string, unknown>)[k] === v);
+    matchesMongoWhere(ligne as unknown as Record<string, unknown>, where);
   return {
     community: {
       findFirst: jest.fn<any>(async (args: any) => {
         const isActive = communaute.isActive ?? true;
-        if (args?.where?.isActive === true && !isActive) return null;
+        if (openCommunitiesAsked(args?.where) && !isActive) return null;
         const relation = args?.include?.members ?? args?.select?.members;
         const where = typeof relation === 'object' ? relation.where : undefined;
-        return { id: COMMUNITY, createdBy: AUTRE, isPrivate: communaute.isPrivate ?? false, members: lignes.filter((l) => garde(l, where)) };
+        return { id: COMMUNITY, createdBy: AUTRE, isPrivate: communaute.isPrivate ?? false, deletedAt: null, members: lignes.filter((l) => garde(l, where)) };
       }),
     },
     communityMember: {
@@ -155,7 +157,7 @@ beforeEach(() => {
 
 describe('#16603 — POST /conversations dans une communauté', () => {
   it('refuse un ANCIEN membre, sans rien créer ni réactiver', async () => {
-    const prisma = await creerDansLaCommunaute([{ userId: MOI, role: 'member', isActive: false }]);
+    const prisma = await creerDansLaCommunaute([{ userId: MOI, role: 'member', leftAt: new Date('2026-11-01T00:00:00Z') }]);
 
     expect(sendForbidden).toHaveBeenCalledTimes(1);
     expect(prisma.conversation.create).not.toHaveBeenCalled();
@@ -164,7 +166,7 @@ describe('#16603 — POST /conversations dans une communauté', () => {
   });
 
   it('admet un membre ACTIF — le témoin miroir', async () => {
-    const prisma = await creerDansLaCommunaute([{ userId: MOI, role: 'member', isActive: true }]);
+    const prisma = await creerDansLaCommunaute([{ userId: MOI, role: 'member', leftAt: null }]);
 
     expect(sendForbidden).not.toHaveBeenCalled();
     expect(prisma.conversation.create).toHaveBeenCalledTimes(1);
@@ -173,7 +175,7 @@ describe('#16603 — POST /conversations dans une communauté', () => {
 
 describe('#21978 — POST /conversations dans une communauté PRIVÉE dont on est étranger', () => {
   it('répond comme une communauté inexistante (404 « Community not found »), sans rien créer', async () => {
-    const prisma = await creerDansLaCommunaute([{ userId: MOI, role: 'member', isActive: false }], { isPrivate: true });
+    const prisma = await creerDansLaCommunaute([{ userId: MOI, role: 'member', leftAt: new Date('2026-11-01T00:00:00Z') }], { isPrivate: true });
 
     expect(sendForbidden).not.toHaveBeenCalled();
     expect(sendNotFound).toHaveBeenCalledWith(expect.anything(), 'Community not found');
@@ -181,13 +183,13 @@ describe('#21978 — POST /conversations dans une communauté PRIVÉE dont on es
   });
 
   it('une communauté inexistante rend la même réponse — le témoin miroir', async () => {
-    await creerDansLaCommunaute([{ userId: MOI, role: 'member', isActive: true }], { isActive: false });
+    await creerDansLaCommunaute([{ userId: MOI, role: 'member', leftAt: null }], { isActive: false });
 
     expect(sendNotFound).toHaveBeenCalledWith(expect.anything(), 'Community not found');
   });
 
   it('un membre ACTIF de la communauté privée y crée son salon', async () => {
-    const prisma = await creerDansLaCommunaute([{ userId: MOI, role: 'admin', isActive: true }], { isPrivate: true });
+    const prisma = await creerDansLaCommunaute([{ userId: MOI, role: 'admin', leftAt: null }], { isPrivate: true });
 
     expect(sendNotFound).not.toHaveBeenCalled();
     expect(prisma.conversation.create).toHaveBeenCalledTimes(1);
@@ -199,7 +201,7 @@ const INVITE = '507f1f77bcf86cd799439055';
 describe('#16639 — créer une conversation n\'admet dans la communauté que ce que l\'appelant peut admettre', () => {
   it('communauté PRIVÉE : un simple membre n\'y fait entrer personne, et rien n\'est créé', async () => {
     const prisma = await creerDansLaCommunaute(
-      [{ userId: MOI, role: 'member', isActive: true }],
+      [{ userId: MOI, role: 'member', leftAt: null }],
       { isPrivate: true, participantIds: [INVITE] },
     );
 
@@ -211,7 +213,7 @@ describe('#16639 — créer une conversation n\'admet dans la communauté que ce
 
   it('communauté PRIVÉE : un simple membre ne réintègre pas un administrateur retiré', async () => {
     const prisma = await creerDansLaCommunaute(
-      [{ userId: MOI, role: 'member', isActive: true }, { userId: INVITE, role: 'admin', isActive: false }],
+      [{ userId: MOI, role: 'member', leftAt: null }, { userId: INVITE, role: 'admin', leftAt: new Date('2026-11-01T00:00:00Z') }],
       { isPrivate: true, participantIds: [INVITE] },
     );
 
@@ -222,7 +224,7 @@ describe('#16639 — créer une conversation n\'admet dans la communauté que ce
 
   it('communauté DÉSACTIVÉE : 404, rien n\'est créé ni réconcilié', async () => {
     const prisma = await creerDansLaCommunaute(
-      [{ userId: MOI, role: 'admin', isActive: true }],
+      [{ userId: MOI, role: 'admin', leftAt: null }],
       { isActive: false, participantIds: [INVITE] },
     );
 
@@ -233,7 +235,7 @@ describe('#16639 — créer une conversation n\'admet dans la communauté que ce
 
   it('un compte non vivant ou qui bloque : 404, la conversation n\'est pas créée', async () => {
     const prisma = await creerDansLaCommunaute(
-      [{ userId: MOI, role: 'member', isActive: true }],
+      [{ userId: MOI, role: 'member', leftAt: null }],
       { participantIds: [INVITE], vivants: [] },
     );
 
@@ -244,7 +246,7 @@ describe('#16639 — créer une conversation n\'admet dans la communauté que ce
 
   it('communauté PUBLIQUE : un membre y fait entrer son invité, en MEMBER — le témoin miroir', async () => {
     const prisma = await creerDansLaCommunaute(
-      [{ userId: MOI, role: 'member', isActive: true }],
+      [{ userId: MOI, role: 'member', leftAt: null }],
       { participantIds: [INVITE] },
     );
 

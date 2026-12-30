@@ -11,7 +11,7 @@ import { createHash } from 'node:crypto';
 import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import { withRetry } from '../utils/write-conflict-retry';
 import { memberReturn } from './community-activity-pair';
-import { activeMembersFirst, departedMembers } from './community-activity-reads';
+import { activeMembersFirst, departedMembers, memberIsActive } from './community-activity-reads';
 
 export type MemberPair = { readonly communityId: string; readonly userId: string };
 
@@ -86,7 +86,7 @@ async function reactivate(prisma: MemberPrisma, pair: MemberPair, id: string, en
   } catch (error) {
     if (!isMemberAlreadyBack(error)) throw error;
     const winner = await readMemberRow(prisma, pair);
-    if (!winner?.isActive) throw error;
+    if (!winner || !memberIsActive(winner)) throw error;
     return { member: winner, entered: false };
   }
 }
@@ -115,7 +115,7 @@ export async function writeMemberEntry(
     if (!isMemberAlreadyWritten(error)) throw error;
     const winner = await readMemberRow(prisma, pair);
     if (!winner) throw error;
-    if (winner.isActive) return { member: winner, entered: false };
+    if (memberIsActive(winner)) return { member: winner, entered: false };
     return reactivate(prisma, pair, winner.id, entry);
   }
 }

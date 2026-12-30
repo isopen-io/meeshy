@@ -48,6 +48,7 @@ const winner = (overrides: Record<string, unknown> = {}) => ({
   userId: USER_ID,
   role: 'admin',
   isActive: true,
+  leftAt: null,
   joinedAt: new Date('2026-01-01T00:00:00Z'),
   user: { id: USER_ID, username: 'u', displayName: 'U', avatar: null, isOnline: true, deactivatedAt: null },
   ...overrides,

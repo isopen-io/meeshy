@@ -47,6 +47,7 @@ jest.mock('../../../services/PresenceVisibilityService', () => ({
 
 // ─── Import via le spécificateur de production ────────────────────────────────
 
+import { activeMembers } from '../../../services/community-activity-reads';
 import { communityRoutes } from '../../../routes/communities';
 import { communitySearchTables } from '../../helpers/community-search-tables';
 
@@ -161,7 +162,7 @@ describe('surface de routes servie sous /communities', () => {
 
     expect(res.statusCode).toBe(200);
     expect(prisma.communityMember.updateMany).toHaveBeenCalledWith({
-      where: { communityId: COMM_ID, userId: USER_ID, isActive: true },
+      where: { communityId: COMM_ID, userId: USER_ID, ...activeMembers },
       data: expect.objectContaining({ isActive: false, leftAt: expect.any(Date) }),
     });
     await app.close();
