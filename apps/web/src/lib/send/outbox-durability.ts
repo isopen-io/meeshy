@@ -10,12 +10,13 @@ import { E2EE_PLAINTEXT_WITHHELD, mayPersistConversationContent } from '@/lib/en
 
 import { retirePreviewUrl } from './attachment-preview-url';
 import { attachmentPreviewOf, isMemoryOnly } from './attachments';
-import { acrossTabs, within, type AcrossTabs } from './across-tabs';
+import { acrossTabs, LEASE_MS, within, type AcrossTabs } from './across-tabs';
 import type { DeviceBase } from './device-records';
 import { withoutMemoryOnlyDetail } from '@/lib/api/ephemeral-cache';
 import type { OutboxEntry, OutboxState } from './outbox-store';
 import { eraseStoredOutbox, followOutbox, type OutboxFollower, type StoredOutbox, type StoredSend } from './outbox-records';
 import { retrySend, UPLOAD_PARTIAL, type SendDeps } from './perform-send';
+import { retryLater, type Schedule } from './retry-later';
 import { SEND_CANCELLED } from './send-cancel';
 
 /**
@@ -38,13 +39,16 @@ import { SEND_CANCELLED } from './send-cancel';
  *   celle du précédent.
  * - **Elle est à tous les onglets du compte** (#8682) : une ligne par message
  *   (`outbox-records.ts`), et un message ne se rejoue que sous SON verrou
- *   (`across-tabs.ts`), une fois sa ligne relue.
+ *   (`across-tabs.ts`), une fois sa ligne relue. Pris ailleurs, il retient la
+ *   suite de SA conversation : l'ordre du fil ne dépend pas de l'onglet le plus
+ *   rapide. Le retour du réseau relit l'appareil : ce qu'un onglet fermé y a
+ *   laissé part du premier qui reste.
  */
 
 export type OutboxDurability = {
   /** Relit la file du compte actif et la rejoue si le réseau répond. */
   readonly start: () => Promise<void>;
-  /** Le réseau est revenu : rejoue, dans l'ordre, ce qui attendait. */
+  /** Le réseau est revenu : relit l'appareil, puis rejoue, dans l'ordre, ce qui attendait. */
   readonly flush: () => Promise<void>;
   /** Le compte quitte l'appareil : sa file aussi. */
   readonly forget: (viewerId: string) => Promise<void>;
@@ -178,6 +182,9 @@ const stillCutOff = (outbox: StoreApi<OutboxState>, conversationId: string, clie
   return entry !== undefined && neverReachedServer(entry);
 };
 
+/** Un autre onglet l'envoie en ce moment ; passé le délai d'un bail, il est tenu pour mort. */
+const inFlightElsewhere = (entry: OutboxEntry): boolean => entry.delivery === 'pending' && Date.now() - entry.startedAt < LEASE_MS;
+
 const isThreadKey = (key: readonly unknown[]): boolean => key[0] === 'conversations' && key[2] === 'messages';
 
 /** Les clés d'envoi que le SERVEUR a redites à leur auteur — jamais celles d'une bulle locale, dont l'id est la clé. */
@@ -250,6 +257,8 @@ export function createOutboxDurability(params: {
   readonly threads?: QueryClient;
   /** Un message à la fois entre les onglets — `navigator.locks`, sinon le bail de l'appareil. */
   readonly acrossTabs?: AcrossTabs;
+  /** TÉMOIN — la relance de ce qu'un autre onglet jouait. */
+  readonly schedule?: Schedule;
 }): OutboxDurability {
   const { outbox, records, activeViewer, threads, mayPersist = mayPersistConversationContent } = params;
   const exclusively = params.acrossTabs ?? acrossTabs(records.leases === undefined ? {} : { leases: records.leases });
@@ -258,6 +267,9 @@ export function createOutboxDurability(params: {
   let writing: Promise<void> = Promise.resolve();
   let replaying: { readonly owner: SendDeps['owner']; readonly done: Promise<void> } | null = null;
   let following: (() => void) | null = null;
+  let playedElsewhere = false;
+  const later = retryLater(() => void flush(), params.schedule);
+  const holding = (): string | null => held?.viewerId ?? null;
 
   const write = (work: () => Promise<void>): void => {
     writing = writing.then(work).catch(() => undefined);
@@ -269,10 +281,33 @@ export function createOutboxDurability(params: {
   };
   outbox.subscribe(follow);
 
-  /* Sous son verrou, sa ligne relue. `true` : la suite de la file peut partir. */
-  const replayOne = async (conversationId: string, clientMessageId: string, deps: SendDeps): Promise<boolean> => {
+  /** Ce qui vient d'être relu entre en mémoire sans se réécrire. */
+  const adopt = (reading: OutboxFollower, stored: StoredOutbox | undefined): void => {
+    held = null;
+    if (stored !== undefined) outbox.setState((state) => ({ entries: merged(state, stored) }));
+    reading.settle(outbox.getState());
+    held = reading;
+    follow(outbox.getState());
+    if (threads !== undefined) settleCached(outbox, threads);
+  };
+
+  /* Un onglet fermé a pu laisser un message depuis la dernière lecture (#8682). */
+  const catchUp = async (): Promise<void> => {
+    const reading = held;
+    if (reading === null) return;
+    const stored = await within(reading.load(), undefined);
+    if (stored === undefined || held !== reading || activeViewer() !== reading.viewerId) return;
+    const known = new Set(Object.values(outbox.getState().entries).flatMap((entries) => entries.map(({ message }) => message.clientMessageId)));
+    const left = Object.entries(stored).map(([id, rows]) => [id, rows.filter(({ message }) => !known.has(message.clientMessageId))] as const);
+    if (left.some(([, rows]) => rows.some(inFlightElsewhere))) playedElsewhere = true;
+    const arrived = left.map(([id, rows]) => [id, rows.filter((entry) => !inFlightElsewhere(entry))] as const).filter(([, rows]) => rows.length > 0);
+    if (arrived.length > 0) adopt(reading, Object.fromEntries(arrived));
+  };
+
+  /* Sous son verrou, sa ligne relue. `elsewhere` : un autre onglet le joue, et la suite de SA conversation l'attend. */
+  const replayOne = async (conversationId: string, clientMessageId: string, deps: SendDeps): Promise<'next' | 'stop' | 'elsewhere'> => {
     const turn = { goesOn: true };
-    await exclusively(`meeshy.outbox:${clientMessageId}`, async () => {
+    const played = await exclusively(`meeshy.outbox:${clientMessageId}`, async () => {
       if (held !== null && !(await within(held.holds(clientMessageId), true))) {
         outbox.getState().discard(conversationId, clientMessageId);
         return;
@@ -280,37 +315,56 @@ export function createOutboxDurability(params: {
       turn.goesOn = (await whileHeld(retrySend({ conversationId, clientMessageId, deps }), deps.owner)) && !stillCutOff(outbox, conversationId, clientMessageId);
       await within(writing, undefined);
     });
-    return turn.goesOn;
+    if (!turn.goesOn) return 'stop';
+    return played ? 'next' : 'elsewhere';
   };
 
   /* La réponse d'un compte parti ne se règle jamais : son rejeu finit avec lui, et la suite lui reste (#8682). */
   const replay = async (owner: SendDeps['owner']): Promise<void> => {
-    const queued = queuedSendsInOrder(outbox.getState());
-    for (const { conversationId, entry } of queued) {
+    const waiting = new Set<string>();
+    for (const { conversationId, entry } of queuedSendsInOrder(outbox.getState())) {
+      if (waiting.has(conversationId)) continue;
       const deps = { ...params.deps(), ...(owner === undefined ? {} : { owner }) };
       if (!deps.online || owner?.held() === false) return;
-      if (!(await replayOne(conversationId, entry.message.clientMessageId, deps))) return;
+      const outcome = await replayOne(conversationId, entry.message.clientMessageId, deps);
+      if (outcome === 'stop') return;
+      if (outcome === 'next') continue;
+      waiting.add(conversationId);
+      playedElsewhere = true;
     }
   };
 
-  const flush = (): Promise<void> => {
+  const armRetry = (): void => {
+    if (playedElsewhere) later.arm();
+    else later.calm();
+    playedElsewhere = false;
+  };
+
+  const play = (read: () => Promise<void>): Promise<void> => {
     if (replaying !== null && replaying.owner?.held() !== false) return replaying.done;
-    if (queuedSendsInOrder(outbox.getState()).length === 0) return Promise.resolve();
-    const { owner } = params.deps();
+    const { owner, online } = params.deps();
+    if (!online) return Promise.resolve();
     const started = {
       owner,
-      done: replay(owner).finally(() => {
-        if (replaying === started) replaying = null;
-      }),
+      done: read()
+        .then(() => replay(owner))
+        .finally(() => {
+          if (replaying === started) replaying = null;
+          armRetry();
+        }),
     };
     replaying = started;
     return started.done;
   };
 
+  const nothingQueued = (): boolean => queuedSendsInOrder(outbox.getState()).length === 0;
+
+  const flush = (): Promise<void> => (held === null && nothingQueued() ? Promise.resolve() : play(catchUp));
+
   const start = async (): Promise<void> => {
     if (threads !== undefined) following ??= followServedThreads(outbox, threads);
     const viewer = activeViewer();
-    if (viewer !== null && viewer === held?.viewerId) return flush();
+    if (viewer !== null && viewer === holding()) return flush();
     /* Personne de connecté : la mémoire vient d'être vidée, la file rangée ne l'est pas. Garder `held` ferait
        écraser celle du compte par une file vide à son retour (#8682). */
     held = null;
@@ -318,17 +372,13 @@ export function createOutboxDurability(params: {
     const reading = followOutbox(records, viewer, writtenOf);
     const stored = await reading.load().catch(() => undefined);
     if (activeViewer() !== viewer) return;
-    if (held?.viewerId === viewer) return flush();
-    if (stored !== undefined) outbox.setState((state) => ({ entries: merged(state, stored) }));
-    reading.settle(outbox.getState());
-    held = reading;
-    follow(outbox.getState());
-    if (threads !== undefined) settleCached(outbox, threads);
-    return flush();
+    if (holding() === viewer) return flush();
+    adopt(reading, stored);
+    return nothingQueued() ? undefined : play(async () => undefined);
   };
 
   const forget = async (viewerId: string): Promise<void> => {
-    if (held?.viewerId === viewerId) held = null;
+    if (holding() === viewerId) held = null;
     write(() => eraseStoredOutbox(records, viewerId));
     await writing;
   };

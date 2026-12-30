@@ -157,7 +157,10 @@ export function idbDeviceRows(factory: IDBFactory, places: RowPlaces): DeviceRow
       return id === null || taken.includes(id) ? [] : [{ id, row }];
     });
 
-  /** L'ancienne liste que la reprise n'a pas pu réécrire (stockage plein) perd aussi ce qui se retire. */
+  /**
+   * L'ancienne liste que la reprise n'a pas pu réécrire (stockage plein) perd aussi ce qui se retire, et rien d'autre.
+   * Refusée même ainsi, elle part entière : rien d'un compte déconnecté ne reste sur l'appareil.
+   */
   const removeFromLegacy = (ids: readonly string[]): Promise<void> => {
     const keepOthers = write((store) => {
       const legacy = store.get(legacyKey);
@@ -165,8 +168,9 @@ export function idbDeviceRows(factory: IDBFactory, places: RowPlaces): DeviceRow
         const listed = rowsIn(legacy.result);
         const kept = listed.filter((row) => !ids.includes(idOf(row) ?? ''));
         if (kept.length === listed.length) return;
-        if (kept.length === 0) store.delete(legacyKey);
-        else store.put(kept, legacyKey);
+        /* Effacée D'ABORD : sur un appareil plein, c'est la place rendue qui laisse réécrire les autres envois. */
+        store.delete(legacyKey);
+        if (kept.length > 0) store.put(kept, legacyKey);
       };
       return legacy;
     });
@@ -224,8 +228,13 @@ export function idbDeviceRows(factory: IDBFactory, places: RowPlaces): DeviceRow
  * base sérialise entre les onglets. Un onglet mort la laisse expirer.
  */
 export type DeviceLeases = {
-  /** `true` : le bail est à `holder` jusqu'à `until` ; le reprendre le prolonge. */
+  /**
+   * `true` : le bail est à `holder` jusqu'à `until`. Un bail en cours finit au plus tard à ce même `until` : plus loin,
+   * il date d'avant un recul de l'horloge et ne retient plus personne.
+   */
   readonly claim: (name: string, holder: string, terms: { readonly now: number; readonly until: number }) => Promise<boolean>;
+  /** `false` : le bail n'est plus à `holder` — repris par un autre, ou repris puis rendu. */
+  readonly renew: (name: string, holder: string, until: number) => Promise<boolean>;
   readonly release: (name: string, holder: string) => Promise<void>;
 };
 
@@ -235,25 +244,26 @@ export function idbDeviceLeases(factory: IDBFactory): DeviceLeases {
     const { holder, until } = (typeof row === 'object' && row !== null ? row : {}) as { readonly holder?: unknown; readonly until?: unknown };
     return typeof holder === 'string' && typeof until === 'number' ? { holder, until } : null;
   };
+  const take = (name: string, lease: { readonly holder: string; readonly until: number }, free: (current: ReturnType<typeof heldBy>) => boolean): Promise<boolean> => {
+    const answer = { mine: false };
+    return withStore(
+      factory,
+      'readwrite',
+      (store) => {
+        const row = store.get(keyOf(name));
+        row.onsuccess = () => {
+          if (!free(heldBy(row.result))) return;
+          answer.mine = true;
+          store.put(lease, keyOf(name));
+        };
+        return row;
+      },
+      () => answer.mine,
+    );
+  };
   return {
-    claim: (name, holder, { now, until }) => {
-      const answer = { mine: false };
-      return withStore(
-        factory,
-        'readwrite',
-        (store) => {
-          const lease = store.get(keyOf(name));
-          lease.onsuccess = () => {
-            const current = heldBy(lease.result);
-            if (current !== null && current.holder !== holder && current.until > now) return;
-            answer.mine = true;
-            store.put({ holder, until }, keyOf(name));
-          };
-          return lease;
-        },
-        () => answer.mine,
-      );
-    },
+    claim: (name, holder, { now, until }) => take(name, { holder, until }, (current) => current === null || current.holder === holder || current.until <= now || current.until > until),
+    renew: (name, holder, until) => take(name, { holder, until }, (current) => current?.holder === holder),
     release: (name, holder) =>
       withStore(
         factory,

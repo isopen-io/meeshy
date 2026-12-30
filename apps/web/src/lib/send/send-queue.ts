@@ -1,7 +1,8 @@
 import { whileHeld } from '@/lib/api/identity-bound';
 
-import { acrossTabs, within, type AcrossTabs } from './across-tabs';
+import { acrossTabs, within, type AcrossTabs, type Turn } from './across-tabs';
 import { idbDeviceLeases, idbDeviceRows, type DeviceLeases } from './device-records';
+import { retryLater, type Schedule } from './retry-later';
 import type { SendPayload, SendPlanEntry } from './send-sheet-plan';
 import { createSendRun, pendingKeysOf, type SendEngine, type SendRun, type SendRunSnapshot, type SendSheetPorts } from './send-sheet-run';
 
@@ -98,16 +99,10 @@ export function memorySendQueueStorage(initial: readonly StoredSendJob[] = []): 
 
 const KEPT_FINISHED = 5;
 
-/** Réessayer seul un envoi en échec rejouable alors que l'appareil se croit en ligne : à délai croissant, plafonné. */
-export const SEND_RETRY_DELAYS_MS: readonly number[] = [5_000, 15_000, 60_000, 300_000];
+export { SEND_RETRY_DELAYS_MS } from './retry-later';
 
 const randomId = (): string =>
   typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `job-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-
-const defaultSchedule = (work: () => void, ms: number): void => {
-  const handle: unknown = setTimeout(work, ms);
-  if (typeof handle === 'object' && handle !== null && 'unref' in handle && typeof handle.unref === 'function') handle.unref();
-};
 
 const revisionOf = (row: StoredSendJob): number => row.revision ?? 0;
 
@@ -129,13 +124,13 @@ export function createSendQueue(params: {
   readonly activeViewer: () => string | null;
   readonly now?: () => number;
   readonly newId?: () => string;
-  readonly schedule?: (work: () => void, ms: number) => void;
+  readonly schedule?: Schedule;
   /** Un envoi à la fois entre les onglets — `navigator.locks`, sinon le bail du stockage. */
   readonly acrossTabs?: AcrossTabs;
 }): SendQueue {
   const now = params.now ?? Date.now;
   const newId = params.newId ?? randomId;
-  const schedule = params.schedule ?? defaultSchedule;
+  const later = retryLater(() => void flush(), params.schedule);
   const exclusively = params.acrossTabs ?? acrossTabs(params.storage.leases === undefined ? {} : { leases: params.storage.leases });
   const stored = new Map<string, StoredSendJob>();
   const live = new Map<string, LiveSend>();
@@ -144,11 +139,12 @@ export function createSendQueue(params: {
   const removed = new Set<string>();
   const listeners = new Set<() => void>();
   const turns = new Map<string, Promise<void>>();
+  /** Le tour de chaque envoi qui se joue ici, et ceux qu'un autre onglet a repris : l'appareil en sait plus que nous. */
+  const playing = new Map<string, Turn>();
+  const takenOver = new Set<string>();
   let playedElsewhere = false;
   let chain: Promise<void> = Promise.resolve();
   let writing: Promise<void> = Promise.resolve();
-  let attempt = 0;
-  let retryArmed = false;
 
   const notify = (): void => listeners.forEach((listener) => listener());
 
@@ -200,7 +196,7 @@ export function createSendQueue(params: {
     const job = stored.get(id);
     if (job === undefined || live.get(id)?.engine !== engine) return;
     if (pendingKeysOf(engine.getState()).length === 0) void remove([id]);
-    else {
+    else if (!takenOver.has(id)) {
       const progressed = { ...job, snapshot, revision: revisionOf(job) + 1 };
       stored.set(id, progressed);
       void write(() => params.storage.update(progressed));
@@ -231,10 +227,11 @@ export function createSendQueue(params: {
       notify();
       return false;
     }
-    if (row.snapshot !== undefined && revisionOf(row) > revisionOf(held)) {
+    if (row.snapshot !== undefined && (takenOver.has(id) || revisionOf(row) > revisionOf(held))) {
       stored.set(id, row);
       queued.engine.restore(row.snapshot);
     }
+    takenOver.delete(id);
     return true;
   };
 
@@ -243,8 +240,9 @@ export function createSendQueue(params: {
     const gone = (): boolean => queued.owner?.held() === false || live.get(queued.id) !== queued;
     const turn = async (): Promise<void> => {
       if (gone()) return;
-      const played = await exclusively(`meeshy.send:${queued.id}`, async () => {
+      const played = await exclusively(`meeshy.send:${queued.id}`, async (lock) => {
         if (!(await caughtUp(queued)) || gone()) return;
+        playing.set(queued.id, lock);
         await whileHeld(work(), queued.owner);
         /* Le verrou ne se rend qu'une fois le progrès écrit : le suivant le lit. */
         await within(writing, undefined);
@@ -278,6 +276,11 @@ export function createSendQueue(params: {
       ports,
       ...(job.snapshot === undefined ? {} : { resume: job.snapshot }),
       onProgress: (snapshot) => settle(job.id, engine, snapshot),
+      ours: async () => {
+        const mine = await (playing.get(job.id)?.ours() ?? true);
+        if (!mine) takenOver.add(job.id);
+        return mine;
+      },
     });
     /* « Réessayer », depuis la feuille, prend le même verrou que la file. */
     const run: SendRun = {
@@ -292,20 +295,9 @@ export function createSendQueue(params: {
   };
 
   const armRetry = (): void => {
-    if (retryArmed) return;
-    const elsewhere = playedElsewhere;
+    if (playedElsewhere || activeJobs().some((queued) => replayableFailure(queued.run))) later.arm();
+    else later.calm();
     playedElsewhere = false;
-    if (!elsewhere && !activeJobs().some((queued) => replayableFailure(queued.run))) {
-      attempt = 0;
-      return;
-    }
-    const delay = SEND_RETRY_DELAYS_MS[Math.min(attempt, SEND_RETRY_DELAYS_MS.length - 1)] ?? 300_000;
-    attempt += 1;
-    retryArmed = true;
-    schedule(() => {
-      retryArmed = false;
-      void flush();
-    }, delay);
   };
 
   /** Rejoue un envoi du compte actif : les échecs rejouables et la file d'abord, puis ce qui n'a jamais été joué. */

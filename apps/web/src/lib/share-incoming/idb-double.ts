@@ -17,6 +17,11 @@ class Request {
   onerror: Handler = null;
 }
 
+/** Le navigateur rend ses lignes PAR CLÉ, jamais dans l'ordre où elles sont arrivées. */
+const sortedKeys = (rows: ReadonlyMap<string, unknown>): readonly string[] => [...rows.keys()].sort();
+
+const weightOf = (rows: ReadonlyMap<string, unknown>): number => JSON.stringify([...rows]).length;
+
 class Transaction {
   oncomplete: Handler = null;
   onerror: Handler = null;
@@ -42,12 +47,17 @@ class Transaction {
 
   objectStore(): { put(value: unknown, key: string): Request; get(key: string): Request; delete(key: string): Request; getAll(): Request; getAllKeys(): Request } {
     return {
-      put: (value, key) => this.run(() => (this.refusesWrites() ? this.abort() : (this.rows.set(key, value), key))),
+      put: (value, key) => this.run(() => (this.refusesWrites() && !this.fits(value, key) ? this.abort() : (this.rows.set(key, value), key))),
       get: (key) => this.run(() => this.rows.get(key)),
       delete: (key) => this.run(() => (this.rows.delete(key), undefined)),
-      getAll: () => this.run(() => [...this.rows.values()]),
-      getAllKeys: () => this.run(() => [...this.rows.keys()]),
+      getAll: () => this.run(() => sortedKeys(this.rows).map((key) => this.rows.get(key))),
+      getAllKeys: () => this.run(() => sortedKeys(this.rows)),
     };
+  }
+
+  /** Un appareil PLEIN ne grandit plus : il écrit AVANT de rendre l'ancienne valeur, donc seule la place déjà effacée sert. */
+  private fits(value: unknown, key: string): boolean {
+    return weightOf(this.rows) + weightOf(new Map([[key, value]])) <= weightOf(this.before);
   }
 
   /** Abandonnée, une transaction ne laisse RIEN de ce qu'elle avait écrit. */

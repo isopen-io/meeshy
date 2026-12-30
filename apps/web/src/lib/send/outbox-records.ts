@@ -10,7 +10,12 @@ import type { OutboxEntry, OutboxState } from './outbox-store';
 export const outboxRecordKey = (viewerId: string): string => `thread-outbox:${viewerId}`;
 
 export type StoredOutbox = Readonly<Record<string, readonly OutboxEntry[]>>;
-export type StoredSend = { readonly conversationId: string; readonly entry: OutboxEntry };
+export type StoredSend = {
+  readonly conversationId: string;
+  readonly entry: OutboxEntry;
+  /** Sa place parmi les envois : l'appareil rend ses lignes par clé, et deux messages naissent dans la même milliseconde. */
+  readonly rank?: number;
+};
 
 const isStoredSend = (row: unknown): row is StoredSend => {
   if (typeof row !== 'object' || row === null) return false;
@@ -24,13 +29,15 @@ const idOf = (row: unknown): string | null => (isStoredSend(row) ? row.entry.mes
 const rowsIn = (list: unknown): readonly unknown[] => {
   if (Array.isArray(list)) return list;
   if (typeof list !== 'object' || list === null) return [];
-  return Object.entries(list).flatMap(([conversationId, entries]: [string, unknown]) => (Array.isArray(entries) ? entries.map((entry: unknown) => ({ conversationId, entry })) : []));
+  return Object.entries(list).flatMap(([conversationId, entries]: [string, unknown]) => (Array.isArray(entries) ? entries.map((entry: unknown, rank) => ({ conversationId, entry, rank })) : []));
 };
 
 export const outboxRowsOf = (records: DeviceBase, viewerId: string): DeviceRows =>
   records.rows({ prefix: `thread-send:${viewerId}:`, legacyKey: outboxRecordKey(viewerId), idOf, rowsIn });
 
-const listed = async (rows: DeviceRows): Promise<readonly StoredSend[]> => (await rows.list()).filter(isStoredSend);
+const rankOf = ({ rank }: StoredSend): number => (typeof rank === 'number' ? rank : -1);
+
+const listed = async (rows: DeviceRows): Promise<readonly StoredSend[]> => (await rows.list()).filter(isStoredSend).sort((a, b) => rankOf(a) - rankOf(b));
 
 const byConversation = (sends: readonly StoredSend[]): StoredOutbox | undefined =>
   sends.length === 0 ? undefined : sends.reduce<StoredOutbox>((held, { conversationId, entry }) => ({ ...held, [conversationId]: [...(held[conversationId] ?? []), entry] }), {});
@@ -44,7 +51,7 @@ export async function eraseStoredOutbox(records: DeviceBase, viewerId: string): 
 
 export type OutboxFollower = {
   readonly viewerId: string;
-  /** La file rangée, et tout ce qu'elle nomme est connu de cet onglet. */
+  /** La file rangée, sans ce que cet onglet en a déjà retiré ; tout ce qu'elle nomme est connu de lui. */
   readonly load: () => Promise<StoredOutbox | undefined>;
   /** Ce qui vient d'être relu est déjà écrit. */
   readonly settle: (state: OutboxState) => void;
@@ -58,11 +65,23 @@ export function followOutbox(records: DeviceBase, viewerId: string, stored: (ent
   const rows = outboxRowsOf(records, viewerId);
   const onDevice = new Set<string>();
   const seen = new Map<string, OutboxEntry>();
+  const departed = new Set<string>();
+  const ranks = new Map<string, number>();
+  const rankFor = (id: string): number => {
+    const known = ranks.get(id);
+    if (known !== undefined) return known;
+    const next = Math.max(-1, ...ranks.values()) + 1;
+    ranks.set(id, next);
+    return next;
+  };
   return {
     viewerId,
     load: async () => {
-      const sends = await listed(rows);
-      sends.forEach(({ entry }) => onDevice.add(entry.message.clientMessageId));
+      const sends = (await listed(rows)).filter(({ entry }) => !departed.has(entry.message.clientMessageId));
+      sends.forEach((send) => {
+        onDevice.add(send.entry.message.clientMessageId);
+        ranks.set(send.entry.message.clientMessageId, rankOf(send));
+      });
       return byConversation(sends);
     },
     settle: (state) =>
@@ -74,8 +93,16 @@ export function followOutbox(records: DeviceBase, viewerId: string, stored: (ent
       const kept = new Set(sends.map(({ entry }) => entry.message.clientMessageId));
       const gone = [...seen.keys()].filter((id) => !kept.has(id));
       const changed = sends.filter(({ entry }) => seen.get(entry.message.clientMessageId) !== entry);
-      gone.forEach((id) => seen.delete(id));
-      changed.forEach(({ entry }) => seen.set(entry.message.clientMessageId, entry));
+      gone.forEach((id) => {
+        seen.delete(id);
+        ranks.delete(id);
+        departed.add(id);
+      });
+      changed.forEach(({ entry }) => {
+        seen.set(entry.message.clientMessageId, entry);
+        departed.delete(entry.message.clientMessageId);
+        rankFor(entry.message.clientMessageId);
+      });
       const removal = async (): Promise<void> => {
         await rows.remove(gone);
         gone.forEach((id) => onDevice.delete(id));
@@ -84,7 +111,7 @@ export function followOutbox(records: DeviceBase, viewerId: string, stored: (ent
         ...(gone.length === 0 ? [] : [removal]),
         ...changed.map(({ conversationId, entry }) => async (): Promise<void> => {
           const id = entry.message.clientMessageId;
-          const row: StoredSend = { conversationId, entry: stored(entry) };
+          const row: StoredSend = { conversationId, entry: stored(entry), rank: rankFor(id) };
           if (onDevice.has(id)) return rows.update(id, row);
           await rows.add(id, row);
           onDevice.add(id);

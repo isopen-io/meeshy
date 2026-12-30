@@ -10,7 +10,15 @@ import type { DeviceLeases } from './device-records';
  * Sans lui, un bail rangé à côté des envois. Sans l'un ni l'autre (stockage
  * refusé), il n'y a pas de file partagée : l'onglet joue seul.
  */
-export type AcrossTabs = (name: string, play: () => Promise<void>) => Promise<boolean>;
+export type AcrossTabs = (name: string, play: (turn: Turn) => Promise<void>) => Promise<boolean>;
+
+/**
+ * Le tour en cours. `ours` se redemande avant CHAQUE étape : un onglet gelé plus longtemps que son bail se réveille
+ * alors qu'un autre a repris l'envoi, et ce qu'il jouerait partirait deux fois. Le tour ainsi perdu rend `false`.
+ */
+export type Turn = { readonly ours: () => Promise<boolean> };
+
+const keptTurn: Turn = { ours: async () => true };
 
 type TabLocks = {
   readonly request: (name: string, options: { readonly mode: 'exclusive'; readonly ifAvailable: true }, callback: (lock: unknown) => Promise<boolean>) => Promise<boolean>;
@@ -24,7 +32,7 @@ export const LEASE_MS = 180_000;
 const LEASE_RENEWED_MS = 30_000;
 
 const alone: AcrossTabs = async (_name, play) => {
-  await play();
+  await play(keptTurn);
   return true;
 };
 
@@ -35,7 +43,7 @@ function byLocks(locks: TabLocks): AcrossTabs {
       return await locks.request(name, { mode: 'exclusive', ifAvailable: true }, async (lock) => {
         if (lock === null) return false;
         turn.entered = true;
-        await play();
+        await play(keptTurn);
         return true;
       });
     } catch (error) {
@@ -48,12 +56,18 @@ function byLocks(locks: TabLocks): AcrossTabs {
 function byLeases(leases: DeviceLeases, now: () => number): AcrossTabs {
   return async (name, play) => {
     const holder = `${now()}-${Math.random().toString(36).slice(2)}`;
-    const claim = (): Promise<boolean> => leases.claim(name, holder, { now: now(), until: now() + LEASE_MS }).catch(() => true);
-    if (!(await claim())) return false;
-    const renewing = setInterval(() => void claim(), LEASE_RENEWED_MS);
+    const claimed = await leases.claim(name, holder, { now: now(), until: now() + LEASE_MS }).catch(() => null);
+    if (claimed === null) return alone(name, play);
+    if (!claimed) return false;
+    const turn = { lost: false };
+    const ours = async (): Promise<boolean> => {
+      if (!turn.lost && !(await within(leases.renew(name, holder, now() + LEASE_MS), true))) turn.lost = true;
+      return !turn.lost;
+    };
+    const renewing = setInterval(() => void ours(), LEASE_RENEWED_MS);
     try {
-      await play();
-      return true;
+      await play({ ours });
+      return !turn.lost;
     } finally {
       clearInterval(renewing);
       await leases.release(name, holder).catch(() => undefined);

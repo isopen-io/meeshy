@@ -5,6 +5,7 @@ import { QueryClient } from '@tanstack/react-query';
 import { createHttpTransport } from '@/lib/api/http';
 import { fakeIndexedDb } from '@/lib/share-incoming/idb-double';
 
+import { acrossTabs, type AcrossTabs } from './across-tabs';
 import { idbDeviceRecords, SEND_QUEUE_DB_NAME } from './device-records';
 import { createOutboxDurability } from './outbox-durability';
 import { outboxRecordKey, readStoredOutbox } from './outbox-records';
@@ -17,30 +18,45 @@ import { performSend, type SendDeps } from './perform-send';
  */
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function browser() {
+/** `navigator.locks` : un nom à la fois, partagé par les onglets. */
+function browserLocks() {
+  const held = new Set<string>();
+  return {
+    request: async (name: string, _options: unknown, callback: (lock: unknown) => Promise<boolean>): Promise<boolean> => {
+      if (held.has(name)) return callback(null);
+      held.add(name);
+      return callback({ name }).finally(() => held.delete(name));
+    },
+  };
+}
+
+function browser(options: { readonly acrossTabs?: AcrossTabs } = {}) {
   const idb = fakeIndexedDb();
   const records = idbDeviceRecords(idb.factory);
-  const net = { online: false };
+  const net = { online: false, answersIn: 20 };
   const sent: string[] = [];
+  const thread: string[] = [];
+  const scheduled: (() => void)[] = [];
   const fetchImpl = (async (_input: unknown, init?: RequestInit) => {
     const body = JSON.parse(String(init?.body)) as { readonly content: string; readonly clientMessageId: string };
     sent.push(body.content);
-    await pause(20);
+    await pause(body.content.startsWith('lent') ? 60 : net.answersIn);
+    if (!thread.includes(body.content)) thread.push(body.content);
     return new Response(JSON.stringify({ success: true, data: { id: `srv-${sent.length}`, clientMessageId: body.clientMessageId, conversationId: 'c', senderId: 'ada', createdAt: '2026-12-30T10:00:00.000Z' } }), { status: 200 });
   }) as unknown as typeof fetch;
   const tab = () => {
     const outbox = createOutboxStore();
     const queryClient = new QueryClient();
     const deps = (): SendDeps => ({ source: 'gateway', transport: createHttpTransport({ base: '', fetchImpl }), queryClient, outbox, online: net.online });
-    const durability = createOutboxDurability({ outbox, records, activeViewer: () => 'ada', deps });
-    const send = async (content: string) => {
-      await performSend({ conversationId: 'c', draft: { content, originalLanguage: 'fr' }, viewerId: 'ada', deps: deps() });
+    const durability = createOutboxDurability({ outbox, records, activeViewer: () => 'ada', deps, schedule: (work) => void scheduled.push(work), ...options });
+    const send = async (content: string, at?: number) => {
+      await performSend({ conversationId: 'c', draft: { content, originalLanguage: 'fr' }, viewerId: 'ada', deps: { ...deps(), ...(at === undefined ? {} : { now: () => at }) } });
       await durability.settled();
     };
     return { outbox, durability, send };
   };
   const waiting = async () => ((await readStoredOutbox(records, 'ada'))?.['c'] ?? []).map((entry) => entry.message.content).sort();
-  return { idb, records, net, sent, tab, waiting };
+  return { idb, records, net, sent, thread, scheduled, tab, waiting };
 }
 
 describe('deux onglets, une file', () => {
@@ -105,4 +121,75 @@ describe('deux onglets, une file', () => {
     expect(w.sent).toEqual(['d’avant']);
     expect(await w.waiting()).toEqual([]);
   });
+});
+
+const KINDS: readonly { readonly name: string; readonly options: () => { readonly acrossTabs?: AcrossTabs } }[] = [
+  { name: 'avec `navigator.locks`', options: () => ({ acrossTabs: acrossTabs({ locks: browserLocks() }) }) },
+  { name: 'par le bail de l’appareil', options: () => ({}) },
+];
+
+for (const { name, options } of KINDS) describe(`l’ordre du fil, ${name}`, () => {
+  test('un onglet joue le premier message, lent : l’autre n’envoie pas le second avant lui, et y revient', async () => {
+    const w = browser(options());
+    const one = w.tab();
+    await one.durability.start();
+    await one.send('lent, le premier');
+    await pause(3);
+    await one.send('le second');
+    const two = w.tab();
+    await two.durability.start();
+    w.net.online = true;
+    await Promise.all([one.durability.flush(), two.durability.flush()]);
+    expect(w.thread).toEqual(['lent, le premier', 'le second']);
+    expect(w.scheduled.length).toBeGreaterThan(0);
+    w.scheduled.splice(0).forEach((work) => work());
+    await pause(30);
+    expect([...w.sent]).toEqual(['lent, le premier', 'le second']);
+    expect([one, two].map(({ outbox }) => outbox.getState().entries['c'] ?? [])).toEqual([[], []]);
+  });
+});
+
+describe('ce qu’un onglet fermé a laissé', () => {
+  test('part au simple retour du réseau, d’un onglet déjà ouvert', async () => {
+    const w = browser();
+    const closed = w.tab();
+    const open = w.tab();
+    await closed.durability.start();
+    await open.durability.start();
+    await closed.send('laissé');
+    w.net.online = true;
+    await open.durability.flush();
+    expect(w.sent).toEqual(['laissé']);
+    await open.durability.settled();
+    expect(await w.waiting()).toEqual([]);
+  });
+
+  test('un message que l’autre onglet envoie en ce moment ne se prend pas : on y reviendra', async () => {
+    const w = browser();
+    const one = w.tab();
+    const two = w.tab();
+    await one.durability.start();
+    await two.durability.start();
+    w.net.online = true;
+    w.net.answersIn = 60;
+    const sending = one.send('en vol');
+    await pause(20);
+    await two.durability.flush();
+    expect(two.outbox.getState().entries['c'] ?? []).toEqual([]);
+    expect(w.scheduled).toHaveLength(1);
+    await sending;
+    expect(w.sent).toEqual(['en vol']);
+  });
+});
+
+test('huit messages posés dans la même milliseconde gardent leur ordre après un rechargement', async () => {
+  const w = browser();
+  const one = w.tab();
+  await one.durability.start();
+  const all = ['1', '2', '3', '4', '5', '6', '7', '8'];
+  for (const content of all) await one.send(content, 1_800_000_000_000);
+  w.net.online = true;
+  w.net.answersIn = 1;
+  await w.tab().durability.start();
+  expect(w.sent).toEqual(all);
 });

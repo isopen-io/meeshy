@@ -140,6 +140,9 @@ class StepFailed extends Error {
 /** Le réseau est tombé pendant l'étape : la cible retourne en file, sans motif. */
 class WentOffline extends Error {}
 
+/** L'onglet s'est figé plus longtemps que son bail : un autre a repris l'envoi. */
+class TakenOver extends Error {}
+
 const isTransportFailure = (failure: ApiFailure): boolean => failure.status === 0 || failure.code === 'TIMEOUT' || failure.code === 'ABORTED';
 
 /** 401 : le jeton se rafraîchit ou la session revient ; 408, 429, 5xx : le serveur dira oui plus tard. */
@@ -177,6 +180,8 @@ export function createSendRun(params: {
   readonly resume?: SendRunSnapshot;
   /** Prévenu à chaque progrès — la file durable y écrit son instantané. */
   readonly onProgress?: (snapshot: SendRunSnapshot) => void;
+  /** `false` : un autre onglet a repris cet envoi, rien de plus ne part d'ici (#8682). */
+  readonly ours?: () => Promise<boolean>;
 }): SendEngine {
   const { entries, payload, language, ports } = params;
   const order = entries.map((entry) => entry.key);
@@ -197,6 +202,7 @@ export function createSendRun(params: {
     Object.entries(from.media).forEach(([key, ready]) => media.set(key, ready));
   };
   if (params.resume !== undefined) learn(params.resume);
+  const ours = params.ours ?? (async () => true);
   let downloaded: Promise<readonly File[] | null> | null = null;
 
   const snapshot = (): SendRunSnapshot => ({
@@ -374,14 +380,16 @@ export function createSendRun(params: {
         if (!ports.online()) throw new WentOffline();
         const step = steps[index];
         if (step === undefined) continue;
+        if (!(await ours())) throw new TakenOver();
         await playStep(key, index, step);
+        if (!(await ours())) throw new TakenOver();
         completed.set(key, index + 1);
         noteProgress();
       }
       const conversationId = conversations.get(key);
       setStatus(key, { state: 'sent', ...(conversationId === undefined ? {} : { conversationId }) });
     } catch (error) {
-      if (error instanceof WentOffline) {
+      if (error instanceof WentOffline || !(await ours())) {
         setStatus(key, { state: 'queued' });
         return;
       }

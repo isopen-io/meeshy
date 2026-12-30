@@ -164,6 +164,35 @@ describe('le verrou ne bloque jamais l’envoi', () => {
     expect(played).toEqual(['après']);
   });
 
+  test('l’horloge recule d’un jour après la mort de l’onglet : son bail ne retient plus personne', async () => {
+    const leases = idbDeviceLeases(fakeIndexedDb().factory);
+    const day = 86_400_000;
+    await leases.claim('envoi', 'mort', { now: 10 * day, until: 10 * day + LEASE_MS });
+    expect(await acrossTabs({ locks: null, leases, now: () => 9 * day })('envoi', async () => undefined)).toBe(true);
+  });
+
+  test('figé plus longtemps que son bail, un onglet se réveille : ce qu’un autre a repris ne repart pas de lui', async () => {
+    const idb = fakeIndexedDb();
+    const clock = { now: 1_000_000 };
+    const w = browser({ idb, acrossTabs: acrossTabs({ locks: null, leases: idbDeviceLeases(idb.factory), now: () => clock.now }) });
+    w.net.online = true;
+    w.net.answersIn = 60;
+    const frozen = w.tab();
+    frozen.submit('c1', 'c2');
+    await pause(20);
+    clock.now += LEASE_MS + 1;
+    w.net.answersIn = 1;
+    const awake = w.tab();
+    await awake.queue.resume();
+    await pause(80);
+    expect(w.to().filter((to) => to === 'c2')).toHaveLength(1);
+    frozen.scheduled.forEach((work) => work());
+    await pause(20);
+    expect(w.to().filter((to) => to === 'c2')).toHaveLength(1);
+    expect(frozen.queue.jobs()).toEqual([]);
+    expect(w.rows()).toEqual([]);
+  });
+
   test('des verrous que le navigateur refuse, ou un appareil qui n’écrit pas : l’onglet joue seul', async () => {
     const played: string[] = [];
     const refused = { request: () => Promise.reject(new Error('SecurityError')) };
@@ -232,6 +261,17 @@ describe('un onglet resté ouvert sur la version antérieure', () => {
     await queue.flush();
     expect(w.to()).toEqual(['c1', 'c2']);
     expect(w.rows()).toEqual([]);
+  });
+
+  test('stockage plein, un envoi de l’ancienne liste part : l’autre reste sur l’appareil', async () => {
+    const w = browser();
+    w.net.online = true;
+    w.net.down.add('c2');
+    rewrites(w, storedJob('j1', 'ada', 'c1'), storedJob('j2', 'ada', 'c2'));
+    w.idb.failWrites();
+    await w.tab().queue.resume();
+    expect(JSON.stringify(w.rows())).toContain('"j2"');
+    expect(JSON.stringify(w.rows())).not.toContain('"j1"');
   });
 
   test('stockage plein, le compte part : rien de lui ne reste dans l’ancienne liste', async () => {
