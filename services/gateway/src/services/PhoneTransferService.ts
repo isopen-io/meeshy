@@ -13,7 +13,7 @@
  * Security Features:
  * - SMS verification required
  * - SHA-256 hashed codes
- * - Rate limiting (5 attempts per code)
+ * - Rate limiting (5 attempts per code; SMS per number and per requester)
  * - Atomic transfer with audit trail
  */
 
@@ -30,6 +30,7 @@ import { settleContactChange } from './auth/contact-change-activation';
 import { CONTACT_HOLDER_SELECT, hasVerifiedContact, recordContactReplacement, type ContactProof } from './auth/contact-replacement';
 import { informFormerHolder, type FormerHolderNotices } from './auth/phone-former-holder';
 import { PhoneNumberLockUnavailable, numberHeldElsewhere, withPhoneNumberLock } from './auth/phone-number-lock';
+import { claimTransferSms } from './auth/phone-transfer-quota';
 import { PHONE_TRANSFER_CODE_MINUTES } from './auth/phone-transfer-sms';
 import { authUserCacheKey } from '../middleware/auth';
 import { getSharedNotificationService } from './notifications/notification-service-registry';
@@ -266,8 +267,8 @@ export class PhoneTransferService {
         return { success: false, error: 'phone_not_found' };
       }
 
-      // Note: Rate limiting is handled by middleware (phoneTransferRateLimiter)
-      // No need for internal rate limiting here
+      const sending = await claimTransferSms(this.cache, phoneNumber, { toUserId: newUserId, ipAddress });
+      if (!sending.admitted) return { success: false, error: 'rate_limited' };
 
       // 2. Generate SMS code
       const code = this.generateCode();
@@ -300,6 +301,7 @@ export class PhoneTransferService {
       if (!smsResult.success) {
         logger.error('[PhoneTransfer] ❌ SMS send failed', smsResult.error);
         await this.cache.del(`phone-transfer:${transferId}`);
+        await sending.release();
         return { success: false, error: 'sms_send_failed' };
       }
 
@@ -426,6 +428,9 @@ export class PhoneTransferService {
       const resend = await claimAttempt(this.cache, `ratelimit:phone-transfer:resends:${transferId}`, MAX_CODE_RESENDS, RESEND_COUNT_TTL_SECONDS);
       if (resend === null) return { success: false, error: 'rate_limited' };
 
+      const sending = await claimTransferSms(this.cache, transferData.phoneNumber, transferData);
+      if (!sending.admitted) return { success: false, error: 'rate_limited' };
+
       // 3. Generate new code
       const code = this.generateCode();
       const codeHash = crypto.createHash('sha256').update(code).digest('hex');
@@ -443,6 +448,7 @@ export class PhoneTransferService {
 
       if (!smsResult.success) {
         await this.cache.del(resendKey);
+        await sending.release();
         return { success: false, error: 'sms_send_failed' };
       }
 
@@ -494,6 +500,9 @@ export class PhoneTransferService {
         return { success: false, error: 'phone_not_found' };
       }
 
+      const sending = await claimTransferSms(this.cache, phoneNumber, { ipAddress });
+      if (!sending.admitted) return { success: false, error: 'rate_limited' };
+
       // 2. Generate SMS code
       const code = this.generateCode();
       const codeHash = crypto.createHash('sha256').update(code).digest('hex');
@@ -529,6 +538,7 @@ export class PhoneTransferService {
       if (!smsResult.success) {
         logger.error('[PhoneTransfer] ❌ SMS send failed', smsResult.error);
         await this.cache.del(`phone-transfer:${transferId}`);
+        await sending.release();
         return { success: false, error: 'sms_send_failed' };
       }
 
