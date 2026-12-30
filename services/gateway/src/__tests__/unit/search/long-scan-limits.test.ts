@@ -54,7 +54,7 @@ describe('longScanAllowance', () => {
     expect(await longScanAllowance(routes[0], 'reader-b')()).toBe(true);
   });
 
-  it('n’accorde aucun long balayage à un lecteur sans identité', async () => {
+  it('ne s’ouvre pas sans compte à débiter', async () => {
     expect(await longScanAllowance({ server: {} } as unknown as FastifyInstance, undefined)()).toBe(false);
   });
 });
