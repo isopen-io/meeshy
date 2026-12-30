@@ -10,7 +10,6 @@ import { MeeshyBadge } from '@/components/kit/meeshy-badge';
 import { MeeshySectionHeader } from '@/components/kit/meeshy-section-header';
 import { MeeshySegmentedPages } from '@/components/kit/meeshy-segmented';
 import { GameBannerOwnSlot, GameBannerVisitorSlot } from '@/components/game-profile-slots';
-import { ProfileOwnPositionHero } from '@/components/profile-own-position-hero';
 import { ProfileSeeOnMapRow } from '@/components/profile-see-on-map';
 import { sharedLocationSharingCenter } from '@/lib/shared-locations/shared-location-sharing-live';
 import { PROFILE_FACES_BAR_HEIGHT, ProfileFacePanel, ProfileFacesBar, useProfileFace } from '@/components/profile-faces';
@@ -68,6 +67,9 @@ const ProfileTeamShares = lazy(() => import('@/routes/profile-team-shares').then
 
 /* SES ADRESSES (#19177) ET SES COMMUNAUTÉS OUVERTES (#19340) : à la demande, quand la fiche en sert. */
 const ProfileReachSection = lazy(() => import('@/routes/user-profile-reach').then((m) => ({ default: m.ProfileReachSection })));
+
+/* MA POSITION (#21567, #20242) : sur MA fiche seulement, hors du chunk que paie celle d'un autre. */
+const ProfileOwnPositionHero = lazy(() => import('@/components/profile-own-position-hero').then((m) => ({ default: m.ProfileOwnPositionHero })));
 
 /* SES PUCES, EN DIRECT, SA VOIX (#19337) : les sections de la planche que ma fiche partage, hors du chunk de l'écran. */
 const ProfileFacts = lazy(() => import('@/routes/profile-vitrine-parts').then((m) => ({ default: m.ProfileFacts })));
@@ -375,8 +377,8 @@ export function UserProfileView({ username }: { readonly username: string }) {
                       {/* SA PROPRE FICHE MÈNE À SON ÉDITION dès la face où l'on arrive (revue #18879). */}
                       {isSelf ? <ProfileSelfSection language={language} /> : null}
                       {isSelf && signedIn ? <ProfileCardSection language={language} username={person.username} name={name} own onSend={onSendProfile} onCopied={announce} /> : null}
-                      {isSelf && signedIn ? <ProfileOwnPositionHero language={language} name={name} sharing={sharedLocationSharingCenter()?.store ?? null} /> : null}
                       <Suspense fallback={null}>
+                        {isSelf && signedIn ? <ProfileOwnPositionHero language={language} name={name} sharing={sharedLocationSharingCenter()?.store ?? null} /> : null}
                         {isSelf || !signedIn ? null : <ProfileLiveSection language={language} userId={person.id} />}
                         {person.voiceSampleUrl === undefined ? null : (
                           <ProfileVoiceSection

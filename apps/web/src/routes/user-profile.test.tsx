@@ -4,6 +4,7 @@ import { QueryClientProvider, onlineManager } from '@tanstack/react-query';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { authorPostsQueryKey } from '@/lib/api/author-posts';
+import { loadCirclesCatalog } from '@/lib/i18n-circles-catalog';
 import { BLOCKED_USERS_QUERY_KEY } from '@/lib/api/blocks';
 import { sharedConversationsWith, VIEWER_ID } from '@/lib/api/fixtures';
 import { resetFixtureFriendsForTests } from '@/lib/api/fixtures-friends';
@@ -255,6 +256,20 @@ describe('« Parler » montre qu’il ouvre la conversation', () => {
 });
 
 describe('sa PROPRE fiche', () => {
+  test('« Ma position » y vient à la demande', async () => {
+    await loadCirclesCatalog('fr');
+    const el = await mount('vous');
+    await settle();
+    expect(el.querySelector('[data-own-position-entry]')).not.toBeNull();
+  });
+
+  test('chez un autre, aucune entrée « Ma position »', async () => {
+    await loadCirclesCatalog('fr');
+    const el = await mount('kwame-mensah');
+    await settle();
+    expect(el.querySelector('[data-own-position-entry]')).toBeNull();
+  });
+
   test('n’offre AUCUNE action relationnelle — on ne se demande pas en ami', async () => {
     const el = await mount('vous');
     expect(text(el.querySelector('[data-user-hero] p'))).toBe('Awa Diallo');
