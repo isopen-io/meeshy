@@ -4,6 +4,11 @@ import androidx.test.core.app.ApplicationProvider
 import android.content.Context
 import com.airbnb.lottie.LottieDrawable
 import com.google.common.truth.Truth.assertThat
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -39,5 +44,34 @@ class BundledLottieDrawTest {
         }
 
         assertThat(failing).isEmpty()
+    }
+
+    /** Un décor illisible s'efface ; il ne fait jamais tomber l'écran qui le porte (#22091). */
+    @Test
+    fun aFilmWhoseLayersCannotBeBuiltIsNotServed() {
+        val film = context.assets.open("appearance-lottie/$FILM_WITH_ELLIPSES").use { it.readBytes().decodeToString() }
+        val withoutSizes = withoutEllipseSizes(Json.parseToJsonElement(film)).toString()
+
+        assertThat(withoutSizes.length).isLessThan(film.length)
+        assertThat(LottieLayerSource.decodeFilm(withoutSizes.toByteArray())).isNull()
+    }
+
+    @Test
+    fun everyBundledAppearanceFilmIsServed() {
+        val missing = bundledFilms().filter { path -> context.assets.open(path).use { LottieLayerSource.decodeFilm(it.readBytes()) } == null }
+
+        assertThat(missing).isEmpty()
+    }
+
+    private fun withoutEllipseSizes(value: JsonElement): JsonElement = when (value) {
+        is JsonObject -> JsonObject(
+            value.filterKeys { key -> !(key == "s" && value["ty"] == JsonPrimitive("el")) }.mapValues { withoutEllipseSizes(it.value) },
+        )
+        is JsonArray -> JsonArray(value.map(::withoutEllipseSizes))
+        else -> value
+    }
+
+    private companion object {
+        const val FILM_WITH_ELLIPSES = "034563b078b32e56.json"
     }
 }

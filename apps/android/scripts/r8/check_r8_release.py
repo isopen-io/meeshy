@@ -6,6 +6,9 @@ Deux défauts que seul l'artefact minifié montre (#13400, correctif 9863555c45)
   « Serializer for class 'Any' is not found » à l'appel ;
 - un modèle @Serializable retiré en entier par R8 (son $$serializer figure dans usage.txt comme classe retirée).
 
+Et un troisième (#22091, 3.1.3) : une copie embarquée d'une classe qu'Android fournit (org.json). R8 la renomme, donc
+l'app publiée l'utilise à la place de celle du téléphone, que le débogage et les tests lisent.
+
 Entrées : l'APK ou l'AAB (dexdump est lancé sur chacun de ses .dex) ou une sortie `dexdump -a` déjà produite,
 plus usage.txt et mapping.txt du dossier build/outputs/mapping/release. R8 renomme les annotations retrofit2.http
 (GET devient par exemple w00.f) : leurs nouveaux noms se lisent dans mapping.txt. Échoue fermé : une sortie dexdump sans
@@ -26,6 +29,7 @@ HEADER = re.compile(r"^Annotations on (method|field|class)")
 QUOTED = re.compile(r'"((?:[^"\\]|\\.)*)"')
 OBJECT = "Ljava/lang/Object;"
 RETROFIT_PACKAGE = "retrofit2.http."
+PLATFORM_PACKAGES = ("org.json.",)
 ANNOTATION = re.compile(r"^\s*VISIBILITY_RUNTIME (L[^;\s]+;)")
 
 
@@ -115,6 +119,13 @@ def kept_serializer_count(mapping_lines):
     )
 
 
+def bundled_platform_classes(mapping_lines):
+    return [
+        line.split(" -> ", 1)[0] for line in mapping_lines
+        if line.startswith(PLATFORM_PACKAGES) and " -> " in line and "R8$$REMOVED$$CLASS$$" not in line
+    ]
+
+
 def _dexdump_binary():
     found = shutil.which("dexdump")
     if found:
@@ -148,7 +159,7 @@ def _read(path):
 
 def _lines(path):
     with open(path, encoding="utf-8", errors="replace") as handle:
-        return [line for line in handle if line.startswith(APP_PACKAGE) or line.startswith(RETROFIT_PACKAGE)]
+        return [line for line in handle if line.startswith((APP_PACKAGE, RETROFIT_PACKAGE, *PLATFORM_PACKAGES))]
 
 
 def main():
@@ -173,6 +184,7 @@ def main():
         failures.append("aucun $$serializer de l'application dans mapping.txt : le contrôle ne prouve rien")
     failures += [f"signature générique effacée : {item}" for item in erased]
     failures += [f"modèle @Serializable retiré par R8 : {item}" for item in removed]
+    failures += [f"classe d'Android embarquée en double, l'app publiée utiliserait cette copie : {item}" for item in bundled_platform_classes(mapping)]
 
     print(f"{retrofit_methods} méthode(s) Retrofit, {len(erased)} signature(s) effacée(s) ; "
           f"{kept} sérialiseur(s) gardé(s), {len(removed)} retiré(s)")
