@@ -152,8 +152,9 @@ const sourcesOfTree = () =>
  * Les lignes de la liste de la carte (#21626), avec les lots d’écran voisins : 443.
  * Les billets de « Liens créés » écrivent leur réponse d’appui sur chaque lien (#19341), avec les notifications : 441.
  * L’accueil photo du Jeu, le choix de l’atmosphère et du cadre, et les boutiques de packs (#18328) : 418.
+ * La corbeille de « Mes sons » et celle de l’ancien carnet (#18321) : 416.
  */
-const PLAFOND = { mute: 418, durations: 10 } as const;
+const PLAFOND = { mute: 416, durations: 10 } as const;
 
 const source = (path: string, text: string) => ({ path, text });
 

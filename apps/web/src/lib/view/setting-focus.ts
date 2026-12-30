@@ -14,7 +14,8 @@ export const SETTING_FOCUS_PARAM = 'reglage';
 const SETTING_KEY = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
 const POLL_MS = 100;
 const WAIT_MS = 4000;
-const HIGHLIGHT_MS = 2400;
+/** La durée de l'allumage, que `styles/setting-highlight.css` joue. */
+export const SETTING_HIGHLIGHT_MS = 2400;
 
 export function settingFocusPath(key: string): string {
   return `/settings?${new URLSearchParams({ [SETTING_FOCUS_PARAM]: key }).toString()}`;
@@ -52,7 +53,7 @@ export function focusSettingWhenReady({ find, schedule, now }: SettingFocusClock
       if (lit !== target) return;
       target.highlight(false);
       lit = null;
-    }, HIGHLIGHT_MS);
+    }, SETTING_HIGHLIGHT_MS);
   };
 
   const attempt = () => {

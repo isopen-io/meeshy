@@ -1,8 +1,17 @@
 import { useEffect } from 'react';
 
-import { focusSettingWhenReady, SETTING_FOCUS_PARAM, settingRequestedIn, type SettingFocusTarget } from './setting-focus';
+import '@/styles/setting-highlight.css';
+
+import { focusSettingWhenReady, SETTING_FOCUS_PARAM, SETTING_HIGHLIGHT_MS, settingRequestedIn, type SettingFocusTarget } from './setting-focus';
 
 export const SETTING_HIGHLIGHT_ATTRIBUTE = 'data-setting-highlight';
+
+/** Allume et éteint une rangée ou une section : le voile de `setting-highlight.css`, pour la durée de l'allumage. */
+export const highlightRow = (row: HTMLElement) => (on: boolean): void => {
+  if (!on) return row.removeAttribute(SETTING_HIGHLIGHT_ATTRIBUTE);
+  row.style.setProperty('--setting-highlight-ms', `${SETTING_HIGHLIGHT_MS}ms`);
+  row.setAttribute(SETTING_HIGHLIGHT_ATTRIBUTE, '');
+};
 
 function settingTarget(key: string): SettingFocusTarget | null {
   const control = document.querySelector<HTMLElement>(`[data-setting="${key}"]`);
@@ -11,7 +20,7 @@ function settingTarget(key: string): SettingFocusTarget | null {
   return {
     reveal: () => row.scrollIntoView({ block: 'center' }),
     focus: () => control.focus({ preventScroll: true }),
-    highlight: (on) => (on ? row.setAttribute(SETTING_HIGHLIGHT_ATTRIBUTE, '') : row.removeAttribute(SETTING_HIGHLIGHT_ATTRIBUTE)),
+    highlight: highlightRow(row),
   };
 }
 

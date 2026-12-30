@@ -658,10 +658,16 @@
  * Le bloc a sa hauteur reelle des le premier rendu (Dynamic Type, zoom) ; seule
  * son ENTREE se joue, en `opacity` et `transform` (#11314), sans mise en page
  * par image. `prefers-reduced-motion` la coupe. */
+:root {
+  --composer-spring-duration: 320ms;
+  --composer-spring: cubic-bezier(0.22, 1.2, 0.36, 1);
+  --composer-settle: cubic-bezier(0.25, 1, 0.5, 1);
+}
+
 @keyframes signupSpringIn { from { opacity: 0; transform: translateY(-14px); } to { opacity: 1; transform: none; } }
 
 .signup-spring {
-  animation: signupSpringIn 320ms cubic-bezier(0.22, 1.2, 0.36, 1) both;
+  animation: signupSpringIn var(--composer-spring-duration) var(--composer-spring) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -704,7 +710,7 @@
 }
 
 .composer-slot-in {
-  animation: composerSlotIn 320ms cubic-bezier(0.25, 1, 0.5, 1) both;
+  animation: composerSlotIn var(--composer-spring-duration) var(--composer-settle) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -894,7 +900,7 @@
   animation-name: moodBreathe;
   animation-duration: 2s;
   animation-iteration-count: 4;
-  animation-timing-function: cubic-bezier(0.22, 1.2, 0.36, 1);
+  animation-timing-function: var(--composer-spring);
   animation-fill-mode: both;
 }
 
@@ -1038,14 +1044,6 @@
   [data-conversation-preview] {
     --preview-top: 7.5dvh;
   }
-}
-
-/* UNE INVITE DE RÉGLAGE MÈNE AU RÉGLAGE (#16339) — la rangée demandée par
-   `?reglage=<clé>` s'allume un instant, dans la teinte de la marque, puis
-   s'éteint. La règle 32 coupe la transition sous mouvement réduit. */
-[data-setting-highlight] {
-  background-color: color-mix(in srgb, var(--color-ios-brand) 16%, transparent);
-  transition: background-color 400ms ease;
 }
 
 /* LE CURSEUR DU FLASH (#25401) — sa plaque paraît depuis le bouton flash, par

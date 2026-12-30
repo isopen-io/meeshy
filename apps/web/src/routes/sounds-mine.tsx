@@ -32,6 +32,7 @@ import { isSoundsMineCatalogLoaded, loadSoundsMineCatalog, translateSoundsMine }
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { loadMoreRootMargin, paginationStateOf, showsAllLoadedHint } from '@/lib/lens/pagination';
 import { useOnline } from '@/lib/net/online';
+import { ExitPresence, useExitMotion } from '@/lib/view/exit-presence';
 import { coordinateNativeMedia } from '@/lib/view/native-media-coordination';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
@@ -413,6 +414,8 @@ export function MySoundRow({
   readonly onRequestRemove: (sound: MySound) => void;
   readonly removeDisabled: boolean;
 }) {
+  const row = useRef<HTMLLIElement>(null);
+  useExitMotion(row);
   const pencil = useRef<HTMLButtonElement>(null);
   const wasEditing = useRef(editing);
   useEffect(() => {
@@ -420,7 +423,7 @@ export function MySoundRow({
     wasEditing.current = editing;
   }, [editing]);
   return (
-    <li data-my-sound={sound.id} className="flex items-center gap-3 rounded-card px-3 py-2" style={{ backgroundColor: 'var(--color-ios-card)' }}>
+    <li ref={row} data-my-sound={sound.id} className="flex items-center gap-3 rounded-card px-3 py-2" style={{ backgroundColor: 'var(--color-ios-card)' }}>
       <SoundThumb sound={sound} preview={preview} media={media} language={language} onToggle={onTogglePreview} />
       <div className="min-w-0 flex-1">
         {editing ? (
@@ -454,7 +457,7 @@ export function MySoundRow({
         disabled={removeDisabled}
         aria-label={translateSoundsMine(language, 'soundsMine.action.remove')}
         data-my-sound-remove
-        className="grid shrink-0 place-items-center rounded-chip focus-visible:outline-2 disabled:opacity-40"
+        className="btn-press grid shrink-0 place-items-center rounded-chip focus-visible:outline-2 disabled:opacity-40"
         style={{ minWidth: 44, minHeight: 44, color: 'var(--color-error)', outlineColor: 'var(--color-error)' }}
       >
         <GlyphSvg glyph={STORIES_MINE_GLYPHS.trash} size={GLYPH_SIZE.lg} />
@@ -600,22 +603,24 @@ export function SoundsMineView({ transport }: { readonly transport?: HttpTranspo
           <SoundsMineEmpty language={language} />
         ) : (
           <>
-            {sounds.map((sound) => (
-              <MySoundRow
-                key={sound.id}
-                sound={sound}
-                language={language}
-                preview={preview !== null && preview.id === sound.id ? preview : null}
-                media={previewMedia}
-                editing={editingId === sound.id}
-                onTogglePreview={togglePreview}
-                onStartRename={startRename}
-                onCommitRename={commitRename}
-                onCancelRename={cancelRename}
-                onRequestRemove={requestRemove}
-                removeDisabled={!online}
-              />
-            ))}
+            <ExitPresence scope="my-sounds">
+              {sounds.map((sound) => (
+                <MySoundRow
+                  key={sound.id}
+                  sound={sound}
+                  language={language}
+                  preview={preview !== null && preview.id === sound.id ? preview : null}
+                  media={previewMedia}
+                  editing={editingId === sound.id}
+                  onTogglePreview={togglePreview}
+                  onStartRename={startRename}
+                  onCommitRename={commitRename}
+                  onCancelRename={cancelRename}
+                  onRequestRemove={requestRemove}
+                  removeDisabled={!online}
+                />
+              ))}
+            </ExitPresence>
             <LensPaginationFooter
               state={paginationState}
               showsAllLoadedHint={showsAllLoadedHint(sounds.length, MY_SOUNDS_PAGE_SIZE)}

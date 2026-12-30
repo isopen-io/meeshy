@@ -1,0 +1,34 @@
+/* UNE INVITE DE RÉGLAGE MÈNE AU RÉGLAGE (#16339) — la rangée demandée par `?reglage=<clé>` s'allume
+   dans la teinte de la marque, puis s'éteint. Un voile par-dessus la rangée joue son `opacity` : la
+   couleur de fond, elle, ne s'anime jamais (#18321). Sa durée est celle de l'allumage,
+   `SETTING_HIGHLIGHT_MS` (`lib/view/setting-focus.ts`), que `use-setting-focus.ts` pose. */
+[data-setting-highlight] {
+  position: relative;
+}
+
+[data-setting-highlight]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background-color: color-mix(in srgb, var(--color-ios-brand) 16%, transparent);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-setting-highlight]::after {
+    animation: setting-highlight var(--setting-highlight-ms) linear both;
+  }
+}
+
+@keyframes setting-highlight {
+  0%,
+  100% {
+    opacity: 0;
+  }
+
+  15%,
+  85% {
+    opacity: 1;
+  }
+}

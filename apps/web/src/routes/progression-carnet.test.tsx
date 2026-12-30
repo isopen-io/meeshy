@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, Suspense } from 'react';
 
@@ -196,7 +196,7 @@ describe('les photos gardées', () => {
     await click(by(host, 'data-carnet-remove'));
     await settle();
     expect(state.removed).toEqual(['rank:voix:2']);
-    expect(host.querySelectorAll('[data-carnet-entry]')).toHaveLength(1);
+    expect(host.querySelectorAll('[data-carnet-entry]:not([inert])')).toHaveLength(1);
   });
 });
 
@@ -310,6 +310,7 @@ describe('la place et l’appareil (#10161)', () => {
     await click(notice?.querySelector<HTMLElement>('[data-carnet-legacy-delete]') ?? null);
     await settle();
     expect(state.discarded).toBe(1);
+    await afterExit();
     expect(by(host, 'data-carnet-legacy')).toBeNull();
   });
 
@@ -552,6 +553,93 @@ describe('la Chronique se lit comme sur iOS', () => {
     await click(by(host, 'data-carnet-remove'));
     await settle();
     expect(host.querySelector('[role="alert"]')?.textContent).toBe('La Chronique n’a pas pu retirer cette photo.');
+    expect(host.querySelectorAll('[data-carnet-entry]')).toHaveLength(1);
+  });
+});
+
+/**
+ * APPUI ET SORTIES DU CARNET (#18321) — le seul bouton brut du carnet
+ * s'enfonce ; une rangée gardée retirée se replie avant de disparaître ; la
+ * section « Ancien carnet » sort en fondu, tenue le temps de la sortie.
+ */
+describe('l’appui et les sorties du carnet (#18321)', () => {
+  test('« Supprimer l’ancien carnet » s’enfonce comme les autres boutons du jeu', async () => {
+    const { env } = bench([], null, 'quarantined');
+    const host = await mount(<CarnetBody env={env} />);
+    await settle();
+    expect(by(host, 'data-carnet-legacy-delete')?.className ?? '').toContain('game-press');
+  });
+
+  test('« Supprimer l’ancien carnet » garde la section en sortie, puis la démonte', async () => {
+    const { env, state } = bench([], null, 'quarantined');
+    const host = await mount(<CarnetBody env={env} />);
+    await settle();
+    await click(by(host, 'data-carnet-legacy-delete'));
+    await settle();
+    expect(state.discarded).toBe(1);
+    const leaving = by(host, 'data-carnet-legacy');
+    expect(leaving).not.toBeNull();
+    expect(leaving?.hasAttribute('data-leaving')).toBe(true);
+    expect(leaving?.hasAttribute('data-layer-motion')).toBe(true);
+    expect(leaving?.hasAttribute('inert')).toBe(true);
+    await afterExit();
+    expect(by(host, 'data-carnet-legacy')).toBeNull();
+  });
+});
+
+describe('une rangée gardée retirée se replie avant de partir (#18321)', () => {
+  const played: { finish: () => void; cancelled: boolean }[] = [];
+  let restoreAnimate: (() => void) | null = null;
+
+  beforeEach(() => {
+    played.splice(0);
+    const proto = HTMLElement.prototype;
+    const ownAnimate = Object.getOwnPropertyDescriptor(proto, 'animate');
+    proto.animate = function () {
+      const record = { cancelled: false, finish: () => undefined };
+      let resolveFinished: () => void = () => undefined;
+      const finished = new Promise<void>((resolve) => {
+        resolveFinished = resolve;
+      });
+      record.finish = () => resolveFinished();
+      played.push(record);
+      return {
+        finished,
+        cancel: () => {
+          record.cancelled = true;
+        },
+      } as unknown as Animation;
+    } as typeof proto.animate;
+    restoreAnimate = () => {
+      if (ownAnimate === undefined) Reflect.deleteProperty(proto, 'animate');
+      else Object.defineProperty(proto, 'animate', ownAnimate);
+    };
+  });
+
+  afterEach(() => {
+    restoreAnimate?.();
+    restoreAnimate = null;
+  });
+
+  test('la rangée déclarée sortante reste montée, inerte, puis quitte le DOM', async () => {
+    const entries = [kept(startMoment(), '2026-09-01T10:00:00.000Z'), kept(rankMoment({ rank: 'voix', division: 2 }), '2026-10-01T10:00:00.000Z')];
+    const { env, state } = bench(entries);
+    const host = await mount(<CarnetBody env={env} />);
+    await settle();
+    const remove = host.querySelector<HTMLButtonElement>('[data-carnet-entry="rank:voix:2"] [data-carnet-remove]');
+    await click(remove);
+    await click(remove);
+    await settle();
+    expect(state.removed).toEqual(['rank:voix:2']);
+    const leaving = host.querySelector<HTMLElement>('[data-carnet-entry="rank:voix:2"]');
+    expect(leaving).not.toBeNull();
+    expect(leaving?.hasAttribute('data-row-exiting')).toBe(true);
+    expect(leaving?.hasAttribute('inert')).toBe(true);
+    expect(leaving?.getAttribute('aria-hidden')).toBe('true');
+    expect(host.querySelectorAll('[data-carnet-entry]')).toHaveLength(2);
+    for (const animation of played) animation.finish();
+    await settle();
+    expect(host.querySelector('[data-carnet-entry="rank:voix:2"]')).toBeNull();
     expect(host.querySelectorAll('[data-carnet-entry]')).toHaveLength(1);
   });
 });

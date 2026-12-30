@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { QueryClientProvider } from '@tanstack/react-query';
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 
 import type { ApiResult, HttpRequest } from '@/lib/api/http';
 import { attachmentSrc } from '@/lib/api/media-url';
@@ -98,8 +98,9 @@ async function mountScreen(transport = deferredGateway().transport): Promise<HTM
   return host;
 }
 
+/** Les rangées OFFERTES : celle qui se replie en sortant est inerte et ne compte plus. */
 const rows = (host: HTMLElement): readonly string[] =>
-  [...host.querySelectorAll('[data-my-sounds-list] li[data-my-sound]')].map((li) => li.getAttribute('data-my-sound') ?? '');
+  [...host.querySelectorAll('[data-my-sounds-list] li[data-my-sound]:not([inert])')].map((li) => li.getAttribute('data-my-sound') ?? '');
 
 const askRemoval = async (host: HTMLElement, id: string): Promise<void> => {
   await mounter.click(host.querySelector<HTMLButtonElement>(`li[data-my-sound="${id}"] [data-my-sound-remove]`));
@@ -471,5 +472,87 @@ describe('SoundsMineView — le titre se renomme sur place, optimiste', () => {
     setOnline(false);
     const host = await mountScreen();
     expect(pencil(host, 'a')?.disabled).toBe(true);
+  });
+});
+
+/**
+ * APPUI ET SORTIE DES SONS (#18321) — la corbeille s’enfonce ; la rangée
+ * retirée optimiste se replie avant de disparaître, et revient à sa place,
+ * sans fantôme, quand le serveur refuse.
+ */
+describe('l’appui et la sortie des rangées (#18321)', () => {
+  const played: { finish: () => void; cancelled: boolean }[] = [];
+  let restoreAnimate: (() => void) | null = null;
+
+  beforeEach(() => {
+    played.splice(0);
+    const proto = HTMLElement.prototype;
+    const ownAnimate = Object.getOwnPropertyDescriptor(proto, 'animate');
+    proto.animate = function () {
+      const record = { cancelled: false, finish: () => undefined };
+      let resolveFinished: () => void = () => undefined;
+      const finished = new Promise<void>((resolve) => {
+        resolveFinished = resolve;
+      });
+      record.finish = () => resolveFinished();
+      played.push(record);
+      return {
+        finished,
+        cancel: () => {
+          record.cancelled = true;
+        },
+      } as unknown as Animation;
+    } as typeof proto.animate;
+    restoreAnimate = () => {
+      if (ownAnimate === undefined) Reflect.deleteProperty(proto, 'animate');
+      else Object.defineProperty(proto, 'animate', ownAnimate);
+    };
+  });
+
+  afterEach(() => {
+    restoreAnimate?.();
+    restoreAnimate = null;
+  });
+
+  test('la corbeille s’enfonce à l’appui', async () => {
+    seed(sound('a'));
+    const host = await mountScreen();
+    expect(host.querySelector<HTMLButtonElement>('li[data-my-sound="a"] [data-my-sound-remove]')?.className ?? '').toContain('btn-press');
+  });
+
+  test('la rangée retirée optimiste se déclare sortante, puis disparaît', async () => {
+    seed(sound('a'), sound('b'), sound('c'));
+    const gateway = deferredGateway();
+    const host = await mountScreen(gateway.transport);
+    await askRemoval(host, 'b');
+    await confirm(host);
+    const leaving = host.querySelector<HTMLElement>('li[data-my-sound="b"]');
+    expect(leaving).not.toBeNull();
+    expect(leaving?.hasAttribute('data-row-exiting')).toBe(true);
+    expect(leaving?.hasAttribute('inert')).toBe(true);
+    expect(leaving?.getAttribute('aria-hidden')).toBe('true');
+    expect([...host.querySelectorAll('li[data-my-sound]')].indexOf(leaving as HTMLElement)).toBe(1);
+    expect(rows(host)).toEqual(['a', 'c']);
+    for (const animation of played) animation.finish();
+    await mounter.settle();
+    expect(rows(host)).toEqual(['a', 'c']);
+    await gateway.answer(true);
+    expect(host.querySelector('[data-my-sounds-announce]')?.textContent).toBe('Son retiré de votre bibliothèque');
+  });
+
+  test('un refus rend la rangée à sa place, sans fantôme ni sortie', async () => {
+    seed(sound('a'), sound('b'), sound('c'));
+    const gateway = deferredGateway();
+    const host = await mountScreen(gateway.transport);
+    await askRemoval(host, 'b');
+    await confirm(host);
+    expect(host.querySelector<HTMLElement>('li[data-my-sound="b"]')?.hasAttribute('data-row-exiting')).toBe(true);
+    await gateway.answer(false);
+    const restored = host.querySelector<HTMLElement>('li[data-my-sound="b"]');
+    expect(rows(host)).toEqual(['a', 'b', 'c']);
+    expect(restored?.hasAttribute('data-row-exiting')).toBe(false);
+    expect(restored?.hasAttribute('inert')).toBe(false);
+    expect(restored?.hasAttribute('aria-hidden')).toBe(false);
+    expect(played.every((animation) => animation.cancelled)).toBe(true);
   });
 });

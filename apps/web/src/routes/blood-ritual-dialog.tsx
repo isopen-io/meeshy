@@ -141,11 +141,11 @@ const INK = 'var(--color-ios-ink)';
 const INK_2 = 'var(--color-ios-ink-2)';
 const BLOOD = 'var(--color-error)';
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2';
-const PRIMARY = `grid w-full place-items-center rounded-chip px-5 text-body font-semibold text-ios-on-brand ${FOCUS}`;
+const PRIMARY = `btn-press grid w-full place-items-center rounded-chip px-5 text-body font-semibold text-ios-on-brand ${FOCUS}`;
 
 function ConsentStep({ language, name, state, dispatch }: { readonly language: InterfaceLanguage; readonly name: string; readonly state: RitualState; readonly dispatch: (event: RitualEvent) => void }) {
   return (
-    <div className="grid gap-4">
+    <div className="kit-fade-in grid gap-4">
       <p className="text-body" style={{ color: INK_2 }}>
         {translateCircles(language, 'circles.ritual.consent.intro', { name })}
       </p>
@@ -203,7 +203,7 @@ function HoldStep({ language, name, state, dispatch }: { readonly language: Inte
   };
   const fill = ringFill(state);
   return (
-    <div className="grid justify-items-center gap-4 text-center">
+    <div className="kit-fade-in grid justify-items-center gap-4 text-center">
       <button
         type="button"
         data-ritual-ring
@@ -231,7 +231,7 @@ function HoldStep({ language, name, state, dispatch }: { readonly language: Inte
             strokeLinecap="round"
             strokeDasharray={CIRCUMFERENCE}
             strokeDashoffset={CIRCUMFERENCE * (1 - fill)}
-            style={{ stroke: BLOOD, transition: 'stroke-dashoffset 300ms ease-out' }}
+            style={{ stroke: BLOOD, transition: 'stroke-dashoffset var(--motion-reduced-duration) var(--motion-reduced)' }}
           />
         </svg>
         <span aria-hidden="true" style={{ fontSize: '2.5rem' }}>
@@ -250,7 +250,7 @@ function HoldStep({ language, name, state, dispatch }: { readonly language: Inte
 
 function Outcome({ language, text, retry, dispatch, onClose }: { readonly language: InterfaceLanguage; readonly text: string; readonly retry: boolean; readonly dispatch: (event: RitualEvent) => void; readonly onClose: () => void }) {
   return (
-    <div className="grid justify-items-center gap-4 text-center">
+    <div className="kit-fade-in grid justify-items-center gap-4 text-center">
       <p role="status" data-ritual-outcome className="text-body" style={{ color: INK }}>
         {text}
       </p>
@@ -287,7 +287,7 @@ export function BloodRitualBody({
     case 'ready':
     case 'opening':
       return (
-        <div className="grid gap-3 text-center">
+        <div className="kit-fade-in grid gap-3 text-center">
           {state.otherWaiting ? (
             <p role="status" data-ritual-other-waiting className="text-body font-semibold" style={{ color: INK }}>
               {translateCircles(language, 'circles.ritual.otherWaiting', { name })}
