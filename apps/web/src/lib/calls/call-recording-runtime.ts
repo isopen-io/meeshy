@@ -6,6 +6,7 @@ import { appQueryClient } from '@/lib/api/query-client';
 import { uploadAttachments } from '@/lib/api/attachments';
 import { holdAccount, type AccountHold } from '@/lib/api/account-hold';
 import { apiDeps, postMediaUploadDeps } from '@/lib/api/deps';
+import type { HttpTransport } from '@/lib/api/http';
 import { speechRecorderOptionsOf } from '@/lib/media/recording-codec';
 import { quickReplyAllowed } from '@/lib/send/served-regime';
 
@@ -215,25 +216,31 @@ const uploadRecordingOf = (owner: AccountHold): RecordingUpload => createRecordi
   },
 });
 
-async function linkRecording(target: CallRecorderTarget, attachmentId: string): Promise<CallRecordingLinkResult> {
-  const result = await apiDeps.transport.request<LinkedRecording>({
-    method: 'POST',
-    path: callsEndpoints.byCallIdRecordingsByRecordingIdAttachment(target.callId, target.recordingId),
-    body: { attachmentId },
-  });
-  if (result.ok) return 'linked';
-  return result.code === 'CALL_BUBBLE_MISSING' ? 'bubble-missing' : 'failed';
-}
+/** Le rattachement attend parfois la bulle : reparti sous un autre compte, il ne part pas. */
+export const createRecordingLink =
+  ({ owner, transport }: { readonly owner: Pick<AccountHold, 'held'>; readonly transport: HttpTransport }) =>
+  async (target: CallRecorderTarget, attachmentId: string): Promise<CallRecordingLinkResult> => {
+    if (!owner.held()) return 'failed';
+    const result = await transport.request<LinkedRecording>({
+      method: 'POST',
+      path: callsEndpoints.byCallIdRecordingsByRecordingIdAttachment(target.callId, target.recordingId),
+      body: { attachmentId },
+    });
+    if (result.ok) return 'linked';
+    return result.code === 'CALL_BUBBLE_MISSING' ? 'bubble-missing' : 'failed';
+  };
 
-export const startBrowserCallRecorder: CallRecorderStart = (target) => createCallRecorder({
+const recorderOf = (owner: AccountHold): CallRecorderStart => createCallRecorder({
   calls: callStore,
   createMixer: createBrowserMixer,
   createCompositor: createBrowserCompositor,
   combine: (audio, video) => new MediaStream([...audio.getAudioTracks(), video]),
   createCapture: createBrowserCapture,
-  upload: uploadRecordingOf(holdAccount()),
-  link: linkRecording,
+  upload: uploadRecordingOf(owner),
+  link: createRecordingLink({ owner, transport: apiDeps.transport }),
   serverMayRecord: (conversationId) => quickReplyAllowed(conversationId, appQueryClient),
   now: () => Date.now(),
   wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-})(target);
+});
+
+export const startBrowserCallRecorder: CallRecorderStart = (target) => recorderOf(holdAccount())(target);

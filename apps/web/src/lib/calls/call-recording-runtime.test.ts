@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 
-import { compositeRects, createCallRecorder, createRecordingUpload, recordingTilesOf, type CallRecordingLinkResult, type CompositeTile } from './call-recording-runtime';
+import type { HttpTransport } from '@/lib/api/http';
+
+import { compositeRects, createCallRecorder, createRecordingLink, createRecordingUpload, recordingTilesOf, type CallRecordingLinkResult, type CompositeTile } from './call-recording-runtime';
 import { createCallStore, type ActiveCall, type CallMember } from './call-store';
 import { SMALL_FILE_THRESHOLD } from '@meeshy/shared/types/attachment';
 
@@ -274,5 +276,20 @@ describe('le chemin d’un enregistrement selon son poids', () => {
     const { taken, upload } = paths();
     expect(await upload(sized(SMALL_FILE_THRESHOLD + 1), 900_000)).toBe('att-reprise');
     expect(taken).toEqual(['reprise:900000']);
+  });
+});
+
+describe('le rattachement appartient au compte qui a enregistré (#8682)', () => {
+  const target = { callId: 'call-1', recordingId: 'rec-1', kind: 'audio' } as const;
+
+  test('le compte est parti pendant l’attente de la bulle : rien ne part sous le suivant', async () => {
+    let held = true;
+    const sent: string[] = [];
+    const transport = { request: async (req: { readonly path: string }) => (sent.push(req.path), { ok: true, data: {} }) } as unknown as HttpTransport;
+    const link = createRecordingLink({ owner: { held: () => held }, transport });
+    expect(await link(target, 'att-1')).toBe('linked');
+    held = false;
+    expect(await link(target, 'att-1')).toBe('failed');
+    expect(sent).toHaveLength(1);
   });
 });
