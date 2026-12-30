@@ -1,0 +1,22 @@
+package me.meeshy.sdk.session
+
+import javax.inject.Inject
+import me.meeshy.sdk.auth.SavedAccountsStore
+import me.meeshy.sdk.net.TokenStore
+
+/** Les comptes dont CET appareil garde la session, actif ou endormis, relus au moment où on le demande. */
+public fun interface KeptAccountSessions {
+    public fun ids(): Set<String>
+}
+
+/**
+ * Le coffre à jetons fait foi : un compte enregistré sans jetons redemande son mot de passe, il ne garde rien. Le compte actif
+ * compte même avant d'être enregistré.
+ */
+public class DeviceKeptAccountSessions @Inject constructor(
+    private val tokenStore: TokenStore,
+    private val savedAccounts: SavedAccountsStore,
+) : KeptAccountSessions {
+    override fun ids(): Set<String> =
+        tokenStore.accountsWithTokens(savedAccounts.accounts.value.map { it.id } + listOfNotNull(tokenStore.userId))
+}

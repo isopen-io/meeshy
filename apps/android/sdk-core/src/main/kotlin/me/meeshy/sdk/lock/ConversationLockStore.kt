@@ -122,9 +122,9 @@ interface ConversationLockStore {
     fun isProtectedCode(text: String): Boolean
 
     /**
-     * Logout = full wipe (port of iOS `resetForLogout`). Neither the master PIN
-     * nor a per-conversation lock is namespaced by account — without this, a
-     * PIN set under account A would still gate a conversation under account B.
+     * L'effacement complet (iOS `resetForLogout`) : codes des chats, liste du Kernel, code PIN principal et code de recherche.
+     * Rien n'y est rangé par compte, donc il n'a lieu que lorsque l'appareil ne garde plus la session d'AUCUN compte
+     * ([me.meeshy.sdk.model.lock.ConversationLockExitRule], #20761).
      */
     fun resetForLogout() {
         removeAllLocks()

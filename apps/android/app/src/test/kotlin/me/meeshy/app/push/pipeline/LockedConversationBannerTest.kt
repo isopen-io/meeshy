@@ -14,6 +14,7 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
 import me.meeshy.app.R
+import me.meeshy.app.push.BannerAddressee
 import me.meeshy.app.push.ConversationBannerExtra
 import me.meeshy.app.push.IncomingPush
 import me.meeshy.app.push.LaunchIntentProof
@@ -184,6 +185,23 @@ class LockedConversationBannerTest {
 
             assertUnnamed(child())
         }
+    }
+
+    /**
+     * #20761 — les codes suivent l'appareil, pas le compte ouvert : la bannière d'un compte quitté mais gardé, reçue sous un
+     * autre compte, se tait comme la sienne. Seul le nom du compte à qui elle s'adresse reste.
+     */
+    @Test
+    fun `la banniere d un autre compte de l appareil est scellee pour un chat a code`() = runTest {
+        val addressee = BannerAddressee(accountId = "user-a", name = "Ada")
+
+        assertThat(pipeline(lockedStore("c1")).renderNow(message("c1", "n1", *group), addressee)).isTrue()
+
+        assertUnnamed(child())
+        assertThat(shownText(child()).filter { "4471" in it }).isEmpty()
+        assertThat(shownText(child())).contains(lockedLabel)
+        assertThat(shownText(child())).contains(context.getString(R.string.push_banner_addressee, "Ada"))
+        coVerify(exactly = 0) { fetcher.fetch(any(), any(), any(), any(), any()) }
     }
 
     @Test

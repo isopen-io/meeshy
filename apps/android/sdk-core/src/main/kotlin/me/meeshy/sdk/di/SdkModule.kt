@@ -339,6 +339,7 @@ object SdkModule {
         fence: me.meeshy.sdk.session.AccountFence,
         feedbackToasts: me.meeshy.sdk.feedback.FeedbackToastCenter,
         lostSends: me.meeshy.sdk.session.LostSendsNotifier,
+        keptSessions: me.meeshy.sdk.session.DeviceKeptAccountSessions,
     ): SessionTeardown =
         DefaultSessionTeardown(
             database,
@@ -355,6 +356,7 @@ object SdkModule {
             fence,
             feedbackToasts,
             lostSends,
+            keptSessions,
         )
 
     @Provides
