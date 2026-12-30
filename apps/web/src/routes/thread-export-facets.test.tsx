@@ -223,6 +223,24 @@ describe('Médias', () => {
     ...subject,
     media: [{ id: 'a', card: { kind: 'audio', durationMs: 8000, name: 'note.m4a', peaks: [1, 2, 3] }, url: '/a.m4a', mimeType: 'audio/mp4', posterUrl: null }],
   };
+  const withTranscribedVoice: MessageCardSubject = {
+    ...subject,
+    media: [
+      {
+        id: 'a',
+        card: {
+          kind: 'audio',
+          durationMs: 8000,
+          name: 'note.m4a',
+          peaks: [1, 2, 3],
+          transcript: { segments: [{ startMs: 0, endMs: 4000, text: 'Bonjour à tous.' }, { startMs: 4000, endMs: 8000, text: 'Comment allez-vous ?' }] },
+        },
+        url: '/a.m4a',
+        mimeType: 'audio/mp4',
+        posterUrl: null,
+      },
+    ],
+  };
   const withThree = photosSubject('p1', 'p2', 'p3');
 
   test('la section n’apparaît que si la carte porte un média', async () => {
@@ -313,6 +331,34 @@ describe('Médias', () => {
     expect(valuesOf(host, 'audio-style')).toEqual(['onde', 'spectre', 'pastille', 'etiquette']);
     await tap(host, '[data-export-audio-style="pastille"]');
     expect(harness.painted.at(-1)?.audioStyle).toBe('pastille');
+  });
+
+  test('la facette « sound » offre transcription et minuteur, tous deux allumés par défaut, quand la piste en porte une', async () => {
+    const { host, harness } = await mountSheet({ subject: withTranscribedVoice });
+    await openFacet(host, 'sound');
+    expect(valuesOf(host, 'option')).toEqual(expect.arrayContaining(['showsTranscript', 'showsTimer']));
+    expect([isChecked(host, 'option', 'showsTranscript'), isChecked(host, 'option', 'showsTimer')]).toEqual([true, true]);
+    await tap(host, '[data-export-option="showsTranscript"]');
+    expect(harness.painted.at(-1)?.showsTranscript).toBe(false);
+    await tap(host, '[data-export-option="showsTimer"]');
+    expect(harness.painted.at(-1)?.showsTimer).toBe(false);
+  });
+
+  test('sans transcription, la bascule transcription n’existe pas ; le minuteur reste', async () => {
+    const { host } = await mountSheet({ subject: withVoice });
+    await openFacet(host, 'sound');
+    expect(valuesOf(host, 'option')).not.toContain('showsTranscript');
+    expect(valuesOf(host, 'option')).toContain('showsTimer');
+  });
+
+  test('couper la transcription ne perd pas la longueur d’extrait choisie', async () => {
+    const { host } = await mountSheet({ subject: withTranscribedVoice });
+    await tap(host, '[data-export-output="video"]');
+    await tap(host, '[data-export-clip-length="s5"]');
+    await openFacet(host, 'sound');
+    await tap(host, '[data-export-option="showsTranscript"]');
+    await openFacet(host, 'clip');
+    expect(isChecked(host, 'clip-length', 's5')).toBe(true);
   });
 
   test('OÙ les médias se posent et COMMENT ils s’agencent, deux facettes (#9236)', async () => {

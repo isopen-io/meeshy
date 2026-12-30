@@ -13,6 +13,22 @@ const measure: Measure = (text, font) => {
 const photo = (width = 1200, height = 900): CardMedia => ({ kind: 'image', width, height });
 const clip: CardMedia = { kind: 'video', width: 1920, height: 1080 };
 const voice: CardMedia = { kind: 'audio', durationMs: 67_000, name: 'note.m4a', peaks: [6, 12, 22, 9, 15] };
+/** Cinq phrases horodatées, dix secondes chacune — de quoi voir la fenêtre bouger. */
+const spoken: CardMedia = {
+  kind: 'audio',
+  durationMs: 50_000,
+  name: 'note.m4a',
+  peaks: [6, 12, 22, 9, 15],
+  transcript: {
+    segments: [
+      { startMs: 0, endMs: 10_000, text: 'Première phrase.' },
+      { startMs: 10_000, endMs: 20_000, text: 'Deuxième phrase.' },
+      { startMs: 20_000, endMs: 30_000, text: 'Troisième phrase.' },
+      { startMs: 30_000, endMs: 40_000, text: 'Quatrième phrase.' },
+      { startMs: 40_000, endMs: 50_000, text: 'Cinquième phrase.' },
+    ],
+  },
+};
 
 const input = (media: readonly CardMedia[], overrides: Partial<MessageCardInput> = {}): MessageCardInput => ({
   quoted: null,
@@ -75,6 +91,71 @@ describe('les médias d’une carte', () => {
       const ops = layoutMessageCard(input([voice], { audioStyle }), measure).ops;
       expect(ops.some((op) => op.kind === 'wave' || (op.kind === 'text' && op.text.includes('1:07')))).toBe(true);
     }
+  });
+
+  const textsOf = (ops: readonly CardOp[]): readonly string[] => ops.flatMap((op) => (op.kind === 'text' ? [op.text] : []));
+  const textOpOf = (ops: readonly CardOp[], text: string) => ops.find((op): op is Extract<CardOp, { kind: 'text' }> => op.kind === 'text' && op.text === text);
+
+  test('le spectre n’est pas une onde : vingt-quatre bandes, une progression, jamais l’op « wave »', () => {
+    const spectrumOps = layoutMessageCard(input([voice], { audioStyle: 'spectre' }), measure).ops;
+    const waveOps = layoutMessageCard(input([voice], { audioStyle: 'onde' }), measure).ops;
+    expect(waveOps.some((op) => op.kind === 'wave')).toBe(true);
+    expect(waveOps.some((op) => op.kind === 'spectrum')).toBe(false);
+    expect(spectrumOps.some((op) => op.kind === 'wave')).toBe(false);
+    const spectrum = spectrumOps.find((op) => op.kind === 'spectrum') as unknown as { readonly bands?: unknown; readonly progress?: unknown } | undefined;
+    expect(spectrum).toBeDefined();
+    expect(Array.isArray(spectrum?.bands) && spectrum.bands.length).toBe(24);
+    expect(spectrum?.progress).toBeNull();
+    const animated = layoutMessageCard(input([voice], { audioStyle: 'spectre', audioInstantMs: 12_000, audioWindow: { startMs: 0, durationMs: 45_000 } }), measure).ops;
+    const animatedSpectrum = animated.find((op) => op.kind === 'spectrum') as unknown as { readonly progress?: unknown } | undefined;
+    expect(typeof animatedSpectrum?.progress === 'number' ? animatedSpectrum.progress : null).toBeCloseTo(12 / 45, 2);
+  });
+
+  test('image fixe : les trois premières phrases de la transcription servie, pas la suite', () => {
+    const texts = textsOf(layoutMessageCard(input([spoken]), measure).ops);
+    expect(texts).toContain('Première phrase.');
+    expect(texts).toContain('Deuxième phrase.');
+    expect(texts).toContain('Troisième phrase.');
+    expect(texts).not.toContain('Quatrième phrase.');
+    expect(texts).not.toContain('Cinquième phrase.');
+  });
+
+  test('la bascule transcription coupée retire tout le bloc, le son restant peint', () => {
+    const ops = layoutMessageCard(input([spoken], { showsTranscript: false }), measure).ops;
+    expect(textsOf(ops)).not.toContain('Première phrase.');
+    expect(ops.some((op) => op.kind === 'wave')).toBe(true);
+  });
+
+  test('sans transcription, aucun bloc ne s’invente sous le son', () => {
+    const texts = textsOf(layoutMessageCard(input([voice]), measure).ops);
+    expect(texts.some((text) => text.includes('phrase'))).toBe(false);
+  });
+
+  test('le minuteur animé dit écoulé / durée de l’extrait ; en fixe, la durée seule', () => {
+    const animated = textsOf(layoutMessageCard(input([voice], { audioInstantMs: 12_000, audioWindow: { startMs: 0, durationMs: 45_000 } }), measure).ops);
+    expect(animated).toContain('0:12 / 0:45');
+    const still = textsOf(layoutMessageCard(input([voice]), measure).ops);
+    expect(still).toContain('1:07');
+    expect(still.some((text) => text.includes(' / '))).toBe(false);
+  });
+
+  test('le minuteur masqué ne peint ni durée, ni écoulé', () => {
+    const texts = textsOf(layoutMessageCard(input([voice], { showsTimer: false }), measure).ops);
+    expect(texts).not.toContain('1:07');
+    expect(texts.some((text) => text.includes(' / '))).toBe(false);
+  });
+
+  test('en animé, la fenêtre de transcription suit le segment actif et la ligne active ressort', () => {
+    const windowOf = { startMs: 0, durationMs: 50_000 };
+    const early = layoutMessageCard(input([spoken], { audioInstantMs: 0, audioWindow: windowOf }), measure).ops;
+    const late = layoutMessageCard(input([spoken], { audioInstantMs: 30_000, audioWindow: windowOf }), measure).ops;
+    expect(textsOf(early)).toContain('Première phrase.');
+    expect(textsOf(early)).not.toContain('Quatrième phrase.');
+    expect(textsOf(late)).toContain('Quatrième phrase.');
+    expect(textsOf(late)).not.toContain('Première phrase.');
+    const active = textOpOf(late, 'Quatrième phrase.');
+    const following = textOpOf(late, 'Cinquième phrase.');
+    expect(active?.color).not.toBe(following?.color);
   });
 
   test('un message SANS texte mais avec un média s’image quand même', () => {

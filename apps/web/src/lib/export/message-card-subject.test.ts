@@ -4,7 +4,7 @@ import { amina, attachmentDefaults, message, translation } from '@/lib/api/fixtu
 import type { Attachment, Message } from '@/lib/api/types';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 
-import { cardAuthorOf, messageCardFileName, messageCardLanguagesOf, messageCardSubjectOf } from './message-card-subject';
+import { cardAuthorOf, messageCardFileName, messageCardLanguagesOf, messageCardSubjectOf, type MessageCardMediaItem } from './message-card-subject';
 
 beforeAll(async () => {
   await loadInterfaceCatalog('fr');
@@ -293,5 +293,90 @@ describe('un vocal part dans la piste de son texte servi (#9687, famille audio d
 
   test('la langue d’EXPORT choisie prend la tête : l’espagnol original', () => {
     expect(audio(standalone({ content: '', originalLanguage: 'es', attachments: [voice('a-1')] }), ['fr', 'en'], 'es')).toEqual([{ url: '/voz-a-1.m4a', durationMs: 9000 }]);
+  });
+
+  /** Un vocal dont l’original ET sa piste anglaise portent des segments horodatés. */
+  const timedVoice = (id: string): Attachment => ({
+    ...attachmentDefaults,
+    id,
+    messageId: 'm-reply',
+    fileName: 'voz.m4a',
+    originalName: 'voz.m4a',
+    mimeType: 'audio/mp4',
+    fileSize: 1000,
+    fileUrl: `/voz-${id}.m4a`,
+    uploadedBy: VIEWER.id,
+    createdAt: '2026-09-28T11:01:00.000Z',
+    duration: 9000,
+    transcription: {
+      text: 'Hola a todos. ¿Cómo estás?',
+      language: 'es',
+      segments: [
+        { startMs: 0, endMs: 2000, text: 'Hola a todos.' },
+        { startMs: 2000, endMs: 4000, text: '¿Cómo estás?' },
+      ],
+    } as NonNullable<Attachment['transcription']>,
+    translations: {
+      en: {
+        type: 'audio',
+        transcription: 'Hello everyone. How are you?',
+        url: `/voice-en-${id}.m4a`,
+        durationMs: 8000,
+        segments: [
+          { startMs: 0, endMs: 2000, text: 'Hello everyone.' },
+          { startMs: 2000, endMs: 4000, text: 'How are you?' },
+        ],
+      },
+    } as unknown as NonNullable<Attachment['translations']>,
+  });
+
+  /** Les segments de karaoké joints au média audio, dans la forme qu’ils portent sur la carte. */
+  const transcriptSegments = (target: Message, readerLanguages: readonly string[], language?: string) => {
+    const item = subjectIn(target, readerLanguages, language)?.media.find((candidate) => candidate.card.kind === 'audio');
+    if (item === undefined || item.card.kind !== 'audio') return undefined;
+    const raw = (item.card as { readonly transcript?: unknown }).transcript;
+    if (Array.isArray(raw)) return raw as readonly { readonly startMs: number; readonly endMs: number; readonly text: string }[];
+    if (raw !== null && typeof raw === 'object' && 'segments' in raw) {
+      const segments = (raw as { readonly segments?: unknown }).segments;
+      return Array.isArray(segments) ? (segments as readonly { readonly startMs: number; readonly endMs: number; readonly text: string }[]) : undefined;
+    }
+    return undefined;
+  };
+
+  test('la piste traduite sert les segments de SA traduction, jamais ceux de l’original', () => {
+    const segments = transcriptSegments(standalone({ content: '', originalLanguage: 'es', attachments: [timedVoice('t-1')] }), ['fr', 'en']);
+    expect(segments?.map((segment) => segment.text)).toEqual(['Hello everyone.', 'How are you?']);
+    expect(segments?.map((segment) => [segment.startMs, segment.endMs])).toEqual([[0, 2000], [2000, 4000]]);
+  });
+
+  test('sans piste traduite, la carte sert les segments de l’original', () => {
+    const segments = transcriptSegments(standalone({ content: '', originalLanguage: 'es', attachments: [timedVoice('t-2')] }), ['fr', 'de']);
+    expect(segments?.map((segment) => segment.text)).toEqual(['Hola a todos.', '¿Cómo estás?']);
+  });
+
+  test('texte servi et piste parlent des langues différentes : aucun karaoké faux', () => {
+    const frenchTextOnly = {
+      ...timedVoice('t-3'),
+      translations: {
+        en: timedVoice('t-3').translations?.['en'],
+        fr: { type: 'text', transcription: 'Bonjour à tous. Comment allez-vous ?' },
+      } as unknown as NonNullable<Attachment['translations']>,
+    };
+    const segments = transcriptSegments(standalone({ content: '', originalLanguage: 'es', attachments: [frenchTextOnly] }), ['fr', 'en']);
+    expect(segments).toBeUndefined();
+  });
+
+  test('sans segments horodatés, les mots de la piste servie se répartissent sur sa durée', () => {
+    const segments = transcriptSegments(standalone({ content: '', originalLanguage: 'es', attachments: [voice('t-4')] }), ['fr', 'en']);
+    expect(segments?.map((segment) => segment.text)).toEqual(['Hello', 'everyone']);
+    expect([segments?.[0]?.startMs, segments?.at(-1)?.endMs]).toEqual([0, 8000]);
+  });
+
+  test('la transcription voyage sur le premier audio seulement, comme sa représentation', () => {
+    const items = subjectIn(standalone({ content: '', originalLanguage: 'es', attachments: [timedVoice('t-5'), timedVoice('t-6')] }), ['fr', 'en'])?.media ?? [];
+    const audios = items.filter((item: MessageCardMediaItem) => item.card.kind === 'audio');
+    const hasTranscript = (item: MessageCardMediaItem): boolean => item.card.kind === 'audio' && (item.card as { readonly transcript?: unknown }).transcript !== undefined;
+    expect(audios).toHaveLength(2);
+    expect([hasTranscript(audios[0] as MessageCardMediaItem), hasTranscript(audios[1] as MessageCardMediaItem)]).toEqual([true, false]);
   });
 });
