@@ -13,7 +13,7 @@ import { communityPacksPendingQueryKey, loadPending, reviewAppearance } from './
  * décodées par `decodeShopPack(domaine)`. Approuver sans prix rend le pack
  * gratuit : le prix n'est envoyé que quand il est saisi, entier `1..10000`.
  */
-const appearance = (domain: CommunityAppearanceDomain, slug = 'dunes-pack', extra: Record<string, unknown> = {}) => ({
+const appearance = (_domain: CommunityAppearanceDomain, slug = 'dunes-pack', extra: Record<string, unknown> = {}) => ({
   slug,
   name: 'Dunes',
   description: 'Des dunes',

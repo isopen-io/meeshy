@@ -223,6 +223,7 @@ function PendingRow({
           body={communityPacksModerationText(language, 'confirm.reject.body')}
           confirmLabel={communityPacksModerationText(language, 'reject')}
           tone="danger"
+          busy={deciding === 'reject'}
           onConfirm={() => void decide('reject')}
           onCancel={() => setConfirming(false)}
         />

@@ -11,7 +11,7 @@ import { afterAll, describe, expect, test } from 'bun:test';
  * en 0 sans un mot. Trois gates rapides, un par ancienne forme de la garde, sont rejoués par un lien ; le
  * balayage tient les autres, qui construisent ou ouvrent un navigateur.
  */
-const SCRIPTS = import.meta.dir;
+const SCRIPTS = new URL('.', import.meta.url).pathname;
 const root = mkdtempSync(join(tmpdir(), 'entry-point-gates-'));
 const linked = join(root, 'scripts liés');
 symlinkSync(SCRIPTS, linked);

@@ -4,7 +4,7 @@ import { act } from 'react';
 import type { PhotoSource } from '@/lib/game-photo/compose';
 import type { PhotoEnv } from '@/lib/game-photo/env';
 import { startMoment, type PhotoMoment } from '@/lib/game-photo/moments';
-import type { KeepOutcome, KeptPhoto, Notebook } from '@/lib/game-photo/notebook';
+import type { KeepOutcome, KeptPhoto } from '@/lib/game-photo/notebook';
 import type { PhotoFiles } from '@/lib/game-photo/render';
 import { loadGameCatalog } from '@/lib/i18n-game-catalog';
 import { afterExit, by, choose, env, rank, scene, settle, setupGamePhotoFlowTests, takeFrame, type FlowLog } from '@/test-support/game-photo-flow-harness';

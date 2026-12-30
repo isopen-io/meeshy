@@ -7,7 +7,7 @@ import { join } from 'node:path';
  * références nommaient `decodeMessagesPage`, que rien ne déclare ; l'une justifiait un cast non typé, et le
  * relecteur qui la suivait ne trouvait rien à vérifier.
  */
-const SRC = join(import.meta.dir, '..', '..');
+const SRC = new URL('../..', import.meta.url).pathname;
 const CITED = /`([A-Za-z]\w*)`\s*\(\s*`(?:[\w/]*\/)?messages-pages\.ts`|`([A-Za-z]\w*)`,\s*`(?:[\w/]*\/)?messages-pages\.ts`/g;
 
 const sources = readdirSync(SRC, { recursive: true, encoding: 'utf8' })
@@ -15,7 +15,7 @@ const sources = readdirSync(SRC, { recursive: true, encoding: 'utf8' })
   .map((path) => ({ path, code: readFileSync(join(SRC, path), 'utf8').replace(/\n\s*\*?\s*/g, ' ') }));
 
 /** Types compris : eux n'existent pas à l'exécution. */
-const exported = new Set([...readFileSync(join(import.meta.dir, 'messages-pages.ts'), 'utf8').matchAll(/^export (?:function|const|type) (\w+)/gm)].map((match) => match[1]));
+const exported = new Set([...readFileSync(new URL('./messages-pages.ts', import.meta.url), 'utf8').matchAll(/^export (?:function|const|type) (\w+)/gm)].map((match) => match[1]));
 
 describe('les citations de messages-pages.ts', () => {
   test('nomment toutes un symbole que le module exporte', () => {

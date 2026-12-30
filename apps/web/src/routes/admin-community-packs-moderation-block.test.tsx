@@ -98,7 +98,7 @@ type Router = (request: HttpRequest) => ApiResult<unknown> | undefined;
 
 const gateway = (route: Router = () => undefined, initial: Partial<Record<DomainId, readonly unknown[]>> = {}) => {
   const calls: HttpRequest[] = [];
-  const pendingState: Record<DomainId, unknown[]> = {
+  const pendingState: Record<DomainId, readonly unknown[]> = {
     sticker: [stickerPack('chatons')],
     wallpaper: [appearancePack('wallpaper', 'dunes')],
     'avatar-ring': [appearancePack('avatar-ring', 'orbe')],

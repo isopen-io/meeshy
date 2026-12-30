@@ -9,7 +9,7 @@ import { INSTANT, pageAtFrozenInstant } from './instant.mjs';
  * identifiant déclaré ou importé n'est accentué, et les noms retirés ne reviennent pas. « substitut » vit
  * aussi en prose : seules ses positions de code comptent.
  */
-const SCRIPTS = join(import.meta.dir, '..');
+const SCRIPTS = new URL('..', import.meta.url).pathname;
 const RETIRED = /\b(?:bulleVue|urlServie|vuOrdinaire|vuProtege)\b|\.substitut\b|\bsubstitut\s*:\s*[a-z]+\./;
 const ACCENTED = /\b(?:const|let|function|class)\s+\w*[À-ÿ]|^\s*import\s*\{[^}]*[À-ÿ][^}]*\}/;
 
