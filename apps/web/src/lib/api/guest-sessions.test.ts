@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
-import { dropHeldGuest, endedGuestOf, guestIsHeld, heldGuestsOf } from './guest-sessions';
+import { dropHeldGuest, endedGuestOf, forgetExpiredGuests, guestIsHeld, heldGuestsOf, type DeviceGuest } from './guest-sessions';
 import { createSessionStore, type GuestIdentity, type SessionStoreApi } from './session';
 
 /**
@@ -78,5 +78,54 @@ describe('la fin d’une session d’invité', () => {
     const forgotten: unknown[] = [];
     dropHeldGuest('c1', { store: sessionStore, forget: (gone) => forgotten.push(gone) });
     expect(forgotten).toEqual([]);
+  });
+});
+
+describe('les identités qui finissent sans changement de session', () => {
+  const HOUR = 3_600_000;
+  const at = (clock: { now: number }) => {
+    sessionStore = createSessionStore({ storage: globalThis.localStorage, now: () => clock.now });
+  };
+  const swept = (now: number): readonly DeviceGuest[] => {
+    const forgotten: DeviceGuest[] = [];
+    forgetExpiredGuests({ active: store().session, now, forget: (gone) => void forgotten.push(gone) });
+    return forgotten;
+  };
+
+  test('échue pendant qu’on lit ailleurs, elle est oubliée une fois, puis quitte la liste ; les autres restent', () => {
+    const clock = { now: Date.now() };
+    at(clock);
+    signIn();
+    store().adoptAnonymous({ sessionToken: 'anon-1', guest: guest('c1') });
+    clock.now += 20 * HOUR;
+    store().adoptAnonymous({ sessionToken: 'anon-2', guest: guest('c2') });
+    store().scopeAnonymous(null);
+    clock.now += 5 * HOUR;
+    store().scopeAnonymous('c1');
+    expect(store().session.status).toBe('authenticated');
+    expect(swept(clock.now)).toEqual([{ sessionToken: 'anon-1', participantId: 'p-c1' }]);
+    expect(heldGuestsOf('u-ada').map((held) => held.sessionToken)).toEqual(['anon-2']);
+    expect(swept(clock.now)).toEqual([]);
+  });
+
+  test('remplacée dans la même conversation, ou de trop, l’ancienne est oubliée', () => {
+    const clock = { now: Date.now() };
+    at(clock);
+    signIn();
+    store().adoptAnonymous({ sessionToken: 'anon-1', guest: guest('c1') });
+    store().adoptAnonymous({ sessionToken: 'anon-1bis', guest: guest('c1') });
+    expect(swept(clock.now).map((gone) => gone.sessionToken)).toEqual(['anon-1']);
+    Array.from({ length: 20 }, (_, index) => store().adoptAnonymous({ sessionToken: `plus-${index}`, guest: guest(`d${index}`) }));
+    expect(swept(clock.now).map((gone) => gone.sessionToken)).toEqual(['anon-1bis']);
+    expect(heldGuestsOf('u-ada')).toHaveLength(20);
+  });
+
+  test('ouverte à l’instant, elle ne perd rien : sa session dira sa fin', () => {
+    const clock = { now: Date.now() };
+    at(clock);
+    signIn();
+    store().adoptAnonymous({ sessionToken: 'anon-1', guest: guest('c1') });
+    expect(swept(clock.now + 25 * HOUR)).toEqual([]);
+    expect(guestIsHeld('anon-1')).toBe(true);
   });
 });

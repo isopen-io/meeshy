@@ -71,3 +71,35 @@ export function dropHeldGuest(
   store.getState().dropAnonymous(conversationId);
   before.filter((guest) => !guestIsHeld(guest.sessionToken)).forEach(forget);
 }
+
+const hasExpired = (entry: unknown, now: number): boolean => {
+  const { expiresAt } = (typeof entry === 'object' && entry !== null ? entry : {}) as { readonly expiresAt?: unknown };
+  return typeof expiresAt !== 'number' || expiresAt <= now;
+};
+
+/**
+ * Échues pendant qu'on n'y était pas, ou écartées par une plus récente : ces identités ne serviront plus, et aucun
+ * changement de session ne les annonce. Ce qu'elles laissaient part, puis elles quittent la liste. L'identité ouverte
+ * à l'instant se finit, elle, par la session.
+ */
+export function forgetExpiredGuests({
+  active = sessionStore.getState().session,
+  now = Date.now(),
+  forget = forgetGuest,
+}: { readonly active?: SessionState; readonly now?: number; readonly forget?: (guest: DeviceGuest) => void } = {}): void {
+  const open = active.status === 'guest' ? active.sessionToken : null;
+  heldKeys().forEach((key) => {
+    try {
+      const stored: unknown = JSON.parse(globalThis.localStorage.getItem(key) ?? '[]');
+      const entries: readonly unknown[] = Array.isArray(stored) ? stored : [];
+      const over = entries.filter((entry) => hasExpired(entry, now) && !guestOf(entry).some((guest) => guest.sessionToken === open));
+      if (over.length === 0) return;
+      const kept = entries.filter((entry) => !over.includes(entry));
+      if (kept.length === 0) globalThis.localStorage.removeItem(key);
+      else globalThis.localStorage.setItem(key, JSON.stringify(kept));
+      over.flatMap(guestOf).filter((guest) => !guestIsHeld(guest.sessionToken)).forEach(forget);
+    } catch {
+      /* Stockage refusé : au prochain lancement. */
+    }
+  });
+}

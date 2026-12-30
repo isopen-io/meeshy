@@ -130,26 +130,30 @@ describe('la trace part avec la session, celle de la galerie reste', () => {
     expect(gallery()).toEqual([digest]);
   });
 
-  test('changement de compte', async () => {
+  test('changement de compte : les siennes partent, celles des autres comptes restent (#8682)', async () => {
     const { idb, session, rows, gallery, digest } = await withBoth();
+    await idbGallerySavedRegistry(idb.factory, DELIVERED_DB_NAME).mark('c:att-9', null);
     const unbind = bindDeliveredPieces({ session, factory: idb.factory });
     signIn(session, 'b');
     await settle();
-    expect(rows()).toEqual([]);
+    expect(rows()).toEqual(['c:att-9']);
     expect(gallery()).toEqual([digest]);
     unbind();
   });
 
   test('l’application pose cet oubli avec les crochets de son cache', async () => {
-    const deleted: string[] = [];
+    const idb = fakeIndexedDb();
+    const saved = idbGallerySavedRegistry(idb.factory, DELIVERED_DB_NAME);
+    await saved.mark('a:att-1', null);
+    await saved.mark('c:att-9', null);
     const held = Object.getOwnPropertyDescriptor(globalThis, 'indexedDB');
-    const factory = { ...fakeIndexedDb().factory, deleteDatabase: (name: string) => deleted.push(name) };
-    Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value: factory });
+    Object.defineProperty(globalThis, 'indexedDB', { configurable: true, value: idb.factory });
     try {
       signIn(sessionStore, 'a');
       installAppCacheHooks(new QueryClient(), endToEndRegimeLedger);
       signIn(sessionStore, 'b');
-      expect(deleted).toEqual([DELIVERED_DB_NAME]);
+      await settle();
+      expect([...idb.rowsOf(DELIVERED_DB_NAME, GALLERY_SAVED_STORE_NAME).keys()]).toEqual(['c:att-9']);
     } finally {
       sessionStore.getState().clearSession();
       if (held === undefined) Reflect.deleteProperty(globalThis, 'indexedDB');

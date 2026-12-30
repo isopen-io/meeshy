@@ -115,10 +115,22 @@ export function createAccountCacheShelf(storage: SafeStorage): AccountCacheShelf
   };
 }
 
-/* Les lignes de ce compte dans les bases de l'appareil (#8682) ; chargé au geste, silencieux. */
-function forgetDeviceRows(userId: string, factory: IDBFactory | null): void {
+/**
+ * Les bases que `account-databases.ts` nettoie ligne à ligne, nommées ici pour le jour où il ne se charge pas :
+ * une déconnexion hors ligne les supprime ENTIÈRES plutôt que de laisser quoi que ce soit du compte (#8682).
+ */
+export const ACCOUNT_DATABASE_NAMES = ['meeshy-tus', 'meeshy-people', 'meeshy-delivered'] as const;
+
+type RowsEraser = (userId: string, factory: IDBFactory) => Promise<void>;
+
+/* Chargé au geste. */
+const accountRows: RowsEraser = async (userId, factory) => (await import('./account-databases')).forgetAccountRows(userId, factory);
+
+function forgetDeviceRows(userId: string, factory: IDBFactory | null, rows: RowsEraser): void {
   if (factory === null) return;
-  void import('./account-databases').then(({ forgetAccountRows }) => forgetAccountRows(userId, factory)).catch(() => undefined);
+  void rows(userId, factory)
+    .catch(() => ACCOUNT_DATABASE_NAMES.forEach((name) => factory.deleteDatabase(name)))
+    .catch(() => undefined);
 }
 
 export type CacheStorageLike = {
@@ -173,18 +185,20 @@ export function forgetAccountCaches({
   cacheStorage,
   indexedDb = typeof indexedDB === 'undefined' ? null : indexedDB,
   publications = studioPublications,
+  rows = accountRows,
 }: {
   readonly userId: string;
   readonly storage?: SafeStorage;
   readonly cacheStorage?: CacheStorageLike;
   readonly indexedDb?: IDBFactory | null;
   readonly publications?: PublicationsEraser;
+  readonly rows?: RowsEraser;
 }): void {
   const local = storage ?? safeLocalStorage();
   createAccountCacheShelf(local).forget(userId);
   forgetCallJournal(local, userId);
   purgeReaderCaches(cacheStorage);
-  forgetDeviceRows(userId, indexedDb);
+  forgetDeviceRows(userId, indexedDb, rows);
   try {
     void publications.clear(userId).catch(() => undefined);
   } catch {

@@ -507,10 +507,14 @@ function purge(storage: SessionStorage): void {
  * appareil ne les lit jamais, et la déconnexion les efface avec le reste de
  * ce que le compte laisse (`accounts.ts § purgeAccountLocalData`).
  *
- * BORNÉ (au plus {@link MAX_ANONYMOUS_SESSIONS}, la plus ancienne part) et
- * ÉCHU à l'horizon d'un invité ({@link GUEST_SESSION_HOURS}) ; chaque entrée
+ * BORNÉ (au plus {@link MAX_ANONYMOUS_SESSIONS} vivantes, la plus ancienne
+ * finit) et ÉCHU à l'horizon d'un invité ({@link GUEST_SESSION_HOURS}) ; chaque entrée
  * est PROJETÉE (`pickGuest`) et ne contient rien du compte — ni jeton, ni nom,
  * ni identifiant autre que celui qui nomme la clé.
+ *
+ * **Finie ici, une identité RESTE dans la liste, échue** : plus rien ne la lit,
+ * mais ce que son invité laissait sur l'appareil doit encore partir (#8682).
+ * `guest-sessions.ts § forgetExpiredGuests` l'efface alors, et l'en retire.
  */
 export const MAX_ANONYMOUS_SESSIONS = 20;
 
@@ -530,7 +534,7 @@ function isHeldAnonymous(value: unknown): value is HeldAnonymous {
   return isGuestIdentity(v.guest);
 }
 
-function readHeldAnonymous(storage: SessionStorage, userId: string, now: number): readonly HeldAnonymous[] {
+function readAnonymous(storage: SessionStorage, userId: string): readonly HeldAnonymous[] {
   let parsed: unknown;
   try {
     parsed = JSON.parse(storage.getItem(anonymousSessionsKey(userId)) ?? '[]');
@@ -538,8 +542,11 @@ function readHeldAnonymous(storage: SessionStorage, userId: string, now: number)
     return [];
   }
   if (!Array.isArray(parsed)) return [];
-  return parsed.filter(isHeldAnonymous).filter((entry) => entry.expiresAt > now);
+  return parsed.filter(isHeldAnonymous);
 }
+
+const readHeldAnonymous = (storage: SessionStorage, userId: string, now: number): readonly HeldAnonymous[] =>
+  readAnonymous(storage, userId).filter((entry) => entry.expiresAt > now);
 
 function writeHeldAnonymous(storage: SessionStorage, userId: string, entries: readonly HeldAnonymous[]): void {
   try {
@@ -550,8 +557,13 @@ function writeHeldAnonymous(storage: SessionStorage, userId: string, entries: re
   }
 }
 
-const withoutConversation = (entries: readonly HeldAnonymous[], conversationId: string): readonly HeldAnonymous[] =>
-  entries.filter((entry) => entry.guest.conversationId !== conversationId);
+/** La nouvelle identité prend la place : celle de la même conversation, et les plus anciennes au-delà de la borne, finissent. */
+function withAnonymous(entries: readonly HeldAnonymous[], held: HeldAnonymous, now: number): readonly HeldAnonymous[] {
+  const others = entries.filter((entry) => entry.sessionToken !== held.sessionToken);
+  const live = others.filter((entry) => entry.expiresAt > now && entry.guest.conversationId !== held.guest.conversationId);
+  const kept = new Set(live.slice(1 - MAX_ANONYMOUS_SESSIONS));
+  return [...others.map((entry) => (kept.has(entry) ? entry : { ...entry, expiresAt: 0 })), held];
+}
 
 /**
  * LA BASCULE DE meeshy.me NE DÉCONNECTE PERSONNE (#6702). Quand
@@ -701,8 +713,7 @@ export function createSessionStore(options: SessionStoreOptions = {}): SessionSt
       }
       const projected = pickGuest(guest);
       const held: HeldAnonymous = { sessionToken, guest: projected, expiresAt: now() + GUEST_SESSION_HOURS * 60 * 60 * 1000 };
-      const kept = withoutConversation(readHeldAnonymous(storage, account.user.id, now()), projected.conversationId);
-      writeHeldAnonymous(storage, account.user.id, [...kept, held].slice(-MAX_ANONYMOUS_SESSIONS));
+      writeHeldAnonymous(storage, account.user.id, withAnonymous(readAnonymous(storage, account.user.id), held, now()));
       set({ session: { status: 'guest', ...held, account } });
     },
     anonymousScopeFor: (conversationId) => {
@@ -715,9 +726,7 @@ export function createSessionStore(options: SessionStoreOptions = {}): SessionSt
       const current = get().session;
       const account = heldAccountOf(current);
       if (account === null) return;
-      const live = readHeldAnonymous(storage, account.user.id, now());
-      writeHeldAnonymous(storage, account.user.id, live);
-      const held = conversationId === null ? undefined : live.find((entry) => entry.guest.conversationId === conversationId);
+      const held = conversationId === null ? undefined : readHeldAnonymous(storage, account.user.id, now()).find((entry) => entry.guest.conversationId === conversationId);
       if (held === undefined) {
         if (current !== account) set({ session: account });
         return;
@@ -729,7 +738,8 @@ export function createSessionStore(options: SessionStoreOptions = {}): SessionSt
       const current = get().session;
       const account = heldAccountOf(current);
       if (account === null) return;
-      writeHeldAnonymous(storage, account.user.id, withoutConversation(readHeldAnonymous(storage, account.user.id, now()), conversationId));
+      const kept = readAnonymous(storage, account.user.id).filter((entry) => entry.expiresAt <= now() || entry.guest.conversationId !== conversationId);
+      writeHeldAnonymous(storage, account.user.id, kept);
       if (current.status === 'guest' && current.guest.conversationId === conversationId) set({ session: account });
     },
   }));

@@ -8,6 +8,7 @@ import {
   createAccountCacheShelf,
   endRevokedSession,
   forgetAccountCaches,
+  shelfKeyOf,
 } from './account-caches';
 import { createAppQueryClient, type StorageLike } from './query-client';
 import { reactionStore } from './reaction-store';
@@ -17,6 +18,7 @@ import { GALLERY_SAVED_STORE_NAME } from '@/lib/gallery/saved-registry';
 import { DELIVERED_DB_NAME } from '@/lib/media/delivered-pieces';
 import { KNOWN_PEOPLE_DB_NAME } from '@/lib/people/known-people-records';
 import { fakeIndexedDb } from '@/lib/share-incoming/idb-double';
+import { SW_ACCOUNT_CACHE_NAMES } from '@/lib/sw-caches';
 import { memoryDeviceRecords } from '../send/send-queue';
 import { createStudioOutbox } from '../stories/studio-outbox';
 
@@ -276,16 +278,58 @@ describe('l’étagère est bornée et se vide à la fin d’un compte', () => {
     rowsOf('b').forEach(([database, store, key]) => expect(idb.rowsOf(database, store).has(key)).toBe(true));
   });
 
-  test('fin d’A sans IndexedDB, ou IndexedDB qui refuse ⇒ la déconnexion aboutit quand même', () => {
-    const cacheStorage = { keys: async () => [], delete: async () => false };
+  test('fin d’A sans IndexedDB, ou IndexedDB qui refuse ⇒ le reste de la purge a lieu quand même', async () => {
     const refusing = {
       open: (): never => {
         throw new Error('SecurityError');
       },
+      deleteDatabase: (): never => {
+        throw new Error('SecurityError');
+      },
     } as unknown as IDBFactory;
 
-    expect(() => forgetAccountCaches({ userId: 'a', storage: fakeStorage(), cacheStorage, indexedDb: null })).not.toThrow();
-    expect(() => forgetAccountCaches({ userId: 'a', storage: fakeStorage(), cacheStorage, indexedDb: refusing })).not.toThrow();
+    for (const indexedDb of [null, refusing]) {
+      const storage = fakeStorage();
+      createAccountCacheShelf(storage).put('a', '{"secret":"de A"}');
+      const buckets: string[] = [];
+      const cleared: string[] = [];
+      const erasing = { done: Promise.resolve() };
+      forgetAccountCaches({
+        userId: 'a',
+        storage,
+        cacheStorage: { keys: async () => [...SW_ACCOUNT_CACHE_NAMES], delete: async (name) => buckets.push(name) > 0 },
+        indexedDb,
+        publications: { clear: async (userId) => void cleared.push(userId) },
+        rows: (userId, factory) => {
+          const work = import('./account-databases').then(({ forgetAccountRows }) => forgetAccountRows(userId, factory));
+          erasing.done = work.catch(() => undefined);
+          return work;
+        },
+      });
+      await erasing.done;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(storage.getItem(shelfKeyOf('a'))).toBeNull();
+      expect(buckets).toEqual([...SW_ACCOUNT_CACHE_NAMES]);
+      expect(cleared).toEqual(['a']);
+    }
+  });
+
+  test('fin d’A hors ligne, l’effaceur ne se charge pas ⇒ ses trois bases partent entières (#8682)', async () => {
+    const deleted: string[] = [];
+    const indexedDb = { deleteDatabase: (name: string) => deleted.push(name) } as unknown as IDBFactory;
+
+    forgetAccountCaches({
+      userId: 'a',
+      storage: fakeStorage(),
+      cacheStorage: { keys: async () => [], delete: async () => false },
+      indexedDb,
+      publications: { clear: async () => undefined },
+      rows: () => Promise.reject(new TypeError('Failed to fetch dynamically imported module')),
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(deleted.sort()).toEqual([DELIVERED_DB_NAME, KNOWN_PEOPLE_DB_NAME, TUS_CHECKPOINT_DB_NAME].sort());
   });
 
   /* Une déconnexion EXPLICITE vaut suppression par l'utilisateur (#13416) : la règle « rien ne s'efface

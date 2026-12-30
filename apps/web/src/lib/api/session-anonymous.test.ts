@@ -181,7 +181,7 @@ describe('scopeAnonymous — l’identité suit la conversation lue', () => {
     expect(storage.raw.has('meeshy.anonymous-sessions.u_u-ada')).toBe(true);
   });
 
-  test('une identité anonyme ÉCHUE n’est plus reprise, et quitte le stockage', () => {
+  test('une identité anonyme ÉCHUE n’est plus reprise, et reste à oublier (`guest-sessions.ts § forgetExpiredGuests`, #8682)', () => {
     const { store, storage, clock } = signedInStore();
     store.getState().adoptAnonymous({ sessionToken: 'anon_1', guest: guestOf('c-1') });
     store.getState().scopeAnonymous(null);
@@ -190,10 +190,10 @@ describe('scopeAnonymous — l’identité suit la conversation lue', () => {
     expect(store.getState().anonymousScopeFor('c-1')).toBeNull();
     store.getState().scopeAnonymous('c-1');
     expect(store.getState().session.status).toBe('authenticated');
-    expect(storage.raw.get('meeshy.anonymous-sessions.u_u-ada') ?? '[]').not.toContain('anon_1');
+    expect(storage.raw.get('meeshy.anonymous-sessions.u_u-ada') ?? '[]').toContain('anon_1');
   });
 
-  test('stockage BORNÉ : la plus ancienne identité part au-delà du plafond', () => {
+  test('stockage BORNÉ : la plus ancienne identité finit au-delà du plafond, échue, à oublier', () => {
     const { store, storage, clock } = signedInStore();
     Array.from({ length: 21 }, (_, index) => index).forEach((index) => {
       clock.now = NOW + index * 1000;
@@ -203,8 +203,9 @@ describe('scopeAnonymous — l’identité suit la conversation lue', () => {
 
     expect(store.getState().anonymousScopeFor('c-0')).toBeNull();
     expect(store.getState().anonymousScopeFor('c-20')).toBe('c-20');
-    const stored: unknown = JSON.parse(storage.raw.get('meeshy.anonymous-sessions.u_u-ada') ?? '[]');
-    expect(Array.isArray(stored) ? stored.length : -1).toBe(20);
+    const stored = JSON.parse(storage.raw.get('meeshy.anonymous-sessions.u_u-ada') ?? '[]') as readonly { readonly sessionToken: string; readonly expiresAt: number }[];
+    expect(stored.filter((entry) => entry.expiresAt > clock.now)).toHaveLength(20);
+    expect(stored.filter((entry) => entry.expiresAt <= clock.now).map((entry) => entry.sessionToken)).toEqual(['anon_0']);
   });
 
   test('un stockage corrompu ne restaure rien — jamais une identité à moitié', () => {

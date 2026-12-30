@@ -7,8 +7,9 @@ import { dropSavedRows, idbGallerySavedRegistry } from '@/lib/gallery/saved-regi
  *
  * Sur un navigateur partagé, un compte n'apprend pas ce qu'un autre a
  * enregistré : la clé porte le COMPTE. Ses lignes partent à sa
- * déconnexion, forcée comprise (`account-caches.ts#forgetAccountCaches`), et la
- * base entière au changement de compte, que ce chemin-là ne voit pas (`bindDeliveredPieces`).
+ * déconnexion, forcée comprise (`account-caches.ts#forgetAccountCaches`), et au
+ * changement de compte, que ce chemin-là ne voit pas (`bindDeliveredPieces`) ;
+ * celles des autres comptes restent (#8682).
  *
  * Sans compte (invité, visiteur), rien n'est lu ni écrit.
  */
@@ -54,11 +55,7 @@ export function bindDeliveredPieces({ session = sessionStore, factory = browserF
     if (arriving === account) return;
     const leaving = account;
     account = arriving;
-    if (leaving === null) return;
-    try {
-      factory?.deleteDatabase(DELIVERED_DB_NAME);
-    } catch {
-      /* rien à effacer */
-    }
+    if (leaving === null || factory === undefined) return;
+    void forgetDeliveredTo(leaving, factory).catch(() => undefined);
   });
 }
