@@ -3495,6 +3495,47 @@
       "primitive": "string"
      }
     },
+    "city": {
+     "optional": true,
+     "type": {
+      "union": [
+       {
+        "primitive": "string"
+       },
+       {
+        "primitive": "undefined"
+       }
+      ]
+     }
+    },
+    "cityCircle": {
+     "optional": true,
+     "type": {
+      "union": [
+       {
+        "primitive": "\"ACQUAINTANCE\""
+       },
+       {
+        "primitive": "\"BLOOD\""
+       },
+       {
+        "primitive": "\"CLOSE\""
+       },
+       {
+        "primitive": "\"COMMUNITY\""
+       },
+       {
+        "primitive": "\"FRIEND\""
+       },
+       {
+        "primitive": "\"PUBLIC\""
+       },
+       {
+        "primitive": "undefined"
+       }
+      ]
+     }
+    },
     "createdAt": {
      "optional": false,
      "type": {
@@ -3641,6 +3682,48 @@
      "optional": false,
      "type": {
       "primitive": "string"
+     }
+    },
+    "voicePublic": {
+     "optional": true,
+     "type": {
+      "union": [
+       {
+        "primitive": "false"
+       },
+       {
+        "primitive": "true"
+       },
+       {
+        "primitive": "undefined"
+       }
+      ]
+     }
+    },
+    "voiceSampleDurationMs": {
+     "optional": true,
+     "type": {
+      "union": [
+       {
+        "primitive": "number"
+       },
+       {
+        "primitive": "undefined"
+       }
+      ]
+     }
+    },
+    "voiceSampleUrl": {
+     "optional": true,
+     "type": {
+      "union": [
+       {
+        "primitive": "string"
+       },
+       {
+        "primitive": "undefined"
+       }
+      ]
      }
     }
    }

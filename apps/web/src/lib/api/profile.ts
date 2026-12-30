@@ -7,8 +7,9 @@ import * as meEndpoints from '@meeshy/shared/api/endpoints/me';
 import * as usersEndpoints from '@meeshy/shared/api/endpoints/users';
 
 import type { ServedProfileDecor } from '@meeshy/shared/types/profile-decor';
+import type { RelationLevel } from '@meeshy/shared/types/relation';
 
-import { ownVitrineFieldsOf, type OwnVitrineFields } from '@/lib/profile/served-vitrine';
+import { ownVitrineFieldsOf } from '@/lib/profile/served-vitrine';
 
 import { decodeActivation, type Activation } from './activation';
 import { unwrap } from './client';
@@ -57,8 +58,9 @@ export type ProfileImageKind = 'avatar' | 'banner';
 
 export type MaskedContact = { readonly masked: string; readonly verified: boolean };
 
-/** Ma ville et ma voix (#19342) y sont telles que `GET /me` les sert ; absentes = ancien serveur, ou rien à dire. */
-export type MyProfile = OwnVitrineFields & {
+/** Ma ville et ma voix (#19342) y sont telles que `GET /me` les sert ; absentes = ancien serveur, ou rien à dire.
+ * Écrits À PLAT : ce profil est rangé sur l'appareil, et `persisted-shapes` compare un objet champ à champ, pas une intersection. */
+export type MyProfile = {
   readonly id: string;
   readonly username: string;
   readonly displayName: string | null;
@@ -80,6 +82,11 @@ export type MyProfile = OwnVitrineFields & {
   readonly activation?: Activation;
   /** Le contour et la bannière de design équipés (#10632) ; absent = ancien serveur, les sélecteurs ne s'ouvrent pas. */
   readonly profileDecor?: ServedProfileDecor;
+  readonly city?: string;
+  readonly cityCircle?: RelationLevel;
+  readonly voicePublic?: boolean;
+  readonly voiceSampleUrl?: string;
+  readonly voiceSampleDurationMs?: number;
 };
 
 export type MyStats = {
