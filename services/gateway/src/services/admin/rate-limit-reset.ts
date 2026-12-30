@@ -26,6 +26,11 @@
  * noms a son propre budget de tours. Les clés indexées par adresse
  * ne portent aucun de ces identifiants : elles ne tombent qu'avec une adresse donnée
  * explicitement, ou avec la remise à zéro de toute l'application.
+ *
+ * Les compteurs d'ESSAIS protègent un compte contre qui devine son mot de passe ou un code
+ * (#26844) : ils ne tombent que pour un compte nommé, et jamais pour celui de l'acteur
+ * (`own`). La remise à zéro générale les garde aussi (`PROOF_COUNTERS`) ; sur son propre
+ * compte, tout ce qui prouve une identité reste, limites de routes HTTP comprises.
  */
 
 export type RateLimitKeyStore = {
@@ -41,7 +46,7 @@ export type RateLimitSubject = {
   readonly ip?: string | null;
 };
 
-export type RateLimitResetScope = { readonly kind: 'all' } | { readonly kind: 'user'; readonly subject: RateLimitSubject };
+export type RateLimitResetScope = { readonly kind: 'all' } | { readonly kind: 'user'; readonly subject: RateLimitSubject; readonly own?: boolean };
 
 export type RateLimitResetReport = {
   readonly deleted: number;
@@ -55,6 +60,18 @@ export const RATE_LIMIT_NAMESPACES: readonly Namespace[] = [
   { prefix: 'ratelimit:', familyOf: (rest) => rest.split(':')[0] || 'autre' },
   { prefix: 'fastify-rate-limit-', familyOf: () => 'http' },
 ];
+
+const PROOF_COUNTERS = [
+  'auth:password-confirm:',
+  'auth:2fa-',
+  'auth:phone-reset-code:',
+  'auth:phone-reset-identity:',
+  'auth:phone-transfer-code:',
+  'auth:reset-verify:',
+  'auth:verify-email:',
+] as const;
+
+const IDENTITY_FAMILIES: ReadonlySet<string> = new Set(['auth', 'magic-link', 'password-reset', 'phone-reset', 'phone-transfer', 'account-from-email', 'http']);
 
 export const RATE_LIMIT_SCAN_COUNT = 500;
 export const RATE_LIMIT_MAX_ROUNDS = 2_000;
@@ -101,7 +118,10 @@ export async function resetRateLimits({
   let deleted = 0;
   let truncated = false;
 
-  const selected = (rest: string): boolean => scope.kind === 'all' || keyConcernsSubject(rest, scope.subject);
+  const selected = (rest: string, family: string): boolean => {
+    if (scope.kind === 'all') return !PROOF_COUNTERS.some((counter) => rest.startsWith(counter));
+    return keyConcernsSubject(rest, scope.subject) && !(scope.own && IDENTITY_FAMILIES.has(family));
+  };
 
   for (const namespace of RATE_LIMIT_NAMESPACES) {
     let cursor = '0';
@@ -118,8 +138,8 @@ export async function resetRateLimits({
       for (const key of page.keys) {
         if (!key.startsWith(namespace.prefix)) continue;
         const rest = key.slice(namespace.prefix.length);
-        if (!selected(rest)) continue;
         const family = namespace.familyOf(rest);
+        if (!selected(rest, family)) continue;
         byFamily.set(family, [...(byFamily.get(family) ?? []), key]);
       }
       for (const [family, keys] of byFamily) {

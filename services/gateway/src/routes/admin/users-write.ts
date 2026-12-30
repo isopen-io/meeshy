@@ -14,7 +14,7 @@ import { getCacheStore } from '../../services/CacheStore';
 import { sendSuccess, sendNotFound, sendForbidden, sendBadRequest, sendInternalError, sendError } from '../../utils/response';
 import { dateDeRetrait, depreciee } from '../../utils/deprecation';
 import { evaluerLoiDesChamps, champsDeLaFamille } from './user-field-law';
-import { OWN_CONTACT_FIELDS, refusedOnOwnAccount } from './own-account-law';
+import { refusedOnOwnAccount, withoutOwnContacts } from './own-account-law';
 import { logError } from '../../utils/logger.js';
 import { replyIdentifierTaken } from '../../services/admin/admin-identifier-taken';
 import { AccountRemovedError, replyAccountRemoved } from '../../services/admin/admin-account-removed';
@@ -365,8 +365,7 @@ export function registerUserWriteRoutes(fastify: FastifyInstance, deps: Deps): v
       const { moi, motif, cible } = admis;
       const userId = (request.params as { userId: string }).userId;
 
-      const surSonCompte = moi.id === cible!.id;
-      const champsProfil = champsDeLaFamille('profil').filter((c) => c in corps && !(surSonCompte && OWN_CONTACT_FIELDS.has(c)));
+      const champsProfil = champsDeLaFamille('profil').filter((c) => c in corps);
       const veutStatut = 'isActive' in corps;
       // Avant toute écriture du lot : un refus ne laisse pas la moitié d'une fiche écrite.
       if (corps.isActive === true && cible!.deletedAt) throw new AccountRemovedError();
@@ -406,7 +405,7 @@ export function registerUserWriteRoutes(fastify: FastifyInstance, deps: Deps): v
           const apres = (profil as Record<string, unknown>)[champ];
           if (avant !== apres) changes[champ] = { before: avant, after: apres };
         }
-        servi = await userManagementService.updateUser(userId, profil);
+        servi = await userManagementService.updateUser(userId, moi.id === cible!.id ? withoutOwnContacts(profil) : profil);
         await tracer(request, { cible: userId, action: UserAuditAction.UPDATE_PROFILE, changes, motif });
         if (NAME_FIELDS.some((champ) => champ in profil)) await propagerLeNom(userId, servi);
       }

@@ -110,6 +110,25 @@ describe('POST /users/:userId/reset', () => {
     expect(JSON.parse(report.data.changes)).toEqual({ deleted: 2, families: { bring: 1, 'password-reset': 1 }, truncated: false });
   });
 
+  it.each(['ADMIN', 'BIGBOSS'])('sur son propre compte, un %s ne remet pas à zéro les essais de mot de passe et de code', async (role) => {
+    const proofs = [
+      `ratelimit:auth:password-confirm:${ACTOR_ID}`,
+      `ratelimit:auth:2fa-account:user:${ACTOR_ID}`,
+      `ratelimit:password-reset:user:${ACTOR_ID}`,
+      `fastify-rate-limit-POST/api/v1/users/me/verify-phone-change-${ACTOR_ID}`,
+    ];
+    const { app, live } = await buildApp({ role, keys: [...LIMITS, ...proofs], user: { ...TARGET, id: ACTOR_ID } });
+    const res = await app.inject({ method: 'POST', url: `/users/${ACTOR_ID}/reset`, payload: { ip: '9.9.9.9' } });
+    expect(res.json().data).toMatchObject({ deleted: 1, families: { bring: 1 } });
+    expect([...live]).toEqual(expect.arrayContaining(proofs));
+  });
+
+  it('les essais du compte de quelqu’un d’autre se remettent toujours à zéro', async () => {
+    const { app, live } = await buildApp({ keys: [`ratelimit:auth:password-confirm:${TARGET_ID}`] });
+    await app.inject({ method: 'POST', url: `/users/${TARGET_ID}/reset`, payload: {} });
+    expect(live.size).toBe(0);
+  });
+
   it('atteint les clés d’une adresse IP donnée explicitement', async () => {
     const { app, live } = await buildApp({ keys: LIMITS });
     const res = await app.inject({ method: 'POST', url: `/users/${TARGET_ID}/reset`, payload: { ip: '9.9.9.9' } });
@@ -165,6 +184,15 @@ describe('POST /reset', () => {
     expect(res.statusCode).toBe(400);
     expect(live.size).toBe(LIMITS.length);
     expect(auditCreate).not.toHaveBeenCalled();
+  });
+
+  it('garde les essais de mot de passe et de code de chaque compte', async () => {
+    const proofs = ['auth:password-confirm', 'auth:2fa-account:user', 'auth:2fa-login', 'auth:phone-reset-code', 'auth:phone-reset-identity', 'auth:phone-transfer-code', 'auth:reset-verify:token', 'auth:verify-email:email']
+      .map((counter) => `ratelimit:${counter}:${ACTOR_ID}`);
+    const { app, live } = await buildApp({ role: 'BIGBOSS', keys: [...LIMITS, ...proofs] });
+    const res = await app.inject({ method: 'POST', url: '/reset', payload: { confirm: 'all' } });
+    expect(res.json().data).toMatchObject({ deleted: LIMITS.length });
+    expect([...live].sort()).toEqual([...proofs].sort());
   });
 
   it('efface toutes les limites, sur les deux espaces de noms, et rien d’autre', async () => {

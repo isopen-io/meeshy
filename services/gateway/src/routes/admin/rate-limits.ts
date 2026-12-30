@@ -177,7 +177,7 @@ export function buildAdminRateLimitRoutes(deps: AdminRateLimitDeps) {
           store,
           request,
           reply,
-          scope: { kind: 'user', subject: { userId: user.id, email: user.email, phoneNumber: user.phoneNumber, username: user.username, ip: body.data.ip ?? null } },
+          scope: { kind: 'user', own: user.id === actorIdOf(request), subject: { userId: user.id, email: user.email, phoneNumber: user.phoneNumber, username: user.username, ip: body.data.ip ?? null } },
           audit: {
             userId: user.id,
             entity: 'User',
