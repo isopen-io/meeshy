@@ -20,7 +20,7 @@ jest.mock('../../../../services/notifications/contact-joined', () => ({ schedule
 jest.mock('../../../../services/auth/contact-proof-engagement', () => ({ creditContactProof: jest.fn() }));
 
 import { activateContactChange } from '../../../../services/auth/contact-change-activation';
-import { CONTACT_HOLDER_SELECT, isContactRecoveryHeld, type ContactProof } from '../../../../services/auth/contact-replacement';
+import { CONTACT_HOLDER_SELECT, eraseKeptAddresses, isContactRecoveryHeld, type ContactProof } from '../../../../services/auth/contact-replacement';
 import { UserManagementService } from '../../../../services/admin/user-management.service';
 
 jest.setTimeout(120_000);
@@ -109,6 +109,26 @@ describeWithMongod('l’adresse d’avant une attente, sur un MongoDB réel', ()
     await replace(id, THIRD, 'password');
     expect(mockInformed.sort()).toEqual([SECOND, FIRST].sort());
     expect(await kept(id)).toEqual([null, null]);
+  });
+
+  it.each([
+    ['aucun changement lu', async (_id: string): Promise<void> => undefined],
+    ['une attente déjà levée', async (id: string) => { await replace(id, SECOND, 'password'); await later(1); }],
+  ])('un changement écrit pendant l’effacement garde son adresse (%s)', async (_label, before) => {
+    const id = await account();
+    await before(id);
+    const current = (await prisma.user.findUniqueOrThrow({ where: { id }, select: { email: true } })).email;
+    const findFirst = async (args: Parameters<PrismaClient['securityEvent']['findFirst']>[0]) => {
+      const read = await prisma.securityEvent.findFirst(args);
+      await replace(id, THIRD, 'seniority');
+      return read;
+    };
+    const interleaved = { securityEvent: { findFirst }, $runCommandRaw: prisma.$runCommandRaw.bind(prisma) } as unknown as PrismaClient;
+
+    // Un changement est daté avant d'être validé : l'effacement peut partir après cette date et le lire absent.
+    await eraseKeptAddresses(interleaved, id, new Date(Date.now() + 5_000));
+
+    expect((await kept(id)).at(-1)).toBe(current);
   });
 
   it('l’équipe termine l’attente : elle prévient une dernière fois, puis s’efface', async () => {

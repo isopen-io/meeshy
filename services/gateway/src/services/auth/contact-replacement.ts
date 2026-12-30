@@ -188,12 +188,14 @@ type ChangeMetadata = {
   readonly emailBeforeHold?: unknown;
 };
 
+type LastContactChange = ChangeMetadata & { readonly changedAt: Date };
+
 /** Le dernier changement du canal encore dans la fenêtre d'attente. */
 async function lastContactChange(
   store: SecurityEvents<'findFirst'>,
   { userId, channel }: { readonly userId: string; readonly channel: ContactChannel },
   now: Date,
-): Promise<ChangeMetadata | null> {
+): Promise<LastContactChange | null> {
   const last = await store.securityEvent.findFirst({
     where: {
       userId,
@@ -201,12 +203,13 @@ async function lastContactChange(
       createdAt: { gt: holdWindowStart(now) },
     },
     orderBy: { createdAt: 'desc' },
-    select: { metadata: true },
+    select: { metadata: true, createdAt: true },
   });
-  return last && ((last.metadata ?? {}) as ChangeMetadata);
+  return last && { ...((last.metadata ?? {}) as ChangeMetadata), changedAt: last.createdAt };
 }
 
-const isHeld = (last: ChangeMetadata | null): last is ChangeMetadata => last !== null && last.recoveryHeld !== false;
+const holds = ({ recoveryHeld }: LastContactChange): boolean => recoveryHeld !== false;
+const isHeld = (last: LastContactChange | null): last is LastContactChange => last !== null && holds(last);
 const addressIn = (last: ChangeMetadata | null): string | null => (typeof last?.emailBeforeHold === 'string' ? last.emailBeforeHold : null);
 
 /** À écrire dans la transaction qui pose le contact : l'un n'existe pas sans l'autre. */
@@ -276,11 +279,13 @@ const unsetKeptAddresses = (prisma: RawCommands, userId: string, until: Date) =>
 /**
  * L'adresse d'avant ne se garde que le temps de l'attente ; l'événement, lui,
  * reste. À appeler une fois les adresses à prévenir lues : l'attente levée, plus
- * aucune ne sert ; en cours, seules celles d'une attente finie s'effacent.
+ * aucune ne sert ; en cours, seules celles d'une attente finie s'effacent. Rien ne
+ * s'efface après le dernier changement LU : un autre peut être en train de s'écrire.
  */
 export async function eraseKeptAddresses(prisma: SecurityEvents<'findFirst'> & RawCommands, userId: string, now: Date = new Date()): Promise<void> {
-  const waiting = isHeld(await lastContactChange(prisma, { userId, channel: 'email' }, now));
-  await unsetKeptAddresses(prisma, userId, waiting ? holdWindowStart(now) : now);
+  const last = await lastContactChange(prisma, { userId, channel: 'email' }, now);
+  const lifted = last !== null && !holds(last);
+  await unsetKeptAddresses(prisma, userId, lifted ? last.changedAt : holdWindowStart(now));
 }
 
 /**
