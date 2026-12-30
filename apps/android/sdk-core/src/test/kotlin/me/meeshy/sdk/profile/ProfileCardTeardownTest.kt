@@ -10,7 +10,6 @@ import me.meeshy.sdk.category.InMemoryCategorySnapshotStore
 import me.meeshy.sdk.chat.InMemoryConversationDraftStore
 import me.meeshy.sdk.friend.BlockCache
 import me.meeshy.sdk.friend.FriendshipCache
-import me.meeshy.sdk.lock.InMemoryConversationLockStore
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.notification.NotificationRepository
 import me.meeshy.sdk.session.DefaultSessionTeardown
@@ -35,7 +34,6 @@ class ProfileCardTeardownTest {
             db,
             InMemoryCategorySnapshotStore(),
             InMemoryConversationDraftStore(),
-            InMemoryConversationLockStore(),
             InMemoryStoryComposerDraftStore(),
             FriendshipCache(),
             NotificationRepository(mockk(relaxed = true)),

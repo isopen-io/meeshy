@@ -118,9 +118,8 @@ class EncryptedConversationLockStore(
     }
 
     /**
-     * Seul un compte que l'appareil rouvre sans mot de passe retient un code, comme à la sortie de session
-     * ([me.meeshy.sdk.model.lock.ConversationLockExitRule]) : retiré de l'appareil, il le bloquerait pour toujours. Des
-     * sessions illisibles ne disent pas « aucune ».
+     * Seul un compte que l'appareil rouvre sans mot de passe retient un code : retiré de l'appareil, il le bloquerait pour
+     * toujours. Des sessions illisibles ne disent pas « aucune ».
      */
     private fun keptByOthers(keepers: Map<String, Set<String>>, reader: String?): Set<String> {
         val others = keepers.mapValues { (_, all) -> all - setOfNotNull(reader) }.filterValues(Set<String>::isNotEmpty)
@@ -256,16 +255,6 @@ class EncryptedConversationLockStore(
         store.acknowledgeRecovery(null)
         relist()
         return condition == VaultCondition.LOST
-    }
-
-    /** Un coffre qui ne s'ouvre pas s'efface en entier : ses codes ne reviennent pas au lancement suivant, sous un autre compte. */
-    override fun resetForLogout() {
-        removeAllLocks()
-        forceRemoveMasterPin()
-        store.clearAll()
-        store.acknowledgeRecovery(null)
-        _masterPinConfigured.value = false
-        _asksProtectedCode.value = false
     }
 
     override fun setLock(conversationId: String, pin: String): Boolean {

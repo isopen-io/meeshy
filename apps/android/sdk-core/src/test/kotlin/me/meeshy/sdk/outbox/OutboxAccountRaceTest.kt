@@ -19,7 +19,6 @@ import me.meeshy.sdk.conversation.MessageSendCoordinator
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.friend.BlockCache
 import me.meeshy.sdk.friend.FriendshipCache
-import me.meeshy.sdk.lock.InMemoryConversationLockStore
 import me.meeshy.sdk.media.MediaBlobFiles
 import me.meeshy.sdk.media.MediaBlobStore
 import me.meeshy.sdk.media.MediaUploadItem
@@ -81,7 +80,6 @@ class OutboxAccountRaceTest {
             db,
             InMemoryCategorySnapshotStore(),
             InMemoryConversationDraftStore(),
-            InMemoryConversationLockStore(),
             InMemoryStoryComposerDraftStore(),
             FriendshipCache(),
             NotificationRepository(mockk(relaxed = true)),

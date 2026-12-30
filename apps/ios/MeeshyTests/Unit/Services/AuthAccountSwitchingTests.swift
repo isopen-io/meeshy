@@ -173,33 +173,25 @@ final class AuthAccountSwitchingTests: XCTestCase {
         XCTAssertTrue(locks.isInKernel(Self.chat))
     }
 
-    func test_removeSavedAccount_theLastOne_fromTheLoginScreen_wipesTheCodes() async throws {
+    /// #26829 — ni retirer le dernier compte gardé, ni fermer la dernière session : à la reconnexion, le chat redemande
+    /// son code, et le Kernel d'Alice le range toujours.
+    func test_noSignOut_wipesTheCodes_notEvenTheLastOne() async {
         await signIn(Self.alice, token: "tA")
         let center = NotificationCenter(), locks = makeLocks(center)
+        XCTAssertTrue(locks.moveToKernel(Self.chat))
         await suspendAndWaitForTheExit(center)
-        XCTAssertTrue(locks.isLocked(Self.chat))
-
         auth.removeSavedAccount(userId: Self.alice.id)
-
-        for _ in 0..<100 where locks.isLocked(Self.chat) { try await Task.sleep(for: .milliseconds(20)) }
-        XCTAssertFalse(locks.isLocked(Self.chat), "le compte suivant hériterait d'un code qu'il ne connaît pas")
-    }
-
-    func test_logout_ofTheOnlyAccount_wipesTheCodes_butNotWhileAnotherIsKept() async throws {
-        await signIn(Self.alice, token: "tA")
-        let center = NotificationCenter(), locks = makeLocks(center)
-        await suspendAndWaitForTheExit(center)
         await signIn(Self.bob, token: "tB")
 
         let bobLeft = XCTNSNotificationExpectation(name: .conversationLockSessionDidExit, object: nil, notificationCenter: center)
         await auth.logout()
         await fulfillment(of: [bobLeft], timeout: 5)
-        XCTAssertTrue(locks.isLocked(Self.chat), "Alice se rouvre encore sans mot de passe")
+        await signIn(Self.alice, token: "tA2")
 
-        _ = await auth.switchAccount(to: Self.alice.id)
-        await auth.logout()
-        for _ in 0..<100 where locks.isLocked(Self.chat) { try await Task.sleep(for: .milliseconds(20)) }
-        XCTAssertFalse(locks.isLocked(Self.chat))
+        XCTAssertTrue(locks.isLocked(Self.chat))
+        XCTAssertTrue(locks.isInKernel(Self.chat))
+        XCTAssertFalse(locks.admitsOpening(Self.chat))
+        XCTAssertTrue(locks.verifyLock(conversationId: Self.chat, pin: "1234"))
     }
 
     // MARK: - Production et staging mêlés (#21244)

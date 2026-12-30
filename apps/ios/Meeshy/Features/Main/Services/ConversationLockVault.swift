@@ -15,13 +15,6 @@ protocol ConversationLockVault {
     /// énumérer (trousseau avant le premier déverrouillage) : « aucun compte »
     /// et « illisible » ne se confondent pas.
     func accounts() -> [String]?
-    /// Efface TOUT ce que le coffre tient : codes, compteurs, PIN maître,
-    /// biométrie. `false` quand il ne s'efface pas (trousseau avant le premier
-    /// déverrouillage, erreur du système) : la déconnexion rejoue alors
-    /// l'effacement — et aussi après un `true` rendu sans données protégées,
-    /// qui peut n'être qu'un « aucun élément » de trousseau scellé.
-    @discardableResult
-    func deleteAll() -> Bool
 }
 
 struct KeychainConversationLockVault: ConversationLockVault {
@@ -96,12 +89,6 @@ struct KeychainConversationLockVault: ConversationLockVault {
         SecItemDelete(itemQuery(key) as CFDictionary)
     }
 
-    @discardableResult
-    func deleteAll() -> Bool {
-        let status = SecItemDelete(serviceQuery as CFDictionary)
-        return status == errSecSuccess || status == errSecItemNotFound
-    }
-
     func accounts() -> [String]? {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
@@ -131,8 +118,4 @@ struct SecretsConversationLockVault: ConversationLockVault {
 
     /// Trois fonctions ne s'énumèrent pas : le coffre ne dit rien.
     func accounts() -> [String]? { nil }
-
-    /// Ni ne s'effacent en bloc.
-    @discardableResult
-    func deleteAll() -> Bool { false }
 }

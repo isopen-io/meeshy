@@ -152,20 +152,6 @@ class InMemoryConversationLockStoreTest {
         assertThat(sut.lockedConversationIds).isEmpty()
     }
 
-    // ----- logout -----
-
-    @Test
-    fun `resetForLogout wipes both the master PIN and every conversation lock`() {
-        val sut = store()
-        sut.setMasterPin("123456")
-        sut.setLock("c1", "1111")
-
-        sut.resetForLogout()
-
-        assertThat(sut.hasMasterPin()).isFalse()
-        assertThat(sut.lockedConversationIds).isEmpty()
-    }
-
     // ----- reactive locked ids -----
 
     @Test
@@ -198,16 +184,6 @@ class InMemoryConversationLockStoreTest {
         sut.setLock("c1", "1111")
 
         sut.removeAllLocks()
-
-        assertThat(sut.lockedConversationIdsFlow.value).isEmpty()
-    }
-
-    @Test
-    fun `lockedConversationIdsFlow reflects resetForLogout`() {
-        val sut = store()
-        sut.setLock("c1", "1111")
-
-        sut.resetForLogout()
 
         assertThat(sut.lockedConversationIdsFlow.value).isEmpty()
     }

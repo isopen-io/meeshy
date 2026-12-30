@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { meReferralCode } from '@meeshy/shared/api/endpoints/users';
+import * as usersEndpoints from '@meeshy/shared/api/endpoints/users';
 
 import type { ApiResult, HttpRequest, HttpTransport } from './http';
 import { loadMyReferralCode, myReferralCodeQueryOptions } from './referral-code';
@@ -19,7 +19,7 @@ function fakeTransport(replies: Replies): { readonly transport: HttpTransport; r
   return { transport, calls: () => calls };
 }
 
-const GET_CODE = `GET ${meReferralCode}`;
+const GET_CODE = `GET ${usersEndpoints.meReferralCode}`;
 
 const gateway = (replies: Replies) => {
   const fake = fakeTransport(replies);

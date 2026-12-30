@@ -336,7 +336,6 @@ object SdkModule {
         database: MeeshyDatabase,
         categorySnapshotStore: CategorySnapshotStore,
         conversationDraftStore: ConversationDraftStore,
-        conversationLockStore: ConversationLockStore,
         storyComposerDraftStore: StoryComposerDraftStore,
         friendshipCache: FriendshipCache,
         notificationRepository: NotificationRepository,
@@ -347,13 +346,11 @@ object SdkModule {
         fence: me.meeshy.sdk.session.AccountFence,
         feedbackToasts: me.meeshy.sdk.feedback.FeedbackToastCenter,
         lostSends: me.meeshy.sdk.session.LostSendsNotifier,
-        keptSessions: me.meeshy.sdk.session.DeviceKeptAccountSessions,
     ): SessionTeardown =
         DefaultSessionTeardown(
             database,
             categorySnapshotStore,
             conversationDraftStore,
-            conversationLockStore,
             storyComposerDraftStore,
             friendshipCache,
             notificationRepository,
@@ -364,7 +361,6 @@ object SdkModule {
             fence,
             feedbackToasts,
             lostSends,
-            keptSessions,
         )
 
     @Provides

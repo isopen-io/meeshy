@@ -31,7 +31,7 @@
     <string name="security_lock_subtitle_change_verify">Digite seu PIN mestre atual</string>
     <string name="security_lock_subtitle_confirm_master">Digite novamente seu PIN mestre para confirmar</string>
     <string name="security_lock_subtitle_confirm_new">Confirme seu novo PIN mestre</string>
-    <string name="security_lock_subtitle_create_master">Escolha um PIN mestre de 6 dígitos para proteger seus bloqueios</string>
+    <string name="security_lock_subtitle_create_master">Escolha um PIN mestre de 6 dígitos. Se esquecer, não dá para recuperar.</string>
     <string name="security_lock_subtitle_new_master">Escolha um novo PIN mestre de 6 dígitos</string>
     <string name="security_lock_subtitle_remove_master">Digite seu PIN mestre para confirmar a remoção</string>
     <string name="security_lock_subtitle_unlock_all">Digite seu PIN mestre para desbloquear todas as conversas</string>

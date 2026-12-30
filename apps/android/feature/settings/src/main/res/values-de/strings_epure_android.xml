@@ -31,7 +31,7 @@
     <string name="security_lock_subtitle_change_verify">Geben Sie Ihre aktuelle Master-PIN ein</string>
     <string name="security_lock_subtitle_confirm_master">Geben Sie Ihre Master-PIN erneut ein, um zu bestätigen</string>
     <string name="security_lock_subtitle_confirm_new">Bestätigen Sie Ihre neue Master-PIN</string>
-    <string name="security_lock_subtitle_create_master">Wählen Sie eine 6-stellige Master-PIN, um Ihre Sperren zu sichern</string>
+    <string name="security_lock_subtitle_create_master">Wählen Sie eine 6-stellige Master-PIN. Eine vergessene PIN ist verloren.</string>
     <string name="security_lock_subtitle_new_master">Wählen Sie eine neue 6-stellige Master-PIN</string>
     <string name="security_lock_subtitle_remove_master">Geben Sie Ihre Master-PIN ein, um das Entfernen zu bestätigen</string>
     <string name="security_lock_subtitle_unlock_all">Geben Sie Ihre Master-PIN ein, um alle Konversationen zu entsperren</string>

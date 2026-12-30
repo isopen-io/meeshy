@@ -375,15 +375,18 @@ final class ConversationKernelLocksTests: XCTestCase {
         XCTAssertFalse(sut.mayBeInKernel(chat), "sans Kernel, le chat se retrouve avec les protégés, sous son nom")
     }
 
-    func test_loggingOut_leavesNoTraceOfTheKeptChats() {
+    /// #26829 — la dernière déconnexion ne rend pas un chat rangé : il attend le compte qui l'a rangé.
+    func test_loggingOut_leavesTheKeptChatsInTheKernel() {
         let vault = InMemoryConversationLockVault()
-        let sut = makeSUT(vault: vault)
+        let capability = Capability()
+        capability.keptAccounts = []
+        let sut = makeSUT(vault: vault, capability: capability)
         protect(chat, in: sut)
         sut.moveToKernel(chat)
 
-        sut.resetForLogout()
+        sut.sessionDidExit()
 
-        XCTAssertTrue(sut.kernelConversationIds.isEmpty)
-        XCTAssertFalse(vault.items.values.contains { $0.contains(chat) })
+        XCTAssertTrue(sut.isInKernel(chat))
+        XCTAssertTrue(makeSUT(vault: vault).isInKernel(chat))
     }
 }

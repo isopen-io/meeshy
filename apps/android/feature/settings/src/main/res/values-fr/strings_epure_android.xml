@@ -31,7 +31,7 @@
     <string name="security_lock_subtitle_change_verify">Saisissez votre code PIN principal actuel</string>
     <string name="security_lock_subtitle_confirm_master">Saisissez à nouveau votre code PIN principal pour confirmer</string>
     <string name="security_lock_subtitle_confirm_new">Confirmez votre nouveau code PIN principal</string>
-    <string name="security_lock_subtitle_create_master">Choisissez un code PIN principal à 6 chiffres pour sécuriser vos verrous</string>
+    <string name="security_lock_subtitle_create_master">Choisissez un code PIN principal à 6 chiffres. Oublié, il ne se récupère pas.</string>
     <string name="security_lock_subtitle_new_master">Choisissez un nouveau code PIN principal à 6 chiffres</string>
     <string name="security_lock_subtitle_remove_master">Saisissez votre code PIN principal pour confirmer la suppression</string>
     <string name="security_lock_subtitle_unlock_all">Saisissez votre code PIN principal pour déverrouiller toutes les conversations</string>

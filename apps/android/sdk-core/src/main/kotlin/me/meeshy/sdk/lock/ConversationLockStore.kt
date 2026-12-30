@@ -33,8 +33,8 @@ interface ConversationLockStore {
 
     /**
      * Reactive mirror of [hasMasterPin] — emits on every mutation of the master PIN (set, guarded
-     * remove that did remove, force remove, logout wipe), so a Settings row or a gate can follow it
-     * without re-reading the vault.
+     * remove that did remove, force remove), so a Settings row or a gate can follow it without
+     * re-reading the vault.
      */
     val masterPinConfigured: StateFlow<Boolean>
 
@@ -68,7 +68,7 @@ interface ConversationLockStore {
     /** No-op while any conversation is still locked — see [forceRemoveMasterPin]. */
     fun removeMasterPin()
 
-    /** Bypasses the [removeMasterPin] guard — for unlock-all / logout wipe. Le code des chats protégés part avec lui. */
+    /** Bypasses the [removeMasterPin] guard, for unlock-all. Le code des chats protégés part avec lui. */
     fun forceRemoveMasterPin()
 
     /**
@@ -132,16 +132,6 @@ interface ConversationLockStore {
 
     /** Le texte tapé dans la recherche est-il ce code ? */
     fun isProtectedCode(text: String): Boolean
-
-    /**
-     * L'effacement complet (iOS `resetForLogout`) : codes des chats, liste du Kernel, code PIN principal et code de recherche.
-     * Rien n'y est rangé par compte, donc il n'a lieu que lorsque l'appareil ne garde plus la session d'AUCUN compte
-     * ([me.meeshy.sdk.model.lock.ConversationLockExitRule], #20761).
-     */
-    fun resetForLogout() {
-        removeAllLocks()
-        forceRemoveMasterPin()
-    }
 }
 
 /** Poser ou essayer un code, hors du fil qui le demande. */

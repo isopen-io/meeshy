@@ -573,15 +573,13 @@ class AuthRepository @Inject constructor(
     /**
      * Ferme la session GARDÉE d'un compte qui n'est pas actif (sept sessions de production au plus, #21245) : ses jetons
      * quittent le coffre ; la passerelle n'est prévenue que si [reachesItsServer] — un jeton ne part jamais vers un autre
-     * environnement que celui qui l'a émis. Le compte reste enregistré. Si personne n'est connecté et que c'était la
-     * dernière session gardée, les codes des chats partent avec elle ([SessionTeardown.keptSessionClosed], #20761).
+     * environnement que celui qui l'a émis. Le compte reste enregistré.
      */
     fun closeKeptSession(userId: String, reachesItsServer: Boolean) {
         if (userId == tokenStore.userId) return
         kernelPins?.forget(userId)
         val tokens = tokenStore.tokensOf(userId) ?: return
         tokenStore.forgetDormant(userId)
-        if (!tokenStore.isAuthenticated) sessionTeardown.keptSessionClosed()
         if (reachesItsServer) serverLogout?.closeInBackground(tokens.jwt, tokens.sessionToken)
     }
 

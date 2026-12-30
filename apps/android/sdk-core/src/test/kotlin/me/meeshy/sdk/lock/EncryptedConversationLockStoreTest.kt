@@ -56,16 +56,6 @@ class EncryptedConversationLockStoreTest {
     }
 
     @Test
-    fun `resetForLogout efface PIN maitre et verrous`() {
-        val sut = store()
-        sut.setMasterPin("123456")
-        sut.setLock("c1", "1111")
-        sut.resetForLogout()
-        assertThat(sut.hasMasterPin()).isFalse()
-        assertThat(sut.lockedConversationIds).isEmpty()
-    }
-
-    @Test
     fun `les PIN deja ranges sous les cles historiques restent valides`() {
         val vault = InMemorySecureStore()
         store(vault).apply {
@@ -110,7 +100,6 @@ class EncryptedConversationLockStoreTest {
     private class ShutVault(private val behind: InMemorySecureStore) : SecureStore by behind {
         var answers = false
         var acknowledged = 0
-        var erased = 0
 
         override fun get(key: String, account: String?): String? = if (answers) behind.get(key, account) else null
         override fun read(key: String, account: String?): SecureRead = if (answers) behind.read(key, account) else SecureRead.Unreadable
@@ -123,11 +112,6 @@ class EncryptedConversationLockStoreTest {
 
         override fun acknowledgeRecovery(account: String?) {
             acknowledged++
-        }
-
-        override fun clearAll() {
-            erased++
-            behind.clearAll()
         }
     }
 
@@ -176,21 +160,6 @@ class EncryptedConversationLockStoreTest {
         assertThat(sut.verifyLock("c2", "2222")).isTrue()
         assertThat(sut.lockCount.value).isEqualTo(2)
         assertThat(sut.masterPinConfigured.value).isTrue()
-    }
-
-    @Test
-    fun `la derniere deconnexion efface aussi un coffre qui ne s'ouvre pas`() {
-        val behind = InMemorySecureStore()
-        kernelStore(behind).setProtectedCode("nuage")
-        val vault = ShutVault(behind)
-        val sut = EncryptedConversationLockStore(vault, served)
-
-        sut.resetForLogout()
-
-        assertThat(vault.erased).isEqualTo(1)
-        assertThat(behind.keys()).isEmpty()
-        assertThat(sut.masterPinConfigured.value).isFalse()
-        assertThat(sut.asksProtectedCode.value).isFalse()
     }
 
     // Les chats rangés dans le Kernel (#26785)
@@ -279,21 +248,6 @@ class EncryptedConversationLockStoreTest {
         sut.releaseKernelConversations()
 
         assertThat(sut.shelter).isEqualTo(ConversationShelter(protectedIds = setOf("c1", "c2")))
-    }
-
-    @Test
-    fun `la deconnexion efface le rangement et le code des chats proteges`() {
-        val vault = InMemorySecureStore()
-        val sut = kernelStore(vault).apply {
-            moveToKernel("c1")
-            setProtectedCode("nuage")
-        }
-
-        sut.resetForLogout()
-
-        assertThat(vault.keys()).isEmpty()
-        assertThat(sut.shelter).isEqualTo(ConversationShelter())
-        assertThat(sut.asksProtectedCode.value).isFalse()
     }
 
     // Chaque compte de l'appareil a son Kernel (#20761)
