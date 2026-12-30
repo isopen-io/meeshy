@@ -17,6 +17,7 @@ public struct MeeshyPersonRow<Avatar: View, Trailing: View>: View {
     private let metaDetail: String?
     private let levelImage: String?
     private let levelLabel: String?
+    private let levelTint: Color?
     private let selection: MeeshyPersonRowSelection
     private let selectedLabel: String?
     private let outfit: MeeshyPersonRowOutfit
@@ -38,6 +39,7 @@ public struct MeeshyPersonRow<Avatar: View, Trailing: View>: View {
                 metaDetail: String? = nil,
                 levelImage: String? = nil,
                 levelLabel: String? = nil,
+                levelTint: Color? = nil,
                 selection: MeeshyPersonRowSelection = .none,
                 selectedLabel: String? = nil,
                 outfit: MeeshyPersonRowOutfit = .normal,
@@ -55,6 +57,7 @@ public struct MeeshyPersonRow<Avatar: View, Trailing: View>: View {
         self.metaDetail = metaDetail
         self.levelImage = levelImage
         self.levelLabel = levelLabel
+        self.levelTint = levelTint
         self.selection = selection
         self.selectedLabel = selectedLabel
         self.outfit = outfit
@@ -172,7 +175,7 @@ public struct MeeshyPersonRow<Avatar: View, Trailing: View>: View {
             if let levelImage {
                 Image(meeshySymbol: levelImage)
                     .font(MeeshyKitFont.exact(recipe.titleAccessorySize * 0.8))
-                    .foregroundStyle(MeeshyColors.textMuted(isDark: isDark))
+                    .foregroundStyle(levelTint ?? MeeshyColors.textMuted(isDark: isDark))
                     .frame(width: CGFloat(recipe.titleAccessorySize), height: CGFloat(recipe.titleAccessorySize))
             }
         }
@@ -242,6 +245,7 @@ extension MeeshyPersonRow where Trailing == EmptyView {
                 metaDetail: String? = nil,
                 levelImage: String? = nil,
                 levelLabel: String? = nil,
+                levelTint: Color? = nil,
                 selection: MeeshyPersonRowSelection = .none,
                 selectedLabel: String? = nil,
                 outfit: MeeshyPersonRowOutfit = .normal,
@@ -252,7 +256,7 @@ extension MeeshyPersonRow where Trailing == EmptyView {
                 onPress: (() -> Void)? = nil,
                 @ViewBuilder avatar: () -> Avatar) {
         self.init(title: title, subtitle: subtitle, subtitleImage: subtitleImage, meta: meta, metaDetail: metaDetail, levelImage: levelImage,
-                  levelLabel: levelLabel, selection: selection, selectedLabel: selectedLabel, outfit: outfit,
+                  levelLabel: levelLabel, levelTint: levelTint, selection: selection, selectedLabel: selectedLabel, outfit: outfit,
                   size: size, ghostGlyph: ghostGlyph, showsDivider: showsDivider, label: label, onPress: onPress,
                   avatar: avatar, trailing: { EmptyView() })
     }

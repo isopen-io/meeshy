@@ -88,7 +88,8 @@ private struct ProfileNextCircleRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: MeeshySpacing.md) {
-            MeeshyMedallion(systemImage: ProfileInCommonCopy.circleGlyph(step.level), tint: tint, shape: .blob,
+            MeeshyMedallion(systemImage: ProfileInCommonCopy.circleGlyph(step.level),
+                            tint: CircleLevelPaint.of(step.level)?.tint ?? tint, shape: .blob,
                             fill: step.isNext ? .solid : .soft, decor: step.isNext ? .halo : .none,
                             size: step.isNext ? .s44 : .s36, state: step.isNext ? .current : .normal)
                 .frame(width: Self.column)

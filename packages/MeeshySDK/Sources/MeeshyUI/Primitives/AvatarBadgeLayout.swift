@@ -8,8 +8,8 @@ import MeeshySDK
 // Ce fichier en est la projection SwiftUI, et le seul endroit où un badge apprend sa taille et sa place : aucun
 // composant ne garde de ratio ni de cote à lui (garde : `AvatarBadgeLawSourceGuardTests`).
 
-/// Le coin de l'empreinte où se pose un glyphe d'état. La loi donne le débord du coin haut, côté début ; les trois
-/// autres coins en sont le miroir.
+/// Le coin de l'empreinte où se pose la batterie ou un glyphe d'état. La loi donne le débord du coin haut, côté début ;
+/// les trois autres coins en sont le miroir.
 public nonisolated enum AvatarBadgeCorner: Equatable, Sendable {
     case topLeading, topTrailing, bottomLeading, bottomTrailing
 
@@ -37,12 +37,19 @@ public nonisolated enum AvatarBadgeCorner: Equatable, Sendable {
     }
 }
 
+/// Ce qu'un coin porte : la batterie dans sa capsule, ou un glyphe d'état dans son disque. Leurs fonds n'ont pas la même
+/// emprise : hors d'une décoration, ils ne s'écartent donc pas d'autant.
+public nonisolated enum AvatarCornerContent: Equatable, Sendable {
+    case battery, disc
+}
+
 /// OÙ ET À QUELLE TAILLE SE POSE CHAQUE BADGE D'UN AVATAR : la projection, en points, de `AvatarAdornments.resolve`
 /// sur l'EMPREINTE — jamais sur le visage tel qu'il est peint. Un anneau de story, un contour ou un cadre illustré ne
-/// changent donc ni la taille ni la place d'un badge. Les points partent du coin haut, côté DÉBUT de ligne ; le miroir
-/// RTL se fait une fois, par `avatarBadge(centeredAt:footprint:)` et `avatarBadge(in:of:)`.
+/// changent donc pas la taille d'un badge. Les points partent du coin haut, côté DÉBUT de ligne ; le miroir RTL se fait
+/// une fois, par `avatarBadge(centeredAt:footprint:)` et `avatarBadge(in:of:holding:)`.
 ///
-/// `outerRadius` est le rayon de ce qu'une décoration peint au-delà de l'empreinte : seule l'orbite s'en écarte.
+/// `outerRadius` est le rayon de ce que peint la décoration ÉQUIPÉE : tous les badges et l'orbite se posent au-delà,
+/// jamais sur elle (décision porteur, #20532). `wearing(_:footprint:)` le tire du contour servi.
 public nonisolated struct AvatarBadgeLayout: Equatable, Sendable {
     public let footprint: CGFloat
     private let outerRadius: CGFloat?
@@ -83,18 +90,22 @@ public nonisolated struct AvatarBadgeLayout: Equatable, Sendable {
         return CGFloat(hereLaw.presence.diameter)
     }
 
-    /// Le centre du point : sur le cercle de l'empreinte, à 45°.
+    /// Le centre du point : à 45°, sur le cercle de l'empreinte, ou juste hors de la décoration.
     public var presenceCenter: CGPoint { Self.point(law.presence.center) }
 
     public var moodSide: CGFloat { CGFloat(law.mood.side) }
 
     public var moodGlyph: CGFloat { CGFloat(law.mood.glyph) }
 
-    /// L'humeur prend le coin du point : son angle bas, côté fin, déborde l'empreinte de `mood.overhang`.
+    /// L'humeur prend le coin du point : son angle bas, côté fin, déborde l'empreinte de `mood.overhang`, que la loi
+    /// agrandit pour la sortir d'une décoration.
     public var moodCenter: CGPoint {
         let centre = footprint + CGFloat(law.mood.overhang) - moodSide / 2
         return CGPoint(x: centre, y: centre)
     }
+
+    /// Ce que l'humeur, le plus grand badge du bas, peint au-delà de l'empreinte, liseré compris.
+    public var moodReach: CGFloat { moodCenter.y + moodSide / 2 + rim - footprint }
 
     // MARK: Pastille de cercle — bas, côté début
 
@@ -116,8 +127,11 @@ public nonisolated struct AvatarBadgeLayout: Equatable, Sendable {
 
     public var peekGlyph: CGFloat { CGFloat(law.peek.glyph) }
 
-    /// Le centre de 👀 : sur le cercle de l'empreinte, à 45° — le coin que la pastille de cercle regarde.
+    /// Le centre de 👀 : à 45°, comme le point de présence — le coin que la pastille de cercle regarde.
     public var peekCenter: CGPoint { Self.point(law.peek.center) }
+
+    /// L'écart, sur chaque axe, entre le centre de l'avatar et celui de 👀.
+    public var peekReach: CGFloat { peekCenter.x - footprint / 2 }
 
     // MARK: Batterie et glyphes d'état — les coins
 
@@ -135,9 +149,9 @@ public nonisolated struct AvatarBadgeLayout: Equatable, Sendable {
     public var cornerGlyph: CGFloat { CGFloat(law.phone.glyph) }
 
     /// Le débord d'un badge de coin hors de l'empreinte, en écriture gauche-à-droite : vers l'extérieur du coin.
-    public func overhang(at corner: AvatarBadgeCorner) -> CGSize {
-        CGSize(width: CGFloat(law.battery.offset.x) * corner.horizontalSign,
-               height: CGFloat(law.battery.offset.y) * corner.verticalSign)
+    public func overhang(at corner: AvatarBadgeCorner, holding content: AvatarCornerContent = .disc) -> CGSize {
+        let offset = content == .battery ? law.battery.offset : law.phone.offset
+        return CGSize(width: CGFloat(offset.x) * corner.horizontalSign, height: CGFloat(offset.y) * corner.verticalSign)
     }
 
     // MARK: Orbite « en écoute » — au-delà de l'anneau de story et de la décoration
@@ -162,7 +176,24 @@ public nonisolated struct AvatarBadgeLayout: Equatable, Sendable {
 }
 
 public extension AvatarBadgeLayout {
-    /// Le rayon de ce qu'un contour équipé peint autour d'un avatar : `nil` sans contour. L'orbite s'en écarte.
+    /// Les badges d'un avatar qui porte `ring`, le contour servi : hors de ce qu'il peint. Sans contour, la loi nue.
+    @MainActor
+    static func wearing(_ ring: ServedProfileDecorItem?, footprint: CGFloat) -> AvatarBadgeLayout {
+        AvatarBadgeLayout(footprint: footprint, outerRadius: MeeshyAvatar.paintedOuterRadius(ring: ring, footprint: footprint))
+    }
+
+    /// Ce qu'un avatar décoré peint au-delà de son empreinte, ses badges compris (#20532) : la marge que l'hôte laisse
+    /// libre, sans clip ni texte ni voisin. `0` sans contour.
+    @MainActor
+    static func decoratedSpill(_ ring: AvatarRingDesign?, footprint: CGFloat) -> CGFloat {
+        guard ring != nil else { return 0 }
+        let layout = AvatarBadgeLayout(footprint: footprint,
+                                       outerRadius: decoratedOuterRadius(ring: ring, footprint: footprint))
+        return max(AvatarRingGeometry.spill(ring, avatarSize: footprint), layout.moodReach,
+                   -layout.overhang(at: .topLeading, holding: .battery).width)
+    }
+
+    /// Le rayon de ce qu'un contour équipé peint autour d'un avatar : `nil` sans contour. Tout badge se pose au-delà.
     @MainActor
     static func decoratedOuterRadius(ring: AvatarRingDesign?, footprint: CGFloat) -> CGFloat? {
         guard let ring else { return nil }
@@ -174,16 +205,16 @@ public extension AvatarBadgeLayout {
 
 public extension View {
     /// Pose un badge CENTRÉ sur un point de l'empreinte (`AvatarBadgeLayout.presenceCenter`, `moodCenter`,
-    /// `circleCenter`). À monter dans un `.overlay { }` de l'avatar : la boîte, du côté de l'empreinte, s'y centre —
-    /// le badge tombe donc au même endroit que l'avatar porte ou non un anneau de story, un contour ou un cadre.
+    /// `circleCenter`). À monter dans un `.overlay { }` de l'avatar : la boîte, du côté de l'empreinte, s'y centre.
     func avatarBadge(centeredAt center: CGPoint, footprint: CGFloat) -> some View {
         modifier(AvatarBadgeCenterPlacement(center: center, footprint: footprint))
     }
 
-    /// Pose un badge dans un COIN de l'empreinte, en léger débord (`AvatarBadgeLayout.overhang(at:)`). À monter dans
-    /// un `.overlay { }` de l'avatar, comme `avatarBadge(centeredAt:footprint:)`.
-    func avatarBadge(in corner: AvatarBadgeCorner, of layout: AvatarBadgeLayout) -> some View {
-        modifier(AvatarBadgeCornerPlacement(corner: corner, layout: layout))
+    /// Pose un badge dans un COIN de l'empreinte, en léger débord (`AvatarBadgeLayout.overhang(at:holding:)`). À monter
+    /// dans un `.overlay { }` de l'avatar, comme `avatarBadge(centeredAt:footprint:)`.
+    func avatarBadge(in corner: AvatarBadgeCorner, of layout: AvatarBadgeLayout,
+                     holding content: AvatarCornerContent = .disc) -> some View {
+        modifier(AvatarBadgeCornerPlacement(corner: corner, layout: layout, held: content))
     }
 
     /// Le liseré d'un badge rond : un disque de la couleur du fond, plus grand que lui de `width` de chaque côté.
@@ -219,11 +250,13 @@ struct AvatarBadgeCenterPlacement: ViewModifier {
 struct AvatarBadgeCornerPlacement: ViewModifier {
     let corner: AvatarBadgeCorner
     let layout: AvatarBadgeLayout
+    let held: AvatarCornerContent
 
     func body(content: Content) -> some View {
-        content
+        let overhang = layout.overhang(at: corner, holding: held)
+        return content
             .frame(width: layout.footprint, height: layout.footprint, alignment: corner.alignment)
-            .padding(AvatarBadgeShift.insets(x: layout.overhang(at: corner).width, y: layout.overhang(at: corner).height))
+            .padding(AvatarBadgeShift.insets(x: overhang.width, y: overhang.height))
     }
 }
 
@@ -263,7 +296,7 @@ public struct AvatarCornerDisc<Glyph: View>: View {
         if layout.drawsCornerBadge {
             glyph
                 .frame(width: layout.cornerGlyph, height: layout.cornerGlyph)
-                .padding(layout.rim)
+                .padding(layout.rim * CGFloat(AvatarAdornments.Law.plateDiscRims))
                 .background(Circle().fill(AvatarBadgeInk.plate))
         } else {
             AvatarUndrawnBadge()
@@ -299,8 +332,8 @@ public extension View {
     func avatarBatteryPlate(_ layout: AvatarBadgeLayout) -> some View {
         self
             .frame(height: layout.batteryIconHeight)
-            .padding(.vertical, layout.rim)
-            .padding(.horizontal, layout.rim + layout.rim / 2)
+            .padding(.vertical, layout.rim * CGFloat(AvatarAdornments.Law.plateBatteryYRims))
+            .padding(.horizontal, layout.rim * CGFloat(AvatarAdornments.Law.plateBatteryXRims))
             .background(Capsule().fill(AvatarBadgeInk.plate))
     }
 }

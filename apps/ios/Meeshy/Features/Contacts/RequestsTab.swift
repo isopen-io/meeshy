@@ -237,7 +237,7 @@ struct FriendRequestRow: View, Equatable {
         switch action {
         case .decline, .cancel: return "xmark"
         case .accept: return "checkmark"
-        case .ritual: return "drop.fill"
+        case .ritual: return AvatarCircleBadge.glyph(.blood)
         }
     }
 
@@ -245,7 +245,7 @@ struct FriendRequestRow: View, Equatable {
         switch action {
         case .decline, .cancel: return theme.textMuted
         case .accept: return MeeshyColors.success
-        case .ritual: return MeeshyColors.error
+        case .ritual: return CircleLevelColor.color(for: .blood)
         }
     }
 

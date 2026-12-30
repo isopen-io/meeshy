@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 import MeeshySDK
 import MeeshyUI
 @testable import Meeshy
@@ -86,13 +87,16 @@ final class StoryEntryMetricsTests: XCTestCase {
         try XCTUnwrap(AvatarRingCatalog.shared.packs.first { $0.slug == "cadres-illustres" }?.rings.first { $0.key == "toile-araignee" })
     }
 
-    /// La rangée réserve ce que le cadre de « Moi » peint à sa taille normalisée (#19988) : rien n'est rogné —
-    /// ni par le voisin (débordement latéral ≤ espacement + réserve), ni par le libellé, ni par le haut de la bande.
+    /// La rangée réserve ce que le cadre de « Moi » peint à sa taille normalisée (#19988), et les badges posés hors de
+    /// lui (#20532) : rien n'est rogné — ni par le voisin (débordement latéral ≤ espacement + réserve), ni par le
+    /// libellé, ni par le haut de la bande.
     func test_decorReserve_showsMyFrameWhole_withoutTouchingTheNeighbourOrTheLabel() throws {
         let reserve = StoryEntryMetrics.decorReserve(try toile())
-        let spill = AvatarRingGeometry.spill(try toile(), avatarSize: StoryEntryMetrics.avatar)
+        let frame = AvatarRingGeometry.spill(try toile(), avatarSize: StoryEntryMetrics.avatar)
+        let spill = AvatarBadgeLayout.decoratedSpill(try toile(), footprint: StoryEntryMetrics.avatar)
         XCTAssertEqual(reserve.room, spill, accuracy: 0.001)
-        XCTAssertEqual(spill, StoryEntryMetrics.avatar * (1 / 0.84 - 1) / 2, accuracy: 0.001, "le même encombrement que partout ailleurs")
+        XCTAssertEqual(frame, StoryEntryMetrics.avatar * (1 / 0.84 - 1) / 2, accuracy: 0.001, "le même encombrement que partout ailleurs")
+        XCTAssertGreaterThan(spill, frame, "l'humeur et le (+) dépassent le cadre")
         let halo = (StoryEntryMetrics.ring - StoryEntryMetrics.avatar) / 2
         XCTAssertGreaterThanOrEqual(halo + StoryEntryMetrics.labelSpacing + reserve.bottom, spill - 0.001, "libellé")
         XCTAssertGreaterThanOrEqual(halo + StoryEntryMetrics.paddingVertical + reserve.top, spill - 0.001, "haut de la bande")
@@ -103,5 +107,27 @@ final class StoryEntryMetricsTests: XCTestCase {
 
     func test_decorReserve_withoutIllustratedFrame_isNothing() {
         XCTAssertEqual(StoryEntryMetrics.decorReserve(nil), .none)
+        XCTAssertEqual(StoryEntryMetrics.railReserve([nil, nil]), .none)
+    }
+
+    /// Une seule réserve pour la rangée, haut et bas : les visages et les noms restent sur une ligne, qui que ce soit
+    /// qui porte un cadre. Les côtés ne s'écartent que sous un cadre.
+    func test_reserveInsets_alignEveryEntry_andOnlyWidenTheDecoratedOnes() throws {
+        let reserve = StoryEntryMetrics.decorReserve(try toile())
+        let plain = reserve.insets(isDecorated: false)
+        let framed = reserve.insets(isDecorated: true)
+
+        XCTAssertEqual(plain.top, framed.top)
+        XCTAssertEqual(plain.bottom, framed.bottom)
+        XCTAssertEqual(plain.leading, 0)
+        XCTAssertEqual(framed.leading, reserve.side)
+        XCTAssertEqual(StoryEntryMetrics.DecorReserve.none.insets(isDecorated: true), EdgeInsets())
+    }
+
+    func test_theRail_reservesOnce_forMyselfAndForEveryAuthor() throws {
+        let code = try feedTray
+        XCTAssertTrue(code.contains("StoryEntryMetrics.railReserve("))
+        XCTAssertTrue(code.contains("myStoryButton(reserve: reserve)"))
+        XCTAssertEqual(code.components(separatedBy: "storyRingCell(for: group, reserve: reserve)").count - 1, 2)
     }
 }

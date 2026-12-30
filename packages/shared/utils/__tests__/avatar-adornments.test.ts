@@ -16,7 +16,7 @@ const FIXTURES: readonly Fixture[] = JSON.parse(
 const SIZES = [20, 24, 28, 32, 36, 40, 44, 52, 56, 72, 80, 88, 90, 112] as const;
 
 describe('ce que porte un avatar se dimensionne par une seule loi (#22621)', () => {
-  it('les ancres se posent sur le cercle de l’EMPREINTE, à 45° : la décoration ne les déplace pas', () => {
+  it('sans décoration, les ancres se posent sur le cercle de l’EMPREINTE, à 45°', () => {
     const { presence, circle } = resolveAvatarAdornments({ nominal: 44 });
     expect(presence.center.x).toBeCloseTo(44 * 0.853553, 4);
     expect(presence.center.y).toBeCloseTo(44 * 0.853553, 4);
@@ -24,12 +24,56 @@ describe('ce que porte un avatar se dimensionne par une seule loi (#22621)', () 
     expect(circle.center.y).toBeCloseTo(presence.center.y, 6);
   });
 
-  it('une décoration qui déborde de l’empreinte ne change que l’orbite, qui passe au-delà', () => {
+  it('une décoration n’agrandit ni ne rapetisse aucun badge : seules les ancres et l’orbite s’écartent (#20532)', () => {
     const bare = resolveAvatarAdornments({ nominal: 100 });
     const framed = resolveAvatarAdornments({ nominal: 100, outerRadius: 70 });
-    expect({ ...framed, orbit: bare.orbit }).toEqual(bare);
+    expect(framed.rim).toBe(bare.rim);
+    expect(framed.presence.diameter).toBe(bare.presence.diameter);
+    expect([framed.mood.side, framed.mood.glyph]).toEqual([bare.mood.side, bare.mood.glyph]);
+    expect([framed.circle.diameter, framed.circle.glyph]).toEqual([bare.circle.diameter, bare.circle.glyph]);
+    expect([framed.peek.diameter, framed.peek.glyph]).toEqual([bare.peek.diameter, bare.peek.glyph]);
+    expect([framed.battery.iconWidth, framed.battery.iconHeight, framed.phone.glyph]).toEqual([bare.battery.iconWidth, bare.battery.iconHeight, bare.phone.glyph]);
     expect(framed.orbit.radius).toBeCloseTo(70 + 1.5 + framed.orbit.fontSize / 2, 6);
-    expect(resolveAvatarAdornments({ nominal: 100, outerRadius: 20 }).orbit).toEqual(bare.orbit);
+  });
+
+  it('une décoration qui reste loin sous les badges ne déplace rien', () => {
+    expect(resolveAvatarAdornments({ nominal: 100, outerRadius: 20 })).toEqual(resolveAvatarAdornments({ nominal: 100 }));
+  });
+
+  it.each(SIZES.flatMap((nominal) => [nominal / 2, nominal / 2 / 0.84, (nominal / 2 / 0.84) * 1.4].map((outerRadius) => ({ nominal, outerRadius }))))(
+    'à $nominal sous une décoration de rayon $outerRadius, chaque badge est HORS d’elle, posé contre elle au liseré près (#20532)',
+    ({ nominal, outerRadius }) => {
+      const now = resolveAvatarAdornments({ nominal, outerRadius });
+      const half = nominal / 2;
+      const clearance = (x: number, y: number, radius: number): number => Math.hypot(x - half, y - half) - radius - outerRadius;
+      const moodCentre = nominal + now.mood.overhang - now.mood.side / 2;
+      const plate = { width: now.battery.iconWidth + 3 * now.rim, height: now.battery.iconHeight + 2 * now.rim };
+      const disc = now.phone.glyph / 2 + now.rim;
+      const gaps = [
+        clearance(now.presence.center.x, now.presence.center.y, now.presence.diameter / 2),
+        clearance(now.circle.center.x, now.circle.center.y, now.circle.diameter / 2),
+        clearance(now.peek.center.x, now.peek.center.y, now.peek.diameter / 2),
+        clearance(moodCentre, moodCentre, now.mood.side / 2),
+        clearance(now.battery.offset.x + plate.width - plate.height / 2, now.battery.offset.y + plate.height / 2, plate.height / 2),
+        clearance(now.phone.offset.x + disc, now.phone.offset.y + disc, disc),
+      ];
+      gaps.forEach((gap) => expect(gap).toBeCloseTo(now.rim, 6));
+    },
+  );
+
+  it('« ici » s’écarte comme la présence : le point plus gros reste hors de la décoration', () => {
+    const now = resolveAvatarAdornments({ nominal: 44, outerRadius: 26, here: true });
+    expect(Math.hypot(now.presence.center.x - 22, now.presence.center.y - 22)).toBeCloseTo(26 + now.rim + now.presence.diameter / 2, 6);
+  });
+
+  it('un badge écarté garde son coin : la diagonale de l’empreinte pour les ronds, le coin haut côté début pour la batterie', () => {
+    const { presence, circle, peek, battery, phone } = resolveAvatarAdornments({ nominal: 52, outerRadius: 31 });
+    expect(presence.center.x).toBeCloseTo(presence.center.y, 6);
+    expect(circle.center.x).toBeCloseTo(52 - circle.center.y, 6);
+    expect(peek.center.x).toBeCloseTo(52 - peek.center.y, 6);
+    const bare = resolveAvatarAdornments({ nominal: 52 });
+    expect(battery.offset.x - bare.battery.offset.x).toBeCloseTo(battery.offset.y - bare.battery.offset.y, 6);
+    expect(phone.offset.x - bare.phone.offset.x).toBeCloseTo(phone.offset.y - bare.phone.offset.y, 6);
   });
 
   it('jusqu’à 56 un badge suit l’avatar ; au-delà il ne prend que 45 % de ce que l’avatar gagne', () => {

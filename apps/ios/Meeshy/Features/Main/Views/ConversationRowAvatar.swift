@@ -101,7 +101,11 @@ struct ConversationRowAvatar: View {
         }
     }
 
+    /// Le contour du pair d'un direct : l'avatar le porte, chaque badge se pose hors de lui (#20532).
+    private var peerRing: ServedProfileDecorItem? { isDirect ? conversation.participantRing : nil }
+
     var body: some View {
+        let outerRadius = MeeshyAvatar.paintedOuterRadius(ring: peerRing, footprint: style.context.size)
         ZStack {
             MeeshyAvatar(
                 name: conversation.name,
@@ -119,7 +123,7 @@ struct ConversationRowAvatar: View {
                 isHere: isDirect ? isPeerHere : .absent,
                 // LE CONTOUR DU PAIR (#10713, #10757) — l'avatar le pose dans son empreinte,
                 // l'anneau de story concentrique à l'intérieur (#10714).
-                ring: isDirect ? conversation.participantRing : nil,
+                ring: peerRing,
                 // Le cercle du pair d'un direct (#20178) : sa pastille en bas à gauche, servie par mes liens.
                 circleUserId: listenedUserId,
                 personId: personId,
@@ -138,15 +142,16 @@ struct ConversationRowAvatar: View {
                 contextMenuItems: contextMenuItems
             )
             // Ce qu'écoute le pair d'un direct (#16733), sur les DEUX rangs : le bandeau que le serveur a servi.
-            .overlay { AvatarListeningOverlay(userId: listenedUserId, avatarSize: style.context.size) }
+            .overlay { AvatarListeningOverlay(userId: listenedUserId, avatarSize: style.context.size, outerRadius: outerRadius) }
             // La batterie du pair d'un direct (#14147) : l'icône d'état pendant un épisode, rien hors épisode.
-            .modifier(AvatarBatteryOverlay(userId: listenedUserId, avatarSize: style.context.size))
+            .modifier(AvatarBatteryOverlay(userId: listenedUserId, avatarSize: style.context.size, outerRadius: outerRadius))
             // Le téléphone injoignable du pair d'un direct (#18737) : le glyphe tant qu'il ne répond pas.
-            .modifier(AvatarPhoneReachabilityOverlay(userId: listenedUserId, avatarSize: style.context.size))
+            .modifier(AvatarPhoneReachabilityOverlay(userId: listenedUserId, avatarSize: style.context.size,
+                                                     outerRadius: outerRadius))
             // 👀 quelqu'un épie la conversation (#26257), directe ou groupe : en haut côté fin, le temps que ça dure ;
             // le toucher dit qui (#26295).
             .overlay {
-                ConversationPeekOverlay(conversationId: conversation.id, avatarSize: style.context.size,
+                ConversationPeekOverlay(conversationId: conversation.id, avatarSize: style.context.size, ring: peerRing,
                                         onOpen: { ConversationPeekersPresenter.present(conversation) })
             }
 

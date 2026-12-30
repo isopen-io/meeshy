@@ -8,10 +8,9 @@ import MeeshyUI
 ///
 /// Le médaillon est la pastille d'humeur de l'avatar (#22622) : son côté, son
 /// glyphe et sa place viennent de la loi des badges projetée sur l'EMPREINTE
-/// (`AvatarBadgeLayout`), et il se pose au-dessus du contour équipé.
+/// (`AvatarBadgeLayout`), et il se pose hors du contour équipé (#20532).
 struct MoodSpotlightCard: View, Equatable {
     static let avatarSize: CGFloat = 112
-    static let badges = AvatarBadgeLayout(footprint: avatarSize)
 
     let entry: StatusEntry
     let avatarURL: String?
@@ -27,6 +26,7 @@ struct MoodSpotlightCard: View, Equatable {
     }
 
     var body: some View {
+        let badges = AvatarBadgeLayout.wearing(ring, footprint: Self.avatarSize)
         VStack(spacing: 18) {
             CachedAvatarImage(urlString: avatarURL, thumbHash: avatarThumbHash, name: entry.username,
                               size: Self.avatarSize, accentColor: entry.avatarColor)
@@ -36,9 +36,9 @@ struct MoodSpotlightCard: View, Equatable {
                 .shadow(color: Color(hex: entry.avatarColor).opacity(0.6), radius: 24)
                 .avatarRing(ProfileDecorResolver.ring(ring), avatarSize: Self.avatarSize)
                 .overlay {
-                    MeeshyMoodBadge(emoji: entry.moodEmoji, layout: Self.badges, animates: false)
+                    MeeshyMoodBadge(emoji: entry.moodEmoji, layout: badges, animates: false)
                         .background(.ultraThinMaterial, in: Circle())
-                        .avatarBadge(centeredAt: Self.badges.moodCenter, footprint: Self.badges.footprint)
+                        .avatarBadge(centeredAt: badges.moodCenter, footprint: badges.footprint)
                 }
 
             VStack(spacing: 4) {

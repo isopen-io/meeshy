@@ -83,6 +83,16 @@ final class StoryExportIntroBadgesTests: XCTestCase {
         XCTAssertEqual(dot.midY, 236.49, accuracy: 0.05)
     }
 
+    /// Le contour se peint jusqu'au bord de la boîte de l'avatar : le point se pose hors de lui (#20532).
+    func test_presenceDot_underARing_isOutsideTheBoxTheRingPaints() {
+        let avatar = CGRect(x: 97.2, y: 171.96, width: 75.6, height: 75.6)
+        let bare = StoryExportIdentityBadges.presenceDotRect(avatarBox: avatar)
+        let dot = StoryExportIdentityBadges.presenceDotRect(avatarBox: avatar, isDecorated: true)
+
+        XCTAssertEqual(dot.width, bare.width, accuracy: 0.001, "la même taille")
+        XCTAssertGreaterThanOrEqual(hypot(dot.midX - avatar.midX, dot.midY - avatar.midY) - dot.width / 2, avatar.width / 2)
+    }
+
     func test_presenceDot_wearsADarkRimAroundItsColour() throws {
         let image = try render(content(presence: .online))
         let dot = StoryExportIdentityBadges.presenceDotRect(

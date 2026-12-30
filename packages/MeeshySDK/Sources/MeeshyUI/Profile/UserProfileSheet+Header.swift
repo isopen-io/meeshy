@@ -90,8 +90,8 @@ extension UserProfileSheet {
             topInset: heroTopInset,
             isLoading: phase == .skeleton,
             keepsBannerInBar: true,
-            avatarSpill: Double(AvatarRingGeometry.spill(
-                shownAvatarRing, avatarSize: CGFloat(MeeshyCollapsingHeroRecipe.avatarExpanded))),
+            avatarSpill: Double(AvatarBadgeLayout.decoratedSpill(
+                shownAvatarRing, footprint: CGFloat(MeeshyCollapsingHeroRecipe.avatarExpanded))),
             avatarCaption: ProfileHeroPlan.voiceTitleDrop(voiceState),
             banner: { heroBanner(progress: progress) },
             leading: { heroCloseButton },
@@ -314,8 +314,8 @@ extension UserProfileSheet {
                                                          hasStoryAction: onViewStory != nil, isMuted: isIdentityMuted,
                                                          canWrite: heroOffersWrite, scene: scene, userId: resolvedUserId)
 
-        // Le cadre équipé se peint DANS l'avatar (#22622) : ses badges restent au-dessus des films et à leur taille,
-        // le cadre à sa taille normalisée (#19988) ; le nom descend de ce qu'il peint sous l'avatar (#19925).
+        // Le cadre équipé se peint DANS l'avatar (#22622), à sa taille normalisée (#19988) ; ses badges se posent hors
+        // de lui, à leur taille (#20532) ; le nom descend de ce que l'ensemble peint sous l'avatar (#19925).
         return MeeshyLivePresence { MeeshyAvatar(
             name: avatarName,
             context: context,
@@ -338,7 +338,8 @@ extension UserProfileSheet {
         }
         // La batterie se pose dans le coin haut, côté début, de l'EMPREINTE (`avatarBadge(in: .topLeading`).
         .overlay {
-            ProfileHeroBatteryBadge(userId: isIdentityMuted || isCurrentUser ? nil : resolvedUserId, avatarSize: size)
+            ProfileHeroBatteryBadge(userId: isIdentityMuted || isCurrentUser ? nil : resolvedUserId, avatarSize: size,
+                                    ring: shownAvatarRing)
         }
         .bounceOnAppear()
         // Le toucher est celui de l'avatar (action par défaut de VoiceOver) ; chaque entrée de l'appui long reste une
@@ -390,7 +391,7 @@ extension UserProfileSheet {
     private func heroVoiceCaption(size: CGFloat, voiceState: ProfileHeroVoiceState) -> some View {
         if let heroVoice, let userId = heroVoiceUserId {
             ProfileHeroVoiceCaption(voice: heroVoice, userId: userId, isShown: voiceState.showsCaption,
-                                    avatarSize: size, avatarSpill: AvatarRingGeometry.spill(shownAvatarRing, avatarSize: size))
+                                    avatarSize: size, avatarSpill: AvatarBadgeLayout.decoratedSpill(shownAvatarRing, footprint: size))
         }
     }
 

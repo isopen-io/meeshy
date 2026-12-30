@@ -10,7 +10,7 @@ import MeeshyUI
 /// par le cache des statuts — aucune requête. Absents, ils DÉGRADENT : pas de
 /// pastille.
 ///
-/// L'humeur se pose AU-DESSUS du cadre (#22622) : avec `wearsRing`, l'avatar porte les deux ; sans lui, l'hôte pose
+/// L'humeur se pose HORS du cadre (#20532) : avec `wearsRing`, l'avatar porte les deux ; sans lui, l'hôte pose
 /// le cadre puis l'humeur (`ProfileOwnRing`, `ProfileOwnMood`).
 struct ProfileOwnAvatar: View {
     let user: MeeshyUser?
@@ -52,10 +52,11 @@ struct ProfileOwnAvatar: View {
         ProfileDecorResolver.ring(user?.profileDecor?.avatarRing)
     }
 
-    /// Ce que le cadre peint sous un avatar de `avatarSize` (#19988) : l'écran le réserve avant le nom.
+    /// Ce que le cadre et l'humeur posée hors de lui peignent sous un avatar de `avatarSize` : l'écran le réserve avant
+    /// le nom.
     /// Vers le haut, le cadre déborde sur la bannière ; sur les côtés, l'écran est libre.
     static func reserveBelow(_ user: MeeshyUser?, avatarSize: CGFloat) -> CGFloat {
-        AvatarRingGeometry.spill(ring(of: user), avatarSize: avatarSize)
+        AvatarBadgeLayout.decoratedSpill(ring(of: user), footprint: avatarSize)
     }
 }
 
@@ -69,8 +70,8 @@ struct ProfileOwnRing: ViewModifier {
     }
 }
 
-/// Mon humeur, posée APRÈS le cadre que l'hôte pose lui-même : un badge ne se réduit pas avec le visage et ne passe
-/// pas sous un film (#22622). Sa taille et sa place viennent de la loi, sur l'empreinte de l'avatar.
+/// Mon humeur, posée APRÈS le cadre que l'hôte pose lui-même, et hors de ce qu'il peint (#20532) : un badge ne se
+/// réduit pas avec le visage (#22622). Sa taille et sa place viennent de la loi, sur l'empreinte de l'avatar.
 struct ProfileOwnMood: ViewModifier {
     let user: MeeshyUser?
     let isEditing: Bool
@@ -81,7 +82,7 @@ struct ProfileOwnMood: ViewModifier {
 
     func body(content: Content) -> some View {
         let userId = user?.id ?? ""
-        let layout = AvatarBadgeLayout(footprint: size)
+        let layout = AvatarBadgeLayout.wearing(user?.profileDecor?.avatarRing, footprint: size)
         return content.overlay {
             if let mood = ProfileOwnAvatar.shownMood(moodEmojiResolver?(userId), isEditing: isEditing) {
                 MeeshyMoodBadge(emoji: mood, layout: layout, animates: false, onTap: moodTapResolver?(userId))

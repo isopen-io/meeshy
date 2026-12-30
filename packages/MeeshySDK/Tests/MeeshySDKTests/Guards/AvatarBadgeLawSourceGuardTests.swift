@@ -182,7 +182,7 @@ final class AvatarBadgeLawSourceGuardTests: XCTestCase {
     ]
 
     private static let retiredEverywhere: [String: String] = [
-        "AvatarBatteryPlacement": "avatarBadge(in:of:)",
+        "AvatarBatteryPlacement": "avatarBadge(in:of:holding:)",
         "AvatarListeningBand": "AvatarListeningOrbit",
         "badgeOffset": "AvatarBadgeLayout.moodCenter",
         "dotFraction": "StoryExportIdentityBadges.screenLayout",

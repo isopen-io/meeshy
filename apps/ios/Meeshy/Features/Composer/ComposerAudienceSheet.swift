@@ -93,10 +93,9 @@ struct ComposerAudienceSheet: View {
             }
         } label: {
             HStack(spacing: MeeshySpacing.md) {
-                Image(systemName: candidate.icon)
+                CircleLevelGlyph(audience: candidate, plain: .white.opacity(0.65))
                     .font(MeeshyFont.relative(15))
                     .frame(width: 22)
-                    .foregroundStyle(.white.opacity(0.65))
                 VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
                     Text(candidate.label)
                         .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .medium))

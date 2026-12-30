@@ -1,4 +1,5 @@
 import Combine
+import MeeshySDK
 import SwiftUI
 
 // MARK: - 👀 : quelqu'un épie cette conversation, en ce moment (#26257)
@@ -73,12 +74,16 @@ public struct ConversationPeekBadge: View, Equatable {
 public struct ConversationPeekOverlay: View {
     let conversationId: String?
     let avatarSize: CGFloat
+    /// Le contour que porte cet avatar : 👀 se pose hors de ce qu'il peint.
+    let ring: ServedProfileDecorItem?
     let onOpen: (() -> Void)?
     @Environment(\.conversationPeekSource) private var source
 
-    public init(conversationId: String?, avatarSize: CGFloat, onOpen: (() -> Void)? = nil) {
+    public init(conversationId: String?, avatarSize: CGFloat, ring: ServedProfileDecorItem? = nil,
+                onOpen: (() -> Void)? = nil) {
         self.conversationId = conversationId
         self.avatarSize = avatarSize
+        self.ring = ring
         self.onOpen = onOpen
     }
 
@@ -90,7 +95,7 @@ public struct ConversationPeekOverlay: View {
 
     public var body: some View {
         if let source, let conversationId, Self.paints(conversationId: conversationId, avatarSize: avatarSize) {
-            ConversationPeekLive(conversationId: conversationId, layout: AvatarBadgeLayout(footprint: avatarSize),
+            ConversationPeekLive(conversationId: conversationId, layout: .wearing(ring, footprint: avatarSize),
                                  source: source, onOpen: onOpen)
         }
     }
@@ -109,9 +114,9 @@ private struct ConversationPeekLive: View {
         ConversationPeekFace(isPeeked: peek != nil, layout: layout)
             .overlay {
                 if let peek, let onOpen {
-                    ConversationPeekTarget(spoken: peek.spoken, footprint: layout.footprint, open: onOpen)
+                    ConversationPeekTarget(spoken: peek.spoken, reach: layout.peekReach, open: onOpen)
                         .anchorPreference(key: ConversationPeekDoorKey.self, value: .bounds) {
-                            ConversationPeekDoor(spoken: peek.spoken, footprint: layout.footprint, bounds: $0)
+                            ConversationPeekDoor(spoken: peek.spoken, reach: layout.peekReach, bounds: $0)
                         }
                         .avatarBadge(centeredAt: layout.peekCenter, footprint: layout.footprint)
                 }
@@ -152,21 +157,21 @@ public struct ConversationPeekTarget: View {
     public nonisolated static let side = MeeshyControlSize.tapTarget
 
     let spoken: String
-    /// L'empreinte de l'avatar que 👀 chevauche.
-    let footprint: CGFloat
+    /// L'écart, sur chaque axe, entre 👀 et le centre de l'avatar (`AvatarBadgeLayout.peekReach`).
+    let reach: CGFloat
     let open: () -> Void
     @Environment(\.layoutDirection) private var layoutDirection
 
-    public init(spoken: String, footprint: CGFloat, open: @escaping () -> Void) {
+    public init(spoken: String, reach: CGFloat, open: @escaping () -> Void) {
         self.spoken = spoken
-        self.footprint = footprint
+        self.reach = reach
         self.open = open
     }
 
     public var body: some View {
         Color.clear
             .frame(width: Self.side, height: Self.side)
-            .contentShape(ConversationPeekTouchShape(footprint: footprint, isMirrored: layoutDirection == .rightToLeft))
+            .contentShape(ConversationPeekTouchShape(reach: reach, isMirrored: layoutDirection == .rightToLeft))
             .onTapGesture { open() }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(spoken)
@@ -179,7 +184,7 @@ public struct ConversationPeekTarget: View {
 /// La part de la zone de 👀 qui est à lui : le carré, moins le coin plus proche du centre de l'avatar que du glyphe. Le
 /// visage n'est donc jamais recouvert (même loi qu'Android, `AvatarPeekBadge`).
 nonisolated struct ConversationPeekTouchShape: Shape {
-    let footprint: CGFloat
+    let reach: CGFloat
     let isMirrored: Bool
 
     /// Le miroir est dit par `isMirrored` : SwiftUI n'en ajoute pas un second.
@@ -187,8 +192,8 @@ nonisolated struct ConversationPeekTouchShape: Shape {
     var layoutDirectionBehavior: LayoutDirectionBehavior { .fixed }
 
     func path(in rect: CGRect) -> Path {
-        // Le glyphe est centré sur le cercle, à 45° : l'écart au centre de l'avatar est le même sur les deux axes.
-        let reach = min(footprint * (0.5).squareRoot() / 2, rect.width, rect.height)
+        // Le glyphe est à 45° : l'écart au centre de l'avatar est le même sur les deux axes.
+        let reach = min(reach, rect.width, rect.height)
         let corners = [
             CGPoint(x: rect.minX, y: rect.minY),
             CGPoint(x: rect.maxX, y: rect.minY),
@@ -207,7 +212,7 @@ nonisolated struct ConversationPeekTouchShape: Shape {
 /// tait pour VoiceOver, y repose la cible par-dessus (`ConversationPeekDoorTarget`).
 public struct ConversationPeekDoor {
     public let spoken: String
-    public let footprint: CGFloat
+    public let reach: CGFloat
     public let bounds: Anchor<CGRect>
 }
 
@@ -233,7 +238,7 @@ public struct ConversationPeekDoorTarget: View {
         GeometryReader { proxy in
             if let door {
                 let rect = proxy[door.bounds]
-                ConversationPeekTarget(spoken: door.spoken, footprint: door.footprint, open: open)
+                ConversationPeekTarget(spoken: door.spoken, reach: door.reach, open: open)
                     .position(x: rect.midX, y: rect.midY)
             }
         }

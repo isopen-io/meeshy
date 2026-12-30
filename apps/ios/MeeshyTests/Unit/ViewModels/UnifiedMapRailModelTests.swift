@@ -96,8 +96,9 @@ final class UnifiedMapRailModelTests: XCTestCase {
 
     @MainActor
     func test_dressedPin_leavesTheTopLeftToTheBattery_motionGoesTopRight() {
-        XCTAssertEqual(LocationMapPinsLayer.motionCorner(dressed: true), .topTrailing)
-        XCTAssertEqual(LocationMapPinsLayer.motionCorner(dressed: false), .bottomLeading)
+        let centre = LocationMapPinsLayer.motionCenter(ring: nil, diameter: 44)
+        XCTAssertGreaterThan(centre.x, 22, "côté fin")
+        XCTAssertLessThan(centre.y, 22, "en haut")
     }
 
     private func contact(name: String, userId: String?) -> DirectoryContact {

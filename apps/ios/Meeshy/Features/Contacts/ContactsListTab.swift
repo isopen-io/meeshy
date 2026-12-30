@@ -399,7 +399,8 @@ struct FriendRow: View, Equatable {
     }
 
     private func avatar(name: String) -> some View {
-        MeeshyAvatar(
+        let badges = AvatarBadgeLayout.wearing(user.avatarRing, footprint: FriendRowLayout.avatarSize)
+        return MeeshyAvatar(
             name: name,
             context: FriendRowLayout.avatarContext,
             accentColor: DynamicColorGenerator.colorForName(name),
@@ -424,9 +425,9 @@ struct FriendRow: View, Equatable {
         // Sa batterie pendant un épisode (#14147) : la capsule en haut à gauche, rien hors épisode.
         .overlay {
             if let battery = live.battery {
-                BatteryGlyph(state: battery, layout: FriendRowLayout.badgeLayout)
+                BatteryGlyph(state: battery, layout: badges)
                     .equatable()
-                    .avatarBadge(in: .topLeading, of: FriendRowLayout.badgeLayout)
+                    .avatarBadge(in: .topLeading, of: badges, holding: .battery)
                     .allowsHitTesting(false)
             }
         }

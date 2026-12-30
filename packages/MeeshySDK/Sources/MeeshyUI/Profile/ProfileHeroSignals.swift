@@ -94,18 +94,22 @@ struct ProfileHeroSignals: View {
 
 /// LA BATTERIE POSÉE SUR LE GRAND AVATAR, en haut à gauche, comme sur tous les avatars de l'app : la même capsule, le
 /// chiffre écrit dans l'icône, l'éclair d'abord en charge — à la taille et au débord que la loi des badges donne pour
-/// l'EMPREINTE de l'avatar (`AvatarBadgeLayout`, #22622). Elle s'efface avec les autres signes quand l'en-tête se
-/// replie, et n'existe ni sur ma propre fiche ni hors épisode.
+/// l'EMPREINTE de l'avatar (`AvatarBadgeLayout`, #22622), hors de son contour (#20532). Elle s'efface avec les autres
+/// signes quand l'en-tête se replie, et n'existe ni sur ma propre fiche ni hors épisode.
 struct ProfileHeroBatteryBadge: View {
     let userId: String?
     let avatarSize: CGFloat
+    var ring: AvatarRingDesign? = nil
     @Environment(\.profileHeroBattery) private var battery
 
     var body: some View {
         if let userId, let battery, ProfileHeroSignals.isShown(userId: userId, avatarSize: avatarSize) {
-            let layout = AvatarBadgeLayout(footprint: avatarSize)
+            let layout = AvatarBadgeLayout(
+                footprint: avatarSize,
+                outerRadius: AvatarBadgeLayout.decoratedOuterRadius(ring: ring, footprint: avatarSize)
+            )
             ProfileBatteryLive(userId: userId, battery: battery, layout: layout)
-                .avatarBadge(in: .topLeading, of: layout)
+                .avatarBadge(in: .topLeading, of: layout, holding: .battery)
                 .opacity(ProfileHeroSignals.opacity(avatarSize: avatarSize))
                 .allowsHitTesting(false)
         }

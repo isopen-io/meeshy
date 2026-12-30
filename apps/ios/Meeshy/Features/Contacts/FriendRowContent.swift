@@ -145,9 +145,6 @@ enum FriendRowLayout {
 
     static var avatarSize: CGFloat { avatarContext.size }
 
-    /// La loi des badges sur l'empreinte de l'avatar de la ligne : la batterie et l'orbite y lisent taille et place.
-    static var badgeLayout: AvatarBadgeLayout { avatarContext.badgeLayout }
-
     /// Ce que l'orbite déborde de l'avatar : jusqu'au haut de ses lettres (la loi des badges le donne).
     static func orbitReach(avatarSize: CGFloat) -> CGFloat {
         AvatarBadgeLayout(footprint: avatarSize).orbitReach
