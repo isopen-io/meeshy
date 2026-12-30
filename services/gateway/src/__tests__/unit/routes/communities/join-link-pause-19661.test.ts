@@ -31,6 +31,8 @@ jest.mock('../../../../services/community-join-request-broadcast', () => {
   return { ...actual, scheduleCommunityJoinRequestedFrom: jest.fn() };
 });
 
+import { activeMembers, openCommunities } from '../../../../services/community-activity-reads';
+import { openCommunitiesAsked } from '../../../helpers/community-activity-asked';
 import { registerMembershipRoutes } from '../../../../routes/communities/membership';
 import { registerJoinLinkRoutes } from '../../../../routes/communities/join-link';
 import { communityForViewer } from '../../../../routes/communities/serialization';
@@ -66,7 +68,7 @@ function makePrisma(fixture: Fixture = {}) {
   };
   return {
     community: {
-      findFirst: jest.fn<any>(async ({ where }: any) => (fixture.communityActive === false && where.isActive === true ? null : row)),
+      findFirst: jest.fn<any>(async ({ where }: any) => (fixture.communityActive === false && openCommunitiesAsked(where) ? null : row)),
       update: jest.fn<any>(async ({ data }: any) => ({ ...row, ...data })),
     },
     communityMember: {
@@ -162,8 +164,8 @@ describe('PUT /communities/:id/join-link — qui peut suspendre le lien', () => 
     const app = await build(prisma);
     await pause(app, true);
     const read = prisma.community.findFirst.mock.calls[0][0];
-    expect(read.where).toEqual({ id: COMM, isActive: true });
-    expect(read.select.members.where).toEqual({ userId: VIEWER, isActive: true });
+    expect(read.where).toEqual({ id: COMM, ...openCommunities });
+    expect(read.select.members.where).toEqual({ userId: VIEWER, ...activeMembers });
   });
 
   it('refuse un lecteur sans compte (401), sans rien lire', async () => {

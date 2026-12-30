@@ -18,6 +18,7 @@ jest.mock('../../../../utils/logger-enhanced', () => ({
   },
 }));
 
+import { matchesMongoWhere, type MongoDocument } from '../../../helpers/mongo-where';
 import { communityRoutes } from '../../../../routes/communities/index';
 
 const CREATOR = '6650b0000000000000000001';
@@ -31,28 +32,27 @@ function makePrisma(options: { readonly communityActive?: boolean } = {}) {
   const state = {
     communityActive: options.communityActive ?? true,
     members: [
-      { communityId: COMMUNITY_ID, userId: CREATOR, isActive: true },
-      { communityId: COMMUNITY_ID, userId: MEMBER, isActive: true },
-      { communityId: COMMUNITY_ID, userId: FORMER, isActive: false },
+      { communityId: COMMUNITY_ID, userId: CREATOR, leftAt: null },
+      { communityId: COMMUNITY_ID, userId: MEMBER, leftAt: null },
+      { communityId: COMMUNITY_ID, userId: FORMER, leftAt: new Date('2026-11-01T00:00:00Z') },
     ],
     deleted: false,
   };
-  const row = () => ({ id: COMMUNITY_ID, isActive: state.communityActive, createdBy: CREATOR, name: 'ne part jamais' });
+  const row = () => ({ id: COMMUNITY_ID, deletedAt: state.communityActive ? null : new Date('2026-11-01T00:00:00Z'), createdBy: CREATOR, name: 'ne part jamais' });
   return {
     state,
     community: {
-      findFirst: jest.fn(async (args: { where: { id: string; isActive?: boolean }; select: Record<string, boolean> }) => {
+      findFirst: jest.fn(async (args: { where: MongoDocument; select: Record<string, boolean> }) => {
         const full = row();
-        if (state.deleted || args.where.id !== COMMUNITY_ID) return null;
-        if (args.where.isActive !== undefined && full.isActive !== args.where.isActive) return null;
+        if (state.deleted || !matchesMongoWhere(full, args.where)) return null;
         return Object.fromEntries(Object.entries(full).filter(([key]) => args.select[key] === true));
       }),
       delete: jest.fn(async () => { state.deleted = true; return row(); }),
     },
     communityMember: {
-      findMany: jest.fn(async (args: { where: { communityId: string; isActive?: boolean } }) =>
+      findMany: jest.fn(async (args: { where: MongoDocument }) =>
         state.members
-          .filter((m) => m.communityId === args.where.communityId && (args.where.isActive === undefined || m.isActive === args.where.isActive))
+          .filter((m) => matchesMongoWhere(m, args.where))
           .map((m) => ({ userId: m.userId }))),
       deleteMany: jest.fn(async () => { const count = state.members.length; state.members = []; return { count }; }),
     },

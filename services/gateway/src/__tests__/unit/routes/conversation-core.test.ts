@@ -3330,7 +3330,7 @@ describe('registerCoreRoutes', () => {
         { id: USER_ID, displayName: 'Alice', username: 'alice', avatar: null },
         { id: OTHER_USER_ID, displayName: 'Bob', username: 'bob', avatar: null },
       ]);
-      prisma.communityMember.findMany.mockResolvedValue([{ id: 'cm-1', userId: USER_ID, isActive: true }]);
+      prisma.communityMember.findMany.mockResolvedValue([{ id: 'cm-1', userId: USER_ID, leftAt: null }]);
       prisma.conversation.create.mockResolvedValue({
         id: CONV_ID, type: 'group', title: 'Test', createdAt: new Date(), participants: [],
       });
@@ -3497,8 +3497,8 @@ describe('registerCoreRoutes', () => {
       prisma.user.findMany.mockResolvedValue([]);
       // All users are already ACTIVE members — no new ones, none to reactivate
       prisma.communityMember.findMany.mockResolvedValue([
-        { id: 'cm-1', userId: USER_ID, isActive: true },
-        { id: 'cm-2', userId: OTHER_USER_ID, isActive: true },
+        { id: 'cm-1', userId: USER_ID, leftAt: null },
+        { id: 'cm-2', userId: OTHER_USER_ID, leftAt: null },
       ]);
       const handler = getHandler(fastify, 'POST', '/conversations');
       const reply = makeReply();

@@ -14,6 +14,7 @@ jest.mock('../../../utils/logger-enhanced', () => {
   return { enhancedLogger: { child: () => log }, notificationLogger: log };
 });
 
+import { openCommunities } from '../../community-activity-reads';
 import { announceAddedToCommunity, scheduleCommunityAddedAnnouncement } from '../community-added';
 import { findManyIn } from '../../../__tests__/helpers/mongo-where';
 
@@ -152,7 +153,7 @@ describe('announceAddedToCommunity', () => {
     expect(count).toBe(0);
     expect(createNotification).not.toHaveBeenCalled();
     expect(prisma.community.findFirst.mock.calls[0]?.[0]?.where)
-      .toMatchObject({ id: COMMUNITY, isActive: true });
+      .toMatchObject({ id: COMMUNITY, ...openCommunities });
   });
 
   it("se tait quand l'acteur n'existe plus", async () => {

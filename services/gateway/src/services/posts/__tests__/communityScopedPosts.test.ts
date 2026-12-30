@@ -6,6 +6,7 @@
  */
 import { describe, it, expect, jest } from '@jest/globals';
 import { PostVisibility } from '@meeshy/shared/prisma/client';
+import { activeMembers, openCommunities } from '../../community-activity-reads';
 import { buildPostVisibilityOrFilter, canUserViewPost, type PostVisibilityRecord } from '../postVisibility';
 import { getReadableCommunityIds, isCommunityReadableBy } from '../communityVisibility';
 import { matchesMongoWhere, type MongoDocument } from '../../../__tests__/helpers/mongo-where';
@@ -125,10 +126,10 @@ describe('getReadableCommunityIds', () => {
     };
     expect((await getReadableCommunityIds(prisma as any, 'carol')).sort()).toEqual([COMMUNITY_X, COMMUNITY_Y]);
     expect(prisma.communityMember.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { userId: 'carol', isActive: true, community: { isActive: true } } }),
+      expect.objectContaining({ where: { userId: 'carol', ...activeMembers, community: openCommunities } }),
     );
     expect(prisma.community.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { createdBy: 'carol', isActive: true } }),
+      expect.objectContaining({ where: { createdBy: 'carol', ...openCommunities } }),
     );
   });
 

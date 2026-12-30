@@ -42,6 +42,7 @@ jest.mock('../../../routes/communities/types', () => ({
 // fast-json-stringify, la couche que ce lot ne touche pas mais que le dépôt
 // interdit de masquer (CLAUDE.md § « un témoin s'importe par le chemin de la
 // PRODUCTION »).
+import { activeMembers, departedMembers } from '../../../services/community-activity-reads';
 import { registerMembershipRoutes } from '../../../routes/communities/membership';
 import { registerMemberRoutes } from '../../../routes/communities/members';
 
@@ -56,6 +57,8 @@ const baseAuthContext = {
   hasFullAccess: true,
   registeredUser: { id: USER_ID, username: 'alice', displayName: 'Alice', role: 'USER' },
 };
+
+const LEFT = new Date('2026-02-01T00:00:00Z');
 
 function makePrisma(overrides: Record<string, any> = {}) {
   return {
@@ -125,7 +128,7 @@ describe('POST /communities/:id/leave — pose isActive:false + leftAt, ne suppr
     expect(res.statusCode).toBe(200);
     expect(prisma.communityMember.deleteMany).not.toHaveBeenCalled();
     expect(prisma.communityMember.updateMany).toHaveBeenCalledWith({
-      where: { communityId: COMM_ID, userId: USER_ID, isActive: true },
+      where: { communityId: COMM_ID, userId: USER_ID, ...activeMembers },
       data: expect.objectContaining({ isActive: false, leftAt: expect.any(Date) }),
     });
   });
@@ -159,7 +162,7 @@ describe('POST /communities/:id/join — réactive une ligne laissée par un dé
     prisma = makePrisma();
     prisma.community.findFirst.mockResolvedValue({ id: COMM_ID, isPrivate: false });
     prisma.communityMember.findFirst.mockResolvedValue({
-      id: MEMBER_ID, communityId: COMM_ID, userId: USER_ID, isActive: false, role: 'admin',
+      id: MEMBER_ID, communityId: COMM_ID, userId: USER_ID, leftAt: LEFT, role: 'admin',
     });
     prisma.communityMember.update.mockResolvedValue({
       id: MEMBER_ID, communityId: COMM_ID, userId: USER_ID, isActive: true, leftAt: null, role: 'member',
@@ -175,7 +178,7 @@ describe('POST /communities/:id/join — réactive une ligne laissée par un dé
     expect(prisma.communityMember.create).not.toHaveBeenCalled();
     expect(prisma.communityMember.update).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: MEMBER_ID, isActive: false },
+        where: { id: MEMBER_ID, ...departedMembers },
         data: expect.objectContaining({ isActive: true, leftAt: null, role: 'member' }),
       }),
     );
@@ -189,7 +192,7 @@ describe('POST /communities/:id/join — déjà membre actif', () => {
   beforeAll(async () => {
     prisma = makePrisma();
     prisma.community.findFirst.mockResolvedValue({ id: COMM_ID, isPrivate: false });
-    prisma.communityMember.findFirst.mockResolvedValue({ id: MEMBER_ID, userId: USER_ID, isActive: true });
+    prisma.communityMember.findFirst.mockResolvedValue({ id: MEMBER_ID, userId: USER_ID, leftAt: null });
     ({ app } = await buildMembershipApp(prisma));
   });
   afterAll(async () => { await app.close(); });
@@ -215,7 +218,7 @@ describe('POST /communities/:id/invite — réactive une ligne laissée par un d
     });
     prisma.user.findFirst.mockImplementation(async ({ where }: any) => (where?.OR ? null : { id: OTHER_USER_ID }));
     prisma.communityMember.findFirst.mockResolvedValue({
-      id: MEMBER_ID, communityId: COMM_ID, userId: OTHER_USER_ID, isActive: false, role: 'moderator',
+      id: MEMBER_ID, communityId: COMM_ID, userId: OTHER_USER_ID, leftAt: LEFT, role: 'moderator',
     });
     prisma.communityMember.update.mockResolvedValue({
       id: MEMBER_ID, communityId: COMM_ID, userId: OTHER_USER_ID, isActive: true, leftAt: null, role: 'member',
@@ -233,7 +236,7 @@ describe('POST /communities/:id/invite — réactive une ligne laissée par un d
     expect(prisma.communityMember.create).not.toHaveBeenCalled();
     expect(prisma.communityMember.update).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: MEMBER_ID, isActive: false },
+        where: { id: MEMBER_ID, ...departedMembers },
         data: expect.objectContaining({ isActive: true, leftAt: null, role: 'member' }),
       }),
     );
@@ -254,7 +257,7 @@ describe('POST /communities/:id/members — réactive avec le rôle demandé', (
     });
     prisma.user.findFirst.mockImplementation(async ({ where }: any) => (where?.OR ? null : { id: OTHER_USER_ID }));
     prisma.communityMember.findFirst.mockResolvedValue({
-      id: MEMBER_ID, communityId: COMM_ID, userId: OTHER_USER_ID, isActive: false,
+      id: MEMBER_ID, communityId: COMM_ID, userId: OTHER_USER_ID, leftAt: LEFT,
     });
     prisma.communityMember.update.mockResolvedValue({
       id: MEMBER_ID, communityId: COMM_ID, userId: OTHER_USER_ID, isActive: true, leftAt: null, role: 'moderator',
@@ -272,7 +275,7 @@ describe('POST /communities/:id/members — réactive avec le rôle demandé', (
     expect(prisma.communityMember.create).not.toHaveBeenCalled();
     expect(prisma.communityMember.update).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: MEMBER_ID, isActive: false },
+        where: { id: MEMBER_ID, ...departedMembers },
         data: expect.objectContaining({ isActive: true, leftAt: null, role: 'moderator' }),
       }),
     );
@@ -296,7 +299,7 @@ describe('GET /communities/mine — un membre parti ne réapparaît plus', () =>
     const res = await app.inject({ method: 'GET', url: '/communities/mine' });
     expect(res.statusCode).toBe(200);
     expect(prisma.communityMember.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: expect.objectContaining({ userId: USER_ID, isActive: true }) }),
+      expect.objectContaining({ where: expect.objectContaining({ userId: USER_ID, ...activeMembers }) }),
     );
   });
 });
@@ -319,8 +322,8 @@ describe('GET /communities/:id/members — un membre parti ne réapparaît plus'
     const res = await app.inject({ method: 'GET', url: `/communities/${COMM_ID}/members` });
     expect(res.statusCode).toBe(200);
     expect(prisma.communityMember.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { communityId: COMM_ID, isActive: true } }),
+      expect.objectContaining({ where: { communityId: COMM_ID, ...activeMembers } }),
     );
-    expect(prisma.communityMember.count).toHaveBeenCalledWith({ where: { communityId: COMM_ID, isActive: true } });
+    expect(prisma.communityMember.count).toHaveBeenCalledWith({ where: { communityId: COMM_ID, ...activeMembers } });
   });
 });

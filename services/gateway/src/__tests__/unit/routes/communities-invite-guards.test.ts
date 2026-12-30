@@ -30,9 +30,10 @@ jest.mock('../../../services/notifications/community-added', () => ({
   scheduleCommunityAddedAnnouncement: (...args: unknown[]) => scheduleCommunityAddedAnnouncement(...args),
 }));
 
+import { openCommunitiesAsked } from '../../helpers/community-activity-asked';
 import { registerMembershipRoutes } from '../../../routes/communities/membership';
 import { registerMemberRoutes } from '../../../routes/communities/members';
-import { findFirstIn } from '../../helpers/mongo-where';
+import { findFirstIn, matchesMongoWhere } from '../../helpers/mongo-where';
 
 const ADMIN = '507f1f77bcf86cd799439101';
 const MEMBER = '507f1f77bcf86cd799439102';
@@ -84,19 +85,19 @@ const USERS: Row[] = [
 function makePrisma() {
   const writes: Row[] = [];
   const members: Row[] = [
-    { id: 'm-admin', communityId: COMMUNITY, userId: ADMIN, role: 'admin', isActive: true },
-    { id: 'm-member', communityId: COMMUNITY, userId: MEMBER, role: 'member', isActive: true },
+    { id: 'm-admin', communityId: COMMUNITY, userId: ADMIN, role: 'admin', leftAt: null },
+    { id: 'm-member', communityId: COMMUNITY, userId: MEMBER, role: 'member', leftAt: null },
   ];
   const prisma = {
     community: {
       findFirst: jest.fn<any>(async ({ where, select }: { where: Row; select?: Row }) => {
-        if (where.id !== COMMUNITY || where.isActive !== true) return null;
+        if (where.id !== COMMUNITY || !openCommunitiesAsked(where)) return null;
         const membersWhere = ((select?.members as Row | undefined)?.where ?? {}) as Row;
         return {
           id: COMMUNITY,
           isPrivate: false,
           createdBy: ADMIN,
-          members: members.filter((row) => Object.entries(membersWhere).every(([key, value]) => row[key] === value)),
+          members: members.filter((row) => matchesMongoWhere(row, membersWhere)),
         };
       }),
     },

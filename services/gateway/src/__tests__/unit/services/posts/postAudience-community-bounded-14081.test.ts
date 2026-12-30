@@ -17,21 +17,20 @@ const AUTRE_COMMUNAUTE = '7000000000000000000000b2';
 const INACTIF = '7000000000000000000000b3';
 const INCONNU = '7000000000000000000000b4';
 
-type Membership = { readonly communityId: string; readonly userId: string; readonly isActive: boolean };
+type Membership = { readonly communityId: string; readonly userId: string; readonly leftAt?: Date };
 
 function monde(options: { readonly down?: boolean } = {}) {
   const foule: Membership[] = Array.from({ length: 5000 }, (_, i) => ({
     communityId: 'c-grande',
     userId: `71${String(i).padStart(22, '0')}`,
-    isActive: true,
   }));
   const rows: Membership[] = [
-    { communityId: 'c-grande', userId: AUTEUR, isActive: true },
-    { communityId: 'c-grande', userId: MEMBRE, isActive: true },
-    { communityId: 'c-grande', userId: INACTIF, isActive: false },
-    { communityId: 'c-ailleurs', userId: AUTRE_COMMUNAUTE, isActive: true },
-    { communityId: 'c-petite', userId: AUTEUR, isActive: true },
-    { communityId: 'c-petite', userId: MEMBRE, isActive: true },
+    { communityId: 'c-grande', userId: AUTEUR },
+    { communityId: 'c-grande', userId: MEMBRE },
+    { communityId: 'c-grande', userId: INACTIF, leftAt: new Date('2026-11-01T00:00:00Z') },
+    { communityId: 'c-ailleurs', userId: AUTRE_COMMUNAUTE },
+    { communityId: 'c-petite', userId: AUTEUR },
+    { communityId: 'c-petite', userId: MEMBRE },
     ...foule,
   ];
   const read = { rows: 0 };

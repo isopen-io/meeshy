@@ -44,8 +44,9 @@ type Monde = {
 const compte = (id: string, extra: MongoDocument = {}): MongoDocument => ({
   id, role: 'USER', isActive: true, deletedAt: null, deactivatedAt: null, blockedUserIds: [], ...extra,
 });
-const communaute = (id: string, isActive = true): MongoDocument => ({ id, isActive });
-const membre = (communityId: string, userId: string, isActive = true): MongoDocument => ({ communityId, userId, isActive });
+const PARTI = new Date(NOW.getTime() - 1000);
+const communaute = (id: string, ouverte = true): MongoDocument => ({ id, ...(ouverte ? {} : { deletedAt: PARTI }) });
+const membre = (communityId: string, userId: string, present = true): MongoDocument => ({ communityId, userId, ...(present ? {} : { leftAt: PARTI }) });
 const lienAmi = (a: string, b: string): MongoDocument => ({
   id: `aa${a.slice(-2)}${b.slice(-2)}00000000000000000000`,
   userLowId: a < b ? a : b,

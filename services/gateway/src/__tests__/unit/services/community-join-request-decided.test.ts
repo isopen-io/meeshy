@@ -14,6 +14,7 @@ jest.mock('../../../utils/logger-enhanced', () => {
   return { enhancedLogger: { child: () => log }, notificationLogger: log };
 });
 
+import { openCommunities } from '../../../services/community-activity-reads';
 import { announceJoinRequestRejected, scheduleJoinRequestRejected } from '../../../services/community-join-request-decided';
 import { findManyIn } from '../../helpers/mongo-where';
 
@@ -124,7 +125,7 @@ describe('announceJoinRequestRejected (#19879)', () => {
 
     await announceJoinRequestRejected(deps, change);
 
-    expect(prisma.community.findFirst.mock.calls[0]?.[0].where).toMatchObject({ id: COMMUNITY, isActive: true });
+    expect(prisma.community.findFirst.mock.calls[0]?.[0].where).toMatchObject({ id: COMMUNITY, ...openCommunities });
     expect(createNotification).not.toHaveBeenCalled();
     expect(deliver).not.toHaveBeenCalled();
   });

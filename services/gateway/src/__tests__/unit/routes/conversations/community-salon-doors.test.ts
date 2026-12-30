@@ -40,6 +40,7 @@ jest.mock('../../../../services/PresenceVisibilityService', () => ({
 }));
 
 import Fastify, { type FastifyRequest } from 'fastify';
+import { activeMembersAsked } from '../../../helpers/community-activity-asked';
 import { registerParticipantWriteRoutes } from '../../../../routes/conversations/participants-writes';
 import { registerSharingRoutes } from '../../../../routes/conversations/sharing';
 import { registerLinkAdmissionRoutes } from '../../../../routes/conversations/link-admission';
@@ -50,7 +51,7 @@ const BOB = '507f1f77bcf86cd799439033';
 const COMMUNITY = '507f1f77bcf86cd799439044';
 const CREATEUR = '507f1f77bcf86cd7994390c0';
 
-type Ligne = { readonly userId: string; readonly role: string; readonly isActive: boolean };
+type Ligne = { readonly userId: string; readonly role: string; readonly leftAt: Date | null };
 /** `retiresApresVerdict` (#16711) : retirés de la communauté entre le verdict d'entrée et la revérification. */
 type Monde = { readonly communityId?: string | null; readonly isPrivate?: boolean; readonly lignes: readonly Ligne[]; readonly retiresApresVerdict?: readonly string[]; readonly relectureEnPanne?: readonly string[]; readonly admissionLeve?: boolean; readonly ancienneLigne?: AncienneLigne; readonly rejointeEchoue?: 'banned' | 'vanished'; readonly creationLeve?: boolean; readonly profilLeve?: boolean; readonly sortieConcurrente?: boolean };
 /**
@@ -107,7 +108,7 @@ const reposes = (prisma: any, a: AncienneLigne) => prisma.participant.updateMany
 const empreinte = (shareLinkId: string | null) => ({ type: 'user', role: 'member', language: 'fr', shareLinkId });
 /** `admissionLeve` (#20900) : l'écriture de l'adhésion à la communauté lève après celle de la ligne `Participant`. */
 
-const membre = (userId: string, role = 'member'): Ligne => ({ userId, role, isActive: true });
+const membre = (userId: string, role = 'member'): Ligne => ({ userId, role, leftAt: null });
 
 /** La ligne `Participant` écrite pour Bob s'est-elle refermée (#16711) ? */
 const ligneRefermee = (prisma: any, participantId: string) => prisma.participant.updateMany.mock.calls.some(([args]: any) =>
@@ -123,8 +124,8 @@ function communityDouble(monde: Monde) {
         return {
           createdBy: CREATEUR,
           isPrivate: monde.isPrivate ?? true,
-          isActive: true,
-          members: monde.lignes.filter((l) => l.userId === where.userId && l.isActive === where.isActive),
+          deletedAt: null,
+          members: monde.lignes.filter((l) => l.userId === where.userId && (l.leftAt === null) === activeMembersAsked(where)),
         };
       }),
     },
@@ -135,7 +136,7 @@ function communityDouble(monde: Monde) {
       findFirst: jest.fn<any>(async (args: any) => {
         if ((monde.relectureEnPanne ?? []).includes(args.where.userId)) throw new Error('communityMember.findFirst down');
         if ((monde.retiresApresVerdict ?? []).includes(args.where.userId)) return null;
-        const ligne = monde.lignes.find((l) => l.userId === args.where.userId && l.isActive === args.where.isActive);
+        const ligne = monde.lignes.find((l) => l.userId === args.where.userId && (l.leftAt === null) === activeMembersAsked(args.where));
         return ligne ? { id: `cm-${ligne.userId}` } : null;
       }),
       updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }),

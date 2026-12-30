@@ -1,3 +1,4 @@
+import { openCommunities } from '../../../services/community-activity-reads';
 import { withBlockRawRead } from '../../helpers/block-raw-read';
 import { describe, it, expect, jest } from '@jest/globals';
 import { PostFeedService } from '../../../services/PostFeedService';
@@ -99,11 +100,11 @@ describe('PostFeedService.getCommunityFeed — qui lit quoi', () => {
     expect(prisma.post.findMany).not.toHaveBeenCalled();
   });
 
-  it('la communauté se cherche VIVANTE (isActive), par son identifiant', async () => {
+  it('la communauté se cherche VIVANTE (sans date de fermeture), par son identifiant', async () => {
     const prisma = makePrisma();
     await serve(prisma, 'viewer-1');
     const call = prisma.community.findFirst.mock.calls[0] as unknown as [{ where: Record<string, unknown> }];
-    expect(call[0].where).toEqual({ id: COMMUNITY_ID, isActive: true });
+    expect(call[0].where).toEqual({ id: COMMUNITY_ID, ...openCommunities });
   });
 
   it('une panne de la lecture de la communauté ne sert rien (elle lève, jamais un fil ouvert)', async () => {

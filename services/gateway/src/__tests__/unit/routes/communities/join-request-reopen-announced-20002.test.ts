@@ -15,6 +15,7 @@
  * @jest-environment node
  */
 
+import { activeMembersAsked } from '../../../helpers/community-activity-asked';
 import { withBlockRawRead } from '../../../helpers/block-raw-read';
 import { describe, it, expect, jest, afterEach, beforeEach } from '@jest/globals';
 import Fastify, { FastifyInstance } from 'fastify';
@@ -68,7 +69,7 @@ function makePrisma(options: {
     },
     communityMember: {
       findMany: jest.fn<any>(async ({ where }: any) => {
-        if (where.isActive === true) return options.enteredMeanwhile ? [{ userId: ARRIVANT }] : [];
+        if (activeMembersAsked(where)) return options.enteredMeanwhile ? [{ userId: ARRIVANT }] : [];
         return options.members ?? [];
       }),
     },

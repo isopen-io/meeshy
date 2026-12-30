@@ -11,8 +11,8 @@
  * - Le rôle d'un ANCIEN membre ne se réécrit pas : seule une ligne active se
  *   gère (le prédicat unique `activeMembershipOf`, #16603).
  *
- * Le double Prisma HONORE les `where` qu'il reçoit (id, communityId, isActive,
- * userId) : une garde qui vit dans un `where` n'est visible d'un témoin que si
+ * Le double Prisma HONORE les `where` qu'il reçoit (id, communityId, dates
+ * d'activité, userId) : une garde qui vit dans un `where` n'est visible d'un témoin que si
  * le faux applique ce `where`.
  *
  * @jest-environment node
@@ -25,6 +25,7 @@ jest.mock('../../../utils/logger-enhanced.js', () => ({
   enhancedLogger: { child: () => ({ error: jest.fn(), info: jest.fn(), warn: jest.fn(), debug: jest.fn() }) },
 }));
 
+import { matchesMongoWhere } from '../../helpers/mongo-where';
 import { registerMemberRoutes } from '../../../routes/communities/members';
 
 const CREATOR = '507f1f77bcf86cd799439001';
@@ -35,27 +36,21 @@ const ALIVE = '507f1f77bcf86cd7994390a1';
 const DEACTIVATED = '507f1f77bcf86cd7994390a2';
 
 type Row = Record<string, unknown>;
+const LEFT = new Date('2026-11-01T00:00:00Z');
 
 const memberRows = (communityId: string): Row[] => [
-  { id: `${communityId}-creator`, communityId, userId: CREATOR, role: 'admin', isActive: true },
-  { id: `${communityId}-admin`, communityId, userId: ADMIN, role: 'admin', isActive: true },
-  { id: `${communityId}-member`, communityId, userId: MEMBER, role: 'member', isActive: true },
-  { id: `${communityId}-former`, communityId, userId: FORMER, role: 'member', isActive: false },
+  { id: `${communityId}-creator`, communityId, userId: CREATOR, role: 'admin', leftAt: null },
+  { id: `${communityId}-admin`, communityId, userId: ADMIN, role: 'admin', leftAt: null },
+  { id: `${communityId}-member`, communityId, userId: MEMBER, role: 'member', leftAt: null },
+  { id: `${communityId}-former`, communityId, userId: FORMER, role: 'member', leftAt: LEFT },
 ];
 
 const COMMUNITIES: Row[] = [
-  { id: ALIVE, createdBy: CREATOR, isActive: true },
-  { id: DEACTIVATED, createdBy: CREATOR, isActive: false },
+  { id: ALIVE, createdBy: CREATOR, deletedAt: null },
+  { id: DEACTIVATED, createdBy: CREATOR, deletedAt: LEFT },
 ];
 
-function matches(row: Row, where: Row | undefined): boolean {
-  if (!where) return true;
-  return Object.entries(where).every(([key, value]) => {
-    if (value === undefined) return true;
-    if (typeof value === 'object' && value !== null && 'not' in value) return row[key] !== (value as Row).not;
-    return row[key] === value;
-  });
-}
+const matches = (row: Row, where: Row | undefined): boolean => matchesMongoWhere(row, where);
 
 function makePrisma() {
   const rows = [...memberRows(ALIVE), ...memberRows(DEACTIVATED)];

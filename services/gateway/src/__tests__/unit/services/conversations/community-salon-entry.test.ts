@@ -12,6 +12,7 @@
  */
 
 import { describe, it, expect, jest } from '@jest/globals';
+import { activeMembersAsked, openCommunitiesAsked } from '../../../helpers/community-activity-asked';
 import {
   loadSalonCommunity,
   planSalonEntry,
@@ -22,7 +23,7 @@ const CREATEUR = '507f1f77bcf86cd7994390c0';
 const ACTEUR = '507f1f77bcf86cd799439022';
 const ENTRANT = '507f1f77bcf86cd799439033';
 
-type Ligne = { readonly userId: string; readonly role: string; readonly isActive: boolean };
+type Ligne = { readonly userId: string; readonly role: string; readonly leftAt: Date | null };
 type Monde = {
   readonly isPrivate?: boolean;
   readonly isActive?: boolean;
@@ -37,13 +38,13 @@ function prismaDouble(monde: Monde = {}) {
     community: {
       findFirst: jest.fn<any>(async (args: any) => {
         if (args.where.id !== COMMUNITY) return null;
-        if (args.where.isActive === true && monde.isActive === false) return null;
+        if (openCommunitiesAsked(args.where) && monde.isActive === false) return null;
         const where = args.select.members.where;
         return {
           createdBy: CREATEUR,
           isPrivate: monde.isPrivate ?? true,
-          isActive: monde.isActive ?? true,
-          members: lignes.filter((l) => l.userId === where.userId && l.isActive === where.isActive),
+          deletedAt: monde.isActive === false ? new Date('2026-11-01T00:00:00Z') : null,
+          members: lignes.filter((l) => l.userId === where.userId && (l.leftAt === null) === activeMembersAsked(where)),
         };
       }),
     },
@@ -61,8 +62,8 @@ function prismaDouble(monde: Monde = {}) {
   };
 }
 
-const membre = (userId: string, role = 'member'): Ligne => ({ userId, role, isActive: true });
-const retire = (userId: string): Ligne => ({ userId, role: 'admin', isActive: false });
+const membre = (userId: string, role = 'member'): Ligne => ({ userId, role, leftAt: null });
+const retire = (userId: string): Ligne => ({ userId, role: 'admin', leftAt: new Date('2026-11-01T00:00:00Z') });
 
 async function entrer(monde: Monde, entrant: { kind: 'registered'; userId: string } | { kind: 'guest' }, actorId = ACTEUR) {
   const prisma = prismaDouble(monde);

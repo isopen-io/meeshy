@@ -121,7 +121,7 @@ export const communityConversationSchema = {
  * La route chargeait `members` en entier (avec la présence de chacun) pour
  * savoir si le lecteur en était, puis le jetait à la sérialisation : un
  * parcours de toute la communauté à chaque ouverture, et une ligne
- * `isActive: false` laissée par un départ suffisait à rouvrir une communauté
+ * laissée par un départ suffisait à rouvrir une communauté
  * privée. Le compteur, lui, comptait les partis.
  */
 export function communityDetailInclude(viewerId: string) {
@@ -135,7 +135,7 @@ export function communityDetailInclude(viewerId: string) {
 /**
  * LE prédicat « membre » d'une communauté (#16603) : une ligne
  * `CommunityMember` ACTIVE. Un départ (`POST /leave`) ou un retrait laisse la
- * ligne en `isActive: false` ; décider sur la seule EXISTENCE de la ligne
+ * ligne, datée de `leftAt` ; décider sur la seule EXISTENCE de la ligne
  * rouvrait à un ancien membre la liste, les salons et l'administration d'une
  * communauté PRIVÉE. Toute route qui demande « est-il membre ? » passe ce
  * `where`, dans un `some`, un `include` ou un `findFirst` — jamais une boucle

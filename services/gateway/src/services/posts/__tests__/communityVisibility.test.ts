@@ -1,4 +1,5 @@
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
+import { activeMembers } from '../../community-activity-reads';
 import {
   getCommunityCoMemberIds,
   doUsersShareCommunity,
@@ -76,7 +77,7 @@ describe('getCommunityCoMemberIds', () => {
     const result = await getCommunityCoMemberIds(prisma as any, 'u1');
     expect([...result].sort()).toEqual(['a', 'b']);
     expect(prisma.communityMember.findMany).toHaveBeenLastCalledWith({
-      where: { communityId: { in: ['c1', 'c2'] }, userId: { not: 'u1' }, isActive: true },
+      where: { communityId: { in: ['c1', 'c2'] }, userId: { not: 'u1' }, ...activeMembers },
       select: { userId: true },
     });
   });

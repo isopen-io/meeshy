@@ -76,7 +76,7 @@ import {
   reponsesEnErreur,
 } from './oversight-schemas';
 import { communityActivity } from '../../services/community-activity-pair';
-import { activeMembers, departedMembers, membersByActivity } from '../../services/community-activity-reads';
+import { activeMembers, communityIsOpen, departedMembers, membersByActivity } from '../../services/community-activity-reads';
 
 const COMMUNITY_ROLES = ['admin', 'moderator', 'member'] as const;
 const STAFF_ROLES = ['admin', 'moderator'] as const;
@@ -381,7 +381,8 @@ export function registerCommunityOversightRoutes(fastify: FastifyInstance): void
         const current = await loadFiche(fastify.prisma, communityId, { withConversations });
         if (!current) return sendNotFound(reply, 'Communauté introuvable');
 
-        const activeChanged = isActive !== undefined && isActive !== current.isActive;
+        const wasOpen = communityIsOpen(current);
+        const activeChanged = isActive !== undefined && isActive !== wasOpen;
         const privacyChanged = isPrivate !== undefined && isPrivate !== current.isPrivate;
         if (!activeChanged && !privacyChanged) return sendSuccess(reply, current);
         if (privacyChanged && !viewer.hasAdminRank) {
@@ -398,7 +399,7 @@ export function registerCommunityOversightRoutes(fastify: FastifyInstance): void
         // et sortir des personnes hors budget reste réservé au rang
         // d'administration (la dispense de #20694) : un MODERATOR désactive
         // (geste de modération, spec 2026-10-04 § 4) sans toucher aux salons.
-        const closesSalons = viewer.hasAdminRank && isBecomingGuarded(current, { isPrivate, isActive });
+        const closesSalons = viewer.hasAdminRank && isBecomingGuarded({ isPrivate: current.isPrivate, isActive: wasOpen }, { isPrivate, isActive });
         const deactivates = activeChanged && isActive === false;
 
         // #19590 — qui perd la communauté se lit AVANT : désactivée, elle n'a plus
@@ -407,7 +408,7 @@ export function registerCommunityOversightRoutes(fastify: FastifyInstance): void
         // #23643 — même traitement que la suppression : une lecture en échec se
         // DIT, et on sert alors le créateur seul. Ici la perte serait
         // techniquement rattrapable (la désactivation garde les lignes
-        // `communityMember`, seul le filtre `isActive` de la communauté les
+        // `communityMember`, seule la date de fermeture de la communauté les
         // rend invisibles à ce lecteur), mais le repli ne coûte rien et évite
         // une seconde règle pour la même question.
         const lostBy = deactivates
@@ -448,7 +449,7 @@ export function registerCommunityOversightRoutes(fastify: FastifyInstance): void
           userId: current.creator.id,
           reason,
           changes: {
-            ...(activeChanged ? { isActive: { before: current.isActive, after: isActive } } : {}),
+            ...(activeChanged ? { isActive: { before: wasOpen, after: isActive } } : {}),
             ...(privacyChanged ? { isPrivate: { before: current.isPrivate, after: isPrivate } } : {}),
           },
         });

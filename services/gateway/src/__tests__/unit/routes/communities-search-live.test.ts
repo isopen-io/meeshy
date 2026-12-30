@@ -73,7 +73,7 @@ const memberRow = (userId: string, isOnline: boolean) => ({
   userId,
   role: 'member',
   joinedAt: new Date('2026-02-01T00:00:00.000Z'),
-  isActive: true,
+  leftAt: null as Date | null,
   user: { id: userId, username: userId, displayName: userId, avatar: null, isOnline },
 });
 
@@ -200,7 +200,7 @@ describe('GET /communities/search — composition de l’aperçu', () => {
   // Invisible tant que le schéma vidait `members[]` en `{}` ; servi dès que la
   // réponse porte vraiment ses champs.
   it('ne présente pas comme membre quelqu’un qui a quitté la communauté', async () => {
-    const app = await buildApp([{ ...memberRow('usr-parti', false), isActive: false }, memberRow(MEMBER_ID, false)]);
+    const app = await buildApp([{ ...memberRow('usr-parti', false), leftAt: new Date('2026-03-01T00:00:00.000Z') }, memberRow(MEMBER_ID, false)]);
     const body = await search(app);
     await app.close();
 

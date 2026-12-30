@@ -25,6 +25,7 @@ jest.mock('../../../utils/logger-enhanced', () => ({
   enhancedLogger: { child: () => ({ error: jest.fn(), warn: jest.fn(), info: jest.fn(), debug: jest.fn() }) },
 }));
 
+import { matchesMongoWhere } from '../../helpers/mongo-where';
 import { registerSettingsRoutes } from '../../../routes/communities/settings';
 
 const CREATOR_ID = '507f1f77bcf86cd799439011';
@@ -32,15 +33,14 @@ const OTHER_ID = '507f1f77bcf86cd799439022';
 const ALIVE_ID = '507f1f77bcf86cd799439044';
 const DEACTIVATED_ID = '507f1f77bcf86cd799439055';
 
-type Row = { readonly id: string; readonly createdBy: string; readonly identifier: string; readonly isPrivate: boolean; readonly isActive: boolean };
+type Row = { readonly id: string; readonly createdBy: string; readonly identifier: string; readonly isPrivate: boolean; readonly deletedAt: Date | null };
 
 const CORPUS: readonly Row[] = [
-  { id: ALIVE_ID, createdBy: CREATOR_ID, identifier: 'mshy_vivante', isPrivate: false, isActive: true },
-  { id: DEACTIVATED_ID, createdBy: CREATOR_ID, identifier: 'mshy_retenue', isPrivate: false, isActive: false },
+  { id: ALIVE_ID, createdBy: CREATOR_ID, identifier: 'mshy_vivante', isPrivate: false, deletedAt: null },
+  { id: DEACTIVATED_ID, createdBy: CREATOR_ID, identifier: 'mshy_retenue', isPrivate: false, deletedAt: new Date('2026-11-01T00:00:00Z') },
 ];
 
-const matches = (row: Row, where: Record<string, unknown> = {}): boolean =>
-  Object.entries(where).every(([key, value]) => (row as Record<string, unknown>)[key] === value);
+const matches = (row: Row, where: Record<string, unknown> = {}): boolean => matchesMongoWhere(row, where);
 
 function makePrisma({ identifierTaken = false }: { readonly identifierTaken?: boolean } = {}) {
   return {

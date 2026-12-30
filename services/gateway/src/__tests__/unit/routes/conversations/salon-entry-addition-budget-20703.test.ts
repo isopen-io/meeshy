@@ -48,6 +48,7 @@ jest.mock('../../../../services/achievements/CerclesAchievements', () => ({
 }));
 
 import Fastify from 'fastify';
+import { activeMembersAsked } from '../../../helpers/community-activity-asked';
 import { registerParticipantWriteRoutes } from '../../../../routes/conversations/participants-writes';
 import { registerSharingRoutes } from '../../../../routes/conversations/sharing';
 import * as rateLimiter from '../../../../utils/rate-limiter';
@@ -61,10 +62,10 @@ const idOf = (prefix: string, n: number) => `${prefix}${n.toString(16).padStart(
 const personne = (n: number) => idOf('a1', n);
 const acteur = (n: number) => idOf('b2', n);
 
-type Ligne = { readonly userId: string; readonly role: string; readonly isActive: boolean };
+type Ligne = { readonly userId: string; readonly role: string; readonly leftAt: Date | null };
 type Monde = { lignes: Ligne[]; readonly isPrivate: boolean; readonly morts: Set<string>; readonly inconnus: Set<string>; readonly rows: any[] };
 
-const membre = (userId: string, role = 'member'): Ligne => ({ userId, role, isActive: true });
+const membre = (userId: string, role = 'member'): Ligne => ({ userId, role, leftAt: null });
 
 function prismaDouble(monde: Monde) {
   const utilisateur = (id: string) => ({ id, username: `u${id.slice(-4)}`, displayName: `U${id.slice(-4)}`, firstName: null, lastName: null, avatar: null, systemLanguage: 'fr', deactivatedAt: null });
@@ -76,8 +77,8 @@ function prismaDouble(monde: Monde) {
         return {
           createdBy: CREATEUR,
           isPrivate: monde.isPrivate,
-          isActive: true,
-          members: monde.lignes.filter((l) => l.userId === where.userId && l.isActive === where.isActive),
+          deletedAt: null,
+          members: monde.lignes.filter((l) => l.userId === where.userId && (l.leftAt === null) === activeMembersAsked(where)),
         };
       }),
     },
@@ -87,7 +88,7 @@ function prismaDouble(monde: Monde) {
         .map((l) => ({ id: `cm-${l.userId}`, ...l }))),
       // #16711 — la revérification d'après écriture relit la ligne active de l'entrant.
       findFirst: jest.fn<any>(async (args: any) => {
-        const ligne = monde.lignes.find((l) => l.userId === args.where.userId && l.isActive === args.where.isActive);
+        const ligne = monde.lignes.find((l) => l.userId === args.where.userId && (l.leftAt === null) === activeMembersAsked(args.where));
         return ligne ? { id: `cm-${ligne.userId}` } : null;
       }),
       updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }),

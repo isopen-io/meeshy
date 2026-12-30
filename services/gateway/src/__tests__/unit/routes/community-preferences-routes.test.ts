@@ -34,6 +34,7 @@ jest.mock('@meeshy/shared/types/api-schemas', () => ({
 
 // ─── Import under test ────────────────────────────────────────────────────────
 
+import { activeMembers } from '../../../services/community-activity-reads';
 import communityPreferencesRoutes from '../../../routes/community-preferences';
 
 // ─── Constants ───────────────────────────────────────────────────────────────
@@ -550,7 +551,7 @@ describe('PUT /user-preferences/communities/:communityId — portée d\'apparten
 
     expect(prisma.communityMember.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { userId: USER_ID, communityId: COMMUNITY_ID, isActive: true },
+        where: { userId: USER_ID, communityId: COMMUNITY_ID, ...activeMembers },
       }),
     );
     await app.close();

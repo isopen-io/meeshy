@@ -41,7 +41,7 @@ export async function activeMemberCountsOf(
   return new Map(groups.map((group) => [group.communityId, group._count._all] as const));
 }
 
-/** Les trois membres actifs les plus récents de chaque communauté nommée, lus sur l'index `[communityId, isActive, joinedAt]`. */
+/** Les trois membres actifs les plus récents de chaque communauté nommée, lus par le préfixe `communityId` d'un index. */
 export async function memberPreviewsOf(
   prisma: FacesDb,
   communityIds: readonly string[],

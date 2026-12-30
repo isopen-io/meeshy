@@ -5,7 +5,7 @@ import { ADDABLE_ACCOUNT_WHERE } from '../relations/usableAccount';
 import { closePendingJoinRequests } from '../community-join-request-lifecycle';
 import { memberReturn } from '../community-activity-pair';
 import { createMemberRows, entriesWrittenBefore, noteEntriesBefore } from '../community-member-entry';
-import { activeMembers, departedMembers } from '../community-activity-reads';
+import { activeMembers, communityIsOpen, departedMembers, memberIsActive } from '../community-activity-reads';
 
 export type CommunityMembershipSyncPrisma = Pick<PrismaClient, 'communityMember' | 'user'>;
 
@@ -110,14 +110,18 @@ export async function planCommunityAdmission(
   const userIds = [request.actorId, ...participantIds];
   const rows = await prisma.communityMember.findMany({
     where: { communityId: request.communityId, userId: { in: userIds } },
-    select: { id: true, userId: true, isActive: true },
+    select: { id: true, userId: true, leftAt: true },
   });
   // Aucun index unique ne tient la paire (communityId, userId) : si une course
   // en a laissé deux, la ligne ACTIVE fait foi.
   const rowOf = new Map(
-    [...rows].sort((a, b) => Number(a.isActive) - Number(b.isActive)).map((row) => [row.userId, row]),
+    [...rows].sort((a, b) => Number(memberIsActive(a)) - Number(memberIsActive(b))).map((row) => [row.userId, row]),
   );
-  const entering = participantIds.filter((userId) => rowOf.get(userId)?.isActive !== true);
+  const isIn = (userId: string): boolean => {
+    const row = rowOf.get(userId);
+    return row !== undefined && memberIsActive(row);
+  };
+  const entering = participantIds.filter((userId) => !isIn(userId));
 
   if (entering.length > 0 && !mayAdmitOthers(request)) {
     return { kind: 'refused', reason: 'invite-forbidden' };
@@ -126,7 +130,7 @@ export async function planCommunityAdmission(
     return { kind: 'refused', reason: 'not-addable', attempted: entering.length };
   }
 
-  const actorEntering = request.admitActor === false || rowOf.get(request.actorId)?.isActive === true
+  const actorEntering = request.admitActor === false || isIn(request.actorId)
     ? []
     : [request.actorId];
   const admissions: readonly CommunityEntrant[] = [
@@ -223,10 +227,10 @@ export async function loadSalonCommunity(
   if (!salon.communityId) return null;
   const community = await prisma.community.findFirst({
     where: { id: salon.communityId },
-    select: { createdBy: true, isPrivate: true, isActive: true, members: { where: { userId: salon.actorId, ...activeMembers }, select: { role: true }, take: 1 } },
+    select: { createdBy: true, isPrivate: true, deletedAt: true, members: { where: { userId: salon.actorId, ...activeMembers }, select: { role: true }, take: 1 } },
   });
   if (!community) return null;
-  if (!community.isPrivate && community.isActive) return null;
+  if (!community.isPrivate && communityIsOpen(community)) return null;
   return {
     communityId: salon.communityId,
     createdBy: community.createdBy,

@@ -44,7 +44,7 @@ import { admitCommunityMember, requestCommunityEntry } from './admission';
 import { memberDeparture } from '../../services/community-activity-pair';
 import { readMemberRow, writeMemberEntry } from '../../services/community-member-entry';
 import { activeMemberCountsOf, isCommunitySteward, memberPreviewsOf, MEMBER_PREVIEW_LIMIT } from './mine-faces';
-import { activeMembers, openCommunities } from '../../services/community-activity-reads';
+import { activeMembers, communityIsOpen, memberIsActive, openCommunities } from '../../services/community-activity-reads';
 
 const logger = enhancedLogger.child({ module: 'CommunityMembershipRoutes' });
 
@@ -397,7 +397,7 @@ export async function registerMembershipRoutes(
 
       const community = await fastify.prisma.community.findFirst({
         where: { id },
-        select: { id: true, createdBy: true, isPrivate: true, isActive: true }
+        select: { id: true, createdBy: true, isPrivate: true, deletedAt: true }
       });
 
       if (!community) {
@@ -427,7 +427,7 @@ export async function registerMembershipRoutes(
       // #16704 — n'être plus membre d'une communauté qui garde ses salons,
       // c'est n'en être plus occupant : sans cette sortie, l'ancien membre
       // continuait de lire ce que la communauté réserve à ses membres.
-      if (communityGuardsItsSalons(community)) {
+      if (communityGuardsItsSalons({ isPrivate: community.isPrivate, isActive: communityIsOpen(community) })) {
         await exitCommunitySalons(
           { prisma: fastify.prisma, socketIOHandler: fastify.socketIOHandler },
           { communityId: community.id, userId, now: leftAt },
@@ -570,7 +570,7 @@ export async function registerMembershipRoutes(
       const invitee = { communityId: id, userId: inviteeId };
       const existingMember = await readMemberRow(fastify.prisma, invitee);
 
-      if (existingMember?.isActive) {
+      if (existingMember && memberIsActive(existingMember)) {
         return sendConflict(reply, 'User is already a member of this community');
       }
 

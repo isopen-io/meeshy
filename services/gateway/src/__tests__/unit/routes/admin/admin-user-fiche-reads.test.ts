@@ -19,6 +19,7 @@ import { describe, it, expect, jest } from '@jest/globals';
 import Fastify, { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { unsetOrNull } from '@meeshy/shared/utils/prisma-unset';
+import { activeMembers } from '../../../../services/community-activity-reads';
 
 const ADMIN_ID = '507f1f77bcf86cd799439001';
 const TARGET_ID = '507f1f77bcf86cd799439777';
@@ -256,7 +257,7 @@ describe('GET /admin/users/:userId/communities', () => {
     expect(args.skip).toBe(5);
     expect(args.take).toBe(10);
     const community = (args.select as AnyRecord).community as { select: AnyRecord };
-    expect(community.select._count).toEqual({ select: { members: { where: { isActive: true } } } });
+    expect(community.select._count).toEqual({ select: { members: { where: activeMembers } } });
     // `createdBy` sert à calculer `isCreator` ; il n'est pas servi tel quel.
     expect(community.select).toHaveProperty('createdBy', true);
   });

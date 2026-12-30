@@ -26,7 +26,7 @@ import {
   liveJoinRequestWhere
 } from '../../services/community-join-request-lifecycle';
 import { MEMBER_WITH_USER, readMemberRow, writeMemberEntry } from '../../services/community-member-entry';
-import { activeMembers } from '../../services/community-activity-reads';
+import { activeMembers, memberIsActive } from '../../services/community-activity-reads';
 
 const logger = enhancedLogger.child({ module: 'CommunityAdmission' });
 
@@ -60,7 +60,7 @@ export async function admitCommunityMember(
 ) {
   const { communityId, userId, via, joinCountry } = admission;
   const existing = await readMemberRow(fastify.prisma, { communityId, userId });
-  if (existing?.isActive) return { member: existing, admitted: false } as const;
+  if (existing && memberIsActive(existing)) return { member: existing, admitted: false } as const;
 
   const { member, entered } = await writeMemberEntry(fastify.prisma, { communityId, userId }, existing, {
     role: CommunityRole.MEMBER as string,

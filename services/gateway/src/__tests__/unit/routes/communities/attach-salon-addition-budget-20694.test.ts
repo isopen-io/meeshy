@@ -78,7 +78,7 @@ function prismaDouble(monde: Monde) {
     },
     communityMember: {
       findMany: jest.fn<any>(async () =>
-        membres.map((userId, i) => ({ id: `row${i}`, userId, isActive: true })),
+        membres.map((userId, i) => ({ id: `row${i}`, userId, leftAt: null })),
       ),
       createMany: jest.fn<any>(async (args: any) => ({ count: args.data.length })),
       create: jest.fn<any>(async (args: any) => args.data),

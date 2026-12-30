@@ -44,7 +44,7 @@ import { isCommunitySteward } from '../../services/community-entries';
 import { UnifiedAuthRequest } from '../../middleware/auth';
 import { memberDeparture } from '../../services/community-activity-pair';
 import { readMemberRow, writeMemberEntry } from '../../services/community-member-entry';
-import { activeMembers, openCommunities } from '../../services/community-activity-reads';
+import { activeMembers, communityIsOpen, memberIsActive, openCommunities } from '../../services/community-activity-reads';
 
 /** #6375 — le créateur garde la main : ni rétrogradé ni retiré par un administrateur. */
 const CREATOR_PROTECTED = 'COMMUNITY_CREATOR_PROTECTED';
@@ -356,7 +356,8 @@ const community = await fastify.prisma.community.findFirst({
       const added = { communityId: id, userId: validatedData.userId };
       const existingMember = await readMemberRow(fastify.prisma, added);
 
-      const ofTarget = existingMember?.isActive
+      const alreadyIn = existingMember !== null && memberIsActive(existingMember);
+      const ofTarget = alreadyIn
         ? null
         : await spendCommunityAdditionOfTargetsUndoable(fastify, [validatedData.userId], userId);
       if (ofTarget && !ofTarget.verdict.allowed) {
@@ -365,7 +366,7 @@ const community = await fastify.prisma.community.findFirst({
 
       // Une ligne laissée par un départ (#5760) se RÉACTIVE avec le rôle demandé, et deux ajouts
       // simultanés n'en font qu'une — même règle que POST .../join et .../invite.
-      const { member, entered } = existingMember?.isActive
+      const { member, entered } = alreadyIn
         ? { member: existingMember, entered: false }
         : await writeMemberEntry(fastify.prisma, added, existingMember, {
             /* istanbul ignore next -- AddMemberSchema's `role` is `.optional().default(CommunityRole.MEMBER)`, so Zod's own parse() already guarantees a defined value here */
@@ -473,7 +474,6 @@ const community = await fastify.prisma.community.findFirst({
         select: {
           createdBy: true,
           isPrivate: true,
-          isActive: true,
           members: {
             where: activeMembershipOf(userId),
             select: { role: true }
@@ -644,7 +644,7 @@ const community = await fastify.prisma.community.findFirst({
         select: {
           createdBy: true,
           isPrivate: true,
-          isActive: true,
+          deletedAt: true,
           members: {
             where: activeMembershipOf(userId),
             select: { role: true }
@@ -689,7 +689,7 @@ const community = await fastify.prisma.community.findFirst({
       }
 
       // #16704 — retiré d'une communauté qui garde ses salons, on ne les lit plus.
-      if (communityGuardsItsSalons(community)) {
+      if (communityGuardsItsSalons({ isPrivate: community.isPrivate, isActive: communityIsOpen(community) })) {
         await exitCommunitySalons(
           { prisma: fastify.prisma, socketIOHandler: fastify.socketIOHandler },
           { communityId: id, userId: memberId, now: leftAt },

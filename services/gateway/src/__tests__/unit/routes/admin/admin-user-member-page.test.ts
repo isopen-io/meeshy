@@ -22,6 +22,7 @@ import {
   PRIVACY_PREFERENCE_DEFAULTS,
   APPLICATION_PREFERENCE_DEFAULTS,
 } from '@meeshy/shared/types/preferences';
+import { activeMembers } from '../../../../services/community-activity-reads';
 
 const ADMIN_ID = '507f1f77bcf86cd799439001';
 const TARGET_ID = '507f1f77bcf86cd799439777';
@@ -205,7 +206,7 @@ describe('GET /admin/users/:userId/stats', () => {
     expect(firstCall(prisma.participant.count as jest.Mock).where).toEqual({ userId: TARGET_ID, isActive: true });
     expect(firstCall(prisma.post.count as jest.Mock).where).toEqual(expect.objectContaining({ deletedAt: { isSet: false } }));
     expect(firstCall(prisma.postComment.count as jest.Mock).where).toEqual({ authorId: TARGET_ID, deletedAt: { isSet: false } });
-    expect(firstCall(prisma.communityMember.count as jest.Mock).where).toEqual({ userId: TARGET_ID, isActive: true });
+    expect(firstCall(prisma.communityMember.count as jest.Mock).where).toEqual({ userId: TARGET_ID, ...activeMembers });
     const sessions = firstCall(prisma.userSession.count as jest.Mock).where as AnyRecord;
     expect(sessions).toEqual(expect.objectContaining({ userId: TARGET_ID, isValid: true }));
     expect((sessions.expiresAt as { gt: Date }).gt).toBeInstanceOf(Date);

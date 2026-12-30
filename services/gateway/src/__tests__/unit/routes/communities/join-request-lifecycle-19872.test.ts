@@ -176,7 +176,7 @@ describe('Entrer par une autre porte clôt la demande en attente', () => {
 
   it('POST …/members sur un membre DÉJÀ actif : rien à clore, rien n\'est écrit', async () => {
     const prisma = makePrisma();
-    prisma.communityMember.findFirst.mockResolvedValue({ id: ROW, isActive: true, userId: ARRIVANT, role: 'member' });
+    prisma.communityMember.findFirst.mockResolvedValue({ id: ROW, leftAt: null, userId: ARRIVANT, role: 'member' });
     const app = await build(prisma);
     await app.inject({ method: 'POST', url: `/communities/${COMM}/members`, payload: { userId: ARRIVANT } });
 
@@ -222,7 +222,7 @@ describe('Entrer par une autre porte clôt la demande en attente', () => {
 
   it('POST …/members sur une ligne laissée par un départ : la réactivation clôt aussi la demande', async () => {
     const prisma = makePrisma();
-    prisma.communityMember.findFirst.mockResolvedValue({ id: ROW, isActive: false, userId: ARRIVANT, role: 'member' });
+    prisma.communityMember.findFirst.mockResolvedValue({ id: ROW, leftAt: new Date('2026-11-01T00:00:00Z'), userId: ARRIVANT, role: 'member' });
     const app = await build(prisma);
     const res = await app.inject({ method: 'POST', url: `/communities/${COMM}/members`, payload: { userId: ARRIVANT } });
 

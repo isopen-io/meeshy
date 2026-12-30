@@ -16,6 +16,7 @@ jest.mock('../../../../utils/logger-enhanced', () => ({
   },
 }));
 
+import { matchesMongoWhere, type MongoDocument } from '../../../helpers/mongo-where';
 import { communityRoutes } from '../../../../routes/communities/index';
 
 const CREATOR = '6650b0000000000000000001';
@@ -31,13 +32,13 @@ const stored = { name: 'Ancien nom', description: null as string | null, isPriva
 function makePrisma() {
   const live = { ...stored };
   const members = [
-    { communityId: COMMUNITY_ID, userId: CREATOR, isActive: true },
-    { communityId: COMMUNITY_ID, userId: MEMBER, isActive: true },
-    { communityId: COMMUNITY_ID, userId: FORMER, isActive: false },
+    { communityId: COMMUNITY_ID, userId: CREATOR, leftAt: null },
+    { communityId: COMMUNITY_ID, userId: MEMBER, leftAt: null },
+    { communityId: COMMUNITY_ID, userId: FORMER, leftAt: new Date('2026-11-01T00:00:00Z') },
   ];
   const row = () => ({
     id: COMMUNITY_ID, identifier: 'mshy_club', name: live.name, description: live.description,
-    avatar: null, banner: null, isPrivate: live.isPrivate, isActive: true, createdBy: CREATOR, updatedAt: UPDATED_AT,
+    avatar: null, banner: null, isPrivate: live.isPrivate, isActive: true, deletedAt: null, createdBy: CREATOR, updatedAt: UPDATED_AT,
   });
   return {
     community: {
@@ -53,9 +54,9 @@ function makePrisma() {
       }),
     },
     communityMember: {
-      findMany: jest.fn(async (args: { where: { communityId: string; isActive?: boolean } }) =>
+      findMany: jest.fn(async (args: { where: MongoDocument }) =>
         members
-          .filter((m) => m.communityId === args.where.communityId && (args.where.isActive === undefined || m.isActive === args.where.isActive))
+          .filter((m) => matchesMongoWhere(m, args.where))
           .map((m) => ({ userId: m.userId }))),
     },
     conversation: { findMany: jest.fn(async () => []) },

@@ -9,7 +9,7 @@
  * désormais `currentUserRole` : le rôle ACTIF du lecteur, `admin` pour le
  * créateur, `null` sinon.
  *
- * Et un départ ferme la porte : une ligne `isActive: false` (laissée par
+ * Et un départ ferme la porte : une ligne datée `leftAt` (laissée par
  * POST /leave) ne donne plus accès à une communauté privée.
  *
  * Le faux Prisma APPLIQUE le `where` imbriqué que la route demande : la loi
@@ -27,21 +27,22 @@ jest.mock('../../../../utils/logger-enhanced', () => ({
   },
 }));
 
+import { matchesMongoWhere, type MongoDocument } from '../../../helpers/mongo-where';
 import { communityRoutes } from '../../../../routes/communities/index';
 
-type MemberRow = { readonly userId: string; readonly role: string; readonly isActive: boolean };
+type MemberRow = { readonly userId: string; readonly role: string; readonly leftAt: Date | null };
 type CommunityRow = {
   readonly id: string;
   readonly identifier: string;
   readonly isPrivate: boolean;
   readonly createdBy: string;
-  readonly isActive: boolean;
+  readonly deletedAt: Date | null;
   readonly members: readonly MemberRow[];
 };
 
-type MemberWhere = { userId?: string; isActive?: boolean };
+type MemberWhere = MongoDocument;
 type FindArgs = {
-  where: { id?: string; identifier?: string; isActive?: boolean };
+  where: MongoDocument;
   include?: {
     members?: boolean | { where?: MemberWhere; take?: number };
     _count?: { select: { members?: boolean | { where?: MemberWhere } } };
@@ -59,24 +60,21 @@ const community = (overrides: Partial<CommunityRow> = {}): CommunityRow => ({
   identifier: 'mshy_club',
   isPrivate: false,
   createdBy: CREATOR,
-  isActive: true,
+  deletedAt: null,
   members: [
-    { userId: CREATOR, role: 'admin', isActive: true },
-    { userId: MEMBER, role: 'member', isActive: true },
-    { userId: MODERATOR, role: 'moderator', isActive: true },
-    { userId: FORMER, role: 'member', isActive: false },
+    { userId: CREATOR, role: 'admin', leftAt: null },
+    { userId: MEMBER, role: 'member', leftAt: null },
+    { userId: MODERATOR, role: 'moderator', leftAt: null },
+    { userId: FORMER, role: 'member', leftAt: new Date('2026-11-01T00:00:00Z') },
   ],
   ...overrides,
 });
 
-const matches = (row: MemberRow, where: MemberWhere | undefined) =>
-  (where?.userId === undefined || where.userId === row.userId) &&
-  (where?.isActive === undefined || where.isActive === row.isActive);
+const matches = (row: MemberRow, where: MemberWhere | undefined) => matchesMongoWhere(row, where);
 
 const fakePrisma = (row: CommunityRow) => {
   const findFirst = jest.fn(async (args: FindArgs) => {
-    const found = args.where.id === row.id || args.where.identifier === row.identifier;
-    if (!found || (args.where.isActive !== undefined && args.where.isActive !== row.isActive)) return null;
+    if (!matchesMongoWhere(row, args.where)) return null;
     const memberInclude = args.include?.members;
     const memberWhere = typeof memberInclude === 'object' ? memberInclude.where : undefined;
     const countInclude = args.include?._count?.select.members;
@@ -86,7 +84,8 @@ const fakePrisma = (row: CommunityRow) => {
       identifier: row.identifier,
       name: 'Club',
       isPrivate: row.isPrivate,
-      isActive: row.isActive,
+      isActive: row.deletedAt === null,
+      deletedAt: row.deletedAt,
       createdBy: row.createdBy,
       createdAt: new Date('2026-01-01'),
       updatedAt: new Date('2026-01-01'),
@@ -170,8 +169,8 @@ describe('GET /communities/:id — communauté privée', () => {
 
 describe('GET /communities/:id — communauté désactivée', () => {
   it.each([[CREATOR], [MEMBER], [STRANGER]])('%s ne la trouve pas, par id comme par identifiant', async (viewer) => {
-    expect((await detailAs(viewer, community({ isActive: false }))).statusCode).toBe(404);
-    expect((await detailAs(viewer, community({ isActive: false }), 'mshy_club')).statusCode).toBe(404);
+    expect((await detailAs(viewer, community({ deletedAt: new Date('2026-11-01T00:00:00Z') }))).statusCode).toBe(404);
+    expect((await detailAs(viewer, community({ deletedAt: new Date('2026-11-01T00:00:00Z') }), 'mshy_club')).statusCode).toBe(404);
   });
 });
 
