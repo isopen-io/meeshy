@@ -148,6 +148,67 @@ describe('la source que le web remet à la composition', () => {
   });
 });
 
+describe('tout le fil, depuis une racine (#8748)', () => {
+  const r2 = comment('r2', { parentId: 'root', createdAt: '2026-10-08T10:03:00.000Z' });
+  const wholeThreadSource = postCommentCardSourceOf({
+    post: post(),
+    target: root,
+    targetText: 'texte root',
+    thread: [root, reply, r2],
+    readerLanguages: ['fr'],
+    viewer,
+  });
+
+  test('la racine s’offre « Avec tout le fil », sans devenir le défaut', () => {
+    expect(postCommentCardModes(wholeThreadSource)).toEqual(['postAndComment', 'commentAlone', 'wholeThread']);
+    expect(postCommentChoiceOf(wholeThreadSource, NO_POST_COMMENT_PICK)?.mode).toBe('postAndComment');
+  });
+
+  test('le sujet peint la racine en citation et toutes les réponses, à leur niveau', () => {
+    const subject = postCommentMessageCardSubjectOf(wholeThreadSource, { mode: 'wholeThread', showsPost: false }, labels);
+    expect(subject?.quoted).toEqual({ author: 'ROOT', text: 'texte root', handle: 'root' });
+    expect(subject?.reply).toEqual({
+      author: 'Fil de commentaires',
+      text: 'R1 : texte r1\nR2 : texte r2',
+      handle: null,
+      thread: [
+        { author: 'R1', handle: 'r1', text: 'texte r1', level: 1, isReply: false },
+        { author: 'R2', handle: 'r2', text: 'texte r2', level: 1, isReply: true },
+      ],
+    });
+  });
+
+  test('avec le post en tête, la racine rejoint le fil au niveau 0', () => {
+    const subject = postCommentMessageCardSubjectOf(wholeThreadSource, { mode: 'wholeThread', showsPost: true }, labels);
+    expect(subject?.quoted?.text).toBe('Coucher de soleil à Dakar');
+    expect(subject?.reply.thread?.map((line) => [line.text, line.level])).toEqual([
+      ['texte root', 0],
+      ['texte r1', 1],
+      ['texte r2', 1],
+    ]);
+  });
+
+  test('choisir « Avec tout le fil » dans l’atelier le remet sans tête par défaut', () => {
+    const picked = postCommentPickAfter(wholeThreadSource, NO_POST_COMMENT_PICK, { kind: 'mode', mode: 'wholeThread' });
+    expect(postCommentChoiceOf(wholeThreadSource, picked)).toMatchObject({ mode: 'wholeThread', showsPost: false });
+  });
+
+  test('une réponse protégée sort du fil peint, une à une', () => {
+    const protectedReply = { ...reply, effectFlags: 2 };
+    const source = postCommentCardSourceOf({
+      post: post(),
+      target: root,
+      targetText: 'texte root',
+      thread: [root, protectedReply, r2],
+      readerLanguages: ['fr'],
+      viewer,
+    });
+    const subject = postCommentMessageCardSubjectOf(source, { mode: 'wholeThread', showsPost: false }, labels);
+    expect(subject?.quoted?.text).toBe('texte root');
+    expect(subject?.reply).toEqual({ author: 'R2', text: 'texte r2', handle: 'r2' });
+  });
+});
+
 describe('qui compose, et quand « Imager » s’offre', () => {
   const sourceOf = (support: FeedPost | null, target: PostComment = root, thread: readonly PostComment[] = []) =>
     postCommentCardSourceOf({ post: support, target, targetText: 'x', thread, readerLanguages: ['fr'], viewer });

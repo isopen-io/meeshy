@@ -7,6 +7,7 @@ import me.meeshy.sdk.model.card.PostCommentCardMode.COMMENT_ALONE
 import me.meeshy.sdk.model.card.PostCommentCardMode.POST_AND_COMMENT
 import me.meeshy.sdk.model.card.PostCommentCardMode.POST_ROOT_AND_REPLY
 import me.meeshy.sdk.model.card.PostCommentCardMode.THREAD_TO_HERE
+import me.meeshy.sdk.model.card.PostCommentCardMode.WHOLE_THREAD
 import org.junit.Test
 
 /**
@@ -67,6 +68,90 @@ class PostCommentCardCompositionTest {
         assertThat(blocks(from, COMMENT_ALONE)).containsExactly("root")
         assertThat(blocks(from, POST_AND_COMMENT, showsPost = false)).containsExactly("root")
         assertThat(PostCommentCardComposition.modes(source(root, support = null))).containsExactly(COMMENT_ALONE)
+    }
+
+    @Test
+    fun `whole thread from a root is offered after the root modes, never as the default`() {
+        assertThat(PostCommentCardComposition.modes(source(root, thread = listOf(root)))).containsExactly(POST_AND_COMMENT, COMMENT_ALONE).inOrder()
+        assertThat(PostCommentCardComposition.modes(source(root, support = null, thread = listOf(root)))).containsExactly(COMMENT_ALONE)
+        assertThat(PostCommentCardComposition.modes(source(root))).containsExactly(POST_AND_COMMENT, COMMENT_ALONE, WHOLE_THREAD).inOrder()
+        assertThat(PostCommentCardComposition.defaultMode(source(root))).isEqualTo(POST_AND_COMMENT)
+        assertThat(WHOLE_THREAD.showsPostByDefault).isFalse()
+        assertThat(PostCommentCardComposition.modes(source(r2))).doesNotContain(WHOLE_THREAD)
+    }
+
+    @Test
+    fun `whole thread is the root then all its replies, chronologically, head removable`() {
+        assertThat(blocks(source(root, thread = listOf(later, r3, r1, root, r2)), WHOLE_THREAD, showsPost = false))
+            .containsExactly("root", "r1", "r2", "r3", "r4").inOrder()
+        assertThat(blocks(source(root), WHOLE_THREAD, showsPost = true)).containsExactly("post", "root", "r1", "r2", "r3", "r4").inOrder()
+        assertThat(blocks(source(root), WHOLE_THREAD, showsPost = false)).containsExactly("root", "r1", "r2", "r3", "r4").inOrder()
+    }
+
+    @Test
+    fun `whole thread follows nested descendants and excludes comments from other trees`() {
+        val nested = comment("n1", "Fay", "Réponse à Cleo", 5, parent = "r1")
+        val deeper = comment("n2", "Gus", "Réponse à Fay", 6, parent = "n1")
+        val from = source(root, thread = listOf(deeper, nested, r1, root))
+        assertThat(PostCommentCardComposition.modes(from)).contains(WHOLE_THREAD)
+        assertThat(blocks(from, WHOLE_THREAD, showsPost = false)).containsExactly("root", "r1", "n1", "n2").inOrder()
+
+        val orphan = comment("o1", "Hal", "Orphelin", 5, parent = "missing")
+        val otherRoot = comment("other", "Hal", "Autre racine", 1)
+        val otherReply = comment("o2", "Hal", "À l’autre racine", 5, parent = "other")
+        assertThat(blocks(source(root, thread = listOf(root, r1, orphan, otherRoot, otherReply)), WHOLE_THREAD, showsPost = false))
+            .containsExactly("root", "r1").inOrder()
+    }
+
+    @Test
+    fun `whole thread paints the root as quote and each reply at its level`() {
+        val nested = comment("n1", "Fay", "Réponse à Cleo", 5, parent = "r1")
+        val deeper = comment("n2", "Gus", "Réponse à Fay", 6, parent = "n1")
+        val card = subject(source(root, thread = listOf(root, r1, nested, deeper)), WHOLE_THREAD, showsPost = false)
+        assertThat(card?.quoted?.text).isEqualTo("Magnifique !")
+        assertThat(card?.thread?.map { it.words }).containsExactly("Tu étais où ?", "Réponse à Cleo", "Réponse à Fay").inOrder()
+        assertThat(card?.thread?.map { it.level }).containsExactly(1, 2, 3).inOrder()
+
+        val withPost = subject(source(root, thread = listOf(root, r1, r2, r3)), WHOLE_THREAD, showsPost = true)
+        assertThat(withPost?.quoted?.author).isEqualTo("Awa")
+        assertThat(withPost?.thread?.map { it.words }).containsExactly("Magnifique !", "Tu étais où ?", "Sur la corniche", "J’y vais demain").inOrder()
+        assertThat(withPost?.thread?.map { it.level }).containsExactly(0, 1, 1, 1).inOrder()
+    }
+
+    @Test
+    fun `a whole thread beyond six blocks folds its middle, root and last replies visible`() {
+        val replies = (1..9).map { comment("m$it", "U$it", "Réponse $it", it + 1, parent = "root") }
+        val from = source(root, thread = listOf(root) + replies)
+
+        assertThat(blocks(from, WHOLE_THREAD, showsPost = false)).containsExactly("root", "+5", "m6", "m7", "m8", "m9").inOrder()
+        assertThat(blocks(from, WHOLE_THREAD, showsPost = true)).containsExactly("post", "root", "+6", "m7", "m8", "m9").inOrder()
+        assertThat(subject(from, WHOLE_THREAD)?.thread?.first()).isEqualTo(PostCommentCardThreadLine("+5 réponses", 1))
+    }
+
+    @Test
+    fun `a protected, in-flight or empty reply leaves the whole thread one by one`() {
+        listOf(MessageEffectFlags.EPHEMERAL, MessageEffectFlags.BLURRED, MessageEffectFlags.VIEW_ONCE).forEach { flags ->
+            val protectedReply = comment("r1", "Cleo", "Protégée", 2, parent = "root", flags = flags)
+            assertThat(blocks(source(root, thread = listOf(root, protectedReply, r2)), WHOLE_THREAD, showsPost = false))
+                .containsExactly("root", "r2").inOrder()
+        }
+        assertThat(blocks(source(root, thread = listOf(root, r1.copy(inFlight = true), r2)), WHOLE_THREAD, showsPost = false))
+            .containsExactly("root", "r2").inOrder()
+        assertThat(blocks(source(root, thread = listOf(root, comment("r1", "Cleo", "  ", 2, parent = "root"), r2)), WHOLE_THREAD, showsPost = false))
+            .containsExactly("root", "r2").inOrder()
+    }
+
+    @Test
+    fun `whole thread is not offered without a paintable reply, nor for a protected root`() {
+        val protectedOnly = comment("r1", "Cleo", "Protégée", 2, parent = "root", flags = MessageEffectFlags.BLURRED)
+        assertThat(PostCommentCardComposition.modes(source(root, thread = listOf(root, protectedOnly)))).containsExactly(POST_AND_COMMENT, COMMENT_ALONE).inOrder()
+        assertThat(PostCommentCardComposition.modes(source(root, thread = listOf(root, r1.copy(inFlight = true))))).containsExactly(POST_AND_COMMENT, COMMENT_ALONE).inOrder()
+
+        val protectedRoot = comment("root", "Bob", "Secret", 1, flags = MessageEffectFlags.EPHEMERAL)
+        val from = source(protectedRoot, thread = listOf(protectedRoot, r1, r2))
+        assertThat(PostCommentCardComposition.modes(from)).isEmpty()
+        assertThat(blocks(from, WHOLE_THREAD)).isEmpty()
+        assertThat(subject(from, WHOLE_THREAD)).isNull()
     }
 
     @Test

@@ -107,6 +107,117 @@ describe('commentaire de premier niveau', () => {
   });
 });
 
+describe('tout le fil, depuis une racine (#8748)', () => {
+  it('sans réponse chargée, « Avec tout le fil » ne s’offre pas', () => {
+    expect(postCommentCardModes(source({ target: root, thread: [root] }))).toEqual(['postAndComment', 'commentAlone']);
+    expect(postCommentCardModes(source({ post: null, target: root, thread: [root] }))).toEqual(['commentAlone']);
+  });
+
+  it('avec des réponses, le mode vient après les deux modes de racine, sans devenir le défaut', () => {
+    const from = source({ target: root });
+    expect(postCommentCardModes(from)).toEqual(['postAndComment', 'commentAlone', 'wholeThread']);
+    expect(postCommentCardDefaultMode(from)).toBe('postAndComment');
+    expect(postCommentCardShowsPostByDefault('wholeThread')).toBe(false);
+  });
+
+  it('une réponse n’offre jamais « Avec tout le fil »', () => {
+    expect(postCommentCardModes(source({ target: r2 }))).not.toContain('wholeThread');
+  });
+
+  it('« Avec tout le fil » : la racine puis toutes ses réponses, dans l’ordre chronologique, tête retirable', () => {
+    expect(blocks(source({ target: root, thread: [later, r3, r1, root, r2] }), 'wholeThread', { showsPost: false })).toEqual([
+      'root',
+      'r1',
+      'r2',
+      'r3',
+      'r4',
+    ]);
+    expect(blocks(source({ target: root }), 'wholeThread', { showsPost: true })).toEqual(['post', 'root', 'r1', 'r2', 'r3', 'r4']);
+    expect(blocks(source({ target: root }), 'wholeThread', { showsPost: false })).toEqual(['root', 'r1', 'r2', 'r3', 'r4']);
+  });
+
+  it('« Avec tout le fil » suit les descendants imbriqués, pas seulement les réponses directes', () => {
+    const nested = makeComment('n1', 'Fay', 'Réponse à Cleo', 5, { parent: 'r1' });
+    const deeper = makeComment('n2', 'Gus', 'Réponse à Fay', 6, { parent: 'n1' });
+    const from = source({ target: root, thread: [deeper, nested, r1, root] });
+    expect(postCommentCardModes(from)).toContain('wholeThread');
+    expect(blocks(from, 'wholeThread', { showsPost: false })).toEqual(['root', 'r1', 'n1', 'n2']);
+  });
+
+  it('un commentaire qui ne descend pas de la racine ne rejoint pas le fil', () => {
+    const orphan = makeComment('o1', 'Hal', 'Orphelin', 5, { parent: 'missing' });
+    const otherRoot = makeComment('other', 'Hal', 'Autre racine', 1);
+    const otherReply = makeComment('o2', 'Hal', 'À l’autre racine', 5, { parent: 'other' });
+    expect(blocks(source({ target: root, thread: [root, r1, orphan, otherRoot, otherReply] }), 'wholeThread', { showsPost: false })).toEqual([
+      'root',
+      'r1',
+    ]);
+  });
+
+  it('le sujet peint la racine en citation et chaque réponse à son niveau', () => {
+    const nested = makeComment('n1', 'Fay', 'Réponse à Cleo', 5, { parent: 'r1' });
+    const deeper = makeComment('n2', 'Gus', 'Réponse à Fay', 6, { parent: 'n1' });
+    const card = subject(source({ target: root, thread: [root, r1, nested, deeper] }), 'wholeThread', { showsPost: false });
+    expect(card?.quoted?.text).toBe('Magnifique !');
+    expect(card?.context.map((entry) => [entry.part.text, entry.depth])).toEqual([
+      ['Tu étais où ?', 1],
+      ['Réponse à Cleo', 2],
+    ]);
+    expect(card?.reply).toEqual({ author: 'Gus', text: 'Réponse à Fay', handle: 'gus' });
+    expect(card?.replyDepth).toBe(3);
+  });
+
+  it('avec le post en tête, la racine rejoint le fil au niveau 0', () => {
+    const card = subject(source({ target: root, thread: [root, r1, r2, r3] }), 'wholeThread', { showsPost: true });
+    expect(card?.quoted?.author).toBe('Awa');
+    expect(card?.context.map((entry) => [entry.part.text, entry.depth])).toEqual([
+      ['Magnifique !', 0],
+      ['Tu étais où ?', 1],
+      ['Sur la corniche', 1],
+    ]);
+    expect(card?.reply).toEqual({ author: 'Dan', text: 'J’y vais demain', handle: 'dan' });
+    expect(card?.replyDepth).toBe(1);
+  });
+
+  it('un fil de plus de six blocs replie son milieu, racine et dernières réponses visibles', () => {
+    const replies = Array.from({ length: 9 }, (_, index) =>
+      makeComment(`m${index + 1}`, `U${index + 1}`, `Réponse ${index + 1}`, index + 2, { parent: 'root' }),
+    );
+    const from = source({ target: root, thread: [root, ...replies] });
+    expect(blocks(from, 'wholeThread', { showsPost: false })).toEqual(['root', '+5', 'm6', 'm7', 'm8', 'm9']);
+    const withPost = blocks(from, 'wholeThread', { showsPost: true });
+    expect(withPost).toEqual(['post', 'root', '+6', 'm7', 'm8', 'm9']);
+    expect(withPost.length).toBe(POST_COMMENT_CARD_LIMITS.maxBlocks);
+    const folded = subject(from, 'wholeThread', { showsPost: false })?.context.find((entry) => entry.folded);
+    expect(folded?.part.text).toBe('+5 réponses');
+    expect(folded?.depth).toBe(1);
+  });
+
+  it('une réponse protégée, en vol ou vide sort du fil une à une, sans faire disparaître le mode', () => {
+    for (const flags of [MESSAGE_EFFECT_FLAGS.EPHEMERAL, MESSAGE_EFFECT_FLAGS.BLURRED, MESSAGE_EFFECT_FLAGS.VIEW_ONCE]) {
+      const protectedReply = makeComment('r1', 'Cleo', 'Protégée', 2, { parent: 'root', flags });
+      expect(blocks(source({ target: root, thread: [root, protectedReply, r2] }), 'wholeThread', { showsPost: false })).toEqual(['root', 'r2']);
+    }
+    expect(blocks(source({ target: root, thread: [root, { ...r1, inFlight: true }, r2] }), 'wholeThread', { showsPost: false })).toEqual(['root', 'r2']);
+    const empty = makeComment('r1', 'Cleo', '  ', 2, { parent: 'root' });
+    expect(blocks(source({ target: root, thread: [root, empty, r2] }), 'wholeThread', { showsPost: false })).toEqual(['root', 'r2']);
+  });
+
+  it('sans aucune réponse peignable, « Avec tout le fil » ne s’offre pas', () => {
+    const protectedOnly = makeComment('r1', 'Cleo', 'Protégée', 2, { parent: 'root', flags: MESSAGE_EFFECT_FLAGS.BLURRED });
+    expect(postCommentCardModes(source({ target: root, thread: [root, protectedOnly] }))).toEqual(['postAndComment', 'commentAlone']);
+    expect(postCommentCardModes(source({ target: root, thread: [root, { ...r1, inFlight: true }] }))).toEqual(['postAndComment', 'commentAlone']);
+  });
+
+  it('une racine protégée n’offre aucun mode, « Avec tout le fil » compris', () => {
+    const protectedRoot = makeComment('root', 'Bob', 'Secret', 1, { flags: MESSAGE_EFFECT_FLAGS.EPHEMERAL });
+    const from = source({ target: protectedRoot, thread: [protectedRoot, r1, r2] });
+    expect(postCommentCardModes(from)).toEqual([]);
+    expect(blocks(from, 'wholeThread')).toEqual([]);
+    expect(subject(from, 'wholeThread')).toBeNull();
+  });
+});
+
 describe('réponse', () => {
   it('offre le fil d’abord, puis post + racine + réponse, puis le choix', () => {
     const from = source({ target: r2 });

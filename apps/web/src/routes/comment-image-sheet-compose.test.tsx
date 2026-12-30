@@ -109,6 +109,53 @@ describe('un commentaire de premier niveau', () => {
   });
 });
 
+describe('tout le fil, depuis une racine (#8748)', () => {
+  test('la puce apparaît quand les réponses arrivent, sans devenir le défaut', async () => {
+    const painted: MessageCardInput[] = [];
+    const element = (value: CommentImageRequest) => (
+      <CommentImageSheet
+        request={value}
+        handle="moi"
+        onClose={() => undefined}
+        announce={() => undefined}
+        ports={{
+          paint: async (input) => {
+            painted.push(input);
+            return { blob: new Blob(['x'], { type: 'image/png' }), truncated: false, width: 1080, height: 1080, regions: [] };
+          },
+        }}
+      />
+    );
+    const host = await mounter.mount(element(request(root, [])));
+    await openCompose();
+    expect([...document.querySelectorAll('[data-export-compose-mode]')].map((el) => el.getAttribute('data-export-compose-mode'))).toEqual([
+      'postAndComment',
+      'commentAlone',
+    ]);
+
+    await mounter.rerender(host, element(request(root, [root, r1, r2, r3])));
+    await mounter.settle();
+    expect([...document.querySelectorAll('[data-export-compose-mode]')].map((el) => el.getAttribute('data-export-compose-mode'))).toEqual([
+      'postAndComment',
+      'commentAlone',
+      'wholeThread',
+    ]);
+    expect(chip('[data-export-compose-mode="postAndComment"]')?.getAttribute('aria-checked')).toBe('true');
+
+    await mounter.click(chip('[data-export-compose-mode="wholeThread"]'));
+    await mounter.settle();
+    expect(last(painted)?.quoted?.text).toBe('texte root');
+    expect(last(painted)?.reply).toMatchObject({
+      author: 'Fil de commentaires',
+      thread: [
+        { text: 'R1 : texte r1', level: 1 },
+        { text: 'R2 : texte r2', level: 1 },
+        { text: 'R3 : texte r3', level: 1 },
+      ],
+    });
+  });
+});
+
 describe('une réponse', () => {
   test('s’ouvre sur le fil jusqu’ici ; « Post en tête » l’ajoute ; les cases choisissent les réponses', async () => {
     const painted = await mountSheet(request(r2, [root, r1, r2, r3]));

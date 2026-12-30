@@ -76,6 +76,107 @@ final class PostCommentCardCompositionTests: XCTestCase {
         XCTAssertEqual(PostCommentCardComposition.modes(of: Self.source(post: nil, target: Self.root)), [.commentAlone])
     }
 
+    // MARK: - Tout le fil, depuis une racine (#8748)
+
+    func test_modes_wholeThread_withoutLoadedReplies_isNotOffered() {
+        XCTAssertEqual(PostCommentCardComposition.modes(of: Self.source(target: Self.root, thread: [Self.root])),
+                       [.postAndComment, .commentAlone])
+        XCTAssertEqual(PostCommentCardComposition.modes(of: Self.source(post: nil, target: Self.root, thread: [Self.root])),
+                       [.commentAlone])
+    }
+
+    func test_modes_wholeThread_withReplies_comesAfterTheRootModes_withoutBecomingTheDefault() {
+        let source = Self.source(target: Self.root)
+        XCTAssertEqual(PostCommentCardComposition.modes(of: source), [.postAndComment, .commentAlone, .wholeThread])
+        XCTAssertEqual(PostCommentCardComposition.defaultMode(of: source), .postAndComment)
+        XCTAssertFalse(PostCommentCardMode.wholeThread.showsPostByDefault)
+    }
+
+    func test_modes_wholeThread_aReplyNeverOffersIt() {
+        XCTAssertFalse(PostCommentCardComposition.modes(of: Self.source(target: Self.r2)).contains(.wholeThread))
+    }
+
+    func test_blocks_wholeThread_isTheRootThenAllItsReplies_chronologically_headRemovable() {
+        XCTAssertEqual(Self.blocks(Self.source(target: Self.root, thread: [Self.later, Self.r3, Self.r1, Self.root, Self.r2]),
+                               .wholeThread, showsPost: false), ["root", "r1", "r2", "r3", "r4"])
+        XCTAssertEqual(Self.blocks(Self.source(target: Self.root), .wholeThread, showsPost: true),
+                       ["post", "root", "r1", "r2", "r3", "r4"])
+        XCTAssertEqual(Self.blocks(Self.source(target: Self.root), .wholeThread, showsPost: false),
+                       ["root", "r1", "r2", "r3", "r4"])
+    }
+
+    func test_blocks_wholeThread_followsNestedDescendants_notOnlyDirectReplies() {
+        let nested = Self.makeComment("n1", "Fay", "Réponse à Cleo", minute: 5, parent: "r1")
+        let deeper = Self.makeComment("n2", "Gus", "Réponse à Fay", minute: 6, parent: "n1")
+        let source = Self.source(target: Self.root, thread: [deeper, nested, Self.r1, Self.root])
+        XCTAssertTrue(PostCommentCardComposition.modes(of: source).contains(.wholeThread))
+        XCTAssertEqual(Self.blocks(source, .wholeThread, showsPost: false), ["root", "r1", "n1", "n2"])
+    }
+
+    func test_blocks_wholeThread_aCommentThatDoesNotDescendFromTheRoot_staysOut() {
+        let orphan = Self.makeComment("o1", "Hal", "Orphelin", minute: 5, parent: "missing")
+        let otherRoot = Self.makeComment("other", "Hal", "Autre racine", minute: 1)
+        let otherReply = Self.makeComment("o2", "Hal", "À l’autre racine", minute: 5, parent: "other")
+        XCTAssertEqual(Self.blocks(Self.source(target: Self.root, thread: [Self.root, Self.r1, orphan, otherRoot, otherReply]),
+                               .wholeThread, showsPost: false), ["root", "r1"])
+    }
+
+    func test_subject_wholeThread_quotesTheRoot_andWritesEachReplyAtItsLevel() throws {
+        let nested = Self.makeComment("n1", "Fay", "Réponse à Cleo", minute: 5, parent: "r1")
+        let deeper = Self.makeComment("n2", "Gus", "Réponse à Fay", minute: 6, parent: "n1")
+        let subject = try XCTUnwrap(Self.subject(Self.source(target: Self.root, thread: [Self.root, Self.r1, nested, deeper]),
+                                                 .wholeThread, showsPost: false))
+        XCTAssertEqual(subject.quoted?.text, "Magnifique !")
+        XCTAssertEqual(subject.reply.thread.map(\.words), ["Tu étais où ?", "Réponse à Cleo", "Réponse à Fay"])
+        XCTAssertEqual(subject.reply.thread.map(\.level), [1, 2, 3])
+    }
+
+    func test_subject_wholeThread_withThePostOnTop_theRootJoinsTheThreadAtLevelZero() throws {
+        let subject = try XCTUnwrap(Self.subject(Self.source(target: Self.root, thread: [Self.root, Self.r1, Self.r2, Self.r3]),
+                                                 .wholeThread, showsPost: true))
+        XCTAssertEqual(subject.quoted?.author, "Awa")
+        XCTAssertEqual(subject.reply.thread.map(\.words), ["Magnifique !", "Tu étais où ?", "Sur la corniche", "J'y vais demain"])
+        XCTAssertEqual(subject.reply.thread.map(\.level), [0, 1, 1, 1])
+    }
+
+    func test_blocks_wholeThread_beyondMaxBlocks_foldsItsMiddle_keepingRootAndLastReplies() {
+        let replies = (1...9).map { Self.makeComment("m\($0)", "U\($0)", "Réponse \($0)", minute: Double($0) + 1, parent: "root") }
+        let source = Self.source(target: Self.root, thread: [Self.root] + replies)
+        XCTAssertEqual(Self.blocks(source, .wholeThread, showsPost: false), ["root", "+5", "m6", "m7", "m8", "m9"])
+        let withPost = Self.blocks(source, .wholeThread, showsPost: true)
+        XCTAssertEqual(withPost, ["post", "root", "+6", "m7", "m8", "m9"])
+        XCTAssertEqual(withPost.count, PostCommentCardComposition.maxBlocks)
+        let subject = try? XCTUnwrap(Self.subject(source, .wholeThread, showsPost: false))
+        XCTAssertEqual(subject?.reply.thread.first?.text, "+5 réponses")
+        XCTAssertEqual(subject?.reply.thread.first?.level, 1)
+    }
+
+    func test_blocks_wholeThread_aProtectedOrEmptyReply_leavesOneByOne_withoutLosingTheMode() {
+        for flag in [MessageEffectFlags.ephemeral, MessageEffectFlags.blurred, MessageEffectFlags.viewOnce] {
+            let protectedReply = Self.makeComment("r1", "Cleo", "Protégée", minute: 2, parent: "root", flags: Int(flag.rawValue))
+            XCTAssertEqual(Self.blocks(Self.source(target: Self.root, thread: [Self.root, protectedReply, Self.r2]),
+                                   .wholeThread, showsPost: false), ["root", "r2"], "\(flag)")
+        }
+        let empty = Self.makeComment("r1", "Cleo", "  ", minute: 2, parent: "root")
+        XCTAssertEqual(Self.blocks(Self.source(target: Self.root, thread: [Self.root, empty, Self.r2]),
+                               .wholeThread, showsPost: false), ["root", "r2"])
+    }
+
+    func test_modes_wholeThread_withoutAnyPaintableReply_isNotOffered() {
+        let protectedOnly = Self.makeComment("r1", "Cleo", "Protégée", minute: 2, parent: "root",
+                                             flags: Int(MessageEffectFlags.blurred.rawValue))
+        XCTAssertEqual(PostCommentCardComposition.modes(of: Self.source(target: Self.root, thread: [Self.root, protectedOnly])),
+                       [.postAndComment, .commentAlone])
+    }
+
+    func test_modes_wholeThread_aProtectedRoot_offersNoMode() {
+        let protectedRoot = Self.makeComment("root", "Bob", "Secret", minute: 1, flags: Int(MessageEffectFlags.ephemeral.rawValue))
+        let source = Self.source(target: protectedRoot, thread: [protectedRoot, Self.r1, Self.r2])
+        XCTAssertEqual(PostCommentCardComposition.modes(of: source), [])
+        XCTAssertEqual(Self.blocks(source, .wholeThread), [])
+        XCTAssertNil(Self.subject(source, .wholeThread))
+    }
+
     // MARK: - Réponse
 
     func test_modes_reply_offersTheThreadFirst_thenPostRootAndReply_thenChoosing() {
