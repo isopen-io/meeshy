@@ -1,7 +1,9 @@
 package me.meeshy.app.push
 
+import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
+import android.service.notification.StatusBarNotification
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -18,6 +20,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import me.meeshy.app.startup.AppInitializer
 import me.meeshy.sdk.lock.ConversationLockStore
+import me.meeshy.sdk.model.push.PushGrouping
 import timber.log.Timber
 
 /**
@@ -43,13 +46,26 @@ internal class ProtectedBannerClearer(
     private fun clear(protectedIds: Set<String>) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.activeNotifications
-            .filter { posted ->
-                val extras = posted.notification.extras
-                val about = extras.getString(ConversationBannerExtra.ABOUT_KEY) ?: extras.getString(ConversationBannerExtra.KEY)
-                about in protectedIds && !extras.getBoolean(ConversationBannerExtra.SEALED_KEY)
-            }
+            .filterNot { it.notification.extras.getBoolean(ConversationBannerExtra.SEALED_KEY) || it.isGroupSummary() }
+            .filter { conversationOf(it) in protectedIds }
             .forEach { manager.cancel(it.tag, it.id) }
     }
+
+    /**
+     * Une bannière d'avant #26800 ne porte pas [ConversationBannerExtra.ABOUT_KEY] : son groupe dit son chat, ou l'étiquette
+     * que FCM lui a mise. Sans groupe (« Regrouper » coupé), une réaction ou un appel manqué d'alors ne se reconnaît pas.
+     */
+    private fun conversationOf(posted: StatusBarNotification): String? {
+        val extras = posted.notification.extras
+        return extras.getString(ConversationBannerExtra.ABOUT_KEY)
+            ?: extras.getString(ConversationBannerExtra.KEY)
+            ?: PushGrouping.conversationOf(posted.notification.group)
+            ?: posted.tag
+    }
+
+    /** Il ne dit rien, et Android retirerait avec lui les bannières neutres du groupe. */
+    private fun StatusBarNotification.isGroupSummary(): Boolean =
+        (notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0
 }
 
 @Module

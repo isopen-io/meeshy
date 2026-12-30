@@ -72,4 +72,32 @@ class ProtectedBannerClearerTest {
 
         assertThat(remaining()).containsExactly(1)
     }
+
+    private fun postBeforeTheUpdate(id: Int, tag: String? = null, group: String? = null, isSummary: Boolean = false) = manager.notify(
+        tag,
+        id,
+        NotificationCompat.Builder(context, "meeshy_messages_v2")
+            .setSmallIcon(R.drawable.ic_stat_meeshy)
+            .setGroup(group)
+            .setGroupSummary(isSummary)
+            .build(),
+    )
+
+    /** Avant #26800, seul le groupe d'une réaction ou d'un appel manqué dit de quel chat ils parlent ; FCM, lui, met une étiquette. */
+    @Test
+    fun `une banniere posee avant la mise a jour part aussi, reconnue a son groupe ou a son etiquette`() =
+        runTest(UnconfinedTestDispatcher()) {
+            val locks = InMemoryConversationLockStore().apply { setMasterPin("123456") }
+            postBeforeTheUpdate(id = 1, group = "conversation:c1")
+            postBeforeTheUpdate(id = 2, group = "conversation:c1:bob")
+            postBeforeTheUpdate(id = 3, tag = "c1")
+            postBeforeTheUpdate(id = 4, group = "conversation:c2")
+            postBeforeTheUpdate(id = 5, group = "post:c1")
+            postBeforeTheUpdate(id = 6, group = "conversation:c1", isSummary = true)
+            ProtectedBannerClearer(locks, context).start(backgroundScope)
+
+            locks.setLock("c1", "1234")
+
+            assertThat(remaining()).containsExactly(4, 5, 6)
+        }
 }
