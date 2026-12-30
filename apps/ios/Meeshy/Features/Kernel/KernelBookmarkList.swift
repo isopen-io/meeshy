@@ -10,11 +10,12 @@ struct KernelBookmarkList: View {
     var folder = KernelKeptShelf.Folder.publications
     var isBrowsing = true
     var search: KernelSearch?
+    var onBack: () -> Void = {}
     @State private var pendingDelete: KernelKeptEntry?
 
     var body: some View {
         KernelKeptShelfView(model: model, folder: folder, emptySymbol: "link",
-                            empty: folder == .communities ? KernelBookmarkCopy.communitiesEmpty : KernelBookmarkCopy.empty, search: search) { entries in
+                            empty: folder == .communities ? KernelBookmarkCopy.communitiesEmpty : KernelBookmarkCopy.empty, search: search, onBack: onBack) { entries in
             ForEach(entries) { entry in
                 KernelBookmarkRow(entry: entry, bookmarks: bookmarks, isBrowsing: isBrowsing) { pendingDelete = entry }
             }

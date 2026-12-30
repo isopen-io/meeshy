@@ -9,11 +9,12 @@ struct KernelKeptList: View {
     /// Dans le panneau d'ajout, on lit sans rien supprimer.
     var deletes = true
     var search: KernelSearch?
+    var onBack: () -> Void = {}
     @State private var reading: KernelKeptEntry?
     @State private var pendingDelete: KernelKeptEntry?
 
     var body: some View {
-        KernelKeptShelfView(model: model, folder: .conversations, emptySymbol: KernelKeptCopy.symbol("text"), empty: KernelKeptCopy.empty, search: search) { entries in
+        KernelKeptShelfView(model: model, folder: .conversations, emptySymbol: KernelKeptCopy.symbol("text"), empty: KernelKeptCopy.empty, search: search, onBack: onBack) { entries in
             KernelKeptMessageSections(model: model, entries: entries, deletes: deletes, onOpen: { reading = $0 }, onDelete: { pendingDelete = $0 })
         }
         .modifier(KernelKeptRowHost(model: model, deletes: deletes, reading: $reading, pendingDelete: $pendingDelete))
@@ -91,32 +92,42 @@ struct KernelKeptShelfView<Rows: View>: View {
     let emptySymbol: String
     let empty: String
     var search: KernelSearch?
+    /// « Annuler » du code d'un genre à part : retour aux Récents.
+    var onBack: () -> Void = {}
     @ViewBuilder let rows: ([KernelKeptEntry]) -> Rows
 
-    private var shelf: KernelKeptShelf { model.keptShelf }
-
     var body: some View {
-        content
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .task { await model.openShelf() }
+        Group {
+            if let shelf = model.shelf(of: folder) {
+                content(of: shelf)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .task { await model.arrive(at: folder) }
+            } else {
+                // Rouvert sans son code, le Kernel demande d'abord le sien (D7) : lui seul ouvre le dossier.
+                KernelUnlockView(model: model, info: model.lockInfo, kept: model.isReduced ? nil : folder.separate, onCancel: onBack)
+                    .id(model.isReduced)
+            }
+        }
+        .onAppear { model.apart.entered(folder.separate) }
+        .onDisappear { model.apart.left(folder.separate) }
     }
 
-    @ViewBuilder private var content: some View {
+    @ViewBuilder private func content(of shelf: KernelKeptShelf) -> some View {
         if let search {
             let found = search.kept(in: folder)
             if !found.isEmpty {
-                list(found, retry: search.failure(in: folder)?.retry)
+                list(found, of: shelf, retry: search.failure(in: folder)?.retry)
             } else if let failure = search.failure(in: folder) {
                 KernelSearchFailureBlock(title: failure.title, retry: failure.retry)
             } else {
                 search.nothing
             }
         } else if let entries = shelf.entries(of: folder), !entries.isEmpty {
-            list(entries, retry: shelf.hasFailed ? { Task { await model.readShelf(fromStart: false) } } : nil)
+            list(entries, of: shelf, retry: shelf.hasFailed ? { Task { await model.read(folder, fromStart: false) } } : nil)
         } else if shelf.hasFailed {
-            KernelSearchFailureBlock(title: KernelKeptCopy.listFailed) { Task { await model.readShelf(fromStart: true) } }
+            KernelSearchFailureBlock(title: KernelKeptCopy.listFailed) { Task { await model.read(folder, fromStart: true) } }
         } else if !shelf.isKnownEmpty(folder) {
-            KernelKeptPlaceholders().task(id: shelf.awaitedPage) { await model.readShelf(fromStart: false) }
+            KernelKeptPlaceholders().task(id: shelf.awaitedPage) { await model.read(folder, fromStart: false) }
         } else {
             // Le bloc d'état du kit exige une sortie, ou tient sur une ligne : ici la phrase entière EST la marche à suivre.
             VStack(spacing: MeeshySpacing.lg) {
@@ -130,7 +141,7 @@ struct KernelKeptShelfView<Rows: View>: View {
         }
     }
 
-    private func list(_ entries: [KernelKeptEntry], retry: (() -> Void)?) -> some View {
+    private func list(_ entries: [KernelKeptEntry], of shelf: KernelKeptShelf, retry: (() -> Void)?) -> some View {
         List {
             rows(entries)
             // La suite se lit quand on arrive en bas : le dernier message lu n'est plus forcément la dernière ligne.
@@ -140,7 +151,7 @@ struct KernelKeptShelfView<Rows: View>: View {
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
                     .accessibilityHidden(true)
-                    .onAppear { Task { await model.readShelf(fromStart: false) } }
+                    .onAppear { Task { await model.read(folder, fromStart: false) } }
             }
             if let retry { KernelKeptRetryRow(retry: retry) }
         }

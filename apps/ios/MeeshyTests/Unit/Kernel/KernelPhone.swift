@@ -146,7 +146,7 @@ final class KernelPhone {
 
     /// Un Kernel ouvert, ses clés d'ajout posées.
     @discardableResult
-    func openKernel(code: String = KernelGatewayDouble.code, opening folder: KernelCategory? = nil, forKeeping: Bool = false,
+    func openKernel(code: String = KernelGatewayDouble.code, opening folder: KernelCategory? = nil, kept: KernelSeparateFolder? = nil, forKeeping: Bool = false,
                     file: StaticString = #filePath, line: UInt = #line) async throws -> KernelVaultModel {
         let model = model()
         await model.refresh()
@@ -154,6 +154,10 @@ final class KernelPhone {
         XCTAssertEqual(vault, .opened, file: file, line: line)
         if let folder {
             let opened = await model.unlock(code: KernelGatewayDouble.ownCode, category: folder)
+            XCTAssertEqual(opened, .opened, file: file, line: line)
+        }
+        if let kept {
+            let opened = await model.unlock(code: KernelGatewayDouble.ownCode, kept: kept)
             XCTAssertEqual(opened, .opened, file: file, line: line)
         }
         await model.deposits.settle()

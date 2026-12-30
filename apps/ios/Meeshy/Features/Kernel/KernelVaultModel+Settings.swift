@@ -22,21 +22,25 @@ extension KernelVaultModel {
     /// Retire le code propre : la catégorie hérite de nouveau du code du Kernel. La clé reçue par la passerelle se
     /// rouvre AVANT de remplacer l'ancienne (#26438).
     func removeOwnCode(for category: KernelCategory) async -> Bool {
+        await removeOwnCode(of: .media(category)) { try self.key(for: category) }
+    }
+
+    private func removeOwnCode(of folder: KernelFolderDoor, key: () throws -> SymmetricKey) async -> Bool {
         isWorking = true
         defer { isWorking = false }
         var sentAt: Int?
         do {
             guard let mk = masterKeyIfOpen else { throw KernelServiceError.sessionRequired }
-            let folderKey = try key(for: category)
-            let wrapped = try KernelCrypto.wrapCategoryKey(folderKey, with: mk, category: category.rawValue)
+            let folderKey = try key()
+            let wrapped = try KernelCrypto.wrapCategoryKey(folderKey, with: mk, category: folder.target)
             let token = try session()
             sentAt = epoch
-            let trial = try await service.codeTrial(target: category.rawValue, mode: .inherited, registrationRecord: "", wrappedKey: wrapped,
+            let trial = try await service.codeTrial(target: folder.target, mode: .inherited, registrationRecord: "", wrappedKey: wrapped,
                                                     startLoginRequest: "", session: token)
-            let proof = try trial?.proveReturned(category, key: folderKey, masterKey: mk)
+            let proof = try trial?.proveReturned(folder: folder.target, key: folderKey, masterKey: mk)
             guard isOpen else { throw KernelServiceError.sessionRequired }
             try await withOwnEcho("category-code-changed") { origin in
-                _ = try await self.service.codeFinish(target: category.rawValue, mode: .inherited, registrationRecord: nil, wrappedKey: wrapped, session: token, origin: origin, proof: proof, codeKind: nil)
+                _ = try await self.service.codeFinish(target: folder.target, mode: .inherited, registrationRecord: nil, wrappedKey: wrapped, session: token, origin: origin, proof: proof, codeKind: nil)
             }
             await refresh()
             return true
@@ -51,6 +55,48 @@ extension KernelVaultModel {
         guard isReadable(category) else { return .needsItsCode }
         guard await !removeOwnCode(for: category) else { return .removed }
         categoryLeft(category)
+        return .refused(lastError ?? Self.message(for: KernelServiceError.unavailable))
+    }
+
+    // MARK: - Un genre gardé à part (#26896)
+
+    /// Met ce genre à part, ou change son code. Le code se pose sur un dossier encore vide ; ce qui est déjà gardé s'y range ensuite.
+    func setOwnCode(_ code: String, for folder: KernelSeparateFolder) async -> Bool {
+        let key: SymmetricKey
+        do {
+            guard let held = try await apart.key(toSeparate: folder) else {
+                await refresh()
+                return false
+            }
+            key = held
+        } catch {
+            handle(error)
+            return false
+        }
+        guard await reRegister(code, reason: "category-code-changed", door: { .separate(folder, key: key, masterKey: $0) }) else { return false }
+        apart.open(folder, key: key)
+        await apart.arrive(at: folder)
+        apart.left(folder)
+        return true
+    }
+
+    /// Ce genre revient au code du Kernel. Ce qu'il tient rejoint le dossier commun d'abord : rien ne reste derrière.
+    func turnOffOwnCode(of folder: KernelSeparateFolder) async -> KernelOwnCodeRemoval {
+        guard apart.isOpen(folder) else { return .needsItsCode }
+        apart.entered(folder)
+        do {
+            let key = try await apart.key(toSeparate: folder)
+            try await apart.empty(folder)
+            if let key, await removeOwnCode(of: .kept(folder), key: { key }) {
+                apart.close(folder)
+                return .removed
+            }
+        } catch is KernelApartFolders.NotEmptied {
+            lastError = KernelKeptCopy.apartNotEmptied
+        } catch {
+            handle(error)
+        }
+        apart.left(folder)
         return .refused(lastError ?? Self.message(for: KernelServiceError.unavailable))
     }
 

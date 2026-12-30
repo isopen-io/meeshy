@@ -194,15 +194,15 @@ final class KernelNewCodeFlowTests: XCTestCase {
 
     /// « Annuler » pendant que le code se vérifie : le dossier s'est ouvert, son code ne se retire ni maintenant ni plus tard.
     func test_ownCodeRequest_cancelledWhileTheCodeIsChecked_removesNothing() {
-        var request = KernelOwnCodeRequest(asked: .video)
+        var request = KernelOwnCodeRequest(asked: .media(.video))
         request.asked = nil
-        XCTAssertFalse(request.opened(.video))
+        XCTAssertFalse(request.opened(.media(.video)))
         XCTAssertNil(request.takeReopened())
-        request.asked = .audio
-        XCTAssertFalse(request.opened(.video), "le code d'un autre dossier")
-        XCTAssertTrue(request.opened(.audio))
+        request.asked = .media(.audio)
+        XCTAssertFalse(request.opened(.media(.video)), "le code d'un autre dossier")
+        XCTAssertTrue(request.opened(.media(.audio)))
         XCTAssertNil(request.asked)
-        XCTAssertEqual(request.takeReopened(), .audio)
+        XCTAssertEqual(request.takeReopened(), .media(.audio))
         XCTAssertNil(request.takeReopened(), "une seule fois")
     }
 

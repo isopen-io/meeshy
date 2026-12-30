@@ -23,6 +23,17 @@ enum KernelKeptCopy {
     /// La pièce d'un message, quand le message ne part pas avec elle (#26551).
     static var pieceOnly: String { String(localized: "kernel.kept.goes.pieceOnly", defaultValue: "Seulement la pièce, pas le message.") }
 
+    /// Sous les interrupteurs des genres à part : quand un ajout y entre, et ce que Meeshy en sait alors.
+    static var apartNotice: String {
+        String(localized: "kernel.kept.apartNotice",
+               defaultValue: "Ce que tu ajoutes ensuite rejoint son dossier quand tu l'ouvres. Meeshy sait alors combien ce dossier en contient, jamais lesquels.")
+    }
+
+    static var apartNotEmptied: String {
+        String(localized: "kernel.kept.apartNotEmptied",
+               defaultValue: "Des éléments de ce dossier ne s'ouvrent pas. Enlève-les d'abord, ou garde ce code.")
+    }
+
     static var opensWithKernelCode: String {
         String(localized: "kernel.kept.opensWithKernelCode",
                defaultValue: "Gardés dans un message, photos et fichiers s'ouvrent avec le code du Kernel.")

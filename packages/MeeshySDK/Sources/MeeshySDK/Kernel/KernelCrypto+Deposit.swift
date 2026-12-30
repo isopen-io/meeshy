@@ -83,6 +83,12 @@ extension KernelCrypto {
 
     // MARK: - Lire une ligne
 
+    /// La DEK de `row` sous une autre clé de dossier, avec la même marque : un ajout sans code ne devient pas un ajout fait avec.
+    static func wrapItemKey(_ dek: SymmetricKey, like row: some KernelSealedRow, folderKey: SymmetricKey) throws -> String {
+        guard row.isDeposit else { return try wrapItemKey(dek, categoryKey: folderKey, clientItemId: row.clientItemId) }
+        return try wrapDepositedItemKey(dek, folderKey: folderKey, clientItemId: row.clientItemId)
+    }
+
     /// La DEK d'une ligne, ajoutée avec ou sans le code. `depositKey` : la clé prouvée de son dossier.
     public static func itemKey(of row: some KernelSealedRow, folderKey: SymmetricKey, depositKey: KernelDepositKey?) throws -> SymmetricKey {
         if row.isDeposit, let wrapped = row.wrappedDek {

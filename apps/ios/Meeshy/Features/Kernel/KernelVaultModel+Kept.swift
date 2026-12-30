@@ -143,7 +143,7 @@ extension KernelVaultModel {
     // MARK: - Clé
 
     /// Le dossier ouvert. Un dossier sans clé la reçoit ici, tant que la clé maîtresse est en mémoire.
-    private func openKeptFolder() async throws -> KernelKeptFolder {
+    func openKeptFolder() async throws -> KernelKeptFolder {
         if keptKeyIfOpen == nil {
             let startedAt = epoch
             let token = try ownSession().token
@@ -164,15 +164,20 @@ extension KernelVaultModel {
 
     /// Le dossier dont la clé est déjà en mémoire.
     func heldKeptFolder() throws -> KernelKeptFolder {
-        let own = try ownSession()
         guard let key = keptKeyIfOpen else { throw KernelServiceError.sessionRequired }
-        return KernelKeptFolder(account: own.account, key: key, depositKey: deposits.keys[KernelKept.folder], session: own.token,
+        return try keptFolder(named: KernelKept.folder, key: key)
+    }
+
+    /// Le dossier commun, ou un genre à part, sous une clé déjà en mémoire.
+    func keptFolder(named name: String, key: SymmetricKey) throws -> KernelKeptFolder {
+        let own = try ownSession()
+        return KernelKeptFolder(account: own.account, name: name, key: key, depositKey: deposits.keys[name], session: own.token,
                                 service: keptService, isInside: insideSince(epoch))
     }
 
     /// Un autre appareil a pu créer le dossier depuis l'ouverture : la passerelle le dit, et rien ne se crée. `false` : il
     /// n'existe pas.
-    private func findKeptFolder() async throws -> Bool {
+    func findKeptFolder() async throws -> Bool {
         guard keptKeyIfOpen == nil else { return true }
         let startedAt = epoch
         let token = try ownSession().token
@@ -216,6 +221,31 @@ extension KernelVaultModel {
         }
     }
 
+    // MARK: - Une puce
+
+    /// Ce genre a son propre code : sa puce lit son dossier, pas le commun.
+    func isApart(_ folder: KernelKeptShelf.Folder) -> Bool { status?.hasOwnCode(folder.separate) ?? false }
+
+    /// `nil` : son code n'a pas été donné.
+    func shelf(of folder: KernelKeptShelf.Folder) -> KernelKeptShelf? { isApart(folder) ? apart.shelf(of: folder.separate) : keptShelf }
+
+    func arrive(at folder: KernelKeptShelf.Folder) async {
+        if isApart(folder) { await apart.arrive(at: folder.separate) } else { await openShelf() }
+    }
+
+    func read(_ folder: KernelKeptShelf.Folder, fromStart: Bool) async {
+        if isApart(folder) { await apart.read(folder.separate, fromStart: fromStart) } else { await readShelf(fromStart: fromStart) }
+    }
+
+    /// Ce qu'une recherche peut lire : un genre à part ne s'y montre qu'ouvert.
+    var readableKept: [KernelKeptEntry] { (keptShelf.entries ?? []).filter { !isApart($0.folder) } + apart.entries }
+
+    /// Le dossier qui tient cette ligne.
+    private func folder(holding id: String) async throws -> KernelKeptFolder {
+        if let own = apart.holder(of: id) { return try apart.opened(own) }
+        return try await openKeptFolder()
+    }
+
     // MARK: - Lister
 
     /// À l'arrivée sur la puce : rien ne se relit tant que le compte servi n'a pas bougé, et ce qui est lu reste affiché
@@ -250,6 +280,7 @@ extension KernelVaultModel {
         let startedAt = epoch
         do {
             // Vide ne se dit qu'une fois établi : sans clé en mémoire, la passerelle est relue d'abord.
+            if fromStart { await apart.bringBack() }
             guard try await findKeptFolder() else {
                 if epoch == startedAt { keptShelf = KernelKeptShelf(entries: []) }
                 return true
@@ -281,14 +312,14 @@ extension KernelVaultModel {
 
     func openKept(_ entry: KernelKeptEntry) async throws -> KernelKeptOpening {
         reunion?.spare([entry.id])
-        return try await openKeptFolder().open(entry)
+        return try await folder(holding: entry.id).open(entry)
     }
 
     /// Les octets d'une pièce, en mémoire : jamais écrits en clair sur le disque.
     func bytes(of piece: KernelKeptPiece, in contents: KernelKeptContents,
                progress: @escaping @MainActor (Double) -> Void = { _ in }) async throws -> Data {
         let buffer = KernelKeptBuffer()
-        try await openKeptFolder().read(piece, of: contents, progress: { value in Task { @MainActor in progress(value) } },
+        try await folder(holding: contents.id).read(piece, of: contents, progress: { value in Task { @MainActor in progress(value) } },
                                         into: { await buffer.append($0) })
         return await buffer.data
     }
@@ -297,7 +328,7 @@ extension KernelVaultModel {
 
     /// Une ligne gardée sans code ne se supprime comme illisible que d'un appareil qui a pu la juger.
     func canDeleteKept(_ entry: KernelKeptEntry) -> Bool {
-        !entry.isUnreadableDeposit || deposits.canJudge(KernelKept.folder)
+        !entry.isUnreadableDeposit || apart.holder(of: entry.id) != nil || deposits.canJudge(KernelKept.folder)
     }
 
     /// La clé tenue À CET INSTANT ouvre-t-elle cette ligne ?
@@ -314,6 +345,7 @@ extension KernelVaultModel {
     func deleteKept(_ entry: KernelKeptEntry) async {
         guard canDeleteKept(entry) else { return }
         reunion?.spare([entry.id])
+        if let own = apart.holder(of: entry.id) { return await apart.delete(entry, from: own) }
         let startedAt = epoch
         let place = keptShelf.remove(entry)
         do {
@@ -324,6 +356,7 @@ extension KernelVaultModel {
             }
             try await openKeptFolder().delete(entry)
             guard epoch == startedAt else { return }
+            apart.forgetStray(entry.id)
             await refresh()
             keptShelf.servedAtRead = status?.keptFolder?.itemCount
         } catch {

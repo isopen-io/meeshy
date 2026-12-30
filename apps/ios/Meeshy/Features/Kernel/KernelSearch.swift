@@ -89,8 +89,9 @@ struct KernelSearchReading: ViewModifier {
         for await shelf in model.$keptShelf.values {
             guard model.isOpen, !shelf.hasFailed else { return }
             if shelf.isReading { continue }
-            if let entries = shelf.entries, shelf.cursor == nil {
-                bookmarks.readTexts(of: entries)
+            if shelf.entries != nil, shelf.cursor == nil {
+                await model.apart.readToEnd()
+                bookmarks.readTexts(of: model.readableKept)
             } else if shelf.entries == nil {
                 await model.openShelf()
             } else {

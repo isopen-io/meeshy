@@ -95,7 +95,7 @@ struct KernelHomeView: View {
 
     /// Un Kernel vide n'a rien à chercher.
     private var isSearchable: Bool {
-        !listed.isEmpty || model.servesMessages && (model.keptShelf.entries.map { !$0.isEmpty } ?? ((model.status?.keptFolder?.itemCount ?? 0) > 0))
+        !listed.isEmpty || !model.apart.entries.isEmpty || model.servesMessages && (model.keptShelf.entries.map { !$0.isEmpty } ?? ((model.status?.keptFolder?.itemCount ?? 0) > 0))
     }
     /// Les chats rangés ici ne se cherchent pas : leur puce ne montre aucun champ, sauf si l'on cherche partout.
     private var query: ComposerPanelQuery? {
@@ -107,7 +107,7 @@ struct KernelHomeView: View {
     /// La recherche, tant qu'elle a un texte.
     private var search: KernelSearch? {
         guard let query, query.isSearching else { return nil }
-        let entries = model.servesMessages ? model.keptShelf.entries ?? [] : []
+        let entries = model.servesMessages ? model.readableKept : []
         let kept = finder.found(entries, words: query.words, in: bookmarks)
         let failure = failure(of: entries)
         let found = KernelSearch.found(listed, words: query.words).count + kept.count
@@ -160,10 +160,10 @@ struct KernelHomeView: View {
         } else if current == .chats {
             KernelChatsShelf(model: model)
         } else if current == .messages {
-            KernelKeptList(model: model, deletes: deliver == nil, search: search)
+            KernelKeptList(model: model, deletes: deliver == nil, search: search, onBack: { show(.home) })
         } else if current == .publications || current == .communities {
             KernelBookmarkList(model: model, bookmarks: bookmarks, folder: current == .communities ? .communities : .publications,
-                               isBrowsing: deliver == nil, search: search)
+                               isBrowsing: deliver == nil, search: search, onBack: { show(.home) })
                 .id(current)
         } else if let folder = current.folder {
             KernelCategoryView(model: model, category: folder, selection: selection, search: search,
