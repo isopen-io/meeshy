@@ -20,6 +20,7 @@ import { KernelUnreadableDeposits } from './kernel-deposit-parts';
 import { KernelHome, type KernelLanding } from './kernel-home';
 import { HeaderButton, INK, KernelTextProvider, keptPhrase, problemText } from './kernel-parts';
 import { KernelSettings, type SettingsPage } from './kernel-settings';
+import { showKernel, whenKernelShown } from './kernel-shown';
 import { KernelThreshold, useKernelThreshold } from './kernel-threshold';
 import { useKernelReading } from './use-kernel-reading';
 
@@ -76,6 +77,8 @@ function KernelRoom({ session, text, names, sendPasswordLink, onLeave, onOpenLin
     };
   }, []);
 
+  useEffect(() => showKernel(session, text), [session, text]);
+
   const { reading, read } = useKernelReading(readFile, text, isHere);
 
   const view = isCreating ? `setup-${setup.step}` : `${phase.kind}-${aside ?? (settingsPage === null ? '' : 'settings')}`;
@@ -113,12 +116,12 @@ function KernelRoom({ session, text, names, sendPasswordLink, onLeave, onOpenLin
       });
     };
     /** Dit ce qui était déjà là, et ne suit plus que ce qui est encore dans la file. */
-    const sayEnded = (): void => {
+    const sayEnded = (shown: KernelText): void => {
       const already = ended('already').length;
       const kept = ended('kept').map(([, { category }]) => category);
       const waiting = new Set(session.adding.store.getState().map(({ incoming }) => incoming));
       [...given].filter(([, incoming]) => !waiting.has(incoming)).forEach(([file]) => given.delete(file));
-      if (already > 0) showFeedbackPill({ id: `kernel-add:${crypto.randomUUID()}`, kind: 'success', message: keptPhrase(text, kept, already) });
+      if (already > 0) showFeedbackPill({ id: `kernel-add:${crypto.randomUUID()}`, kind: 'success', message: keptPhrase(shown, kept, already) });
     };
     const stopWatching = vault.store.subscribe(giveBack);
     try {
@@ -129,16 +132,20 @@ function KernelRoom({ session, text, names, sendPasswordLink, onLeave, onOpenLin
         taken = [...taken, incoming.name];
         give(file, incoming);
       });
-      while (isHere.current) {
+      for (;;) {
         for (let settled: Promise<void> | null = null; settled !== givingBack; giveBack()) {
           settled = givingBack;
           await settled;
           await session.adding.over([...given.values()]);
         }
-        if (!isHere.current) return;
-        sayEnded();
+        const before = givingBack;
+        if (session.account() !== owner) return;
+        const shown = await whenKernelShown(session);
+        if (session.account() !== owner) return;
+        if (before !== givingBack) continue;
+        sayEnded(shown);
+        // Ce qui reste a échoué : repris, il se cherche de nouveau, et se dit à son tour, sur l'écran qu'on regarde alors.
         if (given.size === 0) return;
-        // Ce qui reste a échoué : repris, il se cherche de nouveau, et se dit à son tour.
         await session.adding.resumed([...given.values()]);
       }
     } finally {

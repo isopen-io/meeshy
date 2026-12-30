@@ -29,8 +29,10 @@ async function opened(readFile: (file: File) => Promise<unknown>) {
   const bench = await kernelBench();
   await bench.vault.create(CODE, 'alphanumeric');
   await bench.vault.library.add(secretFile({ text: 'port' }));
-  const session = createKernelSession({ createVault: () => bench.vault, identity: () => 'u:lea', watchIdentity: () => () => undefined, watchState: () => () => undefined, document, window });
-  const host = await mounter.mount(
+  let who = 'u:lea';
+  let changed = (): void => undefined;
+  const session = createKernelSession({ createVault: () => bench.vault, identity: () => who, watchIdentity: (listener) => ((changed = listener), () => undefined), watchState: () => () => undefined, document, window });
+  const show = () => mounter.mount(
     <KernelScreen
       session={session}
       account="u:lea"
@@ -46,6 +48,19 @@ async function opened(readFile: (file: File) => Promise<unknown>) {
       }}
     />,
   );
+  const host = await show();
+  /** L'écran quitté, puis rouvert avec le code. */
+  const reopen = async (): Promise<HTMLElement> => {
+    await mounter.unmountAll();
+    await settle(20);
+    const again = await show();
+    await act(async () => void (await bench.vault.unlock(CODE)));
+    return again;
+  };
+  const become = (account: string): void => {
+    who = account;
+    changed();
+  };
   const until = async (fact: string, holds: () => boolean): Promise<void> => {
     for (let turn = 0; turn < 400 && !holds(); turn += 1) await act(() => settle(5));
     if (!holds()) throw new Error(`jamais vu : ${fact} — ${host.textContent}`);
@@ -55,7 +70,7 @@ async function opened(readFile: (file: File) => Promise<unknown>) {
     Object.defineProperty(picker, 'files', { value: files, configurable: true });
     return act(async () => void picker?.dispatchEvent(new Event('change', { bubbles: true })));
   };
-  return { ...bench, session, until, choose, host };
+  return { ...bench, session, until, choose, host, reopen, become };
 }
 
 const said = (): string | undefined => feedbackPillStore.getState().current?.message;
@@ -215,4 +230,38 @@ test('l’écran quitté avant la reprise ne dit plus rien (#26489)', async () =
   s.session.adding.retry(s.queue()[0]?.incoming.clientItemId ?? '');
   await settle(60);
   expect(said()).toBeUndefined();
+});
+
+test('l’écran quitté puis rouvert, la fin d’une reprise se dit, une seule fois (#26489)', async () => {
+  const s = await failedOnce(['un.pdf']);
+  const heard: string[] = [];
+  const stop = feedbackPillStore.subscribe(({ current }) => void (current !== null && heard.push(current.message)));
+  const again = await s.reopen();
+  expect(s.queue().map(({ state }) => state.kind)).toEqual(['failed']);
+  const button = [...again.querySelectorAll<HTMLButtonElement>('[data-kernel-adding] button')].find(({ textContent }) => textContent === 'Réessayer');
+  await act(async () => button?.click());
+  await s.until('dit', () => said() !== undefined);
+  await act(() => settle(50));
+  stop();
+  expect([heard, s.queue().length, s.gateway.items.size]).toEqual([['Déjà dans ton Kernel'], 0, 1]);
+});
+
+test('l’écran quitté pendant qu’un fichier attend, puis rouvert : sa fin se dit aussi (#26489)', async () => {
+  const s = await opened(async () => undefined);
+  await act(async () => s.vault.lock());
+  await s.choose([new File(['port'], 'copie.pdf', { type: 'application/pdf' })]);
+  const waiting = () => s.session.adding.store.getState().map(({ state }) => state.kind);
+  await s.until('en attente', () => waiting().length === 1);
+  expect(waiting()).toEqual(['waiting']);
+  await s.reopen();
+  await s.until('dit', () => said() !== undefined);
+  expect([said(), waiting(), s.gateway.items.size]).toEqual(['Déjà dans ton Kernel', [], 1]);
+});
+
+test('le compte changé, la fin d’une reprise ne se dit à personne (#26489)', async () => {
+  const s = await failedOnce(['un.pdf']);
+  await act(async () => s.become('u:tom'));
+  await s.reopen().catch(() => undefined);
+  await act(() => settle(50));
+  expect([said(), s.queue().length]).toEqual([undefined, 0]);
 });
