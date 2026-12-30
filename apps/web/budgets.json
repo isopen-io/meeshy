@@ -1470,7 +1470,7 @@
       "kb": {
         "value": 6,
         "status": "CIBLE -- ESTIMEE LE 2026-12-30, NON ARBITREE",
-        "source": "Estimation du 2026-12-30 sur les sources compressees : 5,28 Ko pour les SEPT langues, a remplacer par la mesure du prochain build. Les vingt-sept cles `phoneRecovery.*` du mot de passe oublie par SMS et du numero repris a l inscription (#6650), hors du catalogue du mot de passe oublie (5,30 Ko pour un plafond de 7) et du catalogue d interface : chargees au geste, jamais au demarrage."
+        "source": "Estimation du 2026-12-30 sur les sources compressees : 5,93 Ko pour les SEPT langues avant decoupage par le build, a remplacer par la mesure du prochain build. Les trente cles `phoneRecovery.*` du mot de passe oublie par SMS et du numero repris a l inscription (#6650), hors du catalogue du mot de passe oublie (5,30 Ko pour un plafond de 7) et du catalogue d interface : chargees au geste, jamais au demarrage."
       }
     },
     "interface_catalogs_profile_decor": {

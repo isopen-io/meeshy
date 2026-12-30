@@ -55,7 +55,7 @@ const REASONS: ReadonlyArray<readonly [RegExp, IdentityFailure]> = [
   [/invalid verification/i, 'invalid-code'],
 ];
 
-/** Trop de codes faux : la passerelle a ANNULÉ la demande. Attendre n'y changerait rien. */
+/** Trop de codes faux : la passerelle a ANNULÉ la demande ; elle dit parfois combien attendre avant une autre. */
 const CANCELLED = /has been cancelled/i;
 
 /** L'attente que le renvoi trop proche ne sert que dans sa phrase, en secondes. */

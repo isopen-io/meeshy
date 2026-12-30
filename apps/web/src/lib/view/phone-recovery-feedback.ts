@@ -2,6 +2,7 @@ import type { ApiFailure, ApiResult } from '../api/http';
 import type { MaskedAccount } from '../api/phone-recovery';
 import { translatePhoneRecovery, type PhoneRecoveryCatalogKey } from '../i18n-phone-recovery-catalog';
 import type { InterfaceLanguage } from '../interface-language';
+import { withheldRetryDelay } from './membership-withheld';
 
 /**
  * **CE QUE RÉPOND LA VOIE TÉLÉPHONE, EN ÉTAPES ET EN PHRASES** (#6650).
@@ -65,10 +66,17 @@ const kindOf = (failure: ApiFailure): PhoneRecoveryRefusalKind => {
   return KINDS[failure.code ?? ''] ?? KINDS[failure.error] ?? 'failed';
 };
 
-export const phoneRecoveryRefusal = (kind: PhoneRecoveryRefusalKind, language: InterfaceLanguage): PhoneRecoveryRefusal => ({
-  kind,
-  message: translatePhoneRecovery(language, TEXTS[kind]),
-});
+/** Essais épuisés sans durée servie : la vie d'un code (`CODE_EXPIRY_MINUTES`). */
+const CODE_LIFETIME_SECONDS = 600;
+
+const waitOf = (kind: PhoneRecoveryRefusalKind, retryAfter: number | undefined): number | undefined =>
+  kind === 'attempts-exhausted' ? (retryAfter ?? CODE_LIFETIME_SECONDS) : kind === 'rate-limited' ? retryAfter : undefined;
+
+export function phoneRecoveryRefusal(kind: PhoneRecoveryRefusalKind, language: InterfaceLanguage, retryAfter?: number): PhoneRecoveryRefusal {
+  const delay = withheldRetryDelay(language, waitOf(kind, retryAfter));
+  if (delay !== null) return { kind, message: translatePhoneRecovery(language, 'phoneRecovery.error.exhausted', { delay }) };
+  return { kind, message: translatePhoneRecovery(language, kind === 'attempts-exhausted' ? TEXTS['rate-limited'] : TEXTS[kind]) };
+}
 
 const textAt = (data: Readonly<Record<string, unknown>>, key: string): string | null => {
   const value = data[key];
@@ -84,7 +92,7 @@ const accountOf = (value: unknown): MaskedAccount => {
 };
 
 export function resolvePhoneRecovery(result: ApiResult<unknown>, language: InterfaceLanguage): PhoneRecoveryOutcome {
-  if (!result.ok) return phoneRecoveryRefusal(kindOf(result), language);
+  if (!result.ok) return phoneRecoveryRefusal(kindOf(result), language, result.retryAfter);
   const data = (result.data ?? {}) as Readonly<Record<string, unknown>>;
   const tokenId = textAt(data, 'tokenId');
   if (tokenId !== null) return { kind: 'identity', tokenId, account: accountOf(data.maskedUserInfo) };

@@ -141,7 +141,7 @@ export type RegisterBody = {
 /** La branche « compte créé » (`register.ts:383-388`) — l'inscription CRÉE une
  * session (#4264), à la même forme qu'un login réussi. */
 type RegisterSuccessData = {
-  readonly user: SessionUser;
+  readonly user: SessionUser & { readonly phoneNumber?: string | null };
   readonly token: string;
   readonly sessionToken: string;
   readonly expiresIn: number;
@@ -157,7 +157,6 @@ export type PhoneOwnerInfo = {
   readonly maskedDisplayName: string;
   readonly maskedUsername: string;
   readonly maskedEmail: string;
-  readonly avatar: string | null;
   readonly phoneNumber: string;
   readonly phoneCountryCode: string;
 };
@@ -176,6 +175,9 @@ export type PhoneConflictData = {
  * deux formes sont décodées.
  */
 export type RegisterResponseData = RegisterSuccessData | PhoneConflictData | VerificationRequiredData;
+
+/** Le compte est-il né SANS le numéro qu'il devait reprendre (#26845) ? Le profil servi fait foi. */
+export const isNumberMissing = (data: RegisterSuccessData): boolean => (data.user.phoneNumber ?? '') === '';
 
 /** Le discriminant entre les deux branches de succès de `register()` — exporté
  * pour que l'écran d'inscription (`routes/signup.tsx`) n'ait pas à connaître

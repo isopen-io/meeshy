@@ -137,3 +137,19 @@ describe('resolvePhoneRecovery — reprise d’un numéro à l’inscription', (
     expect(resolvePhoneRecovery(phoneOk({}), 'fr').kind).toBe('failed');
   });
 });
+
+describe('resolvePhoneRecovery — l’attente se dit', () => {
+  const words = (error: string, extra: Partial<ApiFailure> = {}) => {
+    const outcome = resolvePhoneRecovery(phoneFailure(error, extra), 'fr');
+    return 'message' in outcome ? outcome.message.replace(/\s/g, ' ') : '';
+  };
+
+  test('la durée servie, en mots', () => {
+    expect(words('max_attempts_exceeded', { retryAfter: 1500 })).toBe('Trop d’essais. Attendez 25 minutes avant de recommencer.');
+    expect(words('rate_limited', { retryAfter: 45 })).toBe('Trop d’essais. Attendez 45 secondes avant de recommencer.');
+  });
+
+  test('essais épuisés sans durée servie : la vie d’un code, dix minutes', () => {
+    expect(words('max_attempts_exceeded')).toBe('Trop d’essais. Attendez 10 minutes avant de recommencer.');
+  });
+});

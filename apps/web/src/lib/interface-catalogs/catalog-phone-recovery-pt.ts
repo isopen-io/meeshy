@@ -17,18 +17,21 @@ const pt = {
   'phoneRecovery.working': 'Um momento…',
   'phoneRecovery.error.notFound': 'Nenhuma conta pode ser recuperada com este número.',
   'phoneRecovery.error.mismatch': 'Estes dados não correspondem a esta conta.',
-  'phoneRecovery.error.exhausted': 'Demasiadas tentativas. Recomece com o seu número.',
+  'phoneRecovery.error.exhausted': 'Demasiadas tentativas. Aguarde {delay} antes de recomeçar.',
   'phoneRecovery.error.code': 'Código incorreto ou expirado.',
   'phoneRecovery.error.expired': 'O pedido expirou. Recomece.',
   'phoneRecovery.error.rateLimited': 'Demasiadas tentativas. Tente mais tarde.',
   'phoneRecovery.error.offline': 'Sem ligação. Verifique a rede e tente novamente.',
   'phoneRecovery.error.failed': 'Não resultou. Tente novamente.',
   'phoneRecovery.transfer.title': 'Este número pertence a outra conta',
-  'phoneRecovery.transfer.body': 'Se é seu, prove-o por SMS: passará para a sua nova conta e deixará esta.',
+  'phoneRecovery.transfer.body': 'Se é seu, prove-o por SMS. A outra conta deixará de ter este número para iniciar sessão, e o titular será avisado.',
   'phoneRecovery.transfer.action': 'Recuperar este número',
   'phoneRecovery.transfer.signIn': 'É a minha conta: iniciar sessão',
   'phoneRecovery.transfer.otherNumber': 'Introduzir outro número',
   'phoneRecovery.transfer.claim': 'Um número recuperado não pode acompanhar um endereço já utilizado. Introduza outro endereço.',
+  'phoneRecovery.transfer.notMoved': 'A sua conta está criada, mas não foi possível recuperar este número.',
+  'phoneRecovery.transfer.addNumber': 'Adicionar o meu número',
+  'phoneRecovery.transfer.continue': 'Continuar',
 } as const satisfies PhoneRecoveryCatalog;
 
 export default pt;

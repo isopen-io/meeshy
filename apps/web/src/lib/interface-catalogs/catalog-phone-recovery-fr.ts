@@ -18,18 +18,21 @@ const fr = {
   'phoneRecovery.working': 'Un instant…',
   'phoneRecovery.error.notFound': 'Aucun compte ne peut être retrouvé avec ce numéro.',
   'phoneRecovery.error.mismatch': 'Ces informations ne correspondent pas à ce compte.',
-  'phoneRecovery.error.exhausted': 'Trop d’essais. Recommencez avec votre numéro.',
+  'phoneRecovery.error.exhausted': 'Trop d’essais. Attendez {delay} avant de recommencer.',
   'phoneRecovery.error.code': 'Code incorrect ou expiré.',
   'phoneRecovery.error.expired': 'La demande a expiré. Recommencez.',
   'phoneRecovery.error.rateLimited': 'Trop de tentatives. Réessayez plus tard.',
   'phoneRecovery.error.offline': 'Pas de connexion. Vérifiez votre réseau et réessayez.',
   'phoneRecovery.error.failed': 'Cela n’a pas abouti. Réessayez.',
   'phoneRecovery.transfer.title': 'Ce numéro est rattaché à un autre compte',
-  'phoneRecovery.transfer.body': 'S’il est à vous, prouvez-le par SMS : il passera sur votre nouveau compte et quittera celui-ci.',
+  'phoneRecovery.transfer.body': 'S’il est à vous, prouvez-le par SMS. L’autre compte n’aura plus ce numéro pour se connecter, et son titulaire sera prévenu.',
   'phoneRecovery.transfer.action': 'Reprendre ce numéro',
   'phoneRecovery.transfer.signIn': 'C’est mon compte : me connecter',
   'phoneRecovery.transfer.otherNumber': 'Saisir un autre numéro',
   'phoneRecovery.transfer.claim': 'Un numéro repris ne peut pas accompagner une adresse déjà utilisée. Saisissez une autre adresse.',
+  'phoneRecovery.transfer.notMoved': 'Votre compte est créé, mais ce numéro n’a pas pu être repris.',
+  'phoneRecovery.transfer.addNumber': 'Ajouter mon numéro',
+  'phoneRecovery.transfer.continue': 'Continuer',
 } as const;
 
 export default fr;

@@ -14,7 +14,8 @@ import { Link } from '@/routes/route-table';
 /**
  * **LE NUMÉRO EST DÉJÀ RATTACHÉ À UN COMPTE : TROIS SORTIES, PAS UNE PHRASE** (#6650) — se connecter à ce compte, le
  * reprendre en prouvant par SMS qu'on tient ce numéro, ou en saisir un autre. Du détenteur, seuls les traits que la
- * passerelle masque elle-même se montrent. Le jeton rendu ne quitte pas l'écran d'inscription, qui rejoue son envoi.
+ * passerelle masque elle-même se montrent, avec ses
+ * initiales. Ce que l'autre compte perd se dit avant la demande ET avant la confirmation (#26845). Le jeton rendu ne quitte pas l'écran d'inscription, qui rejoue son envoi.
  */
 
 export type PhoneTransferDeps = Pick<PhoneRecoveryClient, 'initiateTransfer' | 'verifyTransfer'>;
@@ -85,7 +86,7 @@ export function PhoneTransferDialog({
       }
     >
       <div className="flex items-center gap-3" data-phone-transfer-owner>
-        <Avatar initials={owner.maskedDisplayName.slice(0, 1).toUpperCase()} color="var(--color-ios-brand)" size={40} {...(typeof owner.avatar === 'string' ? { src: owner.avatar } : {})} />
+        <Avatar initials={owner.maskedDisplayName.slice(0, 1).toUpperCase()} color="var(--color-ios-brand)" size={40} />
         <div className="grid min-w-0">
           <span className="truncate text-body font-semibold">{owner.maskedDisplayName}</span>
           <span dir="ltr" className="truncate text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
@@ -93,15 +94,13 @@ export function PhoneTransferDialog({
           </span>
         </div>
       </div>
+      <p className="text-body" style={{ color: 'var(--color-ios-ink-2)' }}>
+        {translatePhoneRecovery(language, 'phoneRecovery.transfer.body')}
+      </p>
       {transferId === null ? (
-        <>
-          <p className="text-body" style={{ color: 'var(--color-ios-ink-2)' }}>
-            {translatePhoneRecovery(language, 'phoneRecovery.transfer.body')}
-          </p>
-          <Link to="login" className="btn-press inline-flex min-h-11 items-center justify-self-start text-caption font-semibold" style={{ color: 'var(--color-ios-brand)' }}>
-            {translatePhoneRecovery(language, 'phoneRecovery.transfer.signIn')}
-          </Link>
-        </>
+        <Link to="login" className="btn-press inline-flex min-h-11 items-center justify-self-start text-caption font-semibold" style={{ color: 'var(--color-ios-brand)' }}>
+          {translatePhoneRecovery(language, 'phoneRecovery.transfer.signIn')}
+        </Link>
       ) : (
         <>
           <p role="status" className="text-body" style={{ color: 'var(--color-ios-ink-2)' }}>
@@ -119,6 +118,25 @@ export function PhoneTransferDialog({
           {refusal.message}
         </p>
       )}
+    </FormDialog>
+  );
+}
+
+/**
+ * **LE COMPTE EST NÉ, LE NUMÉRO N'A PAS SUIVI** (#26845) — l'inscription n'est pas perdue : l'écran le dit, et mène au
+ * profil où un numéro s'ajoute avec sa propre preuve.
+ */
+export function PhoneNotMovedDialog({ language, onAdd, onContinue }: { readonly language: InterfaceLanguage; readonly onAdd: () => void; readonly onContinue: () => void }) {
+  return (
+    <FormDialog
+      title={translatePhoneRecovery(language, 'phoneRecovery.transfer.notMoved')}
+      closeLabel={translatePhoneRecovery(language, 'phoneRecovery.transfer.continue')}
+      closeMark={{ 'data-phone-not-moved': '' }}
+      onClose={onContinue}
+      onSubmit={onAdd}
+      submit={<FormDialogSubmit label={translatePhoneRecovery(language, 'phoneRecovery.transfer.addNumber')} ready busy={false} />}
+    >
+      {null}
     </FormDialog>
   );
 }

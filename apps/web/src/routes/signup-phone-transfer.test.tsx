@@ -60,7 +60,6 @@ const OWNER = {
   maskedDisplayName: 'N***',
   maskedUsername: 'n***a',
   maskedEmail: 'n***@x.io',
-  avatar: null,
   phoneNumber: '0612345678',
   phoneCountryCode: 'FR',
 } as const;
@@ -75,11 +74,11 @@ const CONFLICT: ApiResult<RegisterResponseData> = {
   },
 };
 
-const CREATED: ApiResult<RegisterResponseData> = {
-  ok: true,
-  status: 200,
-  data: { user: { id: 'u-9', username: 'ada', displayName: 'Ada' }, token: 'jwt-9', sessionToken: 'sess-9', expiresIn: 86400 },
+const createdWith = (phoneNumber: string | null): ApiResult<RegisterResponseData> => {
+  const user = { id: 'u-9', username: 'ada', displayName: 'Ada', phoneNumber };
+  return { ok: true, status: 200, data: { user, token: 'jwt-9', sessionToken: 'sess-9', expiresIn: 86400 } };
 };
+const CREATED = createdWith('+33612345678');
 
 function render(node: ReactNode): HTMLDivElement {
   container = document.createElement('div');
@@ -256,5 +255,47 @@ describe('la preuve ne vaut que pour le numéro prouvé', () => {
     await submitForm(el);
     expect(registerCalls[2]?.phoneTransferToken).toBe('transfer-token-1');
     expect(initiations).toHaveLength(1);
+  });
+});
+
+describe('ce que la reprise change, et ce qu’elle a donné', () => {
+  test('le titulaire se reconnaît à ses traits masqués et à ses initiales, sans image', async () => {
+    const served = { ...OWNER, avatar: 'https://cdn.example/n.png' };
+    const { el } = await conflictedSignup([{ ok: true, status: 200, data: { phoneOwnershipConflict: true, phoneOwnerInfo: served, pendingRegistration: { email: EMAIL } } }]);
+    const owner = el.querySelector('[data-phone-transfer-owner]');
+    expect(owner?.querySelector('img')).toBeNull();
+    expect(el.innerHTML).not.toContain('cdn.example');
+    expect(text(owner)).toContain('N***');
+  });
+
+  test('ce que l’autre compte perd se dit avant la demande et avant la confirmation', async () => {
+    const { el } = await conflictedSignup([CONFLICT]);
+    const consequence = 'L’autre compte n’aura plus ce numéro pour se connecter, et son titulaire sera prévenu.';
+    expect(text(el)).toContain(consequence);
+    await startTransfer(el);
+    expect(text(el)).toContain(consequence);
+  });
+
+  test('compte créé sans le numéro : l’écran le dit et mène au profil', async () => {
+    const { el } = await conflictedSignup([CONFLICT, createdWith(null)]);
+    await completeTransfer(el);
+    await settleUntil(() => el.querySelector('[data-phone-not-moved]') !== null);
+    expect(text(el)).toContain('Votre compte est créé, mais ce numéro n’a pas pu être repris.');
+    expect(window.location.pathname).toBe('/signup');
+    await act(async () => {
+      button(el, 'Ajouter mon numéro')?.click();
+    });
+    expect(window.location.pathname).toBe('/me');
+  });
+
+  test('« Continuer » poursuit l’arrivée ; numéro repris, rien n’interrompt', async () => {
+    const lost = await conflictedSignup([CONFLICT, createdWith(null)]);
+    await completeTransfer(lost.el);
+    await settleUntil(() => lost.el.querySelector('[data-phone-not-moved]') !== null);
+    await act(async () => {
+      button(lost.el, 'Continuer')?.click();
+    });
+    await settleUntil(() => window.location.pathname !== '/signup');
+    expect(window.location.pathname).toBe('/onboarding');
   });
 });

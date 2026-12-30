@@ -53,7 +53,7 @@ function refusalOf(language: InterfaceLanguage, failure: ApiFailure): Refusal {
     return { field: failure.field, text: translateIdentity(language, 'identity.error.nextChange', { date: new Intl.DateTimeFormat(language, { dateStyle: 'long' }).format(next) }) };
   }
   const kind = identityFailureOf(failure);
-  const delay = kind === 'rate-limited' ? withheldRetryDelay(language, retryDelayOf(failure)) : null;
+  const delay = kind === 'rate-limited' || failure.status === 429 ? withheldRetryDelay(language, retryDelayOf(failure)) : null;
   return { field: failure.field, text: delay === null ? translateIdentity(language, FAILURE_TEXT[kind]) : translateIdentity(language, 'identity.error.rateLimitedIn', { delay }) };
 }
 
