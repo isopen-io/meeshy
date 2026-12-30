@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- La perte durable du coffre des codes, propre au Keystore d'Android (#26785) : iOS n'a pas cette phrase. -->
 <resources>
-    <string name="conversations_protected_codes_lost">Este aparelho perdeu os códigos das suas conversas protegidas. Elas voltaram para a lista: proteja-as de novo.</string>
+    <string name="conversations_protected_codes_lost">Os códigos dos chats protegidos se perderam: eles voltaram à lista.</string>
 </resources>
