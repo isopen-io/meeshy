@@ -38,6 +38,8 @@ public data class UniversalComposerSpec(
     val focusTrigger: Int = 0,
     val onAttachUris: ((List<Uri>) -> Unit)? = null,
     val onAttachFile: ((file: File, fileName: String, mimeType: String?) -> Unit)? = null,
+    /** Une prise du micro (#21810) : la surface sait que c'est un vocal ; absent, elle la reçoit par [onAttachFile]. */
+    val onAttachVoice: ((file: File) -> Unit)? = null,
     val topSlot: (@Composable () -> Unit)? = null,
     val onPickLanguage: ((String) -> Unit)? = null,
     /** #26317 — « Ce texte semble être en anglais. » : l'envoi de la surface attend la réponse. */

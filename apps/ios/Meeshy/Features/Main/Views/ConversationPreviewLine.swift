@@ -288,10 +288,10 @@ struct ConversationPreviewLine: View {
                 Button(action: onJoin) {
                     Text(joinPresence == .inTheCall ? LiveCallSelfCopy.inTheCallShort : LiveCallSelfCopy.enter)
                         .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .semibold))
-                        .foregroundColor(.white)
+                        .foregroundStyle(joinPresence.listChipInk)
                         .padding(.horizontal, MeeshySpacing.smPlus)
                         .padding(.vertical, MeeshySpacing.xs)
-                        .background(Capsule().fill(joinPresence == .inTheCall ? MeeshyColors.success : MeeshyColors.brandPrimary))
+                        .background(Capsule().fill(joinPresence.listChipFill))
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(joinPresence == .inTheCall

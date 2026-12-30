@@ -108,7 +108,7 @@ export function NotificationRowMenu({
           if (!open) measure();
           setOpen((value) => !value);
         }}
-        className={`row-action-button tap-target-34 grid place-items-center rounded-chip transition-opacity focus-visible:pointer-events-auto focus-visible:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 ${
+        className={`row-action-button tap-target-34 grid place-items-center rounded-chip btn-press-fade focus-visible:pointer-events-auto focus-visible:opacity-100 group-hover:pointer-events-auto group-hover:opacity-100 ${
           open ? 'opacity-100' : 'pointer-events-none opacity-0'
         }`}
         style={{ width: BUTTON_SIZE, height: BUTTON_SIZE, backgroundColor: 'var(--color-ios-card)', color: 'var(--color-ios-ink-2)' }}

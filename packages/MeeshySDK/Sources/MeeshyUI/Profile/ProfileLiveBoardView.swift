@@ -36,8 +36,8 @@ public struct ProfileLiveBoardView<Map: View>: View {
         if let age = board.staleAge {
             MeeshyBadge(.time(ProfileVitrineCopy.ago(age, now: now)), leading: .systemImage("clock"), size: .s28)
         } else {
-            MeeshyBadge(.label(ProfileVitrineCopy.betweenClose), leading: .systemImage("flame.fill"), kind: .accent,
-                        tint: tint, size: .s28)
+            MeeshyBadge(.label(ProfileVitrineCopy.betweenClose), leading: .systemImage(AvatarCircleBadge.glyph(.close)), kind: .accent,
+                        tint: CircleLevelPaint.of(.close)?.tint ?? tint, size: .s28)
         }
     }
 

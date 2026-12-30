@@ -5,6 +5,7 @@ import type { SharedLocationMotion, SharedLocationPrecision } from '@meeshy/shar
 import type { ServedProfileDecorItem } from '@meeshy/shared/types/profile-decor';
 import type { UserPresenceStatus } from '@meeshy/shared/utils/user-presence';
 
+import { framedReserve } from '@/components/avatar-ring';
 import type { BatteryBadge } from '@/lib/battery/battery-view';
 import type { BringAvailabilityView } from '@/lib/bring/bring-api';
 import { bringBadgeText, bringRemainingBadge, bringSpokenCount } from '@/lib/bring/bring-remaining-badge';
@@ -17,7 +18,7 @@ import { shownVitals, vitalShown, vitalSpoken, type CardVital, type CardVitalKin
 import type { PersonAction, RailDirection, UnifiedMapDistance } from '@/lib/map/unified-map-rules';
 import type { ListeningBand } from '@/lib/now-playing/listening-band';
 import { useRingDesign } from '@/lib/profile-decor/author-ring';
-import { relationLevelIcon, relationLevelLabel, relationLevelTint } from '@/lib/relations/level-labels';
+import { relationLevelIcon, relationLevelLabel, relationLevelInk } from '@/lib/relations/level-labels';
 import { arrivalWords, shownArrival } from '@/lib/shared-locations/arrival';
 import { remainingWords } from '@/lib/shared-locations/position-card';
 import { whereStampOf, whereStampText } from '@/lib/shared-locations/where-stamp';
@@ -128,7 +129,8 @@ function distanceOf(language: InterfaceLanguage, distance: UnifiedMapDistance): 
 
 const LINK_OUT = { target: '_blank', rel: 'noopener noreferrer' } as const;
 
-const tint = (circle: RelationLevel | undefined): string => (circle === undefined ? 'var(--color-brand)' : relationLevelTint(circle));
+/* La teinte ÉCRITE : elle porte la distance, l'arrivée et les initiales. */
+const tint = (circle: RelationLevel | undefined): string => (circle === undefined ? 'var(--color-brand)' : relationLevelInk(circle));
 
 function Signal({ data, glyph, text, label }: { readonly data: `data-${string}`; readonly glyph: ReactNode | null; readonly text: string; readonly label?: string }) {
   return (
@@ -197,6 +199,8 @@ export const UnifiedMapPersonCard = memo(function UnifiedMapPersonCard({
   const stamp = whereStampOf(model.updatedAt, now);
   const directions = translateCircles(language, 'positions.card.directions');
   const ring = useRingDesign(model.ringRef ?? null);
+  /* La carte rogne à 12 px de l'avatar : la batterie posée hors du cadre y garde sa place (#20532). */
+  const aside = framedReserve(AVATAR, model.ringRef != null, 12);
   const accent = tint(model.circle);
   const bringTitle = translateCircles(language, 'bring.action');
   const bringCount = bringSpokenCount(language, model.bringAvailability ?? null);
@@ -239,7 +243,7 @@ export const UnifiedMapPersonCard = memo(function UnifiedMapPersonCard({
     >
       {talking ? <TalkieSpectrumField tint={accent} origin="62% 100%" /> : null}
       <div className="flex items-center gap-3">
-        <span {...(opensIdentity ? {} : { 'aria-hidden': 'true' as const })} className="shrink-0">
+        <span {...(opensIdentity ? {} : { 'aria-hidden': 'true' as const })} className="shrink-0" {...(aside === 0 ? {} : { style: { marginInlineStart: aside } })}>
           <Avatar
             ring={ring}
             initials={initialsOf(model.name)}
@@ -292,6 +296,7 @@ export const UnifiedMapPersonCard = memo(function UnifiedMapPersonCard({
           <MeeshyGlassButton
             size={MAP_DENSITY.chromeButton}
             tone="theme"
+            tint="card"
             label={translateCircles(language, 'map.card.more')}
             glyph={<GlyphSvg glyph={UNIFIED_MAP_GLYPHS.dotsThree} size={MAP_DENSITY.chromeGlyph} />}
             activation={{ expanded: more, controls: moreId }}
@@ -317,8 +322,10 @@ export const UnifiedMapPersonCard = memo(function UnifiedMapPersonCard({
         {[
           ...(distance === null
             ? [
-                <MeeshyLabeledAction key="directions" title={directions} tint={accent} glyph={<GlyphSvg glyph={UNIFIED_MAP_GLYPHS.navigationArrow} size={ACTION_GLYPH} />} onPress={() => openDirections(model.directions)} data={action('directions', { 'data-unified-map-card-directions': '' })} />,
+                <MeeshyLabeledAction tone="theme" glassTint="card" key="directions" title={directions} tint={accent} glyph={<GlyphSvg glyph={UNIFIED_MAP_GLYPHS.navigationArrow} size={ACTION_GLYPH} />} onPress={() => openDirections(model.directions)} data={action('directions', { 'data-unified-map-card-directions': '' })} />,
                 <MeeshyLabeledAction
+                    tone="theme"
+                    glassTint="card"
                     key="authorize"
                     title={translateCircles(language, 'map.card.authorizeShort')}
                     label={translateCircles(language, 'map.card.authorize')}
@@ -330,12 +337,14 @@ export const UnifiedMapPersonCard = memo(function UnifiedMapPersonCard({
               ]
             : []),
           ...model.actions.map((kind) => {
-            if (kind === 'call') return <MeeshyLabeledAction key={kind} data={action(kind)} title={translateCircles(language, 'map.card.call')} tint={accent} glyph={<Glyph name="phone" size={ACTION_GLYPH} />} onPress={handlers.onCall} />;
-            if (kind === 'write') return <MeeshyLabeledAction key={kind} data={action(kind)} title={translateCircles(language, 'map.card.write')} tint={accent} glyph={<GlyphSvg glyph={UNIFIED_MAP_GLYPHS.chatCircle} size={ACTION_GLYPH} />} onPress={handlers.onWrite} />;
+            if (kind === 'call') return <MeeshyLabeledAction tone="theme" glassTint="card" key={kind} data={action(kind)} title={translateCircles(language, 'map.card.call')} tint={accent} glyph={<Glyph name="phone" size={ACTION_GLYPH} />} onPress={handlers.onCall} />;
+            if (kind === 'write') return <MeeshyLabeledAction tone="theme" glassTint="card" key={kind} data={action(kind)} title={translateCircles(language, 'map.card.write')} tint={accent} glyph={<GlyphSvg glyph={UNIFIED_MAP_GLYPHS.chatCircle} size={ACTION_GLYPH} />} onPress={handlers.onWrite} />;
             if (kind === 'bring') {
               const badge = bringBadgeText(language, bringRemainingBadge(model.bringAvailability ?? null));
               return (
                 <MeeshyLabeledAction
+                  tone="theme"
+                  glassTint="card"
                   key={kind}
                   data={action(kind)}
                   title={bringTitle}
@@ -351,6 +360,8 @@ export const UnifiedMapPersonCard = memo(function UnifiedMapPersonCard({
             if (talkie === undefined) return null;
             return (
               <MeeshyLabeledAction
+                tone="theme"
+                glassTint="card"
                 key={kind}
                 data={action(kind)}
                 title={translateCircles(language, 'map.card.talkie')}

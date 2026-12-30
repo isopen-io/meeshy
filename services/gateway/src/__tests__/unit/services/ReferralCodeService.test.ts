@@ -16,8 +16,18 @@ function makePrisma(overrides: {
 }) {
   const { user = null, takenCodes = new Set<string>() } = overrides;
   let stored = user;
+  const invitations = new Map<string, { createdBy: string }>();
 
   return {
+    affiliateToken: {
+      findUnique: jest.fn(async (args: any) => invitations.get(args.where.token) ?? null),
+      create: jest.fn(async (args: any) => {
+        if (invitations.has(args.data.token)) throw Object.assign(new Error('unique'), { code: 'P2002' });
+        const row = { createdBy: args.data.createdBy };
+        invitations.set(args.data.token, row);
+        return row;
+      }),
+    },
     user: {
       findUnique: jest.fn(async (args: any) => {
         if (args.where.id) {
@@ -117,6 +127,20 @@ describe('ensureReferralCode', () => {
 
     expect(code.startsWith(REFERRAL_CODE_PREFIX)).toBe(true);
     expect(calls).toBeGreaterThanOrEqual(2);
+  });
+
+  it('un code dont l’invitation appartient à un autre compte ne se rend pas', async () => {
+    const prisma = makePrisma({ user: { id: 'u1', referralCode: 'ref_existant' } });
+    await prisma.affiliateToken.create({ data: { token: 'ref_existant', createdBy: 'someone-else' } });
+
+    await expect(ensureReferralCode(prisma, 'u1')).rejects.toThrow(/another account/i);
+  });
+
+  it('une panne à l’ouverture de l’invitation ne rend pas un code qui n’invite pas', async () => {
+    const prisma = makePrisma({ user: { id: 'u1', referralCode: 'ref_existant' } });
+    prisma.affiliateToken.create.mockRejectedValueOnce(new Error('base injoignable'));
+
+    await expect(ensureReferralCode(prisma, 'u1')).rejects.toThrow('base injoignable');
   });
 
   it('lève pour un compte inconnu', async () => {

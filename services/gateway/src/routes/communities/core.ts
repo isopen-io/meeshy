@@ -35,9 +35,10 @@ import type { CommunityEngagementOptions } from './types';
 import { applyCommunityAdmission, planCommunityAdmission } from '../../services/conversations/communityMembershipSync';
 import { communityMemberAnnouncerFrom } from '../../services/community-member-broadcast';
 import { newMemberRefusal } from '../../services/conversations/newMemberAdmission';
-import { spendCommunitySalonAdmission } from '../../services/conversations/communitySalonAdmissionBudget';
+import { givenBackOnFailure, spendCommunitySalonAdmissionUndoable } from '../../services/conversations/communitySalonAdmissionBudget';
 import { communityAdditionTooManySchema, refuseCommunityAddition } from '../../utils/community-addition-budget';
 import { COMMUNITY_CREATION_RATE, COMMUNITY_IDENTIFIER_PROBE_RATE, communityIdentifierRateLimit } from './identifier-rate-limit';
+import { openCommunities } from '../../services/community-activity-reads';
 
 const logger = enhancedLogger.child({ module: 'CommunitiesCoreRoutes' });
 
@@ -202,7 +203,7 @@ export async function registerCoreRoutes(
           { createdBy: userId },
           { id: { in: await activeCommunityIdsOf(fastify.prisma, userId) } }
         ],
-        AND: [{ isActive: true }]
+        AND: [openCommunities]
       };
 
       // Add search filter if provided (search by name or identifier)
@@ -297,8 +298,8 @@ export async function registerCoreRoutes(
 
       // #8876 — une communauté désactivée n'existe plus pour un lecteur public.
       const community =
-        (await fastify.prisma.community.findFirst({ where: { id, isActive: true }, include })) ??
-        (await fastify.prisma.community.findFirst({ where: { identifier: id, isActive: true }, include }));
+        (await fastify.prisma.community.findFirst({ where: { id, ...openCommunities }, include })) ??
+        (await fastify.prisma.community.findFirst({ where: { identifier: id, ...openCommunities }, include }));
 
       if (!community) {
         return sendNotFound(reply, 'Community not found');
@@ -566,7 +567,7 @@ export async function registerCoreRoutes(
       // Verifier l'acces a la communaute
       // #8876 — communauté désactivée par l'administration : 404, comme pour les lecteurs publics.
 const community = await fastify.prisma.community.findFirst({
-        where: { id, isActive: true },
+        where: { id, ...openCommunities },
         select: {
           createdBy: true,
           isPrivate: true,
@@ -733,7 +734,7 @@ const community = await fastify.prisma.community.findFirst({
       // Verify community exists and user is admin/creator
       // #8876 — communauté désactivée par l'administration : 404, comme pour les lecteurs publics.
 const community = await fastify.prisma.community.findFirst({
-        where: { id, isActive: true },
+        where: { id, ...openCommunities },
         select: {
           id: true,
           createdBy: true,
@@ -880,16 +881,17 @@ const community = await fastify.prisma.community.findFirst({
         return sendForbidden(reply, 'Only admins and moderators can add people to a private community', { code: 'COMMUNITY_INVITE_FORBIDDEN' });
       }
       // #20694 — faire entrer les participants, c'est inviter : le budget de #19812 se paie avant toute écriture.
-      const budget = admission ? await spendCommunitySalonAdmission(fastify, userId, admission) : null;
-      if (budget && !budget.allowed) return refuseCommunityAddition(reply, budget);
+      const budget = admission ? await spendCommunitySalonAdmissionUndoable(fastify, userId, admission) : null;
+      if (budget && !budget.verdict.allowed) return refuseCommunityAddition(reply, budget.verdict);
       if (admission?.kind === 'refused') {
         return sendForbidden(reply, 'Some participants cannot join this private community', { code: 'COMMUNITY_PARTICIPANT_NOT_ADDABLE' });
       }
 
       // L'admission s'écrit AVANT le rattachement : si elle échoue, rien n'est
-      // rattaché (au pire des membres en plus, jamais un salon ouvert).
+      // rattaché (au pire des membres en plus, jamais un salon ouvert), et le
+      // débit se rend — sinon le rejouer remplirait la paire (acteur, entrant).
       if (admission?.kind === 'admitted') {
-        await applyCommunityAdmission(fastify.prisma, id, admission, communityMemberAnnouncerFrom(fastify));
+        await givenBackOnFailure(budget, applyCommunityAdmission(fastify.prisma, id, admission, communityMemberAnnouncerFrom(fastify)));
       }
 
       // Update conversation to belong to this community (allows moving between communities)

@@ -65,6 +65,11 @@ const mount = (members: readonly CallMember[]) => {
 const row = (host: HTMLElement, userId: string) => host.querySelector<HTMLElement>(`[data-call-person="${userId}"]`);
 
 describe('la liste des participants d’un appel — avatar', () => {
+  test('la feuille est peinte au jeton de surface d’appel (#8935)', () => {
+    const host = mount([]);
+    expect(host.querySelector<HTMLElement>('[role="dialog"]')?.style.getPropertyValue('background')).toBe('var(--call-surface)');
+  });
+
   test('une CLÉ de stockage se résout en route de flux : une <img> utilisable, jamais le chemin de la page', () => {
     const host = mount([member('u-nadia', 'Nadia Diop', '2026/09/u-nadia/photo.png')]);
     const img = row(host, 'u-nadia')?.querySelector('img');
@@ -96,5 +101,53 @@ describe('la liste des participants d’un appel — avatar', () => {
     const host = mount([member('u-nadia', 'Nadia Diop', '2026/09/u-nadia/photo.png')]);
     expect(row(host, 'u-nadia')?.querySelectorAll('.avatar-root')).toHaveLength(1);
     expect(row(host, 'u-nadia')?.querySelectorAll('img')).toHaveLength(1);
+  });
+});
+
+describe('le retour matériel referme la feuille des personnes (#18314)', () => {
+  const mountClosing = () => {
+    let closed = 0;
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    act(() =>
+      root.render(
+        <CallPeopleSheet Button={CallButton} id="people-return" closeGlyph="x" language="fr" members={[]} onClose={() => (closed += 1)} renderModeration={() => null} />,
+      ),
+    );
+    cleanup = () => {
+      act(() => root.unmount());
+      host.remove();
+    };
+    return { host, closed: () => closed };
+  };
+
+  test('popstate ⇒ la feuille repart en sortie animée avant de rendre la fermeture', async () => {
+    const { host, closed } = mountClosing();
+    expect(host.querySelector('[data-call-sheet]')).not.toBeNull();
+    expect(typeof (window.history.state as { backDismiss?: unknown } | null)?.backDismiss).toBe('string');
+    act(() => {
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(host.querySelector('[data-call-sheet][data-leaving]')).not.toBeNull();
+    expect(closed()).toBe(0);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 260));
+    });
+    expect(closed()).toBe(1);
+  });
+
+  test('Échap ⇒ la feuille repart en sortie animée avant de rendre la fermeture', async () => {
+    const { host, closed } = mountClosing();
+    expect(host.querySelector('[data-call-sheet]')).not.toBeNull();
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    });
+    expect(host.querySelector('[data-call-sheet][data-leaving]')).not.toBeNull();
+    expect(closed()).toBe(0);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 260));
+    });
+    expect(closed()).toBe(1);
   });
 });

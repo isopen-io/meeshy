@@ -130,7 +130,7 @@ extension DiskCacheStore {
     }
 
     private func inMemoryNetworkData(for urlString: String, request: URLRequest) async throws -> Data {
-        let (data, response) = try await urlSession.data(for: request)
+        let (data, response) = try await MediaAddressRenewal(session: urlSession).answer(to: request) { try await urlSession.data(for: $0) }
         guard let httpResponse = response as? HTTPURLResponse else {
             throw DiskCacheError.notCached(urlString)
         }

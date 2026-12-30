@@ -87,6 +87,10 @@ describe('ce que le module d’entrée embarque', () => {
     expect(inGraph('lib/calls/call-recording-live.ts')).toBe(false);
   });
 
+  test('l’haptique part avec les écrans qui vibrent, jamais avec l’entrée (#19693)', () => {
+    expect(inGraph('lib/view/haptics.ts')).toBe(false);
+  });
+
   test('les écrans de la liste et du fil restent découpés', () => {
     expect(inGraph('routes/conversations.tsx')).toBe(false);
     expect(inGraph('routes/thread.tsx')).toBe(false);

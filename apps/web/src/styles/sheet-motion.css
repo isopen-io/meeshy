@@ -59,7 +59,8 @@
 
   dialog[data-sheet-presentation][open]::backdrop,
   dialog[data-confirm-dialog][open]::backdrop,
-  dialog[data-dialog-fade][open]::backdrop {
+  dialog[data-dialog-fade][open]::backdrop,
+  dialog[data-global-search][open]::backdrop {
     animation: dialog-fade-in var(--dialog-fade-ms) linear both;
   }
 
@@ -81,7 +82,8 @@
   [data-dialog-ghost='centered']::backdrop,
   [data-dialog-ghost='wide']::backdrop,
   [data-dialog-ghost='bottom']::backdrop,
-  [data-dialog-ghost='confirm']::backdrop {
+  [data-dialog-ghost='confirm']::backdrop,
+  [data-dialog-ghost='layer']::backdrop {
     animation: dialog-fade-out var(--dialog-fade-ms) linear forwards;
   }
 

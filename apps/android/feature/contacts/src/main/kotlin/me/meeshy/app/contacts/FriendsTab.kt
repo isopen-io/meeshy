@@ -8,14 +8,18 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
 import me.meeshy.sdk.model.FriendRequestUser
+import me.meeshy.sdk.model.appearance.AvatarRingDesign
 import me.meeshy.sdk.model.avatar.AvatarContext
 import me.meeshy.sdk.model.composer.ComposerLaunch
 import me.meeshy.sdk.model.friend.AlphabetGroup
 import me.meeshy.sdk.model.friend.FriendSuggestionFace
 import me.meeshy.sdk.model.rail.SectionRailState
 import me.meeshy.ui.accessibility.decorative
+import me.meeshy.ui.appearance.rememberAvatarRing
 import me.meeshy.ui.component.MeeshyAvatar
+import me.meeshy.ui.component.avatar.avatarDecoratedSpill
 import me.meeshy.ui.component.people.FriendSuggestionBanner
 import me.meeshy.ui.component.people.FriendSuggestionCountryFlag
 import me.meeshy.ui.component.people.FriendSuggestionLanguageBadges
@@ -466,6 +470,7 @@ private fun SuggestionRow(row: DiscoverRow, actions: FriendsTabActions, modifier
     val face = remember(row.suggestion) { row.suggestion?.face ?: FriendSuggestionFace() }
     val accent = remember(face, name) { friendSuggestionAccent(face, name) }
     val reason = row.reason?.let { friendSuggestionReasonText(it) }
+    val badgeRoom = suggestionBadgeRoom(rememberAvatarRing(row.suggestion?.avatarRing))
     MeeshyGlass(
         modifier = modifier.fillMaxWidth().padding(horizontal = MeeshySpacing.lg),
         shape = RoundedCornerShape(MeeshyRadius.lg),
@@ -493,7 +498,7 @@ private fun SuggestionRow(row: DiscoverRow, actions: FriendsTabActions, modifier
                 MeeshyAvatar(
                     name = name,
                     context = AvatarContext.UserListItem,
-                    modifier = Modifier.decorative(),
+                    modifier = Modifier.padding(vertical = badgeRoom).decorative(),
                     containerColor = accent,
                     imageUrl = user.avatar,
                     userId = user.id.ifBlank { null },
@@ -546,6 +551,13 @@ private fun SuggestionRow(row: DiscoverRow, actions: FriendsTabActions, modifier
         }
     }
 }
+
+/**
+ * Ce qu'il manque aux marges de la ligne pour que les badges d'un avatar à contour tiennent dans son verre, qui découpe
+ * (#20532). Nul sans contour.
+ */
+internal fun suggestionBadgeRoom(design: AvatarRingDesign?): Dp =
+    (avatarDecoratedSpill(design, AvatarContext.UserListItem.size.dp) - MeeshySpacing.xs * 2).coerceAtLeast(MeeshySpacing.none)
 
 /** « Écrire » (#21341) : ouvre la conversation directe avec la personne, sans attendre qu'elle soit une amie. */
 @Composable

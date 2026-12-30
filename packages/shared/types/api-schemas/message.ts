@@ -369,7 +369,41 @@ export const messageSchema = {
               // unique s'affichait entière après un rechargement pendant que
               // le même message reçu par socket restait masqué.
               isViewOnce: { type: 'boolean' },
-              isBlurred: { type: 'boolean' }
+              isBlurred: { type: 'boolean' },
+              effectFlags: { type: 'number', nullable: true, description: 'Bitfield d’effets de la pièce citée (vue unique / flou)' },
+              // #6122 — ce qu'un vocal cité DIT, et sa piste, dans la langue du
+              // lecteur. Forme réduite de `messageAttachmentSchema` : une citation
+              // ne rend ni segments ni analyse, et quatre pièces par message les
+              // paieraient. Retirées par `servedQuotedAttachments` sous protection.
+              transcription: {
+                type: 'object',
+                nullable: true,
+                properties: {
+                  type: { type: 'string' },
+                  text: { type: 'string' },
+                  language: { type: 'string' },
+                  confidence: { type: 'number' },
+                  source: { type: 'string' },
+                  durationMs: { type: 'number', nullable: true }
+                }
+              },
+              translations: {
+                type: 'object',
+                nullable: true,
+                description: 'Pistes traduites de la pièce citée — Map: langue → piste (filtrée par `?languages=`)',
+                additionalProperties: {
+                  type: 'object',
+                  properties: {
+                    type: { type: 'string' },
+                    transcription: { type: 'string' },
+                    url: { type: 'string', nullable: true },
+                    durationMs: { type: 'number', nullable: true },
+                    format: { type: 'string', nullable: true },
+                    cloned: { type: 'boolean', nullable: true },
+                    createdAt: { type: 'string', format: 'date-time' }
+                  }
+                }
+              }
             }
           }
         },

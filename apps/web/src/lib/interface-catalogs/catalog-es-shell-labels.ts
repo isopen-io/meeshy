@@ -22,6 +22,7 @@ const esShellLabels = {
   'thread.state.backToList': 'Volver a las conversaciones',
   'thread.state.error.title': 'No se pudo cargar la conversación',
   'thread.state.loading': 'Cargando la conversación',
+  'thread.state.loaded': 'Conversación cargada',
   'thread.empty.title': 'Aún no hay mensajes',
   'thread.empty.body': 'Escribe el primero: se traducirá al idioma de cada uno.',
   'thread.select.message': 'Seleccionar este mensaje',

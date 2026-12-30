@@ -95,7 +95,7 @@ export function AudienceSheet({
 }) {
   const defaultMark = translate(lang, 'story.studio.audience.defaultMark');
   return (
-    <Sheet title={translate(lang, 'story.studio.audience.title')} onClose={onClose}>
+    <Sheet title={translate(lang, 'story.studio.audience.title')} presentation="bottom" onClose={onClose}>
       {offeredAudiences({ repostOfId }).map((visibility) => {
         const availability = audienceAvailability(visibility);
         const { choosable } = availability;
@@ -111,7 +111,7 @@ export function AudienceSheet({
               onClick={() => {
                 if (availability.choosable) onChoose(availability.audience);
               }}
-              className="flex w-full items-center gap-3 px-4 text-start"
+              className="btn-press flex w-full items-center gap-3 px-4 text-start"
               style={{ minHeight: 60, color: choosable ? 'var(--color-ios-ink)' : 'var(--color-ios-ink-3)' }}
             >
               <AudienceIcon visibility={visibility} size={22} {...(visibility === 'EXCEPT' || visibility === 'ONLY' ? { nominal: NOMINAL_GLYPH[visibility] } : {})} />
@@ -134,7 +134,7 @@ export function AudienceSheet({
             aria-checked={commentsDisabled}
             data-publish-comments-disabled=""
             onClick={() => onCommentsDisabledChange(!commentsDisabled)}
-            className="flex w-full items-center gap-3 px-4 text-start"
+            className="btn-press flex w-full items-center gap-3 px-4 text-start"
             style={{ minHeight: 60, color: 'var(--color-ios-ink)' }}
           >
             <span className="flex min-w-0 flex-1 flex-col">

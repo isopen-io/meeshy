@@ -172,13 +172,21 @@ export function NotificationBanner({
     return () => clearTimeout(handle);
   }, [held, playing, notification.id, leave]);
 
+  /* UN SEUL ÉCHAP, UNE SEULE COUCHE (#18330) : la bannière est peinte au-dessus de tout, la modale ouverte comprise ;
+     elle prend la frappe avant ce qu'elle recouvre et l'arrête là — l'annuler retient aussi la fermeture native d'un
+     `<dialog>`. Partie ou retirée de la vue, elle n'en prend plus aucune. */
+  const answersEscape = !leaving && !withdrawn;
   useEffect(() => {
+    if (!answersEscape) return undefined;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') leave();
+      if (event.key !== 'Escape' || event.isComposing) return;
+      event.preventDefault();
+      event.stopPropagation();
+      leave();
     };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [leave]);
+    window.addEventListener('keydown', onKey, { capture: true });
+    return () => window.removeEventListener('keydown', onKey, { capture: true });
+  }, [answersEscape, leave]);
 
   /* L'APERÇU (#8821) — tirer vers le bas, ou Flèche bas au clavier, ouvre la
      conversation en aperçu sans quitter l'écran. Sans conversation (un post

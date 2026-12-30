@@ -17,7 +17,8 @@ import { describe, it, expect, jest, beforeEach, afterEach } from '@jest/globals
 import fs from 'fs/promises';
 import os from 'os';
 import path from 'path';
-import { liveSession } from '../../../services/auth/__tests__/live-session-double';
+import jwt from 'jsonwebtoken';
+import { LIVE_SID, liveSession } from '../../../services/auth/__tests__/live-session-double';
 
 type CapturedTusOptions = {
   onIncomingRequest: (req: any, uploadId: string) => Promise<void>;
@@ -79,6 +80,12 @@ const WEBM_HEADER = Buffer.concat([
   Buffer.from([0x42, 0x82, 0x84]),
   Buffer.from('webm', 'ascii'),
 ]); // vocal WebM authentique (DocType "webm")
+
+const PNG_HEADER = Buffer.concat([
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+  Buffer.from([0x00, 0x00, 0x00, 0x0d]),
+  Buffer.from('IHDR', 'ascii'),
+]);
 
 const JWT_SECRET = 'test-secret-tus-handler-declared-provenance';
 const ORIGINAL_JWT_SECRET = process.env.JWT_SECRET;
@@ -189,6 +196,10 @@ describe('registerTusRoutes — origine et nature déclarées par TUS (#21177, #
     shareLink: { allowAnonymousFiles: true, allowAnonymousImages: true },
   });
   const createdData = (prisma: any): any => (prisma.messageAttachment.create as jest.Mock<any>).mock.calls[0][0].data;
+  const createdPostMediaData = (prisma: any): any => (prisma.postMedia.create as jest.Mock<any>).mock.calls[0][0].data;
+  const REGISTERED_HEADERS = () => ({
+    authorization: `Bearer ${jwt.sign({ userId: '5f00000000000000000000a0', sid: LIVE_SID }, JWT_SECRET)}`,
+  });
 
   it('retient origin et audiokind portés en chaînes', async () => {
     const prisma = openLinkPrisma();
@@ -223,5 +234,68 @@ describe('registerTusRoutes — origine et nature déclarées par TUS (#21177, #
     expect(createdData(prisma).origin).toBe('imported');
     expect(createdData(prisma).audioKind).toBe('file');
     expect(createdData(prisma).capturedInApp).toBe(false);
+  });
+
+  describe('branche PostMedia — uploadcontext=post (#21810)', () => {
+    it('retient la nature déclarée d’un fichier son posté', async () => {
+      const prisma = buildFakePrisma();
+      const result = await runFullUpload({
+        prisma, headers: REGISTERED_HEADERS(), filename: 'voice.webm', filetype: 'audio/webm', bytes: WEBM_HEADER,
+        extraMetadata: { uploadcontext: 'post', audiokind: 'file' },
+      });
+      expect(result.status_code).toBe(200);
+      expect(createdPostMediaData(prisma).audioKind).toBe('file');
+    });
+
+    it('retient la nature déclarée d’un talkie posté', async () => {
+      const prisma = buildFakePrisma();
+      const result = await runFullUpload({
+        prisma, headers: REGISTERED_HEADERS(), filename: 'voice.webm', filetype: 'audio/webm', bytes: WEBM_HEADER,
+        extraMetadata: { uploadcontext: 'post', audiokind: 'talkie' },
+      });
+      expect(result.status_code).toBe(200);
+      expect(createdPostMediaData(prisma).audioKind).toBe('talkie');
+    });
+
+    it('ignore une nature inconnue sur un PostMedia, sans refuser', async () => {
+      const prisma = buildFakePrisma();
+      const result = await runFullUpload({
+        prisma, headers: REGISTERED_HEADERS(), filename: 'voice.webm', filetype: 'audio/webm', bytes: WEBM_HEADER,
+        extraMetadata: { uploadcontext: 'post', audiokind: 'podcast' },
+      });
+      expect(result.status_code).toBe(200);
+      expect('audioKind' in createdPostMediaData(prisma)).toBe(false);
+    });
+
+    it('ignore une nature déclarée sur un média non-audio', async () => {
+      const prisma = buildFakePrisma();
+      const result = await runFullUpload({
+        prisma, headers: REGISTERED_HEADERS(), filename: 'photo.png', filetype: 'image/png', bytes: PNG_HEADER,
+        extraMetadata: { uploadcontext: 'post', audiokind: 'file' },
+      });
+      expect(result.status_code).toBe(200);
+      expect('audioKind' in createdPostMediaData(prisma)).toBe(false);
+    });
+
+    it('une messagerie déclarée sur un média de publication est un vocal ordinaire', async () => {
+      const prisma = buildFakePrisma();
+      await runFullUpload({
+        prisma, headers: REGISTERED_HEADERS(), filename: 'voice.webm', filetype: 'audio/webm', bytes: WEBM_HEADER,
+        extraMetadata: { uploadcontext: 'post', audiokind: 'voicemail', voicemailcallid: '5f00000000000000000000c1' },
+      });
+      expect(createdPostMediaData(prisma).audioKind).toBe('voice');
+    });
+
+    it('ne pose pas origin ni voicemailCallId sur un PostMedia', async () => {
+      const prisma = buildFakePrisma();
+      const result = await runFullUpload({
+        prisma, headers: REGISTERED_HEADERS(), filename: 'voice.webm', filetype: 'audio/webm', bytes: WEBM_HEADER,
+        extraMetadata: { uploadcontext: 'post', origin: 'imported', audiokind: 'file', voicemailcallid: 'call-1' },
+      });
+      expect(result.status_code).toBe(200);
+      expect(createdPostMediaData(prisma).audioKind).toBe('file');
+      expect('origin' in createdPostMediaData(prisma)).toBe(false);
+      expect('voicemailCallId' in createdPostMediaData(prisma)).toBe(false);
+    });
   });
 });

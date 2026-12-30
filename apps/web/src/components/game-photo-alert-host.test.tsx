@@ -125,6 +125,7 @@ describe('une étape passive', () => {
     const host = await show(b, { bannerMs: 20 });
     await reach(view({ streak: 7 }));
     await settle(8);
+    await afterExit();
     expect(host.querySelector('[data-photo-alert-banner]')).toBeNull();
     expect(b.alerts.store.getState().pending?.propose.id).toBe('flame:7');
     expect(b.alerts.badge('u-viewer')).toBe(true);
@@ -201,6 +202,7 @@ describe('la feuille', () => {
     expect(sheet?.querySelector('[data-photo-alert-start]')?.textContent).toBe('Immortaliser');
     expect(sheet?.querySelector('[data-photo-alert-sheet-later]')?.textContent).toBe('Plus tard');
     expect(sheet?.querySelector('[data-photo-alert-never]')?.textContent).toBe('Ne plus me proposer');
+    await afterExit();
     expect(host.querySelector('[data-photo-alert-banner]')).toBeNull();
     expect(b.acked).toEqual([['flame:7']]);
   });
@@ -276,5 +278,79 @@ describe('la feuille', () => {
     await reach(view({ streak: 7 }));
     await click(host.querySelector('[data-photo-alert-open]'));
     expect(host.textContent ?? '').not.toMatch(/nouveau (pack|cadre)/i);
+  });
+});
+
+describe('le retour et Échap ferment la feuille, pas l’écran (#18328)', () => {
+  const openSheet = async () => {
+    const b = bench();
+    const host = await show(b);
+    await reach(view({ streak: 7 }));
+    await click(host.querySelector('[data-photo-alert-open]'));
+    return { b, host };
+  };
+
+  test('Échap frappé hors de la feuille (focus ailleurs) vaut « Plus tard » : la feuille se ferme, l’étape attend, rien ne réapparaît', async () => {
+    const { b, host } = await openSheet();
+    const outside = document.createElement('button');
+    outside.textContent = 'ailleurs';
+    document.body.appendChild(outside);
+    await act(async () => outside.focus());
+    expect(document.activeElement).toBe(outside);
+    await act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    });
+    await afterExit();
+    await settle();
+    expect(host.querySelector('[data-photo-alert-sheet]')).toBeNull();
+    expect(host.querySelector('[data-photo-alert-banner]')).toBeNull();
+    expect(b.deferred).toEqual(['flame:7']);
+    expect(b.alerts.store.getState().pending).toBeNull();
+    outside.remove();
+  });
+
+  test('le retour matériel (popstate) ferme la feuille et consomme son entrée d’historique : la feuille ne réapparaît pas', async () => {
+    const { b, host } = await openSheet();
+    expect(typeof (window.history.state as { backDismiss?: unknown } | null)?.backDismiss).toBe('string');
+    await act(() => {
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await afterExit();
+    await settle();
+    expect(host.querySelector('[data-photo-alert-sheet]')).toBeNull();
+    expect(host.querySelector('[data-photo-alert-banner]')).toBeNull();
+    expect(b.deferred).toEqual(['flame:7']);
+    expect(b.alerts.store.getState().pending).toBeNull();
+  });
+});
+
+describe('la bannière sort en mouvement (#18328)', () => {
+  test('la bannière reste montée, en sortie, le temps du fondu, puis disparaît', async () => {
+    const b = bench();
+    const host = await show(b, { bannerMs: 20 });
+    await reach(view({ streak: 7 }));
+    expect(host.querySelector('[data-photo-alert-banner]')).not.toBeNull();
+    await act(() => new Promise<void>((resolve) => setTimeout(resolve, 40)));
+    const banner = host.querySelector<HTMLElement>('[data-photo-alert-banner]');
+    expect(banner).not.toBeNull();
+    expect(banner?.hasAttribute('data-leaving')).toBe(true);
+    await afterExit();
+    await settle();
+    expect(host.querySelector('[data-photo-alert-banner]')).toBeNull();
+  });
+});
+
+describe('les gestes de l’hôte répondent au toucher (#18328)', () => {
+  test('les cinq boutons (bannière et feuille) portent PRESS', async () => {
+    const b = bench();
+    const host = await show(b);
+    await reach(view({ streak: 7 }));
+    for (const marker of ['data-photo-alert-open', 'data-photo-alert-later']) {
+      expect(host.querySelector(`[${marker}]`)?.className).toContain('game-press');
+    }
+    await click(host.querySelector('[data-photo-alert-open]'));
+    for (const marker of ['data-photo-alert-start', 'data-photo-alert-sheet-later', 'data-photo-alert-never']) {
+      expect(host.querySelector(`[${marker}]`)?.className).toContain('game-press');
+    }
   });
 });

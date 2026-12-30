@@ -11,6 +11,7 @@ import type { CallModeration } from '@/lib/calls/call-moderation';
 import type { ActiveCall, CallMember } from '@/lib/calls/call-store';
 import { loadCallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
 import { loadCallRecordingCatalog, translateCallRecording } from '@/lib/i18n-call-recording-catalog';
+import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
 import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { callRoundDiameter, callRoundTone } from '@/test-support/call-round';
 
@@ -268,7 +269,16 @@ describe('les panneaux « Réagir » et « Enregistrer »', () => {
 describe('le menu de modération', () => {
   const moderation = (log: string[]): CallModeration => ({ canModerate: () => true, mute: (id) => log.push(`mute:${id}`), remove: (id) => log.push(`remove:${id}`) });
 
-  test('« Couper le micro » part aussitôt ; un micro déjà coupé ne le propose plus', () => {
+  /* La couche fermée est inerte dès le geste, puis quitte l'écran au bout de son fondu (#18314). */
+  const leaves = async (view: ReturnType<typeof mount>, selector: string) => {
+    expect(view.find(selector)?.hasAttribute('inert')).toBe(true);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, LAYER_MOTION_MS + 30));
+    });
+    expect(view.find(selector)).toBeNull();
+  };
+
+  test('« Couper le micro » part aussitôt ; un micro déjà coupé ne le propose plus', async () => {
     const log: string[] = [];
     const view = mount(<CallModerationMenu member={member('u-nadia', 'Nadia')} language="fr" moderation={moderation(log)} glyphs={GLYPHS} />);
     expect(view.find('[data-call-moderate]')?.getAttribute('aria-label')).toBe('Options pour Nadia');
@@ -276,7 +286,7 @@ describe('le menu de modération', () => {
     expect(view.find('[data-call-moderation-menu] [role="menuitem"]')?.textContent).toContain('Couper le micro');
     view.press('[data-call-mute]');
     expect(log).toEqual(['mute:u-nadia']);
-    expect(view.find('[data-call-moderation-menu]')).toBeNull();
+    await leaves(view, '[data-call-moderation-menu]');
     view.done();
     const muted = mount(<CallModerationMenu member={member('u-nadia', 'Nadia', { micMuted: true })} language="fr" moderation={moderation(log)} glyphs={GLYPHS} />);
     muted.press('[data-call-moderate]');
@@ -305,7 +315,7 @@ describe('le menu de modération', () => {
     plain.done();
   });
 
-  test('« Retirer de l’appel » demande confirmation ; Annuler ne retire personne', () => {
+  test('« Retirer de l’appel » demande confirmation ; Annuler ne retire personne', async () => {
     const log: string[] = [];
     const view = mount(<CallModerationMenu member={member('u-nadia', 'Nadia')} language="fr" moderation={moderation(log)} glyphs={GLYPHS} />);
     view.press('[data-call-moderate]');
@@ -317,15 +327,16 @@ describe('le menu de modération', () => {
     view.press('[data-call-remove]');
     view.press('[data-call-remove-confirm-do]');
     expect(log).toEqual(['remove:u-nadia']);
-    expect(view.find('[role="alertdialog"]')).toBeNull();
+    await leaves(view, '[role="alertdialog"]');
     view.done();
   });
 
-  test('Échap referme le menu et rend le focus au bouton', () => {
+  test('Échap referme le menu et rend le focus au bouton', async () => {
     const view = mount(<CallModerationMenu member={member('u-nadia', 'Nadia')} language="fr" moderation={moderation([])} glyphs={GLYPHS} />);
     view.press('[data-call-moderate]');
     act(() => view.find('[data-call-moderation-menu]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
-    expect(view.find('[data-call-moderation-menu]')).toBeNull();
+    expect(document.activeElement?.getAttribute('data-call-moderate')).toBe('u-nadia');
+    await leaves(view, '[data-call-moderation-menu]');
     expect(document.activeElement?.getAttribute('data-call-moderate')).toBe('u-nadia');
     view.done();
   });
@@ -336,7 +347,7 @@ describe('le menu de modération', () => {
    * l'alerte restaient ouverts pendant que le retour faisait reculer la page
    * sous l'écran d'appel ; Échap les refermait sur le web.
    */
-  test('le retour matériel referme le menu, puis l’alerte, sans retirer personne', () => {
+  test('le retour matériel referme le menu, puis l’alerte, sans retirer personne', async () => {
     const log: string[] = [];
     const view = mount(<CallModerationMenu member={member('u-nadia', 'Nadia')} language="fr" moderation={moderation(log)} glyphs={GLYPHS} />);
     view.press('[data-call-moderate]');
@@ -344,14 +355,14 @@ describe('le menu de modération', () => {
     act(() => {
       window.dispatchEvent(new PopStateEvent('popstate'));
     });
-    expect(view.find('[data-call-moderation-menu]')).toBeNull();
+    await leaves(view, '[data-call-moderation-menu]');
     view.press('[data-call-moderate]');
     view.press('[data-call-remove]');
     expect(view.find('[role="alertdialog"]')).not.toBeNull();
     act(() => {
       window.dispatchEvent(new PopStateEvent('popstate'));
     });
-    expect(view.find('[role="alertdialog"]')).toBeNull();
+    await leaves(view, '[role="alertdialog"]');
     expect(log).toEqual([]);
     view.done();
   });

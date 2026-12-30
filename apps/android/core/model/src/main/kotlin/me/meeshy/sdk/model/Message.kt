@@ -47,6 +47,8 @@ data class ApiMessageReplyPreview(
     @Serializable(with = ProtectionFlagsSerializer::class)
     val effectFlags: Long? = null,
     val expiresAt: String? = null,
+    /** Durée du cité éphémère, en SECONDES : servie même quand son décompte n'a pas démarré, donc sans [expiresAt]. */
+    val ephemeralDuration: Int? = null,
     val isEncrypted: Boolean? = null,
     val encryptionMode: String? = null,
     /** L'instantané FIGÉ de la pièce NOMMÉE par la réponse (#6164) ; malformé ⇒ `null`, la citation survit. */

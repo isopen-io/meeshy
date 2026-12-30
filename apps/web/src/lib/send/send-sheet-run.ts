@@ -1,3 +1,4 @@
+import type { AccountHold } from '@/lib/api/account-hold';
 import { forwardBodyOf, type ForwardResult, type ForwardSource } from '@/lib/api/forward';
 import type { ApiResult } from '@/lib/api/http';
 import { canSendPlaintext, E2EE_PLAINTEXT_WITHHELD } from '@/lib/end-to-end-regime-ledger';
@@ -8,7 +9,7 @@ import { sendFractionOf } from './send-fraction';
 import type { SendProgressState } from './send-progress';
 import { createRunFiles, stepWithout } from './send-run-files';
 import type { PublishFormat, SendPayload, SendPlanEntry, SendStep } from './send-sheet-plan';
-import { failureOf, refusalOf, StepFailed, WentOffline, type SendFailure } from './send-step-failure';
+import { failureOf, MUTATION_RESULT_GONE, refusalOf, StepFailed, TakenOver, WentOffline, type SendFailure } from './send-step-failure';
 
 /**
  * LE MOTEUR D'EXÉCUTION D'UN ENVOI (#8884, #10948) — joue le plan de
@@ -76,10 +77,15 @@ export type SendRunSnapshot = {
   readonly withdrawn?: readonly number[];
 };
 
+/** La clé d'une création (`X-Client-Mutation-Id`) : la même à chaque reprise, la passerelle ne crée qu'une fois (#8682). */
+type Keyed = { readonly mutationId?: string };
+
 export type SendSheetPorts = {
+  /** Le compte pour qui ces ports parlent (#8682) : parti, ils sont morts pour toujours. Absent : un témoin sans compte. */
+  readonly owner?: Pick<AccountHold, 'signal' | 'held'>;
   readonly online: () => boolean;
   readonly openDirect: (userId: string) => Promise<ApiResult<{ readonly id: string }>>;
-  readonly openGroup: (params: { readonly userIds: readonly string[]; readonly title: string }) => Promise<ApiResult<{ readonly id: string }>>;
+  readonly openGroup: (params: Keyed & { readonly userIds: readonly string[]; readonly title: string }) => Promise<ApiResult<{ readonly id: string }>>;
   readonly forward: (params: {
     readonly messages: readonly ForwardSource[];
     readonly sourceConversationId?: string;
@@ -92,10 +98,10 @@ export type SendSheetPorts = {
   readonly uploadFiles: (files: readonly File[], signals?: readonly AbortSignal[]) => Promise<ApiResult<{ readonly attachmentIds: readonly string[] }>>;
   readonly fetchFile: (media: { readonly url: string; readonly mime: string; readonly name: string }) => Promise<File | null>;
   readonly uploadMedia: (file: File, signal?: AbortSignal) => Promise<ApiResult<ReadyMedia>>;
-  readonly publishMedia: (params: { readonly format: PublishFormat; readonly media: ReadyMedia; readonly caption?: string }) => Promise<ApiResult<PublishedPost>>;
-  readonly publishFromAttachment: (params: { readonly attachmentId: string; readonly target: PublishFormat; readonly content?: string }) => Promise<ApiResult<PublishedPost>>;
-  readonly repost: (params: { readonly postId: string; readonly targetType: PublishFormat; readonly content?: string; readonly isQuote: boolean }) => Promise<ApiResult<PublishedPost>>;
-  readonly createTextPost: (params: { readonly type: PublishFormat; readonly content: string }) => Promise<ApiResult<PublishedPost>>;
+  readonly publishMedia: (params: Keyed & { readonly format: PublishFormat; readonly media: ReadyMedia; readonly caption?: string }) => Promise<ApiResult<PublishedPost>>;
+  readonly publishFromAttachment: (params: Keyed & { readonly attachmentId: string; readonly target: PublishFormat; readonly content?: string }) => Promise<ApiResult<PublishedPost>>;
+  readonly repost: (params: Keyed & { readonly postId: string; readonly targetType: PublishFormat; readonly content?: string; readonly isQuote: boolean }) => Promise<ApiResult<PublishedPost>>;
+  readonly createTextPost: (params: Keyed & { readonly type: PublishFormat; readonly content: string }) => Promise<ApiResult<PublishedPost>>;
   readonly newClientMessageId: () => string;
 };
 
@@ -113,6 +119,12 @@ export type SendRun = {
   /** La part envoyée de tout l'envoi, de 0 à 1 ; `null` quand rien ne se mesure. */
   readonly sentPart: (pieces: SendProgressState['pieces']) => number | null;
   readonly snapshot: () => SendRunSnapshot;
+};
+
+/** Ce que la file durable tient d'un envoi, en plus de ce que la feuille en voit. */
+export type SendEngine = SendRun & {
+  /** Un autre onglet a fait avancer cet envoi : on repart de là où IL en est (#8682). */
+  readonly restore: (snapshot: SendRunSnapshot) => void;
 };
 
 export const sentCountOf = (state: SendRunState): number =>
@@ -149,17 +161,16 @@ export function createSendRun(params: {
   readonly resume?: SendRunSnapshot;
   /** Prévenu à chaque progrès — la file durable y écrit son instantané. */
   readonly onProgress?: (snapshot: SendRunSnapshot) => void;
-}): SendRun {
+  /** `false` : un autre onglet a repris cet envoi, rien de plus ne part d'ici (#8682). */
+  readonly ours?: () => Promise<boolean>;
+}): SendEngine {
   const { entries, payload, language, ports } = params;
   const order = entries.map((entry) => entry.key);
-  const resumed = params.resume;
   const listeners = new Set<() => void>();
-  const completed = new Map(Object.entries(resumed?.completed ?? {}));
-  const clientIds = new Map(Object.entries(resumed?.clientIds ?? {}));
-  const conversations = new Map<string, string>([
-    ...entries.flatMap((entry) => (entry.target.kind === 'conversation' ? [[entry.key, entry.target.conversationId] as const] : [])),
-    ...Object.entries(resumed?.conversations ?? {}),
-  ]);
+  const completed = new Map<string, number>();
+  const clientIds = new Map<string, string>();
+  const conversations = new Map<string, string>(entries.flatMap((entry) => (entry.target.kind === 'conversation' ? [[entry.key, entry.target.conversationId] as const] : [])));
+  const ours = params.ours ?? (async () => true);
 
   const need = async <T,>(result: Promise<ApiResult<T>>): Promise<T> => {
     const settled = await result;
@@ -170,17 +181,23 @@ export function createSendRun(params: {
     }
     return settled.data;
   };
-  const files = createRunFiles({ payload, ports, resume: resumed, need, onArrived: () => announce({ ...state, arrived: files.arrived() }) });
+  const files = createRunFiles({ payload, ports, resume: params.resume, need, onArrived: () => announce({ ...state, arrived: files.arrived() }) });
 
-  let state: SendRunState = {
-    phase: 'idle',
-    order,
-    statuses: Object.fromEntries(
-      order.map((key): [string, TargetStatus] => [key, resumed?.statuses[key] === undefined ? { state: 'idle' } : settledStatus(resumed.statuses[key])]),
-    ),
-    withdrawn: files.withdrawn(),
-    arrived: files.arrived(),
+  const learn = (from: SendRunSnapshot): void => {
+    Object.entries(from.completed).forEach(([key, done]) => completed.set(key, done));
+    Object.entries(from.clientIds).forEach(([slot, id]) => clientIds.set(slot, id));
+    Object.entries(from.conversations).forEach(([key, id]) => conversations.set(key, id));
   };
+  if (params.resume !== undefined) learn(params.resume);
+
+  const cancelledAll = (): SendRunState['statuses'] => Object.fromEntries(order.map((key) => [key, { state: 'cancelled' } as const]));
+  /** Deux onglets ont pu annuler chacun leur fichier : à eux deux, il ne reste rien à envoyer (#8682). */
+  const statusesOf = (from: SendRunSnapshot | undefined): SendRunState['statuses'] =>
+    files.isEmptied()
+      ? cancelledAll()
+      : Object.fromEntries(order.map((key): [string, TargetStatus] => [key, from?.statuses[key] === undefined ? { state: 'idle' } : settledStatus(from.statuses[key])]));
+
+  let state: SendRunState = { phase: 'idle', order, statuses: statusesOf(params.resume), withdrawn: files.withdrawn(), arrived: files.arrived() };
 
   const snapshot = (): SendRunSnapshot => ({
     statuses: state.statuses,
@@ -200,12 +217,25 @@ export function createSendRun(params: {
   };
   const setStatus = (key: string, status: TargetStatus): void => publishState({ ...state, statuses: { ...state.statuses, [key]: status } });
 
+  /** Un progrès qui ne change aucun statut s'écrit AUSSI : interrompu ici, l'envoi repris ne refait ni l'étape finie, ni l'identifiant parti. */
+  const noteProgress = (): void => params.onProgress?.(snapshot());
+
   const clientIdFor = (slot: string): string => {
     const known = clientIds.get(slot);
     if (known !== undefined) return known;
     const fresh = ports.newClientMessageId();
     clientIds.set(slot, fresh);
+    noteProgress();
     return fresh;
+  };
+
+  /** La même clé, sous le préfixe que la passerelle valide pour une création. */
+  const mutationIdFor = (slot: string): string => clientIdFor(slot).replace(/^cid_/, 'cmid_');
+
+  const publish = async (result: Promise<ApiResult<PublishedPost>>): Promise<void> => {
+    const settled = await result;
+    if (!settled.ok && settled.code === MUTATION_RESULT_GONE) return;
+    await need(Promise.resolve(settled));
   };
 
   /* #12949 — toute étape vers une conversation (texte, fichiers, transfert)
@@ -232,7 +262,7 @@ export function createSendRun(params: {
         return;
       }
       case 'open-group': {
-        const opened = await need(ports.openGroup({ userIds: step.userIds, title: step.title }));
+        const opened = await need(ports.openGroup({ mutationId: mutationIdFor(slot), userIds: step.userIds, title: step.title }));
         conversations.set(key, opened.id);
         return;
       }
@@ -267,15 +297,17 @@ export function createSendRun(params: {
         conversationOf(key);
         return files.send(step, (body) => send(key, slot, body));
       case 'publish-attachment':
-        await need(ports.publishFromAttachment({ attachmentId: step.attachmentId, target: step.format, ...contentProp(step.content) }));
+        await publish(ports.publishFromAttachment({ mutationId: mutationIdFor(slot), attachmentId: step.attachmentId, target: step.format, ...contentProp(step.content) }));
         return;
       case 'repost':
-        await need(ports.repost({ postId: step.postId, targetType: step.format, ...contentProp(step.content), isQuote: step.isQuote }));
+        await publish(ports.repost({ mutationId: mutationIdFor(slot), postId: step.postId, targetType: step.format, ...contentProp(step.content), isQuote: step.isQuote }));
         return;
       case 'publish-file':
-        return files.publish(step);
+        return files.publish(step, (media) =>
+          publish(ports.publishMedia({ mutationId: mutationIdFor(slot), format: step.format, media, ...(step.caption === undefined ? {} : { caption: step.caption }) })),
+        );
       case 'publish-text':
-        await need(ports.createTextPost({ type: step.format, content: step.content }));
+        await publish(ports.createTextPost({ mutationId: mutationIdFor(slot), type: step.format, content: step.content }));
         return;
     }
   }
@@ -291,16 +323,19 @@ export function createSendRun(params: {
     try {
       for (let index = completed.get(key) ?? 0; index < steps.length; index += 1) {
         if (!ports.online()) throw new WentOffline();
+        if (!(await ours())) throw new TakenOver();
         const step = stepWithout(steps, index, files.isGone);
         if (step !== null) await playStep(key, index, step);
         if (files.isEmptied()) return;
+        if (!(await ours())) throw new TakenOver();
         completed.set(key, index + 1);
+        noteProgress();
       }
       const conversationId = conversations.get(key);
       setStatus(key, { state: 'sent', ...(conversationId === undefined ? {} : { conversationId }) });
     } catch (error) {
       if (files.isEmptied()) return;
-      if (error instanceof WentOffline) {
+      if (error instanceof WentOffline || !(await ours())) {
         setStatus(key, { state: 'queued' });
         return;
       }
@@ -349,12 +384,17 @@ export function createSendRun(params: {
       publishState({
         ...state,
         withdrawn: files.withdrawn(),
-        ...(files.isEmptied() ? { statuses: Object.fromEntries(order.map((key) => [key, { state: 'cancelled' } as const])) } : {}),
+        ...(files.isEmptied() ? { statuses: cancelledAll() } : {}),
       });
       return true;
     },
     sentPart: (pieces) => sendFractionOf({ entries, payload, ...files.snapshot() }, pieces),
     retryFailed: () => enqueue(() => playAll(entries.filter((entry) => isReplayable(entry.key)))),
     snapshot,
+    restore: (from) => {
+      learn(from);
+      files.learn(from);
+      announce({ ...state, statuses: statusesOf(from), withdrawn: files.withdrawn(), arrived: files.arrived() });
+    },
   };
 }

@@ -1,5 +1,10 @@
 package me.meeshy.sdk.media
 
+import me.meeshy.sdk.model.AudioKind
+import io.mockk.mockk
+import io.mockk.every
+import android.net.Uri
+import android.content.ContentResolver
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -234,5 +239,22 @@ class MediaIntakeDurationTest {
         val item = MediaIntake.copy(bytes(), folder.newFolder(), "v.mp4", "video/mp4", durationProbe = { _, _ -> 0L })
 
         assertThat(item!!.durationMs).isNull()
+    }
+
+    @Test
+    fun `#21810 a sound chosen among the files is a file, anything else declares nothing`() {
+        fun chosen(mime: String?): MediaUploadItem? {
+            val uri: Uri = mockk()
+            val resolver: ContentResolver = mockk {
+                every { getType(uri) } returns mime
+                every { openInputStream(uri) } returns bytes()
+                every { query(uri, any(), any(), any(), any()) } returns null
+            }
+            return resolver.readMediaUploadItem(uri, folder.newFolder())
+        }
+
+        assertThat(chosen("audio/mpeg")!!.audioKind).isEqualTo(AudioKind.FILE)
+        assertThat(chosen("image/png")!!.audioKind).isNull()
+        assertThat(chosen(null)!!.audioKind).isNull()
     }
 }

@@ -87,6 +87,17 @@ nonisolated final class MockEndToEndMessaging: EndToEndMessagingProviding, @unch
         return lock.withLock { serves(account) ? stored.filter { messageIds.contains($0.key) } : [:] }
     }
 
+    /// Le coffre ne se lit pas : ses pièces sont inconnues, pas absentes.
+    var piecesFailure: (any Error)?
+
+    func pieces(of messageIds: [String], as account: String) async throws -> [E2EEAttachmentPointer] {
+        try lock.withLock {
+            if let piecesFailure { throw piecesFailure }
+            guard serves(account) else { throw CancellationError() }
+            return stored.filter { messageIds.contains($0.key) }.values.flatMap(\.pieces)
+        }
+    }
+
     /// `false` : le coffre refuse (session fermée, autre compte) et l'effacement attend.
     var erasureAccepted = true
     private(set) var erasedIds: [[String]] = []

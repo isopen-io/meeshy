@@ -8,7 +8,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 
 import { adminReach } from '../vite/admin-reach';
 import { buildOutcome } from '../vite/build-outcome';
-import { precacheSocle } from '../vite/precache-socle';
+import { precacheSocle, SOCLE_MODULES } from '../vite/precache-socle';
 
 /**
  * **SUR LES ÉCRANS DU SOCLE, LE VERDICT DU GRAPHE CONSTRUIT RESTE CELUI QU'ON
@@ -28,9 +28,14 @@ afterAll(() => rmSync(WORKSPACE, { recursive: true, force: true }));
 
 const screen = (name: string, head = ''): string => `${head}export default function Screen() { return '${name}'; }\n`;
 
+/** Ce que la déconnexion charge au geste (#8682) : au socle, donc dans l'application miniature aussi. */
+const ERASERS: Files = Object.fromEntries(
+  SOCLE_MODULES.filter((path) => path.startsWith('src/lib/') && path !== 'src/lib/i18n-row-menu-catalog.ts').map((path) => [path, `export const forget = () => '${path}';\n`]),
+);
+
 const BASE: Files = {
   'index.html': '<!doctype html><html><head></head><body><script type="module" src="/src/main.ts"></script></body></html>',
-  'src/main.ts': "import { router } from '@/routes/route-table';\nexport const app = router;\n",
+  'src/main.ts': "import { router } from '@/routes/route-table';\nexport const app = router;\naddEventListener('signout', () => void Promise.all([" + Object.keys(ERASERS).map((path) => `import('@/${path.slice(4, -3)}')`).join(', ') + ']));\n',
   'src/lib/router.ts': 'export const createRouter = <T extends Record<string, { readonly screen: () => Promise<unknown> }>>(table: T) => ({ preload: (key: keyof T) => table[key].screen() });\n',
   'src/routes/route-table.ts': `
 import { createRouter } from '@/lib/router';
@@ -56,6 +61,7 @@ export const router = { preload };
   'src/routes/conversations.tsx': screen('conversations', "import { ROW_MENU } from '@/lib/i18n-row-menu-catalog';\nexport const MENU = ROW_MENU;\n"),
   'src/routes/thread.tsx': screen('thread'),
   'src/routes/settings.tsx': screen('settings'),
+  ...ERASERS,
 };
 
 const counter = { next: 0 };

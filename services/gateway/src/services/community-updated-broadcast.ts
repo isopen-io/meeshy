@@ -28,6 +28,7 @@ import type { FastifyInstance } from 'fastify';
 import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { broadcastToUser } from '../utils/socket-broadcast';
 import { unescapeSerializedText } from '../utils/serialized-text';
+import { activeMembers, openCommunities } from './community-activity-reads';
 
 const logger = enhancedLogger.child({ module: 'CommunityUpdatedBroadcast' });
 
@@ -43,7 +44,7 @@ export async function broadcastCommunityUpdated(
   request: CommunityUpdatedRequest,
 ): Promise<number> {
   const community = await deps.prisma.community.findFirst({
-    where: { id: request.communityId, isActive: true },
+    where: { id: request.communityId, ...openCommunities },
     select: {
       id: true,
       identifier: true,
@@ -59,7 +60,7 @@ export async function broadcastCommunityUpdated(
   if (!community) return 0;
 
   const members = await deps.prisma.communityMember.findMany({
-    where: { communityId: request.communityId, isActive: true },
+    where: { communityId: request.communityId, ...activeMembers },
     select: { userId: true },
   });
 

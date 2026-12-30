@@ -9,6 +9,7 @@ const pt = {
   'message.piece.next': 'Próxima mídia',
   'message.piece.deleted': 'Mídia excluída',
   'message.piece.deleteFailed': 'Não foi possível excluir a mídia',
+  'message.piece.opensTab': '{name} abre em nova aba',
   'message.piece.preview': 'Mídias da mensagem',
   'message.sticker.add': 'Adicionar aos meus stickers',
   'message.sticker.inLibrary': 'Nos meus stickers',

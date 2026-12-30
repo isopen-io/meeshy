@@ -25,6 +25,7 @@ import { MeeshySectionHeader } from '@/components/kit/meeshy-section-header';
 import { Link, href, navigate } from '@/routes/route-table';
 import { DiscoverMoreMenu } from '@/routes/discover-more-menu';
 import { useRingDesign } from '@/lib/profile-decor/author-ring';
+import { rememberPerson } from '@/lib/profile/known-people';
 
 /**
  * **LES PIÈCES DE LA VUE AMIS** (#6363, #21317) — l'en-tête et son lien, les
@@ -128,6 +129,8 @@ export function DiscoverHeader({ language, view = 'friends', title }: { readonly
       {nested ? null : (
         <MeeshyGlassButton
           label={translate(language, 'discover.tab.circles')}
+          tone="theme"
+          tint="card"
           glyph={<DiscoverGlyph name="circlesThree" size={20} />}
           size={44}
           glyphTint={BRAND}
@@ -243,7 +246,10 @@ export function PersonIdentity({
       data-person-open
       aria-label={label}
       disabled={person.username === ''}
-      onClick={() => onOpenProfile(person.username)}
+      onClick={() => {
+        rememberPerson(person);
+        onOpenProfile(person.username);
+      }}
       className={`btn-press flex min-w-0 flex-1 rounded-tile text-start ${INSET_FOCUS}${className === undefined ? '' : ` ${className}`}`}
       style={{ minHeight: 44, outlineColor: BRAND }}
     >

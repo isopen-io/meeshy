@@ -98,7 +98,7 @@ export function AuthBrandFooter() {
      connexion par mot de passe (#8418). */
   return (
     <div className="mt-[clamp(0px,calc(100dvh-700px),24px)] flex flex-col items-center gap-1 text-center text-sm">
-      <p style={{ color: 'var(--color-ios-ink-2)' }}>{brandVersionLine(__APP_VERSION__)}</p>
+      <p style={{ color: 'var(--color-ios-ink-2)' }}>{brandVersionLine(__APP_VERSION__, __SHELL_BUILD_NUMBER__)}</p>
       {/* Le crédit est un LIEN (#10096) : 44 px de cible par `min-h`, rendus au
           flux par une marge négative de 12 px de chaque côté — la ligne occupe
           toujours ses 20 px (`text-sm`), rien du pied ne bouge. `relative`

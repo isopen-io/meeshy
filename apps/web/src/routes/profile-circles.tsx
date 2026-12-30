@@ -35,7 +35,7 @@ const COUNT_STYLE = { color: SECTION_INK } as const;
 
 function Pills({ language, summary, counted }: { readonly language: InterfaceLanguage; readonly summary: ProfileCirclesSummary; readonly counted: boolean }) {
   return (
-    <ul className="flex justify-between gap-1 px-2 py-2.5" aria-busy={!counted}>
+    <ul className="flex justify-between gap-0.5 px-1 py-2.5" aria-busy={!counted}>
       {summary.entries.map(({ level, count }) => {
         const title = relationLevelLabel(language, level);
         return (
@@ -111,13 +111,15 @@ export function ProfileCirclesSection({
           to="discover"
           search={{ [DISCOVER_TAB_PARAM]: 'requests' }}
           data-profile-circle-requests
+          aria-label={translateCircles(language, pending === '1' ? 'circles.profile.requests.one' : 'circles.profile.requests.other', { count: pending })}
           className={`justify-self-end rounded-chip px-1 text-caption font-bold focus-visible:outline-2 btn-press ${SECTION_BRAND_INK}`}
-          style={{ minHeight: 44, display: 'grid', placeItems: 'center', outlineColor: 'var(--color-ios-brand)' }}
+          style={{ minHeight: 44, minWidth: 44, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 4, outlineColor: 'var(--color-ios-brand)' }}
         >
-          {translateCircles(language, pending === '1' ? 'circles.profile.requests.one' : 'circles.profile.requests.other', { count: pending })}
+          <GlyphSvg glyph={PROFILE_GLYPHS.userPlus} size={16} />
+          {pending}
         </Link>
       )}
-      <div className="grid overflow-hidden rounded-card" style={SECTION_CARD_STYLE}>
+      <div className="grid grid-cols-[minmax(0,1fr)] overflow-hidden rounded-card" style={SECTION_CARD_STYLE}>
         {phase === 'offline' || phase === 'error' ? (
           <Unavailable language={language} offline={phase === 'offline'} retrying={retrying} onRetry={onRetry} />
         ) : (

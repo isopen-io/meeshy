@@ -59,7 +59,7 @@ export type PostVisibilityRecord = {
  */
 export type PostAclPrisma = Pick<
   PrismaClient,
-  'post' | 'postComment' | 'friendRequest' | 'userRelation' | 'community' | 'communityMember' | 'participant' | 'postMention' | 'user'
+  'post' | 'postComment' | 'friendRequest' | 'userRelation' | 'community' | 'communityMember' | 'participant' | 'postMention' | 'user' | 'storyHighlight'
 >;
 
 /**
@@ -790,4 +790,39 @@ export function resolveConsumptionTarget(
   userId?: string,
 ): Promise<PostRedirectRecord | null> {
   return resolveRedirectTarget(prisma, postId, userId, canUserConsumePost);
+}
+
+/**
+ * Le droit d'être DANS la salle temps réel `post:<id>` : lire, et que
+ * l'échéance ne soit pas passée. Après elle, l'audience ne dit plus rien
+ * (#20576) : restent l'auteur et qui est nommé, tant que sa fenêtre est ouverte.
+ *
+ * Une story que son auteur a mise « à la une » se lit et se commente toujours :
+ * sa salle reste ouverte à la même audience, tant que l'album la garde.
+ */
+export function resolveRoomTarget(
+  prisma: PostAclPrisma,
+  postId: string,
+  userId: string,
+  now: Date = new Date(),
+): Promise<PostRedirectRecord | null> {
+  return resolveRedirectTarget(prisma, postId, userId, async (db, post) => {
+    if (!(await canUserConsumePost(db, post, userId))) return false;
+    const expired = post.expiresAt != null && post.expiresAt.getTime() <= now.getTime();
+    if (!expired || post.authorId === userId) return true;
+    return (await isReferenceStillOpen(db, post, userId, now)) || isHighlightedByItsAuthor(db, post);
+  });
+}
+
+/** Seul l'album de l'AUTEUR compte. Une lecture qui échoue ferme, comme pour une référence. */
+async function isHighlightedByItsAuthor(prisma: PostAclPrisma, post: PostVisibilityRecord): Promise<boolean> {
+  try {
+    const album = await prisma.storyHighlight.findFirst({
+      where: { ownerId: post.authorId, storyIds: { has: post.id } },
+      select: { id: true },
+    });
+    return album !== null;
+  } catch {
+    return false;
+  }
 }

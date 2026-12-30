@@ -312,9 +312,7 @@ struct EditPostSheet: View {
                 }
             } label: {
                 HStack(spacing: MeeshySpacing.smPlus) {
-                    Image(systemName: selectedVisibility.icon)
-                        .foregroundStyle(theme.textSecondary)
-                        .accessibilityHidden(true)
+                    CircleLevelGlyph(audience: selectedVisibility, plain: theme.textSecondary)
                     Text(String(localized: "feed.post.edit.audience", defaultValue: "Audience", bundle: .main))
                         .font(MeeshyFont.relative(MeeshyFont.bodySize))
                         .foregroundStyle(theme.textPrimary)

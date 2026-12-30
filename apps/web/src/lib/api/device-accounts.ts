@@ -11,6 +11,7 @@ import { logout } from './auth';
 import { httpTransport } from './client';
 import { apiConfig } from './config';
 import { closeForeignSession } from './foreign-session-closure';
+import { forgetGuest, heldGuestsOf } from './guest-sessions';
 import { createPendingSessionClosures } from './pending-session-closures';
 import { createProvenSessionGestures } from './proven-session';
 import { sessionStore } from './session';
@@ -43,6 +44,8 @@ function forgetAccountLocally(userId: string): void {
   draftStore.forgetScope(`u_${userId}`);
   commentDrafts.forgetScope(`u_${userId}`);
   unsentComments.getState().forgetScope(`u_${userId}`);
+  /* Lues avant que leur liste ne parte : les identités anonymes qu'il tenait finissent avec lui (#8682). */
+  heldGuestsOf(userId).forEach(forgetGuest);
   purgeAccountLocalData({ storage: safeLocalStorage(), userId, keys: storedKeys() });
   forgetAccountCaches({ userId });
   /* Ses envois en attente (contenu et fichiers dans IndexedDB) partent avec lui ; chargé au geste. */
@@ -107,12 +110,14 @@ export const provenSessions = createProvenSessionGestures({
  * de compte, lui, ne passe jamais ici.
  */
 export async function signOutOfThisDevice(): Promise<void> {
+  /* Lu sous une identité anonyme, le compte est tenu derrière elle (#8816) : c'est lui qui sort. */
+  sessionStore.getState().scopeAnonymous(null);
   const current = sessionStore.getState().session;
   const userId = current.status === 'authenticated' ? current.user.id : null;
   if (current.status === 'authenticated') accountVault.noteActive(current.user);
-  await logout().catch(() => undefined);
-  if (userId === null) return;
-  /* Son cache de requêtes, rangé par `clearSession()` le temps de la
-     déconnexion, part avec le reste (#8674). */
-  forgetAccountLocally(userId);
+  /* `logout()` retire la session d'abord, d'un trait ; la purge suit sans attendre le réseau (#8682), et son
+     cache de requêtes, rangé par `clearSession()` le temps de la déconnexion, part avec le reste (#8674). */
+  const closing = logout().catch(() => undefined);
+  if (userId !== null) forgetAccountLocally(userId);
+  await closing;
 }

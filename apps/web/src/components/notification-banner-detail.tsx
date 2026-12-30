@@ -43,7 +43,7 @@ function pillStyle(accent: string, primary: boolean): CSSProperties {
     : { height: PILL, outlineColor: accent, color: accent, backgroundColor: `color-mix(in srgb, ${accent} 14%, transparent)` };
 }
 
-const PILL_CLASS = 'inline-flex items-center rounded-full px-3.5 text-chip font-semibold focus-visible:outline-2 focus-visible:outline-offset-2';
+const PILL_CLASS = 'btn-press inline-flex items-center rounded-full px-3.5 text-chip font-semibold focus-visible:outline-2 focus-visible:outline-offset-2';
 
 function ActionPill({ action, accent, language, onDone }: { readonly action: BannerAction; readonly accent: string; readonly language: InterfaceLanguage; readonly onDone: () => void }) {
   const label = translateNotificationRow(language, LABELS[action.kind]);

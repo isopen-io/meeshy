@@ -1,5 +1,6 @@
 import type { StoreApi } from 'zustand/vanilla';
 
+import { holdAccount, type AccountHold } from '@/lib/api/account-hold';
 import { forwardMessages } from '@/lib/api/forward';
 import { apiDeps, postMediaUploadDeps } from '@/lib/api/deps';
 import { createDirectConversation, createGroupConversation, type ConversationsDeps } from '@/lib/api/conversations';
@@ -7,7 +8,7 @@ import { newClientMessageId } from '@/lib/api/client-message-id';
 import { endToEndRegimeLedger, isEndToEndMode } from '@/lib/end-to-end-regime-ledger';
 import { browserImagePreparer, type ImagePreparer } from '@/lib/media/prepare-image-upload';
 import { servedMediaFile } from '@/lib/media/served-media';
-import type { ApiResult } from '@/lib/api/http';
+import type { ApiFailure, ApiResult } from '@/lib/api/http';
 import { sendMessage } from '@/lib/api/messages';
 import type { PostMediaUploadDeps } from '@/lib/api/post-media-upload';
 import { createTextPost, publishFromAttachment, repostWithCaption } from '@/lib/api/share-publish';
@@ -33,6 +34,8 @@ import { UPLOAD_ABORTED } from './upload-pending';
 export type SendSheetPortsParams = {
   /** La langue d'origine des publications que le moteur compose. */
   readonly language: string;
+  /** Le compte pour qui la feuille s'est ouverte (#8682) — celui tenu à sa création par défaut. */
+  readonly owner?: AccountHold;
   readonly deps?: ConversationsDeps;
   readonly media?: PostMediaUploadDeps;
   readonly fetchImpl?: typeof fetch;
@@ -56,6 +59,8 @@ const learnServedRegime = (conversation: { readonly id: string; readonly encrypt
   if (isEndToEndMode(conversation.encryptionMode)) endToEndRegimeLedger.getState().learnEndToEnd(conversation.id);
   return { id: conversation.id };
 };
+
+const keyed = (mutationId: string | undefined): { readonly mutationId?: string } => (mutationId === undefined ? {} : { mutationId });
 
 const browserOnline = (): boolean => typeof navigator === 'undefined' || navigator.onLine !== false;
 
@@ -81,7 +86,7 @@ const uploadFiles = (routes: UploadRoutes, files: readonly File[], signals: read
   tracked(routes.progress, (shareId) => uploadAsReady({ routes, files, shareId, ...(signals === undefined ? {} : { signals }) }));
 
 /** Le média d'une publication : la même tuile, le même cercle, par la reprise. */
-function uploadMedia(routes: Pick<UploadRoutes, 'media' | 'prepare' | 'progress'>, file: File, signal: AbortSignal | undefined): Promise<ApiResult<ReadyMedia>> {
+function uploadMedia(routes: Pick<UploadRoutes, 'media' | 'prepare' | 'progress' | 'owner'>, file: File, signal: AbortSignal | undefined): Promise<ApiResult<ReadyMedia>> {
   return tracked(routes.progress, async (shareId) => {
     const localId = sharedPieceId(file);
     const onPrepared = trackPreparation(routes.progress, shareId, [{ file, localId }]);
@@ -90,6 +95,7 @@ function uploadMedia(routes: Pick<UploadRoutes, 'media' | 'prepare' | 'progress'
     onPrepared({ file: prepared, localId });
     return uploadPostMedia({
       ...routes.media,
+      owner: routes.owner,
       file: prepared,
       uploadContext: 'story',
       ...(signal === undefined ? {} : { signal }),
@@ -112,7 +118,19 @@ async function downloadFile(
   }
 }
 
+/**
+ * Chaque étape vérifie que le compte de la feuille est toujours là : la suivante ne part jamais sous un autre (#8682).
+ * L'échec est celui d'une coupure, donc la file de l'auteur garde la cible.
+ */
+const ownedBy =
+  (owner: AccountHold) =>
+  <A extends readonly unknown[], R>(port: (...args: A) => Promise<R>) =>
+  (...args: A): Promise<R | ApiFailure> =>
+    owner.held() ? port(...args) : Promise.resolve(UPLOAD_ABORTED);
+
 export function createSendSheetPorts(params: SendSheetPortsParams): SendSheetPorts {
+  const owner = params.owner ?? holdAccount();
+  const owned = ownedBy(owner);
   const deps = params.deps ?? apiDeps;
   const mediaDeps = params.media ?? postMediaUploadDeps;
   const fetchImpl = params.fetchImpl ?? fetch;
@@ -121,19 +139,21 @@ export function createSendSheetPorts(params: SendSheetPortsParams): SendSheetPor
   const mounted = createMountedPieces();
 
   return {
+    owner,
     online: params.online ?? browserOnline,
-    openDirect: async (userId) => {
+    openDirect: owned(async (userId: string) => {
       const result = await createDirectConversation(deps, userId);
       return result.ok ? { ok: true, data: learnServedRegime(result.data) } : result;
-    },
-    openGroup: async ({ userIds, title }) => {
-      const result = await createGroupConversation(deps, { title, participantIds: userIds });
+    }),
+    openGroup: owned(async ({ userIds, title, mutationId }: Parameters<SendSheetPorts['openGroup']>[0]) => {
+      const result = await createGroupConversation(deps, { title, participantIds: userIds, ...keyed(mutationId) });
       return result.ok ? { ok: true, data: learnServedRegime(result.data) } : result;
-    },
-    forward: (forward) => forwardMessages({ ...deps, ...forward }),
-    sendMessage: (message) => sendMessage({ ...deps, ...message }),
+    }),
+    forward: owned((forward: Parameters<SendSheetPorts['forward']>[0]) => forwardMessages({ ...deps, ...forward })),
+    sendMessage: owned((message: Parameters<SendSheetPorts['sendMessage']>[0]) => sendMessage({ ...deps, ...message })),
     uploadFiles: (files, signals) =>
       uploadFiles({
+        owner,
         deps,
         media: mediaDeps,
         prepare,
@@ -143,8 +163,8 @@ export function createSendSheetPorts(params: SendSheetPortsParams): SendSheetPor
         ...(params.resumableCheckpoints === undefined ? {} : { checkpoints: params.resumableCheckpoints }),
       }, files, signals),
     fetchFile: (media) => downloadFile(fetchImpl, media),
-    uploadMedia: (file, signal) => uploadMedia({ media: mediaDeps, prepare, progress }, file, signal),
-    publishMedia: async ({ format, media, caption }) => {
+    uploadMedia: (file, signal) => uploadMedia({ media: mediaDeps, prepare, progress, owner }, file, signal),
+    publishMedia: owned(async ({ format, media, caption, mutationId }: Parameters<SendSheetPorts['publishMedia']>[0]) => {
       const [{ buildStoryCanvasEffects, studioMediaKindOf }, { publishStory }, { storyMediaCaptionPayload }] = await Promise.all([
         import('@/lib/stories/story-document'),
         import('@/lib/api/stories-publish'),
@@ -157,6 +177,7 @@ export function createSendSheetPorts(params: SendSheetPortsParams): SendSheetPor
           mediaType: studioMediaKindOf(media.mimeType),
         },
       });
+      if (!owner.held()) return UPLOAD_ABORTED;
       if (canvas === null) return { ok: false, status: 0, error: 'Média illisible' };
       /* LA LÉGENDE SUIT LE FORMAT COMME AU STUDIO (`studioPublicationContent`) :
          le corps n'existe que sous un POST ; une story et un réel portent la
@@ -168,15 +189,18 @@ export function createSendSheetPorts(params: SendSheetPortsParams): SendSheetPor
         type: format,
         storyEffects: canvas,
         mediaIds: [media.postMediaId],
+        ...(mutationId === undefined ? {} : { clientMutationId: mutationId }),
         ...(onBody ? { content: caption, originalLanguage: params.language } : {}),
         ...(mediaCaption === undefined ? {} : { mediaCaption, originalLanguage: params.language }),
       });
-    },
-    publishFromAttachment: ({ attachmentId, target, content }) =>
-      publishFromAttachment({ ...deps, attachmentId, target, ...(content === undefined ? {} : { content }) }),
-    repost: ({ postId, targetType, content, isQuote }) =>
-      repostWithCaption({ ...deps, postId, targetType, ...(content === undefined ? {} : { content }), isQuote }),
-    createTextPost: ({ type, content }) => createTextPost({ ...deps, type, content }),
+    }),
+    publishFromAttachment: owned(({ attachmentId, target, content, mutationId }: Parameters<SendSheetPorts['publishFromAttachment']>[0]) =>
+      publishFromAttachment({ ...deps, attachmentId, target, ...keyed(mutationId), ...(content === undefined ? {} : { content }) }),
+    ),
+    repost: owned(({ postId, targetType, content, isQuote, mutationId }: Parameters<SendSheetPorts['repost']>[0]) =>
+      repostWithCaption({ ...deps, postId, targetType, ...(content === undefined ? {} : { content }), isQuote, ...keyed(mutationId) }),
+    ),
+    createTextPost: owned(({ type, content, mutationId }: Parameters<SendSheetPorts['createTextPost']>[0]) => createTextPost({ ...deps, type, content, ...keyed(mutationId) })),
     newClientMessageId,
   };
 }

@@ -285,3 +285,20 @@ export const FLOATING_RUNG_STAGGER_MS = 40;
 export function floatingLadderExitMs(rungs: number): number {
   return rungs <= 0 ? 0 : FLOATING_RUNG_EXIT_MS + (rungs - 1) * FLOATING_RUNG_STAGGER_MS;
 }
+
+/**
+ * **L'ÉCHELLE SUIT LE DISQUE EN ACCORDÉON** (#18202, jumelle de `FloatingMenuLadderFollow` d'iOS, #18201) :
+ * pendant le glisser, chaque barreau rejoint le disque en `durée + rang × pas`, et grossit un peu moins que
+ * le précédent. Le retard est une DURÉE et non un `transition-delay` : une transition relancée à chaque image
+ * repart avec son délai, et un barreau retardé resterait figé tant que le doigt bouge. 90 ms puis 22 ms par rang
+ * donnent en régime établi la traîne des ressorts d'iOS (0,24 s + 0,065 s par rang, amorti 0,62) : 24 à 56 px à 500 px/s.
+ * Sous « Réduire les animations », le suivi reste, en bloc : ni retard, ni échelle.
+ */
+export const FLOATING_DRAG_SCALE = 1.15;
+export const FLOATING_RUNG_DRAG_SCALE_STEP = 0.03;
+export const FLOATING_RUNG_DRAG_DURATION_MS = 90;
+export const FLOATING_RUNG_DRAG_STEP_MS = 22;
+
+export function floatingRungDragScale(rung: number, decorated: boolean): number {
+  return decorated ? Math.max(1, FLOATING_DRAG_SCALE - Math.max(0, rung) * FLOATING_RUNG_DRAG_SCALE_STEP) : 1;
+}

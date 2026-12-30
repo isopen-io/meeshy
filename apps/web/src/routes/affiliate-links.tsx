@@ -19,6 +19,7 @@ import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interfac
 import { loadMoreRootMargin, paginationStateOf, showsAllLoadedHint } from '@/lib/lens/pagination';
 import { useUrlSharing } from '@/lib/links/use-url-sharing';
 import { useOnline } from '@/lib/net/online';
+import { ExitPresence } from '@/lib/view/exit-presence';
 import { success, warning } from '@/lib/view/haptics';
 import { PULL_THRESHOLD, pullTransform } from '@/lib/view/pull-to-refresh';
 import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
@@ -26,6 +27,7 @@ import { usePullToRefresh } from '@/lib/view/use-pull-to-refresh';
 import { AffiliateInviteSheet } from '@/routes/affiliate-invite-sheet';
 import { AFFILIATE_TINT, CopyRowAction, FAMILY_ROW_HEIGHT, FamilyDisc, FamilyEmpty, FamilyRow, FamilySkeleton, FamilyStats, RowMore, SEPARATOR } from '@/routes/link-families-parts';
 import { LinksGlyph, LinksHeader, LinksLoadError, LinkCreated, LinksOfflineNotice, linkCreatedLabel, statusLabel } from '@/routes/links-parts';
+import { LinksSectionStates } from '@/routes/links-section-states';
 
 /**
  * **SES LIENS DE PARRAINAGE** (#6409) — miroir `AffiliateView.swift` : en-tête
@@ -270,6 +272,7 @@ export default function AffiliateLinksScreen() {
       </li>
     ) : (
       <>
+        <ExitPresence scope="affiliate-tokens">
         {tokens.map((token) => {
           const url = affiliateLinkUrl(sharing.origin, token.token);
           return (
@@ -284,6 +287,7 @@ export default function AffiliateLinksScreen() {
             />
           );
         })}
+        </ExitPresence>
         <LensPaginationFooter
           state={paginationState}
           showsAllLoadedHint={showsAllLoadedHint(tokens.length, AFFILIATE_TOKENS_PAGE_SIZE)}
@@ -314,6 +318,20 @@ export default function AffiliateLinksScreen() {
       >
         <div className="mx-auto grid max-w-xl gap-5 pb-24 pt-2">
           {online ? null : <LinksOfflineNotice language={language} />}
+          {served === null ? (
+            <LinksSectionStates
+              language={language}
+              name="affiliate-stats"
+              isPending={stats.isPending}
+              isError={stats.isError}
+              hasData={false}
+              errorTitle={translateLinkFamilies(language, 'linkFamilies.measures.error')}
+              retrying={stats.isFetching}
+              onRetry={() => void refetchStats()}
+            >
+              {null}
+            </LinksSectionStates>
+          ) : null}
           {served === null ? null : (
             <FamilyStats
               language={language}

@@ -365,7 +365,8 @@ extension MediaFileDownloader: URLSessionDataDelegate {
         guard let acceptance = ProgressiveResumeLaw.acceptance(
             of: response,
             resumingAt: stream.offset,
-            conditional: stream.conditional
+            conditional: stream.conditional,
+            continuing: stream.sink.heldVersion
         ), beginsAgain(stream, if: acceptance.startsOver) else {
             ledger.mutateUnchecked { _ in stream.rejected = response }
             return false

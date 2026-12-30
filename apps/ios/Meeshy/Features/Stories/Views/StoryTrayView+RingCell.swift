@@ -11,6 +11,8 @@ import MeeshyUI
 /// `.storyTrayCompact` 36pt); all proportional metrics derive from it.
 struct StoryRingCell: View, Equatable {
     let group: StoryGroup
+    /// La place que le rail garde aux cadres et à leurs badges ; rien dans la bande compacte, à sa hauteur fixe.
+    var reserve: StoryEntryMetrics.DecorReserve = .none
     var context: AvatarContext = StoryEntryMetrics.avatarContext
     var showsUsername: Bool = true
     let onViewStory: () -> Void
@@ -34,6 +36,7 @@ struct StoryRingCell: View, Equatable {
 
     init(
         group: StoryGroup,
+        reserve: StoryEntryMetrics.DecorReserve = .none,
         context: AvatarContext = StoryEntryMetrics.avatarContext,
         showsUsername: Bool = true,
         onViewStory: @escaping () -> Void,
@@ -43,6 +46,7 @@ struct StoryRingCell: View, Equatable {
         onMoodTap: ((CGPoint) -> Void)? = nil
     ) {
         self.group = group
+        self.reserve = reserve
         self.context = context
         self.showsUsername = showsUsername
         self.onViewStory = onViewStory
@@ -59,7 +63,8 @@ struct StoryRingCell: View, Equatable {
             hasMoodTap: onMoodTap != nil,
             presence: PresenceManager.shared.presenceState(for: group.id, served: group.authorPresence),
             menuLabels: contextMenuExtras.map(\.label),
-            theme: ThemeManager.shared.mode
+            theme: ThemeManager.shared.mode,
+            reserve: reserve
         )
     }
 
@@ -104,6 +109,7 @@ struct StoryRingCell: View, Equatable {
                         .offset(y: context.size * 0.318)
                 }
             }
+            .padding(reserve.insets(isDecorated: ProfileDecorResolver.ring(group.authorRing) != nil))
 
             if showsUsername {
                 Text(group.username)
@@ -146,6 +152,7 @@ nonisolated struct StoryRingCellRenderInputs: Equatable {
     let theme: ThemeMode
     /// Le contour équipé de l'auteur (#10946) : un contour qui arrive repeint la cellule.
     let ring: ServedProfileDecorItem?
+    let reserve: StoryEntryMetrics.DecorReserve
 
     init(
         group: StoryGroup,
@@ -157,8 +164,10 @@ nonisolated struct StoryRingCellRenderInputs: Equatable {
         presence: PresenceState,
         menuLabels: [String],
         theme: ThemeMode,
+        reserve: StoryEntryMetrics.DecorReserve = .none,
         now: Date = Date()
     ) {
+        self.reserve = reserve
         id = group.id
         username = group.username
         avatarColor = group.avatarColor

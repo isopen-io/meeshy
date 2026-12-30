@@ -1,4 +1,4 @@
-import { memo, useRef, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
+import { memo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 
 import { attachmentSrc } from '@/lib/api/media-url';
 import { callActions } from '@/lib/calls/call-actions';
@@ -17,8 +17,8 @@ import {
   type NotificationRowPresentation,
   type RowFooter,
 } from '@/lib/notifications/row-presentation';
-import { answerWellnessCheck } from '@/lib/inactivity/wellness-answer';
-import { openBatteryAskNotification } from '@/lib/notifications/in-app-banner';
+import { answerWellnessCheck, WELLNESS_CHECK_TYPE } from '@/lib/inactivity/wellness-answer';
+import { IN_APP_BATTERY_ASK_TYPE, openBatteryAskNotification } from '@/lib/notifications/in-app-banner';
 import { notificationTarget, type NotificationTarget } from '@/lib/notifications/target';
 import { shortRelativeTime } from '@/lib/relative-time';
 import { initialsOf } from '@/lib/view/conversation';
@@ -330,6 +330,29 @@ function RowText({
   );
 }
 
+/** Lues, ces questions répondent encore au toucher. */
+const ANSWERS_WHEN_READ: ReadonlySet<string> = new Set([WELLNESS_CHECK_TYPE, IN_APP_BATTERY_ASK_TYPE]);
+
+/**
+ * Une ligne sans destination se touche tant qu'il reste quelque chose à faire ; lue, elle n'est plus un contrôle
+ * (#18330). Celle qu'on vient de lire au clavier garde le focus : elle ne change de nature qu'une fois quittée.
+ */
+function PlainSurface({ acts, surface }: { readonly acts: boolean; readonly surface: SurfaceProps }) {
+  const [focused, setFocused] = useState(false);
+  if (!acts && !focused) {
+    return (
+      <div className={surface.className} style={surface.style}>
+        {surface.children}
+      </div>
+    );
+  }
+  return (
+    <button type="button" className={surface.className} style={surface.style} onClick={surface.onClick} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}>
+      {surface.children}
+    </button>
+  );
+}
+
 function NotificationRowView({
   notification,
   language,
@@ -446,9 +469,7 @@ function NotificationRowView({
           <>
             <div className="relative">
               {target === null ? (
-                <button type="button" className={surface.className} style={surface.style} onClick={surface.onClick}>
-                  {surface.children}
-                </button>
+                <PlainSurface acts={unread || ANSWERS_WHEN_READ.has(notification.type)} surface={surface} />
               ) : (
                 <TargetLink target={target} {...surface} />
               )}

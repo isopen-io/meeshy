@@ -53,6 +53,22 @@ public struct MessagePlaintextErasureQueue: Sendable {
         }
     }
 
+    /// Un clair de ces messages est encore, ou de nouveau, au coffre : leur
+    /// effacement rentre dans la file. Un message jamais effacé n'y entre pas.
+    public func reopen(_ keys: [String]) async throws {
+        guard !keys.isEmpty else { return }
+        try await dbWriter.write { db in
+            for start in stride(from: 0, to: keys.count, by: 500) {
+                let chunk = Array(keys[start..<min(start + 500, keys.count)])
+                let placeholders = chunk.map { _ in "?" }.joined(separator: ",")
+                try db.execute(
+                    sql: "UPDATE \(MessagePlaintextErasures.table) SET acknowledgedAt = NULL WHERE acknowledgedAt IS NOT NULL AND messageKey IN (\(placeholders))",
+                    arguments: StatementArguments(chunk)
+                )
+            }
+        }
+    }
+
     /// Ce message a-t-il été effacé (effacement confirmé) sur cet appareil ?
     public func isErased(_ messageKey: String) async throws -> Bool {
         try await dbWriter.read { db in

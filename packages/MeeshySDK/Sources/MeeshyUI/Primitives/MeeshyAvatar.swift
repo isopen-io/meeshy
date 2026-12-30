@@ -341,6 +341,17 @@ public struct MeeshyAvatar: View {
         return context.showsMoodBadge ? moodEmoji : nil
     }
 
+    /// Le contour réellement peint : l'embarqué, sinon celui d'un pack arrivé après l'init.
+    private var shownRing: AvatarRingDesign? { ringDesign ?? servedRing?.design(for: ring) }
+
+    /// Taille et place des badges : la loi sur l'empreinte, hors de ce que le contour peint.
+    private var badgeLayout: AvatarBadgeLayout {
+        AvatarBadgeLayout(
+            footprint: context.size,
+            outerRadius: AvatarBadgeLayout.decoratedOuterRadius(ring: shownRing, footprint: context.size)
+        )
+    }
+
     /// La présence SERVIE se peint dans TOUS les contextes (#10955) : aucun
     /// contexte ne la retire plus — absente ou hors ligne ⇒ aucun point.
     var shownPresence: AvatarPresenceDot? {
@@ -369,7 +380,7 @@ public struct MeeshyAvatar: View {
     /// ce disque seulement : la photo, la story ou la fiche restent au reste de l'avatar.
     @ViewBuilder
     private var circleBadge: some View {
-        let layout = context.badgeLayout
+        let layout = badgeLayout
         if let level = servedCircle, layout.drawsCircle {
             let badge = AvatarCircleBadgeView(level: level, layout: layout, ringColor: theme.backgroundPrimary)
                 .equatable()
@@ -499,15 +510,14 @@ public struct MeeshyAvatar: View {
 
         // LE CADRE ÉQUIPÉ (#10946) — à la taille normalisée de `avatarRing` (#19988) :
         // la mise en page ne bouge pas, le cadre se peint autour, l'anneau de story reste
-        // concentrique dans son trou (#10714). LES BADGES se posent PAR-DESSUS, dans une
-        // boîte du côté de l'EMPREINTE centrée sur l'avatar (#22622) : ni l'anneau de story,
-        // ni un contour, ni un cadre illustré ne changent leur taille ou leur place.
+        // concentrique dans son trou (#10714). LES BADGES se posent HORS du cadre, jamais sur
+        // lui (#20532), à la taille que la loi donne à l'EMPREINTE (#22622) : `badgeLayout`.
         let visual = ZStack {
             storyRing
             avatarBody
         }
         .avatarRing(
-            ringDesign ?? servedRing?.design(for: ring),
+            shownRing,
             avatarSize: context.size,
             storyRingSize: effectiveStoryState == .none ? nil : context.ringSize,
             decor: ringShowsDecor
@@ -564,7 +574,7 @@ public struct MeeshyAvatar: View {
     /// Le contrat du contour équipé que l'appareil n'a pas encore : seul l'avatar qui en a besoin
     /// se charge, une fois ; tous les autres ne portent aucune tâche.
     private var pendingRingContract: String? {
-        guard kind == .user, ringDesign == nil, servedRing?.design(for: ring) == nil,
+        guard kind == .user, shownRing == nil,
               let ring, ring.origin != .builtin else { return nil }
         return ring.contract
     }
@@ -577,7 +587,7 @@ public struct MeeshyAvatar: View {
 
     @ViewBuilder
     private var presenceBadge: some View {
-        let layout = context.badgeLayout
+        let layout = badgeLayout
         if let emoji = effectiveMoodEmoji, !emoji.isEmpty {
             // Le mood vit les transitions du point (#9065) : il grossit en
             // ressort à l'arrivée « ici » avec son gros pulse, se rétracte
@@ -610,7 +620,7 @@ public struct MeeshyAvatar: View {
     }
 
     /// Le rayon de ce que le contour équipé d'une personne peint autour de son avatar, `nil` sans contour embarqué :
-    /// ce dont l'orbite « en écoute » doit s'écarter (`AvatarListeningOrbit`, `outerRadius`).
+    /// ce dont l'orbite « en écoute » et tout badge posé par l'hôte s'écartent (`AvatarBadgeLayout`, `outerRadius`).
     public static func paintedOuterRadius(ring: ServedProfileDecorItem?, footprint: CGFloat) -> CGFloat? {
         AvatarBadgeLayout.decoratedOuterRadius(ring: ProfileDecorResolver.ring(ring), footprint: footprint)
     }

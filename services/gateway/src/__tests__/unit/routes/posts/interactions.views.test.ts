@@ -28,9 +28,10 @@ jest.mock('../../../../services/CacheStore', () => require('./interactions.harne
 
 // ─── Import après les mocks ──────────────────────────────────────────────────
 
-import Fastify, { type FastifyInstance } from 'fastify';
+import { type FastifyInstance } from 'fastify';
 
-import { registerInteractionRoutes } from '../../../../routes/posts/interactions';
+// La route AVANT le harnais : les fabriques de mocks ci-dessus relisent le harnais, qui importe la route.
+import '../../../../routes/posts/interactions';
 import { ConflictError } from '../../../../errors/custom-errors';
 import { REACTION_LIMIT_REACHED_MESSAGE } from '@meeshy/shared/utils/reaction-limit';
 import { counterWrite, postCounterWritesOf } from '../../../helpers/posts-counter-writes';
@@ -62,7 +63,6 @@ import {
   mockRepostPost,
   mockRecordEngagementBatch,
 } from './interactions.harness';
-import { noBlockUserDelegate } from '../../../helpers/separation-double';
 
 // #25120 — le viewer d'une story annonce sa vue s'il la partage : préférences par défaut.
 const defaultTracePreferences = () => ({
@@ -594,53 +594,11 @@ describe('POST /posts/:id/view — null body uses ?? {} fallback (line 257)', ()
 describe('POST /posts/:id/view — un acteur SANS pseudo diffuse la charge anonyme (#20443)', () => {
   it('diffuse `story:viewed` avec les deux clés vides, sans pseudo à servir', async () => {
     mockViewedPost.mockResolvedValueOnce({ type: 'STORY', authorId: 'other-author' });
-    const app = Fastify({ logger: false });
-    const prisma = {
-      ...defaultTracePreferences(),
-      postImpression: { findFirst: async () => null, findMany: async () => [], deleteMany: async () => ({ count: 0 }), create: jest.fn<any>().mockResolvedValue({}), createMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
-      // Audience déclarée PUBLIC (cf. `interactions-audience.test.ts`).
-      post: {
-        update: jest.fn<any>().mockResolvedValue({}),
-        updateMany: jest.fn<any>().mockResolvedValue({ count: 0 }),
-        findFirst: jest.fn<any>().mockResolvedValue({
-          authorId: 'author-1', visibility: 'PUBLIC', visibilityUserIds: [], viewCount: 3,
-        }),
-        // #4150 — la vue passe par la passe d'audience de LOT du point
-        // d'ingestion (`post.findMany`), pas par une lecture unitaire.
-        findMany: aclAwareFindMany(),
-      },
-      // Ce témoin monte son app sans `buildApp`, donc sans le délégué de
-      // séparation du harnais : sans lui, la vue ne serait jamais créditée et
-      // `story:viewed` ne partirait pas (#20717).
-      user: noBlockUserDelegate(),
-    };
-    app.decorate('prisma', prisma);
-    app.decorate('notificationService', {
-      createPostLikeNotification: jest.fn<any>().mockResolvedValue(undefined),
-      markPostNotificationsAsRead: jest.fn<any>().mockResolvedValue(undefined),
-      createPostRepostNotification: jest.fn<any>().mockResolvedValue(undefined),
-    });
-    const broadcastStoryViewed = jest.fn<any>().mockResolvedValue(undefined);
-    app.decorate('socialEvents', {
-      separationAroundActor: jest.fn<any>().mockResolvedValue([]), broadcastStoryViewed,
-      broadcastPostLiked: jest.fn<any>().mockResolvedValue(undefined),
-      broadcastPostUnliked: jest.fn<any>().mockResolvedValue(undefined),
-      broadcastStoryReacted: jest.fn<any>().mockResolvedValue(undefined),
-      broadcastStoryUnreacted: jest.fn<any>().mockResolvedValue(undefined),
-      broadcastStatusReacted: jest.fn<any>().mockResolvedValue(undefined),
-      broadcastStatusUnreacted: jest.fn<any>().mockResolvedValue(undefined),
-      broadcastPostBookmarked: jest.fn<any>().mockResolvedValue(undefined),
-      broadcastPostReposted: jest.fn<any>().mockResolvedValue(undefined),
-    });
-    const noUsernameAuth = async (req: any) => {
-      req.authContext = { isAuthenticated: true, registeredUser: { id: USER_ID, role: 'USER' } };
-    };
-    registerInteractionRoutes(app, prisma as any, noUsernameAuth);
-    await app.ready();
+    const app = await buildApp({ withoutUsername: true, withSocialEvents: true });
     const res = await app.inject({ method: 'POST', url: `/posts/${POST_ID}/view`, payload: {} });
     expect(res.statusCode).toBe(200);
-    expect(broadcastStoryViewed).toHaveBeenCalledWith(
-      { storyId: POST_ID, viewerId: '', viewerUsername: '', viewCount: 3 },
+    expect((app as any).socialEvents.broadcastStoryViewed).toHaveBeenCalledWith(
+      { storyId: POST_ID, viewerId: '', viewerUsername: '', viewCount: 7 },
       'other-author',
       [],
     );

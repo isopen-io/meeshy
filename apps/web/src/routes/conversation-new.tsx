@@ -189,7 +189,7 @@ export default function ConversationNewScreen() {
       }
       setCreationFailure(null);
       relistConversations(queryClient);
-      navigate(href('thread', { conversation: outcome.conversationId }));
+      navigate(href('thread', { conversation: outcome.conversationId }), true);
     },
     onError: () => {
       setCreationFailure(CREATION_FAILED);
@@ -209,7 +209,7 @@ export default function ConversationNewScreen() {
         setGroupField(null);
         setGroupMessage(null);
         relistConversations(queryClient);
-        navigate(href('thread', { conversation: outcome.conversationId }));
+        navigate(href('thread', { conversation: outcome.conversationId }), true);
         return;
       }
       if (outcome.kind === 'invalid') {

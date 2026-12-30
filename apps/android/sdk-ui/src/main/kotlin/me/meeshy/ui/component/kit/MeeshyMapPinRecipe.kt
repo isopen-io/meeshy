@@ -115,6 +115,9 @@ public object MeeshyMapPinRecipe {
         )
     }
 
+    /** Le diamètre du visage d'une personne sur son épingle : le disque, son liseré ôté. */
+    public fun faceDp(isSelected: Boolean): Float = (if (isSelected) SELECTED_DP else CONTENT_DP) - 2 * LINER_DP
+
     /** Un mot sous l'épingle : une ligne, coupé à 18 signes, sans blanc avant « … » ; blanc ⇒ rien. */
     public fun caption(caption: String?): String? {
         val text = caption?.trim().orEmpty()

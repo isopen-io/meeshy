@@ -31,6 +31,8 @@ const it = {
   'recovery.reset.error.locked': 'Questo account è temporaneamente bloccato. Contatta l’assistenza.',
   'recovery.reset.exhausted.title': 'Troppi codici errati',
   'recovery.reset.exhausted.text': 'Per sicurezza, questo link è stato disattivato. Richiedine uno nuovo.',
+  'recovery.account.missing': 'Il tuo account non ha ancora una password. Creane una per continuare.',
+  'recovery.account.linkSent': 'Link inviato via e-mail. Torna qui dopo aver scelto la password.',
 } satisfies AccountRecoveryCatalog;
 
 export default it;

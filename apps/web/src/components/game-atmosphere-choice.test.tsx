@@ -67,6 +67,19 @@ describe('le choix d’atmosphère', () => {
   });
 });
 
+describe('les gestes du choix d’atmosphère répondent au toucher (#18328)', () => {
+  test('chaque tuile, « Continuer », « Choisir plus tard » et « Fermer » portent PRESS', async () => {
+    const host = await mount(<GameAtmosphereChoice current={null} tiles={tiles} onChoose={() => undefined} onLater={() => undefined} onClose={() => undefined} />);
+    for (const option of host.querySelectorAll<HTMLElement>('[data-atmosphere-option]')) {
+      expect(option.className).toContain('game-press');
+    }
+    expect(host.querySelectorAll('[data-atmosphere-option]').length).toBe(7);
+    for (const marker of ['data-atmosphere-continue', 'data-atmosphere-later', 'data-atmosphere-close']) {
+      expect(host.querySelector(`[${marker}]`)?.className).toContain('game-press');
+    }
+  });
+});
+
 describe('le choix d’atmosphère entre et sort en mouvement (#25400)', () => {
   test('le voile et le panneau entrent en mouvement ; « Fermer » joue la sortie avant de rendre la main', async () => {
     const log: string[] = [];

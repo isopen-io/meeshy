@@ -1,6 +1,7 @@
 package me.meeshy.sdk.model.avatar
 
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import kotlin.math.hypot
 import org.junit.Test
 
@@ -9,6 +10,10 @@ import org.junit.Test
  * l'EMPREINTE. Les valeurs de contrôle sont celles de `docs/product/avatar-ornements-tailles.md`.
  */
 class AvatarBadgeLayoutTest {
+
+    private companion object {
+        val DECORATED_SIZES = listOf(28f, 32f, 36f, 44f, 52f, 72f, 88f, 104f, 112f)
+    }
 
     private fun layout(nominal: Float) = AvatarBadgeLayout(nominal)
 
@@ -165,18 +170,77 @@ class AvatarBadgeLayoutTest {
     }
 
     @Test
-    fun `rien de ce qu'un avatar porte ne change avec ce que la decoration peint, sauf l'orbite qui s'en ecarte`() {
+    fun `une decoration ne change la taille de rien et ecarte chaque badge dans son coin`() {
         val bare = AvatarBadgeLayout(52f)
         val framed = AvatarBadgeLayout(52f, outerRadius = 36.4f)
 
-        assertThat(framed.presence()).isEqualTo(bare.presence())
-        assertThat(framed.mood).isEqualTo(bare.mood)
-        assertThat(framed.circle).isEqualTo(bare.circle)
-        assertThat(framed.battery).isEqualTo(bare.battery)
-        assertThat(framed.phone).isEqualTo(bare.phone)
+        assertThat(sizes(framed)).isEqualTo(sizes(bare))
+        assertThat(framed.presence().x).isGreaterThan(bare.presence().x)
+        assertThat(framed.presence().y).isGreaterThan(bare.presence().y)
+        assertThat(framed.mood.x).isGreaterThan(bare.mood.x)
+        assertThat(framed.mood.y).isGreaterThan(bare.mood.y)
+        assertThat(checkNotNull(framed.circle).x).isLessThan(checkNotNull(bare.circle).x)
+        assertThat(checkNotNull(framed.circle).y).isGreaterThan(checkNotNull(bare.circle).y)
+        assertThat(checkNotNull(framed.peek).x).isGreaterThan(checkNotNull(bare.peek).x)
+        assertThat(checkNotNull(framed.peek).y).isLessThan(checkNotNull(bare.peek).y)
+        assertThat(checkNotNull(framed.battery).x).isLessThan(checkNotNull(bare.battery).x)
+        assertThat(checkNotNull(framed.battery).y).isLessThan(checkNotNull(bare.battery).y)
+        assertThat(checkNotNull(framed.phone).x).isLessThan(checkNotNull(bare.phone).x)
+        assertThat(checkNotNull(framed.phone).y).isLessThan(checkNotNull(bare.phone).y)
         assertThat(checkNotNull(framed.orbit).radius).isGreaterThan(checkNotNull(bare.orbit).radius)
         assertThat(checkNotNull(framed.orbit).radius).isWithin(0.001f).of(36.4f + 1.5f + 4.5f)
     }
+
+    @Test
+    fun `a toutes les tailles aucun badge ne se pose sur ce que la decoration peint`() {
+        DECORATED_SIZES.forEach { nominal ->
+            listOf(nominal / 2f, nominal / 2f * 1.2f, nominal / 2f * 1.4f).forEach { painted ->
+                val at = AvatarBadgeLayout(nominal, outerRadius = painted)
+                val discs = listOfNotNull(at.presence(), at.presence(here = true), at.circle, at.peek)
+
+                discs.forEach { disc ->
+                    val inner = hypot(disc.centerX - nominal / 2f, disc.centerY - nominal / 2f) - disc.width / 2f
+                    assertWithMessage("$nominal sous $painted").that(inner).isWithin(0.02f).of(painted)
+                }
+                val mood = hypot(at.mood.centerX - nominal / 2f, at.mood.centerY - nominal / 2f) - at.mood.width / 2f
+                assertWithMessage("humeur, $nominal sous $painted").that(mood).isWithin(0.02f).of(painted + at.rim)
+                at.battery?.let { battery ->
+                    val corner = hypot(battery.x + battery.width - nominal / 2f, battery.y + battery.height - nominal / 2f)
+                    assertWithMessage("batterie, $nominal sous $painted").that(corner).isGreaterThan(painted)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `une decoration qui ne sort pas du visage ne deplace rien`() {
+        val bare = AvatarBadgeLayout(44f)
+        val inside = AvatarBadgeLayout(44f, outerRadius = 8f)
+
+        assertThat(inside.presence()).isEqualTo(bare.presence())
+        assertThat(inside.mood).isEqualTo(bare.mood)
+        assertThat(inside.circle).isEqualTo(bare.circle)
+        assertThat(inside.peek).isEqualTo(bare.peek)
+        assertThat(inside.battery).isEqualTo(bare.battery)
+        assertThat(inside.phone).isEqualTo(bare.phone)
+    }
+
+    @Test
+    fun `le debord a reserver est celui du badge du bas qui sort le plus loin, lisere compris`() {
+        DECORATED_SIZES.forEach { nominal ->
+            val at = AvatarBadgeLayout(nominal, outerRadius = nominal / 2f)
+            val lowest = listOfNotNull(at.presence(here = true), at.circle).map { it.y + it.height } + (at.mood.y + at.mood.height + at.rim)
+
+            assertWithMessage("$nominal").that(at.spill).isWithin(0.001f).of(lowest.max() - nominal)
+            assertWithMessage("$nominal").that(at.spill).isGreaterThan(AvatarBadgeLayout(nominal).spill)
+        }
+        assertThat(AvatarBadgeLayout(0f).spill).isEqualTo(0f)
+    }
+
+    private fun sizes(at: AvatarBadgeLayout): List<Float?> = listOf(
+        at.rim, at.presence().width, at.presence(here = true).width, at.mood.width, at.moodGlyph, at.circle?.width, at.circleGlyph,
+        at.peek?.width, at.peekGlyph, at.battery?.width, at.battery?.height, at.phone?.width, at.orbit?.fontSize,
+    )
 
     @Test
     fun `l'orbite d'un avatar de 44 passe au-dela de l'anneau de story - rayon 33, carre 82, portee 15`() {

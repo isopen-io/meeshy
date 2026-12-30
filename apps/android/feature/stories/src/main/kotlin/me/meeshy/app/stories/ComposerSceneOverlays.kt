@@ -55,6 +55,8 @@ import me.meeshy.sdk.model.composer.ComposerRailSize
 import me.meeshy.sdk.model.composer.ComposerRailSizing
 import me.meeshy.sdk.model.composer.ComposerSceneTool
 import me.meeshy.sdk.model.composer.ComposerSceneTools
+import me.meeshy.sdk.model.relation.RelationLevel
+import me.meeshy.ui.component.avatar.CircleLevelGlyph
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.ComposerPlateauInk
 import me.meeshy.ui.theme.MeeshyPalette
@@ -65,7 +67,7 @@ import me.meeshy.ui.theme.MeeshySpacing
 internal data class SceneHistory(val canUndo: Boolean, val canRedo: Boolean)
 
 /** La pastille d'audience : le libellé du mode (« Public ») et son glyphe. */
-internal data class SceneAudience(val label: String, val icon: ImageVector)
+internal data class SceneAudience(val label: String, val icon: ImageVector, val circle: RelationLevel? = null)
 
 internal val SCENE_TARGET = ComposerRailSizing.MIN_TARGET_DP.dp
 
@@ -311,6 +313,8 @@ private fun PublishOneLineLabel(full: String, short: String, color: Color) {
     }
 }
 
+private val AUDIENCE_GLYPH = 18.dp
+
 @Composable
 private fun AudiencePastille(audience: SceneAudience, onClick: () -> Unit) {
     val name = stringResource(R.string.composer_socle_audience)
@@ -328,7 +332,11 @@ private fun AudiencePastille(audience: SceneAudience, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
     ) {
-        Icon(audience.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+        if (audience.circle != null) {
+            CircleLevelGlyph(audience.circle, size = AUDIENCE_GLYPH)
+        } else {
+            Icon(audience.icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(AUDIENCE_GLYPH))
+        }
         Text(audience.label, style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1)
     }
 }

@@ -32,6 +32,7 @@ import {
   PRESENCE_IDLE_WINDOW_MS,
 } from '@meeshy/shared/utils/user-presence';
 import type { PrivacyPreferencesService } from './PrivacyPreferencesService';
+import { activeMembers } from './community-activity-reads';
 
 export const ONLINE_COUNT_ANONYMITY_FLOOR = 10;
 export const ONLINE_COUNT_SCAN_CAP = 1000;
@@ -79,7 +80,7 @@ export async function countOnlineMembers(params: OnlineCountParams): Promise<num
   const now = params.now ?? new Date();
 
   const members = await prisma.communityMember.findMany({
-    where: { communityId, isActive: true, userId: { not: viewerId } },
+    where: { communityId, ...activeMembers, userId: { not: viewerId } },
     select: { userId: true },
   });
   const memberIds = members.map((member) => member.userId);

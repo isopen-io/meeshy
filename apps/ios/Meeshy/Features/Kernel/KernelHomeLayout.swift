@@ -40,6 +40,20 @@ nonisolated enum KernelHomeChip: Hashable, Sendable {
     /// Le Kernel s'ouvre sur ses Récents.
     static let home: KernelHomeChip = .recents
 
+    /// Où mène « Ouvrir » après une garde (#22948) : le dossier de ce qui vient d'être gardé, l'accueil quand il y en a plusieurs.
+    static func holding(_ categories: [KernelCategory]) -> KernelHomeChip {
+        guard let first = categories.first, categories.allSatisfy({ $0 == first }) else { return .home }
+        return scrolling.first { $0.folder == first } ?? .home
+    }
+
+    static func holding(_ subject: KernelKeptParcel.Subject) -> KernelHomeChip {
+        switch subject {
+        case .message: .messages
+        case .publication: .publications
+        case .community: .communities
+        }
+    }
+
     /// Une puce qui change ce que l'accueil montre ; « Réglages » ouvre une feuille.
     var filters: Bool { self != .settings }
 

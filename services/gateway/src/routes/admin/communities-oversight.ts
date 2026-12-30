@@ -76,6 +76,7 @@ import {
   reponsesEnErreur,
 } from './oversight-schemas';
 import { communityActivity } from '../../services/community-activity-pair';
+import { activeMembers, departedMembers, membersByActivity } from '../../services/community-activity-reads';
 
 const COMMUNITY_ROLES = ['admin', 'moderator', 'member'] as const;
 const STAFF_ROLES = ['admin', 'moderator'] as const;
@@ -113,8 +114,8 @@ async function loadFiche(prisma: PrismaClient, id: string, options: { readonly w
   if (!row) return null;
 
   const [activeMemberCount, leftMemberCount, conversationCount, postCount, conversations, staff] = await Promise.all([
-    prisma.communityMember.count({ where: { communityId: id, isActive: true } }),
-    prisma.communityMember.count({ where: { communityId: id, isActive: false } }),
+    prisma.communityMember.count({ where: { communityId: id, ...activeMembers } }),
+    prisma.communityMember.count({ where: { communityId: id, ...departedMembers } }),
     prisma.conversation.count({ where: { communityId: id } }),
     // NOT_DELETED, jamais `deletedAt: null` : un post vivant n'a pas la colonne (leçon 318).
     prisma.post.count({ where: { communityId: id, deletedAt: NOT_DELETED } }),
@@ -140,7 +141,7 @@ async function loadFiche(prisma: PrismaClient, id: string, options: { readonly w
         })
       : Promise.resolve([]),
     prisma.communityMember.findMany({
-      where: { communityId: id, isActive: true, role: { in: [...STAFF_ROLES] } },
+      where: { communityId: id, ...activeMembers, role: { in: [...STAFF_ROLES] } },
       select: { role: true, joinedAt: true, user: { select: ADMIN_PERSON_SELECT } },
       orderBy: [{ joinedAt: 'asc' }, { id: 'asc' }],
       take: STAFF_LIMIT,
@@ -307,7 +308,7 @@ export function registerCommunityOversightRoutes(fastify: FastifyInstance): void
         const where: Prisma.CommunityMemberWhereInput = {
           communityId,
           ...(query.role ? { role: query.role } : {}),
-          ...(query.isActive ? { isActive: query.isActive === 'true' } : {}),
+          ...(query.isActive ? membersByActivity(query.isActive === 'true') : {}),
           ...(search !== ''
             ? {
                 user: {

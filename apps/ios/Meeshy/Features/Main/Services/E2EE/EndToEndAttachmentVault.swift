@@ -53,7 +53,9 @@ nonisolated protocol EndToEndAttachmentMaterializing: Sendable {
     func adopt(localFile: URL, secret: E2EEAttachmentSecret, contentType: String) async
     /// Une vue unique consommée, un éphémère échu : le clair de ses pièces et
     /// de leurs affiches quitte l'appareil, téléchargement en cours compris.
-    func discard(_ pointers: [E2EEAttachmentPointer]) async
+    /// `false` : un fichier est resté, l'effacement est à rejouer.
+    @discardableResult
+    func discard(_ pointers: [E2EEAttachmentPointer]) async -> Bool
     /// Fermeture de session : plus aucun clair de pièce ne reste.
     func wipe() async
 }
@@ -169,7 +171,8 @@ actor EndToEndAttachmentVault: EndToEndAttachmentMaterializing {
         InterruptedBlob.sweep(leftovers)
     }
 
-    func discard(_ pointers: [E2EEAttachmentPointer]) async {
+    @discardableResult
+    func discard(_ pointers: [E2EEAttachmentPointer]) async -> Bool {
         let targets = pointers.flatMap { [paths.file(for: $0)] + (paths.thumbnail(of: $0).map { [$0] } ?? []) }
         tombstones.formUnion(targets)
         for target in targets {
@@ -180,6 +183,12 @@ actor EndToEndAttachmentVault: EndToEndAttachmentMaterializing {
             try? FileManager.default.removeItem(at: target)
             InterruptedBlob(of: InterruptedBlob.destination(for: target)).forget()
         }
+        let gone = targets.allSatisfy { target in
+            let begun = InterruptedBlob(of: InterruptedBlob.destination(for: target)).file
+            return [target, begun].allSatisfy { !FileManager.default.fileExists(atPath: $0.path) }
+        }
+        if !gone { logger.error("e2ee piece still on disk after its erasure") }
+        return gone
     }
 
     func wipe() async {
@@ -311,10 +320,10 @@ nonisolated final class BoundedBlobDownload: NSObject, URLSessionDataDelegate, S
         var received = 0
         var isKept = false
         var refusal: (any Error)?
-        var continuation: CheckedContinuation<Void, any Error>?
     }
 
     private let transfer: OSAllocatedUnfairLock<Transfer>
+    private let outcome = TransferOutcome()
 
     private init(maxBytes: Int, interrupted: InterruptedBlob) {
         self.maxBytes = maxBytes
@@ -338,10 +347,8 @@ nonisolated final class BoundedBlobDownload: NSObject, URLSessionDataDelegate, S
         }
         let task = session.dataTask(with: download.resume?.asking(request) ?? request)
         try await withTaskCancellationHandler {
-            try await withCheckedThrowingContinuation { continuation in
-                download.transfer.withLockUnchecked { $0.continuation = continuation }
-                task.resume()
-            }
+            task.resume()
+            try await download.outcome.value()
         } onCancel: {
             task.cancel()
         }
@@ -369,7 +376,8 @@ nonisolated final class BoundedBlobDownload: NSObject, URLSessionDataDelegate, S
             return completionHandler(.cancel)
         }
         let start = status == 206 ? resume?.offset ?? 0 : 0
-        guard ProgressiveResumeLaw.acceptance(of: http, resumingAt: Int64(start)) != nil else {
+        let held = ProgressiveResumeLaw.Version(validator: resume?.validator, totalBytes: nil)
+        guard ProgressiveResumeLaw.acceptance(of: http, resumingAt: Int64(start), continuing: held) != nil else {
             refuse(Refusal.status(status), forgetting: true)
             return completionHandler(.cancel)
         }
@@ -410,25 +418,52 @@ nonisolated final class BoundedBlobDownload: NSObject, URLSessionDataDelegate, S
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
-        let (continuation, outcome) = transfer.withLockUnchecked { state -> (CheckedContinuation<Void, any Error>?, (any Error)?) in
+        let failure = transfer.withLockUnchecked { state -> (any Error)? in
             try? state.handle?.close()
             state.handle = nil
-            let pending = state.continuation
-            state.continuation = nil
-            return (pending, state.refusal ?? error)
+            return state.refusal ?? error
         }
-        guard let continuation else { return }
-        if let outcome {
-            continuation.resume(throwing: outcome)
-        } else {
-            continuation.resume()
-        }
+        outcome.settle(failure.map { .failure($0) } ?? .success(()))
     }
 
     private func refuse(_ error: any Error, forgetting: Bool = false) {
         transfer.withLockUnchecked {
             if $0.refusal == nil { $0.refusal = error }
             if forgetting { $0.isKept = false }
+        }
+    }
+}
+
+/// **L'issue d'un transfert, rendue à qui l'attend.** Une annulation peut finir
+/// le transfert AVANT que l'attente commence : l'issue est retenue, jamais
+/// perdue, sinon l'attente ne rendrait jamais la main.
+nonisolated final class TransferOutcome: Sendable {
+    nonisolated private struct State {
+        var result: Result<Void, any Error>?
+        var waiter: CheckedContinuation<Void, any Error>?
+    }
+
+    private let state = OSAllocatedUnfairLock(uncheckedState: State())
+
+    /// La première issue gagne.
+    func settle(_ result: Result<Void, any Error>) {
+        let waiter = state.withLockUnchecked { state -> CheckedContinuation<Void, any Error>? in
+            guard state.result == nil else { return nil }
+            state.result = result
+            defer { state.waiter = nil }
+            return state.waiter
+        }
+        waiter?.resume(with: result)
+    }
+
+    /// Une seule attente par transfert.
+    func value() async throws {
+        try await withCheckedThrowingContinuation { (waiter: CheckedContinuation<Void, any Error>) in
+            let settled = state.withLockUnchecked { state -> Result<Void, any Error>? in
+                if state.result == nil { state.waiter = waiter }
+                return state.result
+            }
+            if let settled { waiter.resume(with: settled) }
         }
     }
 }

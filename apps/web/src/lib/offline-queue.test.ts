@@ -171,3 +171,34 @@ describe('createOfflineQueue — persistée (#10174)', () => {
     expect(queue.size()).toBe(0);
   });
 });
+
+describe('createOfflineQueue — vidée pendant un rejeu (#8682)', () => {
+  test('la réponse du lecteur parti ne vient jamais : la file se rejoue quand même pour le suivant', async () => {
+    const queue = createOfflineQueue<string>();
+    queue.enqueue('c1', 'de A');
+    void queue.flush(() => new Promise<boolean>(() => undefined));
+    queue.clear();
+    queue.enqueue('c1', 'de B');
+    const sent: string[] = [];
+    await queue.flush(async (payload) => sent.push(payload) > 0);
+    expect(sent).toEqual(['de B']);
+    expect(queue.size()).toBe(0);
+  });
+
+  test('un rejeu commencé avant qu’on la vide ne joue ni ne retire ce qui y entre ensuite', async () => {
+    const queue = createOfflineQueue<string>();
+    queue.enqueue('c1', 'de A');
+    let answer: (done: boolean) => void = () => undefined;
+    const sent: string[] = [];
+    const replaying = queue.flush((payload) => {
+      sent.push(payload);
+      return new Promise<boolean>((resolve) => (answer = resolve));
+    });
+    queue.clear();
+    queue.enqueue('c1', 'de B');
+    answer(true);
+    await replaying;
+    expect(sent).toEqual(['de A']);
+    expect(queue.pending()).toEqual(['de B']);
+  });
+});

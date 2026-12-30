@@ -146,8 +146,7 @@ extension MeeshyComposerHost {
             presentedPortal = .audience
         } label: {
             HStack(spacing: MeeshySpacing.xs) {
-                Image(systemName: composerVisibility.icon)
-                    .accessibilityHidden(true)
+                CircleLevelGlyph(audience: composerVisibility, plain: MeeshyColors.textPrimary(isDark: true))
                 // Le mot s'efface aux paliers d'accessibilité ; le nom
                 // accessible, lui, ne bouge pas (voir `ComposerSocleDensity`).
                 if socleShowsLabels {

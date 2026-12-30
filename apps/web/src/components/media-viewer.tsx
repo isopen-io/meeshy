@@ -317,7 +317,8 @@ export default function MediaViewer({
     conversationId: page?.conversationId ?? null,
     messageId: page?.messageId ?? null,
   });
-  const currentSceneEntry = current === undefined ? undefined : scenes?.get(current.id);
+  /* LA PROTECTION PASSE AVANT LA NATURE : une page scène masquée est une page masquée, sa légende comprise. */
+  const currentSceneEntry = current === undefined || maskedAttachment(current) ? undefined : scenes?.get(current.id);
   const insets = safeAreaInsets();
   // La hauteur du couloir HAUT — le haut du plateau dans le repère du
   // viewport, que `fullStageBox` retranche pour recentrer une page scène
@@ -373,12 +374,10 @@ export default function MediaViewer({
      d'un bloc. Même durée que la boîte (`ViewerScenePage`). */
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
+    const backdrop = dialog?.querySelector<HTMLElement>('[data-viewer-backdrop]') ?? null;
     if (opening?.opening.origin == null || dialog === null || typeof dialog.animate !== 'function' || prefersReducedMotion()) return;
     const timing = { duration: SCENE_OPENING_MS, easing: SCENE_OPENING_EASING };
-    dialog.animate(
-      [{ backgroundColor: 'color-mix(in srgb, var(--color-media-backdrop) 0%, transparent)' }, { backgroundColor: 'var(--color-media-backdrop)' }],
-      timing,
-    );
+    backdrop?.animate([{ opacity: 0 }, { opacity: 1 }], timing);
     for (const chrome of dialog.querySelectorAll<HTMLElement>('[data-viewer-top-bar], [data-viewer-bottom-bar], [data-scene-viewer-controls]')) {
       chrome.animate([{ opacity: 0 }, { opacity: 1 }], timing);
     }
@@ -649,12 +648,13 @@ export default function MediaViewer({
       data-viewer-index={index}
       data-viewer-attachment={current.id}
       {...(scenes !== undefined ? { 'data-scene-fullscreen': '' } : {})}
-      className="media-viewer-layer fixed inset-0 flex flex-col bg-media-backdrop"
+      className="media-viewer-layer fixed inset-0 flex flex-col"
       onKeyDown={onKeyDown}
       tabIndex={-1}
       {...leave.layer}
       style={{ ...leave.style, ...(accent === undefined ? {} : ({ '--accent': accent } as CSSProperties)) }}
     >
+      <span data-viewer-backdrop="" aria-hidden className="media-viewer-backdrop" />
       {/* Barre haute — le chrome COMMUN des plein écrans (#8879) : l'auteur et
           l'heure, « … » sur un plateau court seulement (ce que le rail a replié, #21530), puis la croix EN FIN de
           rangée. Dans le COULOIR noir au-dessus du plateau ; sa hauteur
@@ -740,22 +740,19 @@ export default function MediaViewer({
         >
           {items.map((attachment, i) => {
             const distance = i - index;
-            if (Math.abs(distance) > 1 && i !== index) return null; // hors fenêtre ET hors page courante : pas monté du tout
-            const fullPixels = rendersFullPixels(distance);
+            if (!rendersFullPixels(distance)) return null;
             const isMasked = maskedAttachment(attachment);
-            const sceneEntry = scenes?.get(attachment.id);
+            const sceneEntry = isMasked ? undefined : scenes?.get(attachment.id);
             return (
               <div
                 key={attachment.id === '' ? String(i) : attachment.id}
                 data-viewer-page
-                data-full-pixels={fullPixels}
+                data-full-pixels="true"
                 className="media-viewer-page absolute inset-0"
-                style={{ transform: `translateX(${(rtl ? -distance : distance) * 100}%)`, display: Math.abs(distance) > 1 ? 'none' : 'block' }}
+                style={{ transform: `translateX(${(rtl ? -distance : distance) * 100}%)` }}
                 {...(distance === 0 ? {} : { inert: true, 'aria-hidden': true })}
               >
-                {!fullPixels ? (
-                  <ViewerBackdropPage attachment={attachment} />
-                ) : sceneEntry !== undefined ? (
+                {sceneEntry !== undefined ? (
                   /* UNE PAGE SCÈNE PREND LE VIEWPORT ENTIER, SANS QUITTER LE FLUX
                      (revue-correction #6902) — c'est `fullStageBox`
                      (`lib/view/media-stage.ts`) qui décale sa boîte de `topInset`

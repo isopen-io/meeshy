@@ -97,17 +97,18 @@ function useKeepPiece(page: MediaViewerPage, language: InterfaceLanguage, announ
   const { attachment, keepsLink } = page;
   const isLink = keepsLink !== undefined;
   const isReady = (): boolean => (isLink ? kernelOffer.keepsLinks() : kernelOffer.isOffered()) && isMessagePiecesCatalogLoaded(language);
-  const [offered, setOffered] = useState(isReady);
+  /* La langue pour laquelle l'entrée est prête : en changer la cache le temps que ses textes arrivent (#7487). */
+  const [offeredIn, setOfferedIn] = useState(() => (isReady() ? language : null));
   const mounted = useMounted();
   const keeps = isLink || (page.offers.save && page.messageId !== '');
   useEffect(() => {
     if (!keeps) return;
     void Promise.all([kernelOffer.prepare(), loadMessagePiecesCatalog(language)]).then(
-      () => mounted.current && setOffered(isReady()),
+      () => mounted.current && setOfferedIn(isReady() ? language : null),
       () => undefined,
     );
   }, [keeps, isLink, language]);
-  if (!offered || !keeps) return { label: '', run: undefined };
+  if (offeredIn !== language || !keeps) return { label: '', run: undefined };
   return {
     label: translateMessagePieces(language, MEDIA_ACTIONS.keep.labelKey),
     run: () => kernelOffer.keep(keepsLink ?? { media: attachment, pieceOnly: true }, () => announce('media.viewer.offline')),
@@ -128,6 +129,8 @@ function useComposePiece(page: MediaViewerPage, announce: (key: NoticeKey) => vo
       setComposing(true);
       void fetchPiece(page.attachment)
         .then((fetched) => {
+          /* La page a été quittée pendant le téléchargement : personne n'est ramené au studio (#7487). */
+          if (!mounted.current) return;
           settle();
           if (fetched.status === 'failed') {
             announce(fetched.notice === 'media.viewer.offline' ? fetched.notice : 'media.viewer.compose_failed');

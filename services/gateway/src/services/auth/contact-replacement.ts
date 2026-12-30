@@ -30,6 +30,7 @@ import type { FastifyReply } from 'fastify';
 import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import { DEVICE_SENIORITY_DELAYS_MS, DEVICE_TOO_RECENT_CODE, deviceTooRecentResponseSchema } from '@meeshy/shared/types/device-seniority';
+import { deferAfterResponse } from '../../utils/after-response';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { verifyPassword } from '../../utils/password-hash';
 import { RECIPIENT_LANG_SELECT } from '../../utils/recipient-language';
@@ -177,34 +178,38 @@ const EVENTS = {
 } as const satisfies Record<ContactChannel, Record<ContactChangeKind | 'team', unknown>>;
 
 const RECOVERY_HOLD_MS = DEVICE_SENIORITY_DELAYS_MS.changePassword;
+const holdWindowStart = (now: Date): Date => new Date(now.getTime() - RECOVERY_HOLD_MS);
 
 type SecurityEvents<Method extends 'create' | 'findFirst'> = { readonly securityEvent: Pick<Prisma.TransactionClient['securityEvent'], Method> };
 
 type ChangeMetadata = {
   readonly recoveryHeld?: unknown;
-  /** La dernière adresse vérifiée AVANT l'attente : prévenue tant qu'elle dure, jamais servie (`forAdministration`). */
+  /** La dernière adresse vérifiée AVANT l'attente : prévenue tant qu'elle dure, jamais servie (`security-event-view`), effacée ensuite (`eraseKeptAddresses`). */
   readonly emailBeforeHold?: unknown;
 };
+
+type LastContactChange = ChangeMetadata & { readonly changedAt: Date };
 
 /** Le dernier changement du canal encore dans la fenêtre d'attente. */
 async function lastContactChange(
   store: SecurityEvents<'findFirst'>,
   { userId, channel }: { readonly userId: string; readonly channel: ContactChannel },
   now: Date,
-): Promise<ChangeMetadata | null> {
+): Promise<LastContactChange | null> {
   const last = await store.securityEvent.findFirst({
     where: {
       userId,
       eventType: { in: Object.values(EVENTS[channel]).map(({ eventType }) => eventType) },
-      createdAt: { gt: new Date(now.getTime() - RECOVERY_HOLD_MS) },
+      createdAt: { gt: holdWindowStart(now) },
     },
     orderBy: { createdAt: 'desc' },
-    select: { metadata: true },
+    select: { metadata: true, createdAt: true },
   });
-  return last && ((last.metadata ?? {}) as ChangeMetadata);
+  return last && { ...((last.metadata ?? {}) as ChangeMetadata), changedAt: last.createdAt };
 }
 
-const isHeld = (last: ChangeMetadata | null): last is ChangeMetadata => last !== null && last.recoveryHeld !== false;
+const holds = ({ recoveryHeld }: LastContactChange): boolean => recoveryHeld !== false;
+const isHeld = (last: LastContactChange | null): last is LastContactChange => last !== null && holds(last);
 const addressIn = (last: ChangeMetadata | null): string | null => (typeof last?.emailBeforeHold === 'string' ? last.emailBeforeHold : null);
 
 /** À écrire dans la transaction qui pose le contact : l'un n'existe pas sans l'autre. */
@@ -255,18 +260,54 @@ export async function emailBeforeHold(store: SecurityEvents<'findFirst'>, { chan
   return channel === 'email' || isHeld(last) ? addressIn(last) : null;
 }
 
+type RawCommands = Pick<PrismaClient, '$runCommandRaw'>;
+
+const unsetKeptAddresses = (prisma: RawCommands, userId: string, until: Date) => prisma.$runCommandRaw({
+  update: 'SecurityEvent',
+  updates: [{
+    q: {
+      userId: { $oid: userId },
+      eventType: { $in: Object.values(EVENTS.email).map(({ eventType }) => eventType) },
+      createdAt: { $lte: { $date: until.toISOString() } },
+      'metadata.emailBeforeHold': { $exists: true },
+    },
+    u: { $unset: { 'metadata.emailBeforeHold': '' } },
+    multi: true,
+  }],
+});
+
+/** Les adresses gardées par des attentes déjà finies : plus personne ne s'en sert, à tout moment. */
+export async function eraseEndedHoldAddresses(prisma: RawCommands, userId: string, now: Date = new Date()): Promise<void> {
+  await unsetKeptAddresses(prisma, userId, holdWindowStart(now));
+}
+
+/**
+ * L'adresse d'avant ne se garde que le temps de l'attente ; l'événement, lui,
+ * reste. À appeler à la fin d'un changement d'ADRESSE, jamais d'un numéro, une
+ * fois les adresses à prévenir lues : l'attente levée, plus
+ * aucune ne sert ; en cours, seules celles d'une attente finie s'effacent. Rien ne
+ * s'efface après le dernier changement LU : un autre peut être en train de s'écrire.
+ */
+export async function eraseKeptAddresses(prisma: SecurityEvents<'findFirst'> & RawCommands, userId: string, now: Date = new Date()): Promise<void> {
+  const last = await lastContactChange(prisma, { userId, channel: 'email' }, now);
+  const lifted = last !== null && !holds(last);
+  await unsetKeptAddresses(prisma, userId, lifted ? last.changedAt : holdWindowStart(now));
+}
+
 /**
  * Le contact actuel du compte attend-il encore avant de servir à le récupérer ?
  * Le DERNIER changement du canal décide : prouvé par mot de passe ou fait par
  * l'équipe, il lève l'attente d'un précédent ; l'autre canal garde la sienne. Les
  * portes lisent ceci APRÈS avoir lu le contact, et rendent leur réponse
- * habituelle. Une lecture en panne retient.
+ * habituelle. Une lecture en panne retient. Lire l'attente efface, après la
+ * réponse, l'adresse gardée par celles qui sont finies.
  */
 export async function isContactRecoveryHeld(
-  prisma: SecurityEvents<'findFirst'>,
+  prisma: SecurityEvents<'findFirst'> & RawCommands,
   account: { readonly userId: string; readonly channel: ContactChannel },
   now: Date = new Date(),
 ): Promise<boolean> {
+  deferAfterResponse(() => eraseEndedHoldAddresses(prisma, account.userId, now), 'kept-address-erasure');
   try {
     return isHeld(await lastContactChange(prisma, account, now));
   } catch (error) {

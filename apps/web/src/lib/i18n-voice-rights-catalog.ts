@@ -9,6 +9,8 @@
  * (`satisfies VoiceRightsCatalog`) et un témoin rouge ; un catalogue lu avant
  * d'être chargé lève.
  */
+import { useEffect, useState } from 'react';
+
 import type FrenchVoiceRights from './interface-catalogs/catalog-voice-rights-fr';
 import type { InterfaceLanguage } from './interface-language';
 
@@ -59,4 +61,24 @@ export function translateVoiceRights(language: InterfaceLanguage, key: VoiceRigh
     throw new Error(`Catalogue « Voix » « ${language} » lu avant d'être chargé (loadVoiceRightsCatalog).`);
   }
   return catalog[key];
+}
+
+/** Chargé à la demande : `false` tant qu'il n'est pas là ; `wanted` à `false` (aucune voix servie), rien ne se charge. */
+export function useVoiceRightsCatalog(language: InterfaceLanguage, wanted = true): boolean {
+  const [, setLoaded] = useState<InterfaceLanguage | null>(null);
+  const ready = isVoiceRightsCatalogLoaded(language);
+  useEffect(() => {
+    if (!wanted || ready) return undefined;
+    let live = true;
+    loadVoiceRightsCatalog(language).then(
+      () => {
+        if (live) setLoaded(language);
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [wanted, ready, language]);
+  return ready;
 }

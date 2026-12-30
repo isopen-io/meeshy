@@ -103,6 +103,12 @@ const expandedScreen = (overrides: Partial<ActiveCall> = {}, canShare = false) =
 const liveVideo = { getVideoTracks: () => [{ readyState: 'live' }], getTracks: () => [] } as unknown as MediaStream;
 
 describe('CallScreen', () => {
+  test('le dégradé de fond démarre au jeton de surface d’appel (#8935)', () => {
+    const html = screen({ phase: { kind: 'incoming' }, media: 'video', direction: 'incoming', callerName: 'Amina Diallo' });
+    expect(html).toContain('background:linear-gradient(180deg, var(--call-surface) 0%');
+    expect(html).not.toContain('var(--ios-indigo-950) 0%');
+  });
+
   test('un appel vidéo entrant propose Refuser, Répondre sans vidéo, Répondre (P17)', () => {
     const html = screen({ phase: { kind: 'incoming' }, media: 'video', direction: 'incoming', callerName: 'Amina Diallo' });
     expect(html).toContain('data-call-screen="incoming"');
@@ -993,6 +999,37 @@ describe('CallScreen — les gestes de la vue « C adapté » (#8391)', () => {
     act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
     expect(minimized).toHaveLength(1);
     callActions.minimize = original;
+    view.done();
+  });
+
+  test('le retour matériel sur l’écran plein réduit l’appel en capsule, sans naviguer (#18314)', () => {
+    const spy = spyMinimize();
+    const view = mount({ members: { 'u-peer': member() } });
+    expect(typeof (window.history.state as { backDismiss?: unknown } | null)?.backDismiss).toBe('string');
+    act(() => {
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(spy.minimized).toHaveLength(1);
+    spy.restore();
+    view.done();
+  });
+
+  test('la feuille « Sortie » ouverte par-dessus prend Échap et le retour ; l’appel ne se réduit pas (#18314)', async () => {
+    const spy = spyMinimize();
+    const view = mount({ members: { 'u-peer': member() } });
+    view.press('[data-call-devices-open]');
+    await act(async () => {
+      await import('./call-devices-sheet');
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    const sheet = () => document.querySelector('[data-call-devices]');
+    expect(sheet() === null).toBe(false);
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    });
+    expect(sheet()?.hasAttribute('data-leaving')).toBe(true);
+    expect(spy.minimized).toHaveLength(0);
+    spy.restore();
     view.done();
   });
 

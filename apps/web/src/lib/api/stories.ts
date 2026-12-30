@@ -172,6 +172,8 @@ export type StatusMoodPost = {
   readonly id: string;
   /** Servi avec la ligne (`postScalarSelect`) : une humeur échue ne se montre plus. */
   readonly expiresAt?: string | Date | null;
+  /** Le rang d'un auteur sans story dans le rail (#6182). */
+  readonly createdAt?: string | Date;
   readonly authorId?: string;
   readonly moodEmoji?: string | null;
   readonly author?: StoryTrayAuthor;

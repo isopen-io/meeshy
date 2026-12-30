@@ -148,15 +148,34 @@ export function ExitPresence({
   ));
 }
 
-const leave = (element: HTMLElement, done: () => void): (() => void) => {
-  const { height } = element.getBoundingClientRect();
+/**
+ * Comment la place se referme : `fold`, une rangée s'écrase depuis son bord
+ * haut ; `lift`, une carte de grille ou une vignette de rail quitte le flux et
+ * fond SUR PLACE — le parent est positionné, et ses voisines glissent par
+ * `useFlip` (#18335).
+ */
+export type ExitShape = 'fold' | 'lift';
+
+type ExitStyle = 'marginBottom' | 'transformOrigin' | 'position' | 'left' | 'top' | 'width' | 'height';
+
+const placeOf = (element: HTMLElement, shape: ExitShape): Partial<Record<ExitStyle, string>> => {
+  if (shape === 'lift') {
+    const { offsetLeft, offsetTop, offsetWidth, offsetHeight } = element;
+    return { position: 'absolute', left: `${offsetLeft}px`, top: `${offsetTop}px`, width: `${offsetWidth}px`, height: `${offsetHeight}px` };
+  }
   const marginTop = Number.parseFloat(getComputedStyle(element).marginTop) || 0;
-  const before = { marginBottom: element.style.marginBottom, transformOrigin: element.style.transformOrigin };
+  return { marginBottom: `${-(element.getBoundingClientRect().height + marginTop)}px`, transformOrigin: 'top' };
+};
+
+const EXIT_TRANSFORM: Readonly<Record<ExitShape, string>> = { fold: 'scaleY(0)', lift: 'scale(0.92)' };
+
+const leave = (element: HTMLElement, shape: ExitShape, done: () => void): (() => void) => {
+  const place = placeOf(element, shape);
+  const before = Object.fromEntries((Object.keys(place) as ExitStyle[]).map((name) => [name, element.style[name]]));
   element.setAttribute(EXIT_ATTRIBUTE, '');
   element.setAttribute('inert', '');
   element.setAttribute('aria-hidden', 'true');
-  element.style.marginBottom = `${-(height + marginTop)}px`;
-  element.style.transformOrigin = 'top';
+  Object.assign(element.style, place);
   const state = { live: true };
   const finish = () => {
     if (!state.live) return;
@@ -167,8 +186,8 @@ const leave = (element: HTMLElement, done: () => void): (() => void) => {
     typeof element.animate === 'function'
       ? element.animate(
           [
-            { opacity: 1, transform: 'scaleY(1)' },
-            { opacity: 0, transform: 'scaleY(0)' },
+            { opacity: 1, transform: 'none' },
+            { opacity: 0, transform: EXIT_TRANSFORM[shape] },
           ],
           { duration: REORDER_FLIP_DURATION_MS, easing: REORDER_FLIP_EASING, fill: 'forwards' },
         )
@@ -182,8 +201,7 @@ const leave = (element: HTMLElement, done: () => void): (() => void) => {
     element.removeAttribute(EXIT_ATTRIBUTE);
     element.removeAttribute('inert');
     element.removeAttribute('aria-hidden');
-    element.style.marginBottom = before.marginBottom;
-    element.style.transformOrigin = before.transformOrigin;
+    Object.assign(element.style, before);
   };
 };
 
@@ -191,7 +209,7 @@ const leave = (element: HTMLElement, done: () => void): (() => void) => {
  * La moitié NŒUD de la sortie : rien tant que l'`ExitPresence` la plus proche
  * ne déclare pas la rangée sortante. Rend `true` pendant la sortie.
  */
-export function useExitMotion(ref: RefObject<HTMLElement | null>): boolean {
+export function useExitMotion(ref: RefObject<HTMLElement | null>, shape: ExitShape = 'fold'): boolean {
   const presence = useContext(PresenceContext);
   useLayoutEffect(() => {
     if (!presence.leaving) return undefined;
@@ -200,7 +218,7 @@ export function useExitMotion(ref: RefObject<HTMLElement | null>): boolean {
       presence.onExited();
       return undefined;
     }
-    return leave(element, presence.onExited);
-  }, [presence, ref]);
+    return leave(element, shape, presence.onExited);
+  }, [presence, ref, shape]);
   return presence.leaving;
 }

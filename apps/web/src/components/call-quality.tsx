@@ -8,6 +8,7 @@ import type { CallMember, CallQuality } from '@/lib/calls/call-store';
 import { useGlassToneRef } from '@/lib/calls/use-pill-motion';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { useLayerPresence } from '@/lib/view/dialog-exit';
 
 /**
  * **LA QUALITÉ D'UN APPEL, VUE** (#8047) — miroir de `CallSignalGlyph.swift` et
@@ -54,6 +55,7 @@ type CallQualityChipProps = {
  */
 export function CallQualityChip({ capsule, clock, reconnecting, quality, language, prominent }: CallQualityChipProps) {
   const [open, setOpen] = useState(false);
+  const detail = useLayerPresence(open ? quality : null);
   const glassRef = useGlassToneRef(prominent);
   const count = capsule.participantCount === null ? null : translate(language, 'call.members', { count: String(capsule.participantCount) });
   const title = capsule.receivedScreen === true && capsule.title !== null ? translate(language, 'call.screen.of', { name: capsule.title }) : capsule.title;
@@ -108,9 +110,9 @@ export function CallQualityChip({ capsule, clock, reconnecting, quality, languag
       <button ref={glassRef} type="button" aria-label={label} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen((value) => !value)} className={glass} data-call-chip="" data-call-quality={quality.level}>
         {content}
       </button>
-      {open ? (
+      {detail.value !== null ? (
         <Suspense fallback={null}>
-          <CallQualityDetail quality={quality} language={language} onClose={() => setOpen(false)} />
+          <CallQualityDetail quality={detail.value} language={language} onClose={() => setOpen(false)} leaving={detail.leaving} />
         </Suspense>
       ) : null}
     </div>

@@ -1619,6 +1619,7 @@ tant que la forme arrive. En audio, aucun relais : le bandeau paraît comme avan
 
 ## Une décision, un fichier (#7711)
 
+- [Aucun hôte ne rogne un badge poussé hors d'un contour (2026-12-30, #20532)](decisions/2026-12-30-aucun-hote-ne-rogne-un-badge-pousse-hors-d-un-contour-20532.md)
 - [Un chat protégé ne se nomme plus hors de lui (2026-12-30, #26800, #26785)](decisions/2026-12-30-un-chat-protege-ne-se-nomme-plus-hors-de-lui-26800.md)
 - [Les codes des chats suivent l'appareil, pas le compte ouvert (2026-12-30, #20761)](decisions/2026-12-30-les-codes-des-chats-suivent-l-appareil-pas-le-compte-ouvert-20761.md)
 - [Un chat rangé dans le Kernel est à qui l'a rangé (2026-12-30, #20761)](decisions/2026-12-30-un-chat-range-dans-le-kernel-est-a-qui-l-a-range-20761.md)

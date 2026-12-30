@@ -55,7 +55,7 @@ function SectionBar({ language, sections, open, onOpen }: { readonly language: I
             tabIndex={current ? 0 : -1}
             data-export-section={section}
             onClick={() => onOpen(section)}
-            className="flex min-w-0 flex-col items-center justify-center gap-0.5 rounded-field px-1 py-1 transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 motion-reduce:transition-none"
+            className="flex min-w-0 flex-col items-center justify-center gap-0.5 btn-press rounded-field px-1 py-1 focus-visible:outline-2 focus-visible:-outline-offset-2"
             style={{ minHeight: 52, color: current ? 'var(--color-ios-ink)' : 'var(--color-ios-ink-2)', backgroundColor: current ? 'color-mix(in srgb, var(--color-ios-ink) 9%, transparent)' : undefined }}
           >
             <span aria-hidden="true" className="grid place-items-center">

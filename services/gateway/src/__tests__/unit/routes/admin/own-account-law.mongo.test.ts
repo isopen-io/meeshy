@@ -97,12 +97,27 @@ describeWithMongod('sur son propre compte, un membre de l’équipe', () => {
     expect(await stored(caller.id)).toMatchObject({ displayName: 'Autre Nom', email: EMAIL, phoneNumber: PHONE, emailVerifiedAt: new Date(0) });
   });
 
+  it('un pays enregistré en minuscules est le même pays', async () => {
+    await prisma.user.update({ where: { id: caller.id }, data: { phoneCountryCode: 'fr' } });
+    expect((await write(caller.id, { displayName: 'Autre Nom', phoneNumber: PHONE, phoneCountryCode: 'FR' })).statusCode).toBe(200);
+  });
+
+  it.each([['une adresse en liste', { email: [EMAIL] }], ['un numéro qui n’est pas un texte', { phoneNumber: 33611111111 }]])(
+    '%s est une requête malformée, et rien ne s’écrit',
+    async (_what, payload) => {
+      const before = await stored(caller.id);
+      expect((await write(caller.id, { displayName: 'Autre Nom', ...payload })).statusCode).toBe(400);
+      expect(await stored(caller.id)).toEqual(before);
+    },
+  );
+
   it.each([
     ['l’adresse', 'verifications', { emailVerified: true }],
     ['le numéro', 'verifications', { phoneVerified: true }],
     ['l’âge', 'verifications', { ageVerified: true }],
     ['le second facteur à retirer', 'security', { twoFactorEnabled: false }],
     ['le second facteur à armer', 'security', { twoFactorEnabled: true }],
+    ['le compte à rouvrir après trop d’essais', 'security', { unlock: true }],
   ])('%s : la preuve se donne dans ses réglages', async (_what, family, payload) => {
     await prisma.user.update({ where: { id: caller.id }, data: { emailVerifiedAt: null, phoneVerifiedAt: null, twoFactorEnabledAt: new Date(1), twoFactorSecret: 'secret' } });
     const before = await stored(caller.id);

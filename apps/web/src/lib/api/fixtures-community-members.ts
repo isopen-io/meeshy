@@ -83,7 +83,7 @@ export function fixtureRemoveMember(communityId: string, userId: string): ApiRes
 }
 
 const INVITABLE: Readonly<Record<string, { readonly name: string; readonly username: string }>> = {
-  'u-bruno': { name: 'Bruno Laurent', username: 'bruno.laurent' },
+  'u-bruno': { name: 'Bruno Laurent', username: 'bruno_laurent' },
   'u-amina': { name: 'Amina Diallo', username: 'amina' },
   'u-kwame': { name: 'Kwame Mensah', username: 'kwame' },
   'u-ines': { name: 'Inès Ferreira', username: 'ines' },

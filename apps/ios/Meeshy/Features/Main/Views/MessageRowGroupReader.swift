@@ -75,9 +75,11 @@ struct MessageRowGroupReader {
 
     private func excerpt(of message: MeeshyMessage) -> String {
         let viewModel = self.viewModel
-        let reference = QuotedReferenceFactory.reference(quoting: message, citing: nil, viewerId: currentUserId) {
-            viewModel.flatMap { UnencryptedMessageGate.preferredTranslation(of: message, in: $0)?.translatedContent }
-        }
+        let reference = QuotedReferenceFactory.reference(
+            quoting: message, citing: nil, viewerId: currentUserId,
+            servedTranscript: { viewModel?.servedAudioTrack(for: $0, message: message).transcript },
+            servedText: { viewModel.flatMap { UnencryptedMessageGate.preferredTranslation(of: message, in: $0)?.translatedContent } }
+        )
         return FocalAuthorBlock.excerpt(reference.previewText)
     }
 }

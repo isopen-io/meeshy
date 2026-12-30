@@ -224,6 +224,7 @@ const es = {
   'map.publications.kind.STORY': 'Historia',
   'map.publications.kind.STATUS': 'Estado de ánimo',
   'map.publications.failed': 'No se pudieron cargar las publicaciones cercanas.',
+  'map.zone.list.title': 'Zonas de publicaciones',
   'map.zone.title': 'En esta zona',
   'map.zone.pin.one': '{count} publicación en esta zona',
   'map.zone.pin.other': '{count} publicaciones en esta zona',

@@ -8,6 +8,7 @@ import { quickCaptureHintLines, quickCaptureOffered } from '@/lib/stories/studio
 import { useLayerPresence } from '@/lib/view/layer-presence';
 import type { StudioCameraIntent, StudioHoldDrag } from '@/routes/story-compose-camera';
 import type { StudioSceneCapture } from '@/routes/story-compose-scene';
+import { useMountedState } from '@/lib/view/use-mounted-state';
 
 /** LA CAMÉRA, CHARGÉE À LA DEMANDE — elle ne pèse sur le chunk du studio que
  * si l'auteur touche une scène vide. */
@@ -80,7 +81,7 @@ export function useStudioQuickCapture({
   const [intensity, setIntensity] = useState(() => readFlashIntensity(viewerStorage()));
   const holdDrag = useRef<StudioHoldDrag['current']>(null);
   const photo = kind !== 'REEL';
-  const [engine, setEngine] = useState<CameraEngine | null>(injected ?? null);
+  const [engine, setEngine] = useMountedState<CameraEngine | null>(injected ?? null);
   const earlyRef = useRef<EarlyStream | null>(null);
   const engineNow = (): Promise<CameraEngine> =>
     engine !== null

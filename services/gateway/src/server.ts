@@ -65,6 +65,7 @@ import { conditionalGetOnSend } from './utils/etag';
 import { resolveTrustProxy } from './config/trust-proxy';
 import { clientLogContext } from './utils/client-log-context';
 import { MutationLogService } from './services/MutationLogService';
+import { warnWithoutMutationLogIndex } from './services/mutation-log-index-check';
 // L'enregistrement des routes REST (~50 fichiers) vit dans `./route-registration`,
 // un module SANS effet de bord au chargement (voir le commentaire en tête de
 // ce fichier) — nécessaire pour que le test de garde des routes puisse
@@ -1199,6 +1200,8 @@ All endpoints are prefixed with \`/api/v1\`. Breaking changes will be introduced
       // définition incompatible avec une porte « base vide ».
       this.sondeDeTypage = demarrerSondeDeTypage(this.prisma, { cache: getCacheStore() });
       logger.info('✓ Schema drift probe started');
+
+      warnWithoutMutationLogIndex(this.prisma).catch(() => undefined);
 
       // Start expired-messages sweep (per-minute): erase content + ciphertext
       // of self-destructing messages whose expiresAt has lapsed.

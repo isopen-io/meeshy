@@ -39,8 +39,8 @@ const val FriendAvatarMoodTestTag: String = "friend-avatar-mood"
  * - la pastille de cercle du kit en bas côté début, en miroir du point de présence ([level], [AvatarCircleBadgeGlyph]) ;
  * - l'orbite d'écoute autour ([listening], le texte déjà composé), au-delà de ce que le contour peint.
  *
- * Tout ce que l'avatar porte se pose dans UNE couche de badges ([AvatarBadgeLayer]), au-dessus du contour, aux tailles
- * et aux ancres que la loi des ornements donne à l'EMPREINTE `context.size`.
+ * Tout ce que l'avatar porte se pose dans UNE couche de badges ([AvatarBadgeLayer]), hors du contour (#20532), aux
+ * tailles et aux ancres que la loi des ornements donne à l'EMPREINTE `context.size`.
  *
  * Avec [reservesOrbitRoom], l'avatar réserve sur ses côtés la place de l'orbite, QU'UNE ÉCOUTE TOURNE OU NON : le nom,
  * posé à [FriendAvatarNameGap], ne bouge pas quand l'orbite paraît et ne la touche jamais (iso `FriendRowLayout` iOS) ;

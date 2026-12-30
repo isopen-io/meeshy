@@ -1,5 +1,6 @@
 package me.meeshy.sdk.model
 
+import me.meeshy.sdk.model.media.AudioPresentation
 import com.google.common.truth.Truth.assertThat
 import kotlinx.serialization.json.Json
 import org.junit.Test
@@ -45,5 +46,16 @@ class ApiPostCommentMediaDecodeTest {
     fun `une nature de citation inconnue vaut un fichier`() {
         val c = decode("""{"id":"c","quotedPostMedia":{"postMediaId":"p","kind":"hologram"}}""")
         assertThat(c.quotedCitation!!.kind).isEqualTo(CommentQuotedMedia.Kind.FILE)
+    }
+
+    @Test
+    fun `#21810 le media garde la nature de son son, et une passerelle qui ne la sert pas ne change rien`() {
+        fun kindOf(field: String) = decode("""{"id":"c","media":[{"id":"m","mimeType":"audio/mpeg"$field}]}""").media!!.single().audioKind
+
+        assertThat(kindOf(""","audioKind":"talkie"""")).isEqualTo("talkie")
+        assertThat(kindOf("")).isNull()
+        assertThat(kindOf(""","audioKind":null""")).isNull()
+        assertThat(kindOf(""","audioKind":{"kind":"voice"}""")).isNull()
+        assertThat(AudioPresentation.of(kindOf(""","audioKind":"hologram""""))).isEqualTo(AudioPresentation.VOICE)
     }
 }

@@ -226,6 +226,7 @@ const fr = {
   'map.publications.kind.STORY': 'Story',
   'map.publications.kind.STATUS': 'Humeur',
   'map.publications.failed': 'Les publications proches n’ont pas pu être chargées.',
+  'map.zone.list.title': 'Zones de publications',
   'map.zone.title': 'Dans cette zone',
   'map.zone.pin.one': '{count} publication dans cette zone',
   'map.zone.pin.other': '{count} publications dans cette zone',

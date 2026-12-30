@@ -463,3 +463,346 @@ describe('BackgroundTrackAudio — le parcours au doigt (#7879)', () => {
     expect(playCalls).toBe(1);
   });
 });
+
+/**
+ * LES FONDUS DU SON DE FOND (#6923) — miroir de
+ * `ReaderAudioMixer.applyDefaultBackgroundEnvelope` : entrée 30 % → 100 %
+ * sur 1,2 s depuis `startOffsetMs`, sortie 100 % → 5 % sur les 0,5 dernières
+ * secondes de la diapositive. Patron `scene-clock.test.tsx` : `rAF` faux
+ * rejoué à la main, horloge monotone (`performance.now`) calée sur la trame,
+ * `paused` posé à la main (le `play` bouchonné ne le change pas). Sans
+ * `AudioContext` : c'est `<audio>.volume` que l'enveloppe pilote.
+ */
+let framesById = new Map<number, (now: number) => void>();
+let nextFrameId = 1;
+let fakeNow = 0;
+let originalRaf: typeof window.requestAnimationFrame;
+let originalCancel: typeof window.cancelAnimationFrame;
+let originalPerfNow: typeof performance.now;
+
+function setPaused(el: HTMLAudioElement, paused: boolean): void {
+  Object.defineProperty(el, 'paused', { value: paused, configurable: true });
+}
+
+function flushFrame(now: number): void {
+  fakeNow = now;
+  const pending = [...framesById.values()];
+  framesById.clear();
+  act(() => {
+    for (const cb of pending) cb(now);
+  });
+}
+
+function spyVolume(el: HTMLAudioElement): { readonly writes: number[]; readonly current: () => number } {
+  let current = el.volume;
+  const writes: number[] = [];
+  Object.defineProperty(el, 'volume', {
+    configurable: true,
+    get: () => current,
+    set: (value: number) => {
+      writes.push(value);
+      current = value;
+    },
+  });
+  return { writes, current: () => current };
+}
+
+describe('BackgroundTrackAudio — les fondus du son de fond (#6923)', () => {
+  beforeAll(() => {
+    originalRaf = window.requestAnimationFrame;
+    originalCancel = window.cancelAnimationFrame;
+    originalPerfNow = performance.now.bind(performance);
+    const raf = ((cb: FrameRequestCallback) => {
+      const id = nextFrameId;
+      nextFrameId += 1;
+      framesById.set(id, cb as (now: number) => void);
+      return id;
+    }) as typeof window.requestAnimationFrame;
+    const cancel = ((id: number) => {
+      framesById.delete(id);
+    }) as typeof window.cancelAnimationFrame;
+    window.requestAnimationFrame = raf;
+    window.cancelAnimationFrame = cancel;
+    globalThis.requestAnimationFrame = raf;
+    globalThis.cancelAnimationFrame = cancel;
+    performance.now = () => fakeNow;
+  });
+
+  afterAll(() => {
+    window.requestAnimationFrame = originalRaf;
+    window.cancelAnimationFrame = originalCancel;
+    globalThis.requestAnimationFrame = originalRaf;
+    globalThis.cancelAnimationFrame = originalCancel;
+    performance.now = originalPerfNow;
+  });
+
+  afterEach(() => {
+    framesById.clear();
+    fakeNow = 0;
+  });
+
+  test('montage ⇒ volume posé au plancher 0,30 × target, avant toute trame', () => {
+    const el = mount(
+      <BackgroundTrackAudio
+        track={trackOf({ volume: 0.8 })}
+        playing
+        muted={false}
+        slideDurationMs={5000}
+        onDurationKnown={() => {}}
+        onPlaybackBlocked={() => {}}
+      />,
+    );
+    expect(audioOf(el).volume).toBeCloseTo(0.24, 10);
+  });
+
+  test('montage MUET ⇒ l’attribut muted porte le silence, l’enveloppe garde son plancher', () => {
+    const el = mount(
+      <BackgroundTrackAudio
+        track={trackOf()}
+        playing
+        muted
+        slideDurationMs={5000}
+        onDurationKnown={() => {}}
+        onPlaybackBlocked={() => {}}
+      />,
+    );
+    expect(audioOf(el).muted).toBe(true);
+    expect(audioOf(el).volume).toBeCloseTo(0.3, 10);
+  });
+
+  test('une trame avancée ⇒ le volume croît, et atteint target à 1,2 s', () => {
+    const el = mount(
+      <BackgroundTrackAudio
+        track={trackOf()}
+        playing
+        muted={false}
+        slideDurationMs={10000}
+        onDurationKnown={() => {}}
+        onPlaybackBlocked={() => {}}
+      />,
+    );
+    setPaused(audioOf(el), false);
+    flushFrame(0);
+    expect(audioOf(el).volume).toBeCloseTo(0.3, 10);
+    flushFrame(600);
+    expect(audioOf(el).volume).toBeGreaterThan(0.3);
+    expect(audioOf(el).volume).toBeLessThan(1);
+    flushFrame(1200);
+    expect(audioOf(el).volume).toBeCloseTo(1, 2);
+  });
+
+  test('l’entrée est ancrée à startOffsetMs, pas au montage', () => {
+    const el = mount(
+      <BackgroundTrackAudio
+        track={trackOf({ startOffsetMs: 2000 })}
+        playing
+        muted={false}
+        slideDurationMs={10000}
+        onDurationKnown={() => {}}
+        onPlaybackBlocked={() => {}}
+      />,
+    );
+    setPaused(audioOf(el), false);
+    flushFrame(0);
+    flushFrame(2000);
+    expect(audioOf(el).volume).toBeCloseTo(0.3, 10);
+    flushFrame(2600);
+    expect(audioOf(el).volume).toBeCloseTo(0.65, 2);
+    flushFrame(3200);
+    expect(audioOf(el).volume).toBeCloseTo(1, 2);
+  });
+
+  test('pause ⇒ l’enveloppe GÈLE ; reprise ⇒ elle continue depuis l’écoulé gelé', () => {
+    const el = mount(
+      <BackgroundTrackAudio
+        track={trackOf()}
+        playing
+        muted={false}
+        slideDurationMs={10000}
+        onDurationKnown={() => {}}
+        onPlaybackBlocked={() => {}}
+      />,
+    );
+    setPaused(audioOf(el), false);
+    flushFrame(0);
+    flushFrame(600);
+    const gelé = audioOf(el).volume;
+    expect(gelé).toBeCloseTo(0.65, 2);
+    act(() => {
+      root.render(
+        <BackgroundTrackAudio
+          track={trackOf()}
+          playing={false}
+          muted={false}
+          slideDurationMs={10000}
+          onDurationKnown={() => {}}
+          onPlaybackBlocked={() => {}}
+        />,
+      );
+    });
+    setPaused(audioOf(el), true);
+    flushFrame(1200);
+    flushFrame(1800);
+    expect(audioOf(el).volume).toBe(gelé);
+    act(() => {
+      root.render(
+        <BackgroundTrackAudio
+          track={trackOf()}
+          playing
+          muted={false}
+          slideDurationMs={10000}
+          onDurationKnown={() => {}}
+          onPlaybackBlocked={() => {}}
+        />,
+      );
+    });
+    setPaused(audioOf(el), false);
+    // 600 ms gelés + 600 ms de reprise = 1,2 s d’entrée : target, pas un redémarrage.
+    flushFrame(2400);
+    expect(audioOf(el).volume).toBeCloseTo(1, 2);
+  });
+
+  test('seek ⇒ repositionnement IMMÉDIAT à l’écoulé pointé, sans attendre une trame', () => {
+    const { clock, seek } = seekOnlyClock();
+    const el = mount(
+      <BackgroundTrackAudio
+        track={trackOf()}
+        playing={false}
+        muted={false}
+        clock={clock}
+        slideDurationMs={5000}
+        onDurationKnown={() => {}}
+        onPlaybackBlocked={() => {}}
+      />,
+    );
+    seek(4.75);
+    expect(audioOf(el).volume).toBeCloseTo(0.525, 2);
+    seek(0.6);
+    expect(audioOf(el).volume).toBeCloseTo(0.65, 2);
+    seek(0);
+    expect(audioOf(el).volume).toBeCloseTo(0.3, 10);
+    seek(5);
+    expect(audioOf(el).volume).toBeCloseTo(0.05, 10);
+  });
+
+  test('slideDurationMs présent ⇒ fondu de sortie sur les 0,5 dernières secondes', () => {
+    const el = mount(
+      <BackgroundTrackAudio
+        track={trackOf()}
+        playing
+        muted={false}
+        slideDurationMs={5000}
+        onDurationKnown={() => {}}
+        onPlaybackBlocked={() => {}}
+      />,
+    );
+    setPaused(audioOf(el), false);
+    flushFrame(0);
+    flushFrame(4500);
+    expect(audioOf(el).volume).toBeCloseTo(1, 2);
+    flushFrame(4750);
+    expect(audioOf(el).volume).toBeCloseTo(0.525, 2);
+    flushFrame(5000);
+    expect(audioOf(el).volume).toBeCloseTo(0.05, 2);
+  });
+
+  test('slideDurationMs ABSENT ⇒ pas de fondu de sortie inventé : target tenu indéfiniment', () => {
+    const el = mount(
+      <BackgroundTrackAudio track={trackOf()} playing muted={false} onDurationKnown={() => {}} onPlaybackBlocked={() => {}} />,
+    );
+    setPaused(audioOf(el), false);
+    flushFrame(0);
+    flushFrame(5000);
+    expect(audioOf(el).volume).toBeCloseTo(1, 2);
+    flushFrame(10000);
+    expect(audioOf(el).volume).toBeCloseTo(1, 2);
+  });
+
+  test('key changée (tour de boucle) ⇒ nouvel élément, enveloppe repartie du plancher', () => {
+    const el = mount(
+      <BackgroundTrackAudio
+        key="a"
+        track={trackOf()}
+        playing
+        muted={false}
+        slideDurationMs={10000}
+        onDurationKnown={() => {}}
+        onPlaybackBlocked={() => {}}
+      />,
+    );
+    setPaused(audioOf(el), false);
+    flushFrame(0);
+    flushFrame(600);
+    expect(audioOf(el).volume).toBeGreaterThan(0.3);
+    act(() => {
+      root.render(
+        <BackgroundTrackAudio
+          key="b"
+          track={trackOf()}
+          playing
+          muted={false}
+          slideDurationMs={10000}
+          onDurationKnown={() => {}}
+          onPlaybackBlocked={() => {}}
+        />,
+      );
+    });
+    expect(audioOf(el).volume).toBeCloseTo(0.3, 10);
+  });
+
+  test('boucle bounds dans le même montage ⇒ l’enveloppe ne redémarre pas au rebouclage', () => {
+    const el = mount(
+      <BackgroundTrackAudio
+        track={trackOf({ bounds: { startMs: 1000, endMs: 3000 }, loop: true })}
+        playing
+        muted={false}
+        slideDurationMs={10000}
+        onDurationKnown={() => {}}
+        onPlaybackBlocked={() => {}}
+      />,
+    );
+    const audio = audioOf(el);
+    Object.defineProperty(audio, 'duration', { value: 9, configurable: true });
+    Object.defineProperty(audio, 'currentTime', { value: 0, configurable: true, writable: true });
+    setPaused(audio, false);
+    flushFrame(0);
+    flushFrame(600);
+    expect(audio.volume).toBeCloseTo(0.65, 2);
+    act(() => {
+      audio.dispatchEvent(new window.Event('loadedmetadata'));
+    });
+    audio.currentTime = 3.1;
+    act(() => {
+      audio.dispatchEvent(new window.Event('timeupdate'));
+    });
+    expect(audio.currentTime).toBe(1);
+    flushFrame(1200);
+    expect(audio.volume).toBeCloseTo(1, 2);
+  });
+
+  test('démontage ⇒ rAF annulé et AUCUNE écriture de volume ensuite', () => {
+    const el = mount(
+      <BackgroundTrackAudio
+        track={trackOf()}
+        playing
+        muted={false}
+        slideDurationMs={10000}
+        onDurationKnown={() => {}}
+        onPlaybackBlocked={() => {}}
+      />,
+    );
+    const audio = audioOf(el);
+    setPaused(audio, false);
+    flushFrame(0);
+    flushFrame(600);
+    const spy = spyVolume(audio);
+    act(() => {
+      root.render(<span />);
+    });
+    expect(framesById.size).toBe(0);
+    flushFrame(1200);
+    flushFrame(1800);
+    expect(spy.writes).toEqual([]);
+    expect(spy.current()).toBeCloseTo(0.65, 2);
+  });
+});

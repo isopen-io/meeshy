@@ -1,4 +1,4 @@
-import { lazy, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { useStore } from 'zustand/react';
 
 import { useEmailGatePresenter } from '@/lib/activation/email-gate-presenter';
@@ -19,6 +19,7 @@ import { floatingMenusHost, floatingMenusRouteKey } from '@/lib/view/floating-ga
 import { isWide, subscribeWide } from '@/lib/view/split-query';
 import { useSyncPillArmed } from '@/lib/view/sync-pill-gate';
 import { useRoute } from '@/lib/router';
+import { chunkView } from '@/lib/view/retryable-chunk';
 
 import { CallLayer } from './call-layer';
 import { LazyFloatingMenus as FloatingMenus, loadFloatingMenus } from './floating-menus-lazy';
@@ -26,6 +27,7 @@ import { loadConversationPreviewHost } from './conversation-preview-chunks';
 import { MoodPeekHost } from './mood-peek-host';
 import { OptionalChunk } from './optional-chunk';
 import { ProfilePeekHost } from './profile-peek-host';
+import { loadScreenFailure } from './screen-failure';
 import { SendSheetHost } from './send-sheet-host';
 import { TopBand } from './top-band';
 
@@ -70,7 +72,7 @@ import { TopBand } from './top-band';
  * est résolu pendant qu'on est encore en ligne).
  */
 const chargerPastille = () => import('./sync-pill').then((m) => ({ default: m.SyncPill }));
-const SyncPill = lazy(chargerPastille);
+const SyncPill = chunkView(chargerPastille);
 
 /**
  * ...ET LES DEUX MENUS FLOTTANTS (#6104), seconde exception à la minceur, sur
@@ -116,7 +118,7 @@ const chargerBanniereMaj = () =>
   Promise.all([import('./app-update-banner'), loadInterfaceCatalog(currentInterfaceLanguage())]).then(([m]) => ({
     default: m.AppUpdateBanner,
   }));
-const AppUpdateBanner = lazy(chargerBanniereMaj);
+const AppUpdateBanner = chunkView(chargerBanniereMaj);
 
 /**
  * ...ET LE BADGE DE NON-LUS (W4, #7221), quatrième exception — la seule qui ne
@@ -135,7 +137,7 @@ const AppUpdateBanner = lazy(chargerBanniereMaj);
 /* Une story ouverte à froid montre son média d'abord (#25632, `content-first.ts`) : le chrome différé, la pastille, les
    menus et la file d'envoi attendent que le lecteur libère la coquille — ils n'ont aucun pixel à y peindre. */
 const chargerChromeDiffere = () => appContentFirst.shown.then(() => import('./deferred-chrome')).then((m) => ({ default: m.DeferredChrome }));
-const DeferredChrome = lazy(chargerChromeDiffere);
+const DeferredChrome = chunkView(chargerChromeDiffere);
 
 /**
  * ...ET L'INVITATION À VALIDER SON COMPTE (#8239), cinquième exception : de J7
@@ -149,7 +151,7 @@ const chargerInvitation = () =>
   Promise.all([import('./activation-invite-host'), loadInterfaceCatalog(currentInterfaceLanguage())]).then(([m]) => ({
     default: m.ActivationInviteHost,
   }));
-const ActivationInviteHost = lazy(chargerInvitation);
+const ActivationInviteHost = chunkView(chargerInvitation);
 
 /**
  * ...ET LA GARDE DE L'E-MAIL (#8365), sixième exception : publier, inviter par
@@ -161,7 +163,7 @@ const chargerGardeEmail = () =>
   Promise.all([import('./email-gate-host'), loadInterfaceCatalog(currentInterfaceLanguage())]).then(([m]) => ({
     default: m.EmailGateHost,
   }));
-const EmailGateHost = lazy(chargerGardeEmail);
+const EmailGateHost = chunkView(chargerGardeEmail);
 
 /**
  * ...ET LA BANNIÈRE IN-APP (#8727), septième exception : une notification
@@ -184,13 +186,13 @@ const chargerBanniereNotification = () =>
   ]).then(([m]) => ({
     default: m.NotificationToastHost,
   }));
-const NotificationToastHost = lazy(chargerBanniereNotification);
+const NotificationToastHost = chunkView(chargerBanniereNotification);
 
 /**
  * ...ET L'APERÇU DE CONVERSATION TIRÉ DE LA BANNIÈRE (#8821) : il survit à la
  * bannière qui l'a ouvert, d'où son propre magasin et son propre hôte.
  */
-const ConversationPreviewHost = lazy(() =>
+const ConversationPreviewHost = chunkView(() =>
   Promise.all([loadConversationPreviewHost(), chargerLibellesNotification()]).then(([m]) => ({
     default: m.ConversationPreviewHost,
   })),
@@ -202,7 +204,7 @@ const ConversationPreviewHost = lazy(() =>
  * liste ET le fil, côte à côte sur grand écran — une seule couche, montée ici.
  * `departureStore` seul est statique ; la demande va chercher l'hôte.
  */
-const ConversationDepartureHost = lazy(() =>
+const ConversationDepartureHost = chunkView(() =>
   Promise.all([import('./conversation-departure-host'), loadInterfaceCatalog(currentInterfaceLanguage())]).then(([m]) => ({
     default: m.ConversationDepartureHost,
   })),
@@ -217,9 +219,9 @@ const ConversationDepartureHost = lazy(() =>
  * ...ET L'ISSUE D'UN GESTE QUI A FERMÉ SON ÉCRAN (#21855) : « Story supprimée »,
  * « Contenu retiré » se lisent sur l'écran d'arrivée. Seul le magasin est statique.
  */
-const DepartureNoticeHost = lazy(() => import('./departure-notice-host'));
+const DepartureNoticeHost = chunkView(() => import('./departure-notice-host'));
 
-const ContentFlowEdgeReturn = lazy(() => import('./content-flow-edge-return').then((m) => ({ default: m.ContentFlowEdgeReturn })));
+const ContentFlowEdgeReturn = chunkView(() => import('./content-flow-edge-return').then((m) => ({ default: m.ContentFlowEdgeReturn })));
 
 export default function Shell({ children }: { children: ReactNode }) {
   const connecte = useStore(sessionStore, (state) => state.session.status === 'authenticated') || apiDeps.source === 'fixtures';
@@ -252,6 +254,8 @@ export default function Shell({ children }: { children: ReactNode }) {
     void appContentFirst.shown.then(() => {
       void chargerPastille();
       void loadFloatingMenus();
+      /* L'état d'erreur d'un écran se charge tant que le réseau est là (#12915). */
+      void loadScreenFailure().catch(() => undefined);
     });
   }, []);
 

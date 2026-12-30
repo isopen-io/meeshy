@@ -1,6 +1,6 @@
 /**
  * LE SMS DE REPRISE D'UN NUMÉRO (#26845) : il dit que le numéro change de compte
- * et de garder le code pour soi, dans la langue de la personne qui demande.
+ * et de garder le code pour soi, dans la langue du titulaire, que ce texte protège.
  *
  * Un seul SMS par envoi : 160 caractères au plus, tous dans l'alphabet GSM. Une
  * seule lettre qui n'y est pas (`ê`, `ç`, `ó`, `ú`, `ã`, `’`) ramène le SMS à 70
@@ -24,3 +24,7 @@ const TEXTS: Readonly<Record<string, string>> = {
 
 export const phoneTransferSms = (code: string, language: string): string =>
   (TEXTS[language] ?? TEXTS.fr!).replace('{code}', () => code).replace('{minutes}', String(PHONE_TRANSFER_CODE_MINUTES));
+
+/** La première de ces langues qui a un texte : celles du titulaire dans son ordre, puis celle de qui demande. */
+export const phoneTransferSmsLanguage = (languages: readonly string[]): string =>
+  languages.find((language) => Object.hasOwn(TEXTS, language)) ?? 'fr';

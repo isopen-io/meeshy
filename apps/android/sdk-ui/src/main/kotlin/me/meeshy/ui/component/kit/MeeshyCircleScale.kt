@@ -56,12 +56,16 @@ import me.meeshy.ui.theme.MeeshyMotionToken
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyTheme
 
-private val InkOnFull = MeeshyPalette.Indigo950
+private const val TEXT_CONTRAST = 4.5
 private const val PILL_BORDER_ALPHA = 0.62f
 private const val HALO_GAP_DP = 3
 private const val DASH_ON_DP = 6f
 private const val DASH_OFF_DP = 5f
 private const val GLOW_ALPHA = 0.2f
+
+/** L'encre d'un niveau plein : indigo950, ou la surface la plus sombre quand il n'y tient pas 4,5:1 (le rouge du Sang, #20532). */
+internal fun inkOnFull(accent: Color): Color =
+    if (MeeshyKitColor.contrast(MeeshyPalette.Indigo950, accent) >= TEXT_CONTRAST) MeeshyPalette.Indigo950 else MeeshyPalette.SurfaceDarkBase
 
 /** Un niveau, tel que l'hôte le nomme : titre déjà traduit et glyphe du jeu (K33). */
 public data class MeeshyCircleScaleLevel(val title: String, val icon: ImageVector)
@@ -148,7 +152,7 @@ private fun ScalePill(
     val level = values.litLevel ?: return
     val intensity = MeeshyCircleScaleRecipe.intensity(level, levels.size)
     val fill = levelFill(accent, intensity)
-    val ink = if (MeeshyCircleScaleRecipe.usesDarkInk(intensity)) InkOnFull else MeeshyTheme.tokens.textPrimary
+    val ink = if (MeeshyCircleScaleRecipe.usesDarkInk(intensity)) inkOnFull(accent) else MeeshyTheme.tokens.textPrimary
     val shape = RoundedCornerShape(percent = 50)
     val spoken = spokenLevel(levels, level)
     Row(
@@ -188,7 +192,7 @@ private fun ScaleDots(
             val lit = index == values.litLevel
             val aboveCurrent = values.litLevel != null && index > values.litLevel
             val fill = levelFill(accent, if (isSteps && aboveCurrent) 0f else intensity)
-            val ink = if (MeeshyCircleScaleRecipe.usesDarkInk(intensity)) InkOnFull else tokens.textPrimary
+            val ink = if (MeeshyCircleScaleRecipe.usesDarkInk(intensity)) inkOnFull(accent) else tokens.textPrimary
             val spoken = spokenLevel(levels, index)
             val cell = Modifier
                 .let { if (choose != null) it.clickable(role = Role.Button) { choose(index) } else it }

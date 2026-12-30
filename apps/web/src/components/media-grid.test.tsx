@@ -687,3 +687,60 @@ describe('MediaGrid — le téléchargement automatique des images (#6333)', () 
     expect(el.querySelectorAll('img[data-attachment-image]').length).toBe(1);
   });
 });
+
+/**
+ * #18325 — CHAQUE BOUTON DE TUILE RÉPOND AU TOUCHER. L’appui s’enfonce
+ * immédiatement (`btn-press` : échelle à l’appui, retour sur la courbe
+ * nommée, voile seul sous « Réduire les animations ») — jamais une réponse
+ * différée à l’ouverture de la visionneuse.
+ */
+describe('MediaGrid — l’appui sur une tuile s’enfonce immédiatement (#18325)', () => {
+  const tilesOf = (el: HTMLElement): readonly HTMLElement[] => Array.from(el.querySelectorAll<HTMLElement>('[data-media-tile]'));
+
+  test('une tuile solo porte btn-press', () => {
+    const images = attachmentsOf(MEDIA_GRID_PAIR_WITNESS_ID).filter((a) => a.mimeType.startsWith('image/'));
+    const el = mount([images[0]!], () => {});
+    const tiles = tilesOf(el);
+    expect(tiles.length).toBe(1);
+    expect(tiles[0]!.classList.contains('btn-press')).toBe(true);
+  });
+
+  test('chaque tuile d’une paire porte btn-press', () => {
+    const el = mount(attachmentsOf(MEDIA_GRID_PAIR_WITNESS_ID), () => {});
+    const tiles = tilesOf(el);
+    expect(tiles.length).toBe(2);
+    tiles.forEach((tile) => expect(tile.classList.contains('btn-press')).toBe(true));
+  });
+
+  test('chaque tuile d’un quadruple porte btn-press', () => {
+    const el = mount(attachmentsOf(MEDIA_GRID_QUAD_WITNESS_ID), () => {});
+    const tiles = tilesOf(el);
+    expect(tiles.length).toBe(4);
+    tiles.forEach((tile) => expect(tile.classList.contains('btn-press')).toBe(true));
+  });
+
+  test('le voile « +N » et les tuiles du déborder portent btn-press', () => {
+    const el = mount(attachmentsOf(MEDIA_GRID_OVERFLOW_WITNESS_ID), () => {});
+    expect(el.querySelector<HTMLElement>('[data-overflow]')!.classList.contains('btn-press')).toBe(true);
+    tilesOf(el).forEach((tile) => expect(tile.classList.contains('btn-press')).toBe(true));
+  });
+
+  test('la demande de téléchargement, solo et en grille, porte btn-press', () => {
+    mediaDownloadStore().setPolicy('image', 'never');
+    try {
+      const images = attachmentsOf(MEDIA_GRID_PAIR_WITNESS_ID).filter((a) => a.mimeType.startsWith('image/'));
+      const solo = mount([{ ...images[0]!, fileSize: 2_400_000 }], () => {});
+      expect(solo.querySelector<HTMLElement>('[data-media-download-ask]')!.classList.contains('btn-press')).toBe(true);
+      act(() => root.unmount());
+      container.remove();
+      const pair = images.map((a) => ({ ...a, fileSize: 1_500_000 }));
+      const el = mount(pair, () => {});
+      const asks = el.querySelectorAll<HTMLElement>('[data-media-download-ask]');
+      expect(asks.length).toBe(2);
+      asks.forEach((ask) => expect(ask.classList.contains('btn-press')).toBe(true));
+    } finally {
+      mediaDownloadStore().setPolicy('image', 'wifiAndGoodCellular');
+      resetMediaAcceptedForTests();
+    }
+  });
+});

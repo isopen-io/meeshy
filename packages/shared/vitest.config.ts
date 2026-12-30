@@ -28,6 +28,10 @@ export default defineConfig({
     // Quatorze témoins déclarent déjà le leur (30 s à 120 s) : ils gardent le
     // leur, ce réglage ne porte que sur les 9 508 qui ne demandent rien.
     testTimeout: 30_000,
+    // Les fichiers partagent leurs workers (#23617) : en relancer un par fichier
+    // coûtait un quart de la suite. Un témoin qui ne tombe qu'ici dépend de
+    // l'ordre des fichiers : c'est lui qui se corrige, pas ce réglage.
+    isolate: false,
     include: ['**/__tests__/**/*.test.ts', '**/*.test.ts'],
     exclude: ['node_modules', 'dist'],
     coverage: {

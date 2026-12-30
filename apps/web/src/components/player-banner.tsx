@@ -249,11 +249,11 @@ function RankGauge({ rank, roll }: { readonly rank: PlayerBannerRank; readonly r
   const next = rank.next === null || rank.gloryMissing === null ? null : rank.next;
   return (
     <span data-player-banner-rank-gauge="" className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 leading-tight">
-      <span data-player-banner-rank-name="" className="text-check font-bold wrap-anywhere" style={{ color: INK }}>
+      <span data-player-banner-rank-name="" className="text-check font-bold wrap-break-word" style={{ color: INK }}>
         {standingLabel(rank, language)}
       </span>
       {next === null ? (
-        <span data-player-banner-rank-total="" className="truncate text-caption tabular-nums" style={{ color: INK_2 }}>
+        <span data-player-banner-rank-total="" className="w-0 min-w-full truncate text-caption tabular-nums" style={{ color: INK_2 }}>
           {translateGame(language, 'game.banner.glory_top', { n: bannerShortCount(total, language) })}
         </span>
       ) : (
@@ -308,13 +308,13 @@ export function PlayerBanner({
   const hasBottomRow = model.missions !== null || showsOffering || model.treasury !== null || model.league !== null;
 
   return (
-    <div className="pointer-events-none flex w-full justify-center">
+    <div className="@container pointer-events-none flex w-full justify-center">
       <div
         role="group"
         data-player-banner=""
         aria-label={playerBannerLabel(model, language, large ? 'large' : 'compact')}
         {...(large ? { 'data-large-text': '' } : {})}
-        className={`player-banner pointer-events-none relative isolate flex w-full items-center gap-2.5 overflow-hidden rounded-card py-1 pe-3 ps-1 shadow-lg${large ? ' flex-wrap' : ''}`}
+        className={`player-banner pointer-events-none relative isolate flex w-full flex-wrap items-center gap-x-2.5 overflow-hidden rounded-card py-1 pe-3 ps-1 @max-[22rem]:gap-x-2 shadow-lg ${large ? 'gap-y-2.5' : ''}`}
         style={{
           minHeight: 48,
           maxWidth: 560,
@@ -338,7 +338,7 @@ export function PlayerBanner({
           <Signature size={120} color="currentColor" />
         </span>
         {model.rank === null ? null : (
-          <PieceLink concept="glory" label={names.rank} className={large ? 'max-w-full' : 'min-w-16 flex-1'}>
+          <PieceLink concept="glory" label={names.rank} className={large ? 'max-w-full' : 'min-w-min flex-1'}>
             <span
               aria-hidden="true"
               data-player-banner-rank={`${model.rank.rank}/${model.rank.division ?? 0}/${model.rank.mythic?.edition ?? 0}`}
@@ -370,7 +370,7 @@ export function PlayerBanner({
           </PieceLink>
         )}
         {model.flame === null && model.meeshes === null && !hasBottomRow ? null : (
-          <span data-player-banner-middle="" className="flex shrink-0 flex-col justify-center">
+          <span data-player-banner-middle="" className="flex shrink-0 flex-col justify-center @max-[21rem]:w-full @max-[21rem]:flex-row @max-[21rem]:justify-between">
             {model.flame === null && model.meeshes === null ? null : (
               <span data-player-banner-row="top" className="flex items-center">
                 {model.flame === null ? null : (

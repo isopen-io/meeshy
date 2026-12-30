@@ -25,6 +25,7 @@ import { UnifiedAuthContext, UnifiedAuthRequest } from '../../middleware/auth';
 import { validatePagination } from '../../utils/pagination';
 import { sendNotFound, sendInternalError, sendSuccess, sendPaginatedSuccess } from '../../utils/response';
 import { logError } from '../../utils/logger.js';
+import { activeMembers } from '../../services/community-activity-reads';
 
 type Deps = {
   userAuditService: UserAuditService;
@@ -46,7 +47,7 @@ const COMMUNITY_MEMBERSHIP_SELECT = {
       isActive: true,
       createdAt: true,
       createdBy: true,
-      _count: { select: { members: { where: { isActive: true } } } }
+      _count: { select: { members: { where: activeMembers } } }
     }
   }
 } as const;

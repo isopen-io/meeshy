@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { SCROLL_POSITION_CAPACITY } from './scroll-position-memory';
 import { useScrollportMemory } from './use-scrollport-memory';
 
 /**
@@ -90,6 +91,28 @@ describe('useScrollportMemory — un retour à la MÊME adresse retrouve sa posi
     const second = { current: fakeScrollport() };
     monte(second);
     expect(second.current.scrollTop).toBe(0);
+    window.history.replaceState(null, '', '/feed');
+  });
+
+  test('au-delà du plafond partagé, la première adresse remonte à 0 et la dernière garde sa position (#6282)', () => {
+    const visit = (index: number): FakeScrollport => {
+      window.history.replaceState(null, '', `/cap/${index}`);
+      const target = { current: fakeScrollport() };
+      monte(target);
+      return target.current;
+    };
+    const leave = (): void => {
+      act(() => root.unmount());
+      container.remove();
+    };
+    for (let index = 0; index <= SCROLL_POSITION_CAPACITY; index += 1) {
+      visit(index).scrollTop = 100 + index;
+      leave();
+    }
+
+    expect(visit(SCROLL_POSITION_CAPACITY).scrollTop).toBe(100 + SCROLL_POSITION_CAPACITY);
+    leave();
+    expect(visit(0).scrollTop).toBe(0);
     window.history.replaceState(null, '', '/feed');
   });
 });

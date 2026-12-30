@@ -37,4 +37,15 @@ describe('src/lib/brand.ts', () => {
   test('brandVersionLine reproduit "Meeshy {version}" (BrandSignature.swift, sans build web)', () => {
     expect(brandVersionLine('3.1.0')).toBe('Meeshy 3.1.0');
   });
+
+  test('brandVersionLine ajoute le numéro de build entre parenthèses quand la coque le fournit (#6263)', () => {
+    expect(brandVersionLine('2.0.0', 20220)).toBe('Meeshy 2.0.0 (20220)');
+    // Paramétrique, jamais le numéro d’une seule construction en dur.
+    expect(brandVersionLine('2.41.0', 31)).toBe('Meeshy 2.41.0 (31)');
+  });
+
+  test('brandVersionLine sans numéro de build — ou avec undefined — reste la ligne web, sans parenthèse (#6263)', () => {
+    expect(brandVersionLine('2.0.0')).toBe('Meeshy 2.0.0');
+    expect(brandVersionLine('2.0.0', undefined)).toBe('Meeshy 2.0.0');
+  });
 });

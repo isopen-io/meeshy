@@ -2,6 +2,9 @@ import * as z from 'zod/mini';
 import * as directoryEndpoints from '@meeshy/shared/api/endpoints/directory';
 
 import type { ServedProfileDecor } from '@meeshy/shared/types/profile-decor';
+import { ADDRESS_MAX_COUNT, DEFAULT_ADDRESS_GLYPH, isAddressGlyph, normalizeAddressUrl, type AddressGlyph } from '@meeshy/shared/utils/profile-addresses';
+
+import { publicVitrineFieldsOf, type PublicVitrineFields } from '@/lib/profile/served-vitrine';
 
 import { unwrap } from './client';
 import type { DataSource } from './config';
@@ -66,7 +69,7 @@ import { readProfileDecor } from './profile-decor';
 
 export type PublicProfileDeps = { readonly source: DataSource; readonly transport: HttpTransport };
 
-export type PublicProfile = {
+export type PublicProfile = PublicVitrineFields & {
   readonly id: string;
   readonly username: string;
   readonly displayName: string | null;
@@ -139,6 +142,34 @@ export type PublicProfileView = {
   /** `null` = le serveur n'a rien servi (non-ami, présence masquée, passerelle
    * plus ancienne) : la fiche ne peint alors ni pastille ni date. */
   readonly presence: ServedPresence | null;
+  /**
+   * **SES ADRESSES** (#19177), déjà filtrées par NOTRE cercle côté passerelle, dans l'ordre servi ; absent =
+   * rien de servi (ancien serveur, ou rien d'ouvert). `lockedAddresses` n'entre pas : ce qui est fermé ne se
+   * montre pas sur la fiche d'un autre (loi 4 de la planche, #19674), et une donnée jamais peinte n'a rien à
+   * faire dans un cache persisté.
+   */
+  readonly addresses?: readonly ServedAddressView[];
+  /** **SES COMMUNAUTÉS OUVERTES** (#19340) : publiques et non cachées par elle ; absent = rien de servi. */
+  readonly openCommunities?: readonly OpenCommunityView[];
+};
+
+export type ServedAddressView = {
+  readonly id: string;
+  readonly title: string;
+  readonly url: string;
+  readonly glyph: AddressGlyph;
+  /** Le lien suivi de l'adresse (`/l/<jeton>`), quand son propriétaire en a un d'ouvert. */
+  readonly trackedPath?: string;
+};
+
+export type OpenCommunityView = {
+  readonly id: string;
+  readonly identifier: string;
+  readonly name: string;
+  readonly avatar: string | null;
+  readonly memberCount: number;
+  /** Le LECTEUR en est-il membre. */
+  readonly isMember: boolean;
 };
 
 export type ServedPresence = {
@@ -191,6 +222,7 @@ export function decodePublicProfile(raw: unknown): PublicProfile | null {
     createdAt: textOrNull(createdAt),
     ...(servedRole === null ? {} : { role: servedRole }),
     ...decorOf(raw),
+    ...publicVitrineFieldsOf(raw),
   };
 }
 
@@ -229,10 +261,53 @@ export function decodeServedPresence(wire: Readonly<Record<string, unknown>>): S
   return { isOnline: wire.isOnline === true, lastActiveAt };
 }
 
+const trimmedText = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
+
+const recordOf = (raw: unknown): Readonly<Record<string, unknown>> | null =>
+  typeof raw === 'object' && raw !== null ? (raw as Readonly<Record<string, unknown>>) : null;
+
+const TRACKED_PATH = /^\/l\/[A-Za-z0-9_-]+$/u;
+
+/** L'URL repasse par la règle d'écriture avant de pouvoir devenir un `href` (#18880) : jamais `javascript:` ni un nom interne. */
+function decodeServedAddress(raw: unknown): ServedAddressView | null {
+  const row = recordOf(raw);
+  if (row === null) return null;
+  const id = trimmedText(row.id);
+  const title = trimmedText(row.title);
+  const url = normalizeAddressUrl(trimmedText(row.url));
+  if (id === '' || title === '' || url === null) return null;
+  const trackedPath = trimmedText(row.trackedPath);
+  return { id, title, url, glyph: isAddressGlyph(row.glyph) ? row.glyph : DEFAULT_ADDRESS_GLYPH, ...(TRACKED_PATH.test(trackedPath) ? { trackedPath } : {}) };
+}
+
+function decodeOpenCommunity(raw: unknown): OpenCommunityView | null {
+  const row = recordOf(raw);
+  if (row === null) return null;
+  const id = trimmedText(row.id);
+  const name = trimmedText(row.name);
+  if (id === '' || name === '') return null;
+  return {
+    id,
+    identifier: trimmedText(row.identifier),
+    name,
+    avatar: typeof row.avatar === 'string' ? textOrNull(row.avatar) : null,
+    memberCount: countOrNull(row.memberCount) ?? 0,
+    isMember: row.isMember === true,
+  };
+}
+
+const servedRows = <Row,>(raw: unknown, decode: (row: unknown) => Row | null): readonly Row[] | null => {
+  if (!Array.isArray(raw)) return null;
+  const rows = raw.flatMap((row) => decode(row) ?? []);
+  return rows.length === 0 ? null : rows;
+};
+
 export function decodePublicProfileView(raw: unknown): PublicProfileView | null {
   const profile = decodePublicProfile(raw);
   if (profile === null) return null;
   const wire = raw as Readonly<Record<string, unknown>>;
+  const addresses = servedRows(wire.addresses, decodeServedAddress);
+  const openCommunities = servedRows(wire.openCommunities, decodeOpenCommunity);
   return {
     profile,
     stats: decodePublicStats(wire.stats),
@@ -246,6 +321,8 @@ export function decodePublicProfileView(raw: unknown): PublicProfileView | null 
        dans le vide. `null` ⇒ le geste n'est pas offert, il n'est pas grisé. */
     relationRequestId: typeof wire.relationRequestId === 'string' ? textOrNull(wire.relationRequestId) : null,
     presence: decodeServedPresence(wire),
+    ...(addresses === null ? {} : { addresses: addresses.slice(0, ADDRESS_MAX_COUNT) }),
+    ...(openCommunities === null ? {} : { openCommunities }),
   };
 }
 

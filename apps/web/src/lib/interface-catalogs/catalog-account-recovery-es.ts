@@ -31,6 +31,8 @@ const es = {
   'recovery.reset.error.locked': 'Esta cuenta está bloqueada temporalmente. Contacta con el soporte.',
   'recovery.reset.exhausted.title': 'Demasiados códigos incorrectos',
   'recovery.reset.exhausted.text': 'Por seguridad, este enlace se ha desactivado. Solicita uno nuevo.',
+  'recovery.account.missing': 'Tu cuenta aún no tiene contraseña. Crea una para continuar.',
+  'recovery.account.linkSent': 'Enlace enviado por correo. Vuelve aquí cuando hayas elegido la contraseña.',
 } satisfies AccountRecoveryCatalog;
 
 export default es;

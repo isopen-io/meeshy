@@ -156,6 +156,35 @@ final class KernelKeptDoubtTests: XCTestCase {
         XCTAssertEqual(shown.count, 1)
     }
 
+    /// Une garde coupée par l'arrière-plan se dit AU RETOUR, avec « Réessayer » ; montrée en absence, personne ne la voyait (#22949).
+    func test_toasts_stoppedWhileAway_offersToRetryOnReturn_toTheSameAccountOnly() {
+        let center = NotificationCenter()
+        var shown: [String] = [], offered: [String] = [], retries = 0, account = "a", away = true
+        let toasts = KernelKeepToasts(isAway: { away }, account: { account }, center: center, show: { shown.append($0) },
+                                      offer: { toast, retry in offered.append(toast.message); retry() })
+        func comeBack() {
+            away = false
+            center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+            away = true
+        }
+
+        toasts.refused("un doute")
+        toasts.stopped("interrompue", retry: { retries += 1 })
+        XCTAssertTrue(offered.isEmpty, "personne ne regarde")
+        comeBack()
+        XCTAssertEqual(offered, [KernelKeepCopy.stoppedToast("un doute\ninterrompue").message])
+        XCTAssertEqual(retries, 1)
+        XCTAssertTrue(shown.isEmpty, "un seul toast tient à l'écran")
+
+        toasts.stopped("oubliée", retry: { retries += 1 })
+        toasts.retryWithdrawn()
+        comeBack()
+        toasts.stopped("du compte a", retry: { retries += 1 })
+        account = "b"
+        comeBack()
+        XCTAssertEqual([offered.count, retries], [1, 1])
+    }
+
     /// La feuille du second essai fermée sans code : le brouillon retourne attendre, et l'app le redit.
     func test_retrySheet_closed_givesTheDoubtBack() async throws {
         let scene = try await doubted()

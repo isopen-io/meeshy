@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 
 import type { GameBlock } from '@meeshy/shared/types/game';
@@ -11,6 +11,7 @@ import { GameBird } from '@/components/game';
 import { gameHint } from '@/components/game-hint';
 import { InfoNoted } from '@/components/info-hint';
 import { GamePhotoFlow } from '@/components/game-photo-flow';
+import { PRESS } from '@/components/game-press';
 import { GAME_BRAND, GAME_CARD, GAME_ERROR, GAME_INK, GAME_INK_2, GAME_WARM } from '@/components/game-surface';
 import { MeeshyButton } from '@/components/kit/meeshy-button';
 import { GamePhotoButton } from '@/components/game-photo-button';
@@ -33,6 +34,8 @@ import { dateLabelOf, fileNameOf } from '@/lib/game-photo/render';
 import { useObjectUrl } from '@/lib/game-photo/use-object-url';
 import { useAtmosphereGate } from '@/lib/game/use-atmosphere-gate';
 import type { GameCatalogKey } from '@/lib/i18n-game-catalog';
+import { layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
+import { ExitPresence, useExitMotion } from '@/lib/view/exit-presence';
 import { gameText } from '@/lib/view/game-copy';
 import { followNotificationsOfTypeReadAction } from '@/lib/view/use-notifications';
 import { ProgressionShell } from '@/routes/progression-shell';
@@ -91,6 +94,8 @@ const momentOf = (entry: NotebookEntry): PhotoMoment => ({
 
 function KeptEntry({ entry, env, onRemoved, onRetake }: { readonly entry: NotebookEntry; readonly env: PhotoEnv; readonly onRemoved: (id: string) => void; readonly onRetake: (taking: Taking) => void }) {
   const { kicker, title } = momentOf(entry);
+  const row = useRef<HTMLLIElement>(null);
+  useExitMotion(row);
   const preview = useObjectUrl(entry.story);
   const [confirming, setConfirming] = useState(false);
 
@@ -133,7 +138,7 @@ function KeptEntry({ entry, env, onRemoved, onRetake }: { readonly entry: Notebo
   };
 
   return (
-    <li data-carnet-entry={entry.id} className="flex gap-3 rounded-card px-3 py-3" style={{ backgroundColor: GAME_CARD }}>
+    <li ref={row} data-carnet-entry={entry.id} className="flex gap-3 rounded-card px-3 py-3" style={{ backgroundColor: GAME_CARD }}>
       {preview === null ? null : (
         <img src={preview} alt={gameText('game.notebook.photo_a11y', { title })} className="shrink-0 rounded-chip object-cover" style={{ width: 72, height: 128 }} />
       )}
@@ -305,6 +310,7 @@ export function CarnetBody({
   const atmosphere = useAtmosphereGate(game);
 
   const [legacy, setLegacy] = useState<LegacyState>('none');
+  const legacyLayer = useLayerPresence(legacy === 'quarantined' ? legacy : null);
 
   const load = useCallback(() => {
     void env.notebook.list().then(setEntries);
@@ -334,8 +340,8 @@ export function CarnetBody({
 
   return (
     <div className="flex flex-col gap-4 px-4 py-3">
-      {legacy === 'quarantined' ? (
-        <section data-carnet-legacy="" className="flex flex-col gap-2 rounded-card px-3 py-3" style={{ backgroundColor: GAME_CARD }}>
+      {legacyLayer.value === null ? null : (
+        <section data-carnet-legacy="" className="flex flex-col gap-2 rounded-card px-3 py-3" {...layerMotion(legacyLayer.leaving, { backgroundColor: GAME_CARD })}>
           <p className="text-body" style={{ color: GAME_INK }}>
             {gameText('game.notebook.legacy_quarantine')}
           </p>
@@ -343,13 +349,13 @@ export function CarnetBody({
             type="button"
             data-carnet-legacy-delete=""
             onClick={discardLegacy}
-            className="self-start rounded-chip px-3 text-check font-semibold"
+            className={`${PRESS} self-start rounded-chip px-3 text-check font-semibold`}
             style={{ minHeight: 44, color: GAME_WARM }}
           >
             {gameText('game.notebook.legacy_delete')}
           </button>
         </section>
-      ) : null}
+      )}
 
       {pending.length === 0 && kept.length === 0 && catchUp.length === 0 ? (
         <section className="flex items-end gap-2 px-1">
@@ -384,9 +390,11 @@ export function CarnetBody({
             {gameText('game.notebook.kept')}
           </h2>
           <ul className="flex flex-col gap-2">
-            {kept.map((entry) => (
-              <KeptEntry key={entry.id} entry={entry} env={env} onRemoved={removed} onRetake={setTaking} />
-            ))}
+            <ExitPresence scope="carnet-kept">
+              {kept.map((entry) => (
+                <KeptEntry key={entry.id} entry={entry} env={env} onRemoved={removed} onRetake={setTaking} />
+              ))}
+            </ExitPresence>
           </ul>
         </section>
       )}

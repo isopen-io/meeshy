@@ -459,7 +459,8 @@ struct FriendPreviewCard: View {
     }
 
     private func avatar(name: String) -> some View {
-        MeeshyAvatar(
+        let badges = AvatarBadgeLayout.wearing(friend.avatarRing, footprint: Self.avatarSize)
+        return MeeshyAvatar(
             name: name,
             context: .custom(Self.avatarSize),
             accentColor: DynamicColorGenerator.colorForName(name),
@@ -480,9 +481,9 @@ struct FriendPreviewCard: View {
         }
         .overlay {
             if let battery = live.battery {
-                BatteryGlyph(state: battery, layout: AvatarBadgeLayout(footprint: Self.avatarSize))
+                BatteryGlyph(state: battery, layout: badges)
                     .equatable()
-                    .avatarBadge(in: .topLeading, of: AvatarBadgeLayout(footprint: Self.avatarSize))
+                    .avatarBadge(in: .topLeading, of: badges, holding: .battery)
                     .allowsHitTesting(false)
             }
         }

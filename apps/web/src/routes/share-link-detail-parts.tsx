@@ -201,6 +201,7 @@ export function InviteLinkCard({
             glyph={<CopyActionGlyph copied={copied} size={22} />}
             tint={SHARE_TINT}
             tone="theme"
+            glassTint="card"
             onPress={onCopy}
             data={{ 'data-share-link-action': 'copy' }}
           />
@@ -209,6 +210,7 @@ export function InviteLinkCard({
             glyph={<LinksGlyph name="qrCode" size={22} />}
             tint={SHARE_TINT}
             tone="theme"
+            glassTint="card"
             onPress={onCode}
             data={{ 'data-share-link-action': 'qr' }}
           />
@@ -217,6 +219,7 @@ export function InviteLinkCard({
             glyph={<LinksGlyph name="export" size={22} />}
             tint={SHARE_TINT}
             tone="theme"
+            glassTint="card"
             onPress={onShare}
             data={{ 'data-share-link-action': 'share' }}
           />
@@ -225,6 +228,7 @@ export function InviteLinkCard({
             glyph={<LinksGlyph name="pencilSimple" size={22} />}
             tint={SHARE_TINT}
             tone="theme"
+            glassTint="card"
             disabled={link.policy === null}
             hint={translateInvite(language, 'linkDetail.config.pending')}
             onPress={onEdit}

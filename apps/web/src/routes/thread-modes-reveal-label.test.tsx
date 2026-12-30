@@ -1,8 +1,11 @@
 import type { Virtualizer } from '@tanstack/react-virtual';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import type { ConversationReadingMode } from '@meeshy/shared/types/reading-modes';
 
+import type { FeedPost } from '@/lib/api/feed-pages';
+import { postQueryKey } from '@/lib/api/publication-detail';
 import type { Message } from '@/lib/api/types';
 import type { Viewer } from '@/lib/api/viewer';
 import type { PlacedMessage } from '@/lib/grouping';
@@ -142,8 +145,7 @@ const virtualizerOf = (count: number): Virtualizer<HTMLElement, Element> =>
 const VIEWER: Viewer = { id: 'u-viewer', username: 'viewer', displayName: 'Vous' } as unknown as Viewer;
 const SCENE: ThreadScene = { elected: null, noteProgrammaticScroll: () => {} } as unknown as ThreadScene;
 
-const monte = async (mode: ConversationReadingMode, message: Message, consume?: () => Promise<boolean>) =>
-  mounter.mount(
+const fil = (mode: ConversationReadingMode, message: Message, consume?: () => Promise<boolean>) => (
     <ThreadModes
       mode={mode}
       viewer={VIEWER}
@@ -157,8 +159,10 @@ const monte = async (mode: ConversationReadingMode, message: Message, consume?: 
       jumpToMessage={() => {}}
       typists={[]}
       {...(consume === undefined ? {} : { consume })}
-    />,
-  );
+    />
+);
+
+const monte = (mode: ConversationReadingMode, message: Message, consume?: () => Promise<boolean>) => mounter.mount(fil(mode, message, consume));
 
 const labelOf = (host: ParentNode, id = 'm-voile'): string =>
   host.querySelector(`[data-row="${id}"]`)?.getAttribute('aria-label') ?? '';
@@ -370,5 +374,39 @@ describe('Vue unique — le contenu est lisible AVANT que la fenêtre ne se refe
     expect(host.querySelector('[data-protected="revealed"]')).toBe(null);
     expect(labelOf(host)).toContain('Message à vue unique, touchez pour afficher');
     expect(labelOf(host)).not.toContain('4817-2290');
+  });
+});
+
+/**
+ * LA CARTE REMPLACE LE LIEN À L'OREILLE AUSSI (#21307) — le texte peint perd l'adresse que la carte représente ; le
+ * libellé, seul texte que le lecteur d'écran entende, la prononçait encore.
+ */
+describe.each(PEAUX)('%s — l’adresse que la carte remplace ne se prononce plus', (_nom, mode) => {
+  const POST_ID = '66f0c0ffee0000000000c0de';
+  const REEL: FeedPost = {
+    id: POST_ID,
+    type: 'REEL',
+    createdAt: '2026-11-17T09:00:00.000Z',
+    content: 'La danse du soir',
+    originalLanguage: 'fr',
+    author: { id: 'u-kofi', username: 'kofi', displayName: 'Kofi Mensah', avatar: null },
+  };
+  const carte = async (content: string, post: FeedPost | null) => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Number.POSITIVE_INFINITY } } });
+    if (post !== null) client.setQueryData(postQueryKey(POST_ID), post);
+    const host = await mounter.mount(<QueryClientProvider client={client}>{fil(mode, messageOf({ content }))}</QueryClientProvider>);
+    await mounter.settle();
+    return host;
+  };
+
+  test('le texte autour reste, l’adresse et son préfixe de partage partent', async () => {
+    const label = labelOf(await carte(`Regarde ça\n🔗 Reel by Kofi Mensah: https://meeshy.me/reel/${POST_ID}`, REEL));
+    expect(label).toContain('Regarde ça');
+    expect(label).not.toContain('meeshy.me/reel');
+    expect(label).not.toContain('Reel by');
+  });
+
+  test('un lien sans carte garde son adresse', async () => {
+    expect(labelOf(await carte('Lis https://example.org/page', null))).toContain('example.org/page');
   });
 });

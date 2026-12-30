@@ -238,7 +238,7 @@ final class AvatarBadgeLayoutTests: XCTestCase {
         XCTAssertEqual(beyond.rim, AvatarBadgeLayout.legend.rim, accuracy: Self.accuracy)
     }
 
-    // MARK: - La décoration n'écarte que l'orbite
+    // MARK: - La décoration écarte tout ce que porte l'avatar (#20532)
 
     func test_orbit_onABareAvatar_startsBeyondTheStoryRing() {
         let layout = AvatarBadgeLayout(footprint: 44)
@@ -248,7 +248,52 @@ final class AvatarBadgeLayoutTests: XCTestCase {
         XCTAssertEqual(layout.orbitReach, 15, accuracy: Self.accuracy)
     }
 
-    func test_outerRadius_movesTheOrbit_andNothingElse() {
+    /// À quelle distance du cercle PEINT par la décoration commence chaque badge, son fond compris, sans le liseré.
+    private func gaps(_ layout: AvatarBadgeLayout, outerRadius: CGFloat) -> [String: CGFloat] {
+        let half = layout.footprint / 2
+        func gap(_ x: CGFloat, _ y: CGFloat, _ radius: CGFloat) -> CGFloat { hypot(x - half, y - half) - radius - outerRadius }
+        let battery = layout.overhang(at: .topLeading, holding: .battery)
+        let phone = layout.overhang(at: .topLeading)
+        let law = AvatarAdornments.Law.self
+        let capsule = CGSize(width: layout.batteryIconWidth + 2 * layout.rim * CGFloat(law.plateBatteryXRims),
+                             height: layout.batteryIconHeight + 2 * layout.rim * CGFloat(law.plateBatteryYRims))
+        let disc = layout.cornerGlyph / 2 + layout.rim * CGFloat(law.plateDiscRims)
+        return [
+            "présence": gap(layout.presenceCenter.x, layout.presenceCenter.y, layout.presenceDiameter() / 2),
+            "humeur": gap(layout.moodCenter.x, layout.moodCenter.y, layout.moodSide / 2),
+            "cercle": gap(layout.circleCenter.x, layout.circleCenter.y, layout.circleDiameter / 2),
+            "épiage": gap(layout.peekCenter.x, layout.peekCenter.y, layout.peekDiameter / 2),
+            "batterie": gap(battery.width + capsule.width - capsule.height / 2, battery.height + capsule.height / 2,
+                            capsule.height / 2),
+            "téléphone": gap(phone.width + disc, phone.height + disc, disc),
+        ]
+    }
+
+    /// Décision du porteur du 24/11 : jamais sur le cadre. Le cadre d'un avatar iOS peint une boîte de `d / 0,84`.
+    func test_underARing_everyBadgeIsOutsideWhatTheRingPaints_atEverySize() throws {
+        let ring = try XCTUnwrap(AvatarRingCatalog.shared.packs.flatMap(\.rings).first { $0.decor == nil })
+        for footprint: CGFloat in [28, 32, 36, 44, 52, 72, 88, 104, 112] {
+            let radius = try XCTUnwrap(AvatarBadgeLayout.decoratedOuterRadius(ring: ring, footprint: footprint))
+            let layout = AvatarBadgeLayout(footprint: footprint, outerRadius: radius)
+            for (badge, gap) in gaps(layout, outerRadius: radius) {
+                XCTAssertEqual(gap, layout.rim, accuracy: 0.01, "\(badge) à \(footprint) : contre le cadre, au liseré près")
+            }
+        }
+    }
+
+    func test_decoratedSpill_countsTheBadges_andNothingWithoutARing() throws {
+        let ring = try XCTUnwrap(AvatarRingCatalog.shared.packs.flatMap(\.rings).first { $0.decor == nil })
+        let layout = AvatarBadgeLayout(footprint: 88,
+                                       outerRadius: AvatarBadgeLayout.decoratedOuterRadius(ring: ring, footprint: 88))
+        let spill = AvatarBadgeLayout.decoratedSpill(ring, footprint: 88)
+
+        XCTAssertGreaterThanOrEqual(spill, layout.moodReach)
+        XCTAssertGreaterThanOrEqual(spill, layout.circleCenter.y + layout.circleDiameter / 2 + layout.rim - 88)
+        XCTAssertGreaterThan(spill, AvatarRingGeometry.spill(ring, avatarSize: 88), "les badges dépassent le cadre")
+        XCTAssertEqual(AvatarBadgeLayout.decoratedSpill(nil, footprint: 88), 0)
+    }
+
+    func test_outerRadius_movesEveryBadge_andResizesNone() {
         let bare = AvatarBadgeLayout(footprint: 44)
         let decorated = AvatarBadgeLayout(footprint: 44, outerRadius: 40)
 
@@ -259,19 +304,32 @@ final class AvatarBadgeLayoutTests: XCTestCase {
         XCTAssertEqual(decorated.rim, bare.rim)
         XCTAssertEqual(decorated.presenceDiameter(), bare.presenceDiameter())
         XCTAssertEqual(decorated.presenceDiameter(here: true), bare.presenceDiameter(here: true))
-        XCTAssertEqual(decorated.presenceCenter, bare.presenceCenter)
         XCTAssertEqual(decorated.moodSide, bare.moodSide)
-        XCTAssertEqual(decorated.moodCenter, bare.moodCenter)
+        XCTAssertEqual(decorated.moodGlyph, bare.moodGlyph)
         XCTAssertEqual(decorated.circleDiameter, bare.circleDiameter)
-        XCTAssertEqual(decorated.circleCenter, bare.circleCenter)
+        XCTAssertEqual(decorated.peekDiameter, bare.peekDiameter)
         XCTAssertEqual(decorated.batteryIconWidth, bare.batteryIconWidth)
         XCTAssertEqual(decorated.cornerGlyph, bare.cornerGlyph)
-        XCTAssertEqual(decorated.overhang(at: .topLeading), bare.overhang(at: .topLeading))
+
+        XCTAssertGreaterThan(decorated.presenceCenter.x, bare.presenceCenter.x)
+        XCTAssertGreaterThan(decorated.moodCenter.y, bare.moodCenter.y)
+        XCTAssertLessThan(decorated.circleCenter.x, bare.circleCenter.x)
+        XCTAssertLessThan(decorated.peekCenter.y, bare.peekCenter.y)
+        for content in [AvatarCornerContent.battery, .disc] {
+            XCTAssertLessThan(decorated.overhang(at: .topLeading, holding: content).width,
+                              bare.overhang(at: .topLeading, holding: content).width)
+        }
     }
 
-    func test_outerRadius_insideTheStoryRing_changesNothing() {
-        XCTAssertEqual(AvatarBadgeLayout(footprint: 44, outerRadius: 20).orbitRadius,
-                       AvatarBadgeLayout(footprint: 44).orbitRadius)
+    func test_outerRadius_farInsideTheFootprint_changesNothing() {
+        let bare = AvatarBadgeLayout(footprint: 44)
+        let layout = AvatarBadgeLayout(footprint: 44, outerRadius: 8)
+
+        XCTAssertEqual(layout.orbitRadius, bare.orbitRadius)
+        XCTAssertEqual(layout.presenceCenter, bare.presenceCenter)
+        XCTAssertEqual(layout.moodCenter, bare.moodCenter)
+        XCTAssertEqual(layout.circleCenter, bare.circleCenter)
+        XCTAssertEqual(layout.overhang(at: .topLeading, holding: .battery), bare.overhang(at: .topLeading, holding: .battery))
     }
 
     func test_decoratedOuterRadius_withoutARing_isNil() {

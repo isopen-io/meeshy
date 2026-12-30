@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import type { ApiResult, HttpRequest } from './http';
-import { createAuthClient, isPhoneConflict, isVerificationRequired } from './auth';
+import { createAuthClient, isPhoneConflict, isVerificationRequired, type RegisterBody } from './auth';
 import { createSessionStore } from './session';
 
 /**
@@ -916,5 +916,54 @@ describe('resetPassword() — POST /auth/reset-password (password-reset.ts:221-.
     const result = await auth.resetPassword({ token: 'perime', newPassword: 'Sup3r!Secret', confirmPassword: 'Sup3r!Secret' });
 
     expect(result).toEqual({ ok: false, status: 400, error: 'Invalid or expired reset token' });
+  });
+});
+
+/** REPRENDRE UN NUMÉRO RATTACHÉ (#6650) — le jeton de la reprise accompagne l'inscription rejouée. */
+describe('register après une reprise de numéro (#6650)', () => {
+  test('register avec phoneTransferToken ⇒ le jeton part dans le corps, la session s’ouvre sur succès', async () => {
+    const store = memoryStore();
+    const { transport, calls } = stubTransport([
+      {
+        ok: true,
+        data: { user: { id: 'u-9', username: 'nova', displayName: 'Nova' }, token: 'jwt-9', sessionToken: 'sess-9', expiresIn: 86400 },
+      },
+    ]);
+    const auth = createAuthClient({ transport, store });
+
+    // Le corps est typé `RegisterBody` : sans `phoneTransferToken` dans le
+    // type, `bun run type-check` échoue ici (propriété en trop) avant même
+    // que le fil ne soit vérifié — c’est la moitié de la preuve.
+    const body: RegisterBody = {
+      displayName: 'Nova',
+      email: 'nova@x.io',
+      password: 'un-mot-de-passe-solide',
+      phoneNumber: '612345678',
+      phoneCountryCode: 'FR',
+      phoneTransferToken: 'transfer-token-1',
+    };
+    const result = await auth.register(body);
+
+    expect(calls[0]?.body).toMatchObject({ phoneNumber: '612345678', phoneCountryCode: 'FR', phoneTransferToken: 'transfer-token-1' });
+    expect(result.ok).toBe(true);
+    expect(store.getState().session.status).toBe('authenticated');
+  });
+
+  test('register avec un jeton de transfert refusé (400 INVALID_TRANSFER_TOKEN) ⇒ transmis, magasin intact', async () => {
+    const store = memoryStore();
+    const { transport } = stubTransport([
+      { ok: false, status: 400, error: 'Token de transfert invalide ou expiré', code: 'INVALID_TRANSFER_TOKEN' },
+    ]);
+    const auth = createAuthClient({ transport, store });
+
+    const result = await auth.register({
+      displayName: 'Nova',
+      email: 'nova@x.io',
+      password: 'un-mot-de-passe-solide',
+      phoneTransferToken: 'jeton-périmé',
+    });
+
+    expect(result).toEqual({ ok: false, status: 400, error: 'Token de transfert invalide ou expiré', code: 'INVALID_TRANSFER_TOKEN' });
+    expect(store.getState().session).toEqual({ status: 'anonymous' });
   });
 });

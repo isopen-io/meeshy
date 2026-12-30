@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentProps } from 'react';
 import { useStore } from 'zustand/react';
 import { PROFILE_LANGUAGES_SECTION, useSectionFocusFromAddress } from '@/lib/view/use-section-focus';
 
@@ -8,7 +8,7 @@ import { authorAccentColor } from '@meeshy/shared/utils/conversation-colors';
 
 import { GameBannerOwnSlot } from '@/components/game-profile-slots';
 import { LanguageSheet } from '@/components/language-sheet';
-import { ProfileDecorSheet } from '@/components/profile-decor-sheet';
+import type { ProfileDecorSheet as ProfileDecorSheetType } from '@/components/profile-decor-sheet';
 import { ProfileTabPanel, ProfileTabs, useProfileTab } from '@/components/profile-tabs';
 import { apiDeps } from '@/lib/api/deps';
 import { staleWhileLive } from '@/lib/api/return-rereads';
@@ -33,7 +33,7 @@ import { useProfileImageUpload } from '@/lib/profile/use-profile-image-upload';
 import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore, type SessionUser } from '@/lib/api/session';
 import { statusMoodsQueryOptions } from '@/lib/api/stories';
-import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
+import { translate } from '@/lib/i18n-catalog';
 import { loadProfileDecorCatalog, translateProfileDecor } from '@/lib/i18n-profile-decor-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { appearanceNames, type AppearanceNames } from '@/lib/profile-decor/catalog';
@@ -66,8 +66,11 @@ import {
 } from '@/routes/profile-sections';
 import { MeeshySegmentedPages } from '@/components/kit/meeshy-segmented';
 import { VitrineEntry } from '@/routes/profile-vitrine-entry';
+import type { CredentialsSheet as CredentialsSheetType, CredentialsTarget } from '@/routes/profile-credentials-sheets';
 import type { VitrinePreviewSheet as VitrinePreviewSheetType } from '@/routes/profile-vitrine-preview';
 import { preloadable } from '@/lib/view/preloadable';
+import { isWide, subscribeWide } from '@/lib/view/split-query';
+import { PROFILE_FIELD_LABELS } from '@/lib/view/profile-field-labels';
 import { ProfilePostsPanel } from '@/routes/user-profile-posts';
 
 /**
@@ -103,6 +106,10 @@ import { ProfilePostsPanel } from '@/routes/user-profile-posts';
 
 const actionDeps = appProfileActionDeps;
 
+/* SUR GRAND ÉCRAN, MES TROIS FACES CÔTE À CÔTE (#19345) : les colonnes Liens et Actions, à la demande — le téléphone n'en paie rien. */
+const ProfileWideColumns = lazy(() => import('@/routes/profile-wide-columns').then((m) => ({ default: m.ProfileWideColumns })));
+const WIDE_COLUMNS = 'mx-auto grid max-w-xl gap-6 pb-24 lg:max-w-7xl lg:grid-cols-[repeat(3,minmax(0,1fr))] lg:items-start';
+
 /* MON PARTAGE DE BATTERIE (#14147) ET MON TÉLÉPHONE INJOIGNABLE (#18737) : un seul chunk — les deux coupures pour tous, et ce que ce navigateur ne fait pas. */
 const MeDeviceSections = lazy(() => import('@/components/me-device-sections').then((m) => ({ default: m.MeDeviceSections })));
 
@@ -110,21 +117,21 @@ const MeDeviceSections = lazy(() => import('@/components/me-device-sections').th
 const VITRINE_PREVIEW = preloadable<ComponentProps<typeof VitrinePreviewSheetType>>(() => import('@/routes/profile-vitrine-preview').then((m) => ({ default: m.VitrinePreviewSheet })));
 const prepareVitrine = (): void => void VITRINE_PREVIEW.preload().catch(() => undefined);
 
-const FIELD_LABELS = {
-  displayName: 'profile.display_name',
-  firstName: 'profile.first_name',
-  lastName: 'profile.last_name',
-  bio: 'profile.bio',
-  systemLanguage: 'profile.language.primary',
-  regionalLanguage: 'profile.language.regional',
-  customDestinationLanguage: 'profile.language.custom',
-} as const satisfies Readonly<Record<string, InterfaceCatalogKey>>;
+/* LA FEUILLE DU DÉCOR (#10632) — fermée à l'ouverture de l'écran : son propre chunk, préparé avec les noms du décor, donc prêt au toucher. */
+const DECOR_SHEET = preloadable<ComponentProps<typeof ProfileDecorSheetType>>(() => import('@/components/profile-decor-sheet').then((m) => ({ default: m.ProfileDecorSheet })));
+
+/* MES PUCES, MA VOIX, MES PUBLICATIONS (#19342) — les sections que la fiche d'un autre partage, en un chunk à la demande : l'écran est à son plafond de poids. */
+const PARTS = () => import('@/routes/profile-vitrine-parts');
+const ProfileFacts = lazy(() => PARTS().then((m) => ({ default: m.ProfileFacts })));
+const ProfileVoiceSection = lazy(() => PARTS().then((m) => ({ default: m.ProfileVoiceSection })));
+const ProfilePublicationsGrid = lazy(() => PARTS().then((m) => ({ default: m.ProfilePublicationsGrid })));
 
 function editNotice(language: InterfaceLanguage, outcome: ProfileEditOutcome): string {
   if (outcome.status === 'saved') return translate(language, 'profile.saved');
+  if (outcome.status === 'queued') return translate(language, 'profile.save.queued');
   if (outcome.status === 'offline') return translate(language, 'profile.save.offline');
   if (outcome.status === 'invalid') {
-    const label = Object.entries(FIELD_LABELS).find(([field]) => field === outcome.field)?.[1];
+    const label = Object.entries(PROFILE_FIELD_LABELS).find(([field]) => field === outcome.field)?.[1];
     return label === undefined ? translate(language, 'profile.save.error') : translate(language, 'profile.save.invalid', { field: translate(language, label) });
   }
   return translate(language, 'profile.save.error');
@@ -179,6 +186,7 @@ export default function ProfileScreen() {
   const mood = useMemo(() => (myId === undefined ? undefined : moodsByAuthor(moodsQuery.data ?? []).get(myId)), [moodsQuery.data, myId]);
   const [tab, selectTab, tabBase] = useProfileTab({ offered: MY_PROFILE_TABS, fallback: 'details' });
   useSectionFocusFromAddress(PROFILE_SECTIONS);
+  const wide = useSyncExternalStore(subscribeWide, isWide, () => false);
   const { announcement: gestureAnnouncement, onGesture, onShare, onComment, onRepost, repostConfirm, menu } = usePostGesture();
   const gestures = useMemo(() => ({ onGesture, onShare, onComment, onRepost, menu }), [onGesture, onShare, onComment, onRepost, menu]);
   const announcePosts = useCallback((text: string) => setNotice({ text }), []);
@@ -196,6 +204,17 @@ export default function ProfileScreen() {
   const [decorSide, setDecorSide] = useState<DecorSide | null>(null);
   const [vitrineOpen, setVitrineOpen] = useState(false);
   const openVitrine = useCallback(() => setVitrineOpen(true), []);
+  /* PSEUDO, ADRESSE, NUMÉRO (#6326) — la feuille et ses textes viennent au premier toucher ; sans réseau pour les chercher, la page le dit. */
+  const [credentials, setCredentials] = useState<{ readonly target: CredentialsTarget; readonly Sheet: typeof CredentialsSheetType } | null>(null);
+  const openCredentials = async (target: CredentialsTarget) => {
+    try {
+      const sheets = await import('@/routes/profile-credentials-sheets');
+      await sheets.prepareCredentials(language);
+      setCredentials({ target, Sheet: sheets.CredentialsSheet });
+    } catch {
+      setNotice({ text: translate(language, 'profile.save.offline') });
+    }
+  };
   const closeVitrine = useCallback(() => setVitrineOpen(false), []);
   const [decorReady, setDecorReady] = useState(false);
   const [decorNames, setDecorNames] = useState<AppearanceNames | null>(null);
@@ -217,6 +236,7 @@ export default function ProfileScreen() {
         if (!live) return;
         setDecorNames(names);
         setDecorReady(true);
+        void DECOR_SHEET.preload().catch(() => undefined);
       })
       .catch(() => undefined);
     return () => {
@@ -243,7 +263,7 @@ export default function ProfileScreen() {
     setSaving(true);
     const outcome = await performProfileEdit({ patch, deps: actionDeps() });
     setSaving(false);
-    if (outcome.status !== 'saved') setDraft(typed);
+    if (outcome.status !== 'saved' && outcome.status !== 'queued') setDraft(typed);
     setNotice({ text: editNotice(language, outcome) });
   };
 
@@ -280,7 +300,6 @@ export default function ProfileScreen() {
         language={language}
         editing={editing}
         saving={saving}
-        online={online}
         ready={profile !== undefined}
         onEdit={() => {
           if (profile === undefined) return;
@@ -292,7 +311,9 @@ export default function ProfileScreen() {
         saveBlocked={profile !== undefined && draft !== null && Object.keys(draftIssues(profile, draft)).length > 0}
       />
       <main id="contenu" className="flex-1 overflow-y-auto px-4 pb-safe">
-        <div className="mx-auto grid max-w-xl gap-6 pb-24" style={{ paddingTop: PROFILE_TOP_RESERVE }}>
+        <div data-me-columns={wide ? '3' : '1'} className={WIDE_COLUMNS} style={{ paddingTop: PROFILE_TOP_RESERVE }}>
+          {/* LA VITRINE — le même nœud à toute largeur : franchir le seuil ne remonte ni ne relit rien. */}
+          <div data-me-face="vitrine" className="grid min-w-0 gap-6" {...(wide ? { role: 'region', 'aria-label': translate(language, 'userProfile.relation.face.vitrine') } : {})}>
           {online ? null : <ProfileOfflineNotice language={language} />}
           {identity === null ? (
             <ProfileHeroSkeleton />
@@ -308,7 +329,12 @@ export default function ProfileScreen() {
                 inputs.current[kind]?.click();
               }}
               onCancelUpload={imageUploads.cancel}
-              game={<GameBannerOwnSlot enabled={enabled} />}
+              game={
+                <>
+                  <GameBannerOwnSlot enabled={enabled} />
+                  {profile === undefined ? null : <VitrineEntry language={language} onOpen={openVitrine} onPrepare={prepareVitrine} />}
+                </>
+              }
               mood={mood}
               moodAuthorId={myId}
               decor={designs}
@@ -316,7 +342,9 @@ export default function ProfileScreen() {
             />
           )}
           {profile === undefined ? null : <MembershipLine language={language} createdAt={profile.createdAt} now={new Date()} />}
-          {profile === undefined ? null : <VitrineEntry language={language} onOpen={openVitrine} onPrepare={prepareVitrine} />}
+          <Suspense fallback={null}>
+            <ProfileFacts language={language} languages={prism === null ? undefined : PRISM_RANKS.map(({ rank }) => prism[rank])} city={profile?.city} />
+          </Suspense>
           <ProfileTabs language={language} tabs={MY_PROFILE_TABS} active={tab} onChange={selectTab} idBase={tabBase} />
           <MeeshySegmentedPages selection={tab} order={MY_PROFILE_TABS}>
             {(shown) => (
@@ -342,8 +370,8 @@ export default function ProfileScreen() {
                       )
                     ) : (
                       <>
-                        <IdentitySection language={language} profile={profile} editing={editing} draft={draft} onDraft={setDraft} />
-                        <ContactSection language={language} email={profile.email} phone={profile.phone} />
+                        <IdentitySection language={language} profile={profile} editing={editing} draft={draft} onDraft={setDraft} onChangeUsername={() => void openCredentials('username')} />
+                        <ContactSection language={language} email={profile.email} phone={profile.phone} onChangeContact={(channel) => void openCredentials(channel)} />
                         {decorServed && decorReady ? (
                           <DecorEntries
                             language={language}
@@ -364,7 +392,7 @@ export default function ProfileScreen() {
                         systemLanguage={prism.systemLanguage}
                         regionalLanguage={prism.regionalLanguage}
                         customDestinationLanguage={prism.customDestinationLanguage}
-                        disabled={!online}
+                        disabled={!enabled}
                         onOpen={setOpenRank}
                         onClear={(rank) => void editPrism({ [rank]: '' })}
                       />
@@ -378,15 +406,49 @@ export default function ProfileScreen() {
                       online={online}
                       onRetry={() => void statsQuery.refetch()}
                     />
-                    <SavedContentSection language={language} />
-                    <Suspense fallback={null}>
-                      <MeDeviceSections language={language} />
-                    </Suspense>
+                    {myId === undefined ? null : (
+                      <Suspense fallback={null}>
+                        <ProfileVoiceSection
+                          language={language}
+                          ownerId={myId}
+                          own
+                          accent={accent}
+                          {...(profile?.voicePublic === undefined ? {} : { voicePublic: profile.voicePublic })}
+                          {...(profile?.voiceSampleUrl === undefined ? {} : { voiceSampleUrl: profile.voiceSampleUrl })}
+                          {...(profile?.voiceSampleDurationMs === undefined ? {} : { voiceSampleDurationMs: profile.voiceSampleDurationMs })}
+                        />
+                        <ProfilePublicationsGrid language={language} authorId={myId} onAll={() => selectTab('posts')} />
+                      </Suspense>
+                    )}
+                    {wide ? null : (
+                      <>
+                        <SavedContentSection language={language} />
+                        <Suspense fallback={null}>
+                          <MeDeviceSections language={language} />
+                        </Suspense>
+                      </>
+                    )}
                   </>
                 )}
               </ProfileTabPanel>
             )}
           </MeeshySegmentedPages>
+          </div>
+          {wide ? (
+            <Suspense fallback={null}>
+              <ProfileWideColumns
+                language={language}
+                actions={
+                  <>
+                    <SavedContentSection language={language} />
+                    <Suspense fallback={null}>
+                      <MeDeviceSections language={language} />
+                    </Suspense>
+                  </>
+                }
+              />
+            </Suspense>
+          ) : null}
         </div>
       </main>
       {(['avatar', 'banner'] as const).map((kind) => (
@@ -410,15 +472,27 @@ export default function ProfileScreen() {
           <VITRINE_PREVIEW.Component language={language} profile={profile} onClose={closeVitrine} />
         </Suspense>
       ) : null}
-      {decorSide === null || !decorReady ? null : (
-        <ProfileDecorSheet
-          side={decorSide}
+      {credentials === null ? null : (
+        <credentials.Sheet
+          target={credentials.target}
           language={language}
-          current={profile?.profileDecor?.[decorSide] ?? null}
-          accent={accent}
-          onChoose={(choice) => void equipDecor(decorSide, choice)}
-          onClose={() => setDecorSide(null)}
+          deps={actionDeps()}
+          online={online}
+          onClose={() => setCredentials(null)}
+          onSaved={() => setNotice({ text: translate(language, 'profile.saved') })}
         />
+      )}
+      {decorSide === null || !decorReady ? null : (
+        <Suspense fallback={null}>
+          <DECOR_SHEET.Component
+            side={decorSide}
+            language={language}
+            current={profile?.profileDecor?.[decorSide] ?? null}
+            accent={accent}
+            onChoose={(choice) => void equipDecor(decorSide, choice)}
+            onClose={() => setDecorSide(null)}
+          />
+        </Suspense>
       )}
       {openSheetRank === undefined || prism === null ? null : (
         <LanguageSheet

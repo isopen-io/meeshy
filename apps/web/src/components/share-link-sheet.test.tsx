@@ -121,7 +121,8 @@ describe('ShareLinkSheet — sur le cadre commun des feuilles de partage', () =>
       },
     });
     await mounter.click(buttonNamed(host, 'Équipe'));
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    /* La création des fixtures, puis la sortie de la feuille : l'hôte n'est rappelé qu'au bout des deux. */
+    for (let attempt = 0; attempt < 20 && probe.closed === 0; attempt += 1) await new Promise((resolve) => setTimeout(resolve, 50));
     await mounter.settle();
     expect(shared).toHaveLength(1);
     expect(shared[0]?.startsWith('https://meeshy.me/')).toBe(true);
@@ -158,5 +159,23 @@ describe('ShareLinkSheet — sur le cadre commun des feuilles de partage', () =>
     await mounter.settle();
     expect(probe.feedback).toEqual(['Impossible de partager ici. Copiez l’adresse de cette page.']);
     expect(probe.tones).toEqual(['error']);
+  });
+
+  test('un choix réussi joue la sortie (data-leaving) avant un seul onClose', async () => {
+    const realMatchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({ matches: query.includes('no-preference'), media: query, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
+    try {
+      const { host, probe } = await open([conversation({ id: 'g', title: 'Équipe' })], {
+        share: async () => undefined,
+      });
+      await mounter.click(buttonNamed(host, 'Équipe'));
+      expect(host.querySelector('dialog[data-send-sheet-frame]')?.hasAttribute('data-leaving')).toBe(true);
+      expect(probe.closed).toBe(0);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      await mounter.settle();
+      expect(probe.closed).toBe(1);
+    } finally {
+      window.matchMedia = realMatchMedia;
+    }
   });
 });

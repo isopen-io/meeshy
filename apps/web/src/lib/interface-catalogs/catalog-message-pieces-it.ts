@@ -9,6 +9,7 @@ const it = {
   'message.piece.next': 'Contenuto successivo',
   'message.piece.deleted': 'Contenuto eliminato',
   'message.piece.deleteFailed': 'Impossibile eliminare il contenuto',
+  'message.piece.opensTab': '{name} si apre in una nuova scheda',
   'message.piece.preview': 'Contenuti del messaggio',
   'message.sticker.add': 'Aggiungi ai miei sticker',
   'message.sticker.inLibrary': 'Nei miei sticker',

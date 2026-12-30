@@ -22,7 +22,7 @@ const transportOf = (reply: { readonly status: number; readonly body: unknown },
 const community = (id: string, extra: Record<string, unknown> = {}) => ({ id, identifier: `mshy_${id}`, name: `Club ${id}`, avatar: null, isPrivate: false, ...extra });
 
 describe('loadInCommon', () => {
-  test('la question nomme la personne, les trois parties par défaut et les plafonds', async () => {
+  test('la question nomme la personne, les quatre parties et les plafonds', async () => {
     const calls: string[] = [];
     const result = await loadInCommon({
       source: 'gateway',
@@ -33,7 +33,7 @@ describe('loadInCommon', () => {
     expect(result.ok).toBe(true);
     const url = new URL(calls[0] ?? '');
     expect(url.pathname).toBe('/api/v1/users/64b000000000000000000001/in-common');
-    expect(url.searchParams.get('parts')).toBe('communities,friends,media');
+    expect(url.searchParams.get('parts')).toBe('communities,friends,media,history');
     expect(url.searchParams.get('listLimit')).toBe(String(IN_COMMON_LIST_LIMIT));
     expect(url.searchParams.get('limit')).toBe(String(IN_COMMON_MEDIA_LIMIT));
   });
@@ -68,6 +68,35 @@ describe('decodeInCommon', () => {
   test('une partie fermée ne garde que son cercle — aucun nombre ni nom, même si la charge en portait', () => {
     const served = decodeInCommon({ parts: { friends: { state: 'locked', circle: 'FRIEND', total: 9, items: [{ id: 'x', username: 'x' }] } } });
     expect(served.friends).toEqual({ state: 'locked', circle: 'FRIEND' });
+  });
+
+  test('« Notre histoire » ouverte : ses étapes datées ; une étape inconnue ou sans date est écartée (#20538)', () => {
+    const at = '2026-03-06T10:00:00.000Z';
+    const served = decodeInCommon({
+      parts: {
+        history: {
+          state: 'open',
+          circle: 'ACQUAINTANCE',
+          items: [{ kind: 'first-message', at }, { kind: 'level', level: 'FRIEND', at }, { kind: 'level', level: 'EMPEROR', at }, { kind: 'messages-milestone', count: 1000, at }, { kind: 'first-message', at: 'hier' }, { kind: 'wedding', at }],
+        },
+      },
+    });
+    expect(served.history).toEqual([
+      { kind: 'first-message', at: Date.parse(at) },
+      { kind: 'level', level: 'FRIEND', at: Date.parse(at) },
+      { kind: 'messages-milestone', count: 1000, at: Date.parse(at) },
+    ]);
+  });
+
+  test('la suite des médias se reprend au curseur servi, jamais quand il n’y a plus rien (#20539)', () => {
+    const media = (pagination: unknown) => decodeInCommon({ parts: { media: { state: 'open', circle: 'ACQUAINTANCE', counts: { image: 20 }, items: [], pagination } } }).mediaCursor;
+    expect(media({ limit: 12, hasMore: true, nextCursor: 'm12' })).toBe('m12');
+    expect(media({ limit: 12, hasMore: false, nextCursor: 'm12' })).toBeUndefined();
+    expect(media(undefined)).toBeUndefined();
+  });
+
+  test('« Notre histoire » fermée ne laisse aucune trace', () => {
+    expect('history' in decodeInCommon({ parts: { history: { state: 'locked', circle: 'ACQUAINTANCE', items: [{ kind: 'first-message', at: '2026-03-06T10:00:00.000Z' }] } } })).toBe(false);
   });
 
   test('une partie absente (ancien serveur, drapeau éteint) vaut « non servie »', () => {

@@ -39,7 +39,8 @@ describe('la loi du voile', () => {
     expect(glass).toMatch(/border-color:\s*transparent/);
     expect(glass).toMatch(/box-shadow:\s*var\(--glass-call-drop\)/);
     const veil = rule('.glass-call-prominent[data-glass-fading]::before');
-    expect(veil).toMatch(/background-color:\s*var\(--ios-indigo-950\)/);
+    expect(veil).toMatch(/background-color:\s*var\(--call-surface\)/);
+    expect(readFileSync(new URL('../../styles/app.css', import.meta.url), 'utf8')).toMatch(/--call-surface:\s*var\(--ios-indigo-950\);/);
     expect(veil).not.toMatch(/border:/);
     const rim = rule('.glass-call-prominent[data-glass-fading]::after');
     expect(rim).toMatch(/border:\s*var\(--glass-call-rim\)/);

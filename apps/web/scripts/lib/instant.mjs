@@ -75,7 +75,7 @@ export const INSTANT = new Date('2026-09-12T12:00:00.000Z');
  * l'heure réelle — la moitié du remède, et la pire : le tampon serait calculé
  * contre un instant qui n'est plus celui de sa fixture.
  */
-export async function pageÀInstantFigé(context) {
+export async function pageAtFrozenInstant(context) {
   const page = await context.newPage();
   await page.clock.setFixedTime(INSTANT);
   return page;

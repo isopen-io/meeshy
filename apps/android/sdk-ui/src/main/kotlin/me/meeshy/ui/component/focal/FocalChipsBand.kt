@@ -24,7 +24,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
 import androidx.compose.ui.input.pointer.pointerInput
@@ -112,7 +111,7 @@ internal fun Modifier.focalChipPress(onTap: (() -> Unit)?, onLongPress: (() -> U
         }
 }
 
-/** LA puce du focus : capsule opaque, lavis d'accent ; pleine d'accent pour « j'ai réagi ». */
+/** LA puce du focus : capsule opaque, lavis d'accent ; pleine d'accent pour « j'ai réagi ». Son contenu n'est pas découpé (#20532). */
 @Composable
 internal fun FocusChip(
     accent: Color,
@@ -130,9 +129,8 @@ internal fun FocusChip(
         modifier = modifier
             .height(height)
             .widthIn(min = ElectedMetrics.chipMinWidth)
-            .clip(CircleShape)
-            .background(if (filled) accent else MeeshyTheme.tokens.backgroundSecondary)
-            .background(if (filled) Color.Transparent else accent.copy(alpha = wash))
+            .background(if (filled) accent else MeeshyTheme.tokens.backgroundSecondary, CircleShape)
+            .background(if (filled) Color.Transparent else accent.copy(alpha = wash), CircleShape)
             .let { base -> if (onClick == null && onLongClick == null) base else base.focalChipPress(onClick, onLongClick) }
             .padding(horizontal = MeeshySpacing.xsPlus),
     ) { content() }

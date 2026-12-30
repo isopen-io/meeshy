@@ -13,13 +13,14 @@
  * Security Features:
  * - SMS verification required
  * - SHA-256 hashed codes
- * - Rate limiting (5 attempts per code)
+ * - Rate limiting (5 attempts per code; SMS per number and per requester)
  * - Atomic transfer with audit trail
  */
 
 import crypto from 'crypto';
 import { generateNumericCode } from '../utils/verification-code';
 import { claimAttempt } from '../utils/attempt-slots';
+import { revokeRecoveryForPhoneChange } from '../utils/password-reset-revocation';
 import { calculateProfileCompletionRate } from '../utils/profile-completion';
 import { withRetry } from '../utils/write-conflict-retry';
 import { PrismaClient } from '@meeshy/shared/prisma/client';
@@ -30,9 +31,11 @@ import { settleContactChange } from './auth/contact-change-activation';
 import { CONTACT_HOLDER_SELECT, hasVerifiedContact, recordContactReplacement, type ContactProof } from './auth/contact-replacement';
 import { informFormerHolder, type FormerHolderNotices } from './auth/phone-former-holder';
 import { PhoneNumberLockUnavailable, numberHeldElsewhere, withPhoneNumberLock } from './auth/phone-number-lock';
-import { PHONE_TRANSFER_CODE_MINUTES } from './auth/phone-transfer-sms';
+import { claimTransferSms } from './auth/phone-transfer-quota';
+import { PHONE_TRANSFER_CODE_MINUTES, phoneTransferSmsLanguage } from './auth/phone-transfer-sms';
 import { authUserCacheKey } from '../middleware/auth';
 import { getSharedNotificationService } from './notifications/notification-service-registry';
+import { RECIPIENT_LANG_SELECT, recipientLanguages } from '../utils/recipient-language';
 import { compareFullNames, type NameSimilarity } from '../utils/name-similarity';
 import { enhancedLogger } from '../utils/logger-enhanced';
 
@@ -56,7 +59,7 @@ export interface PhoneTransferInitRequest {
   phoneNumber: string;
   phoneCountryCode: string;
   newUserId: string;
-  /** La langue de ce compte, pour le SMS. */
+  /** La langue de ce compte : celle du SMS quand aucune langue du titulaire n'a de texte. */
   language: string;
   ipAddress: string;
   userAgent: string;
@@ -98,7 +101,7 @@ export interface PhoneTransferForRegistrationInitRequest {
   phoneCountryCode: string;
   pendingUsername: string;
   pendingEmail: string;
-  /** La langue de la personne qui s'inscrit, pour le SMS. */
+  /** La langue de la personne qui s'inscrit : celle du SMS quand aucune langue du titulaire n'a de texte. */
   language: string;
   ipAddress: string;
   userAgent: string;
@@ -182,6 +185,7 @@ export class PhoneTransferService {
       where: {
         phoneNumber,
         isActive: true,
+        phoneVerifiedAt: { not: null },
       },
       select: {
         id: true,
@@ -195,12 +199,8 @@ export class PhoneTransferService {
       },
     });
 
-    if (!owner) {
-      return { exists: false };
-    }
-
     // Phone must be verified to transfer
-    if (!owner.phoneVerifiedAt) {
+    if (!owner?.phoneVerifiedAt) {
       return { exists: false };
     }
 
@@ -237,7 +237,7 @@ export class PhoneTransferService {
    * Initiate phone transfer - sends SMS code to existing owner's phone
    */
   async initiateTransfer(request: PhoneTransferInitRequest): Promise<PhoneTransferInitResult> {
-    const { phoneNumber, phoneCountryCode, newUserId, language, ipAddress, userAgent } = request;
+    const { phoneNumber, phoneCountryCode, newUserId, language: requesterLanguage, ipAddress, userAgent } = request;
 
     logger.info('[PhoneTransfer] 📱 transfert demandé', { phoneNumber, newUserId, ipAddress });
 
@@ -254,6 +254,7 @@ export class PhoneTransferService {
           displayName: true,
           username: true,
           email: true,
+          ...RECIPIENT_LANG_SELECT,
         },
       });
 
@@ -266,10 +267,11 @@ export class PhoneTransferService {
         return { success: false, error: 'phone_not_found' };
       }
 
-      // Note: Rate limiting is handled by middleware (phoneTransferRateLimiter)
-      // No need for internal rate limiting here
+      const sending = await claimTransferSms(this.cache, phoneNumber, { toUserId: newUserId, ipAddress });
+      if (!sending.admitted) return { success: false, error: 'rate_limited' };
 
       // 2. Generate SMS code
+      const language = phoneTransferSmsLanguage([...recipientLanguages(currentOwner), requesterLanguage]);
       const code = this.generateCode();
       const codeHash = crypto.createHash('sha256').update(code).digest('hex');
 
@@ -300,6 +302,7 @@ export class PhoneTransferService {
       if (!smsResult.success) {
         logger.error('[PhoneTransfer] ❌ SMS send failed', smsResult.error);
         await this.cache.del(`phone-transfer:${transferId}`);
+        await sending.release();
         return { success: false, error: 'sms_send_failed' };
       }
 
@@ -426,6 +429,9 @@ export class PhoneTransferService {
       const resend = await claimAttempt(this.cache, `ratelimit:phone-transfer:resends:${transferId}`, MAX_CODE_RESENDS, RESEND_COUNT_TTL_SECONDS);
       if (resend === null) return { success: false, error: 'rate_limited' };
 
+      const sending = await claimTransferSms(this.cache, transferData.phoneNumber, transferData);
+      if (!sending.admitted) return { success: false, error: 'rate_limited' };
+
       // 3. Generate new code
       const code = this.generateCode();
       const codeHash = crypto.createHash('sha256').update(code).digest('hex');
@@ -443,6 +449,7 @@ export class PhoneTransferService {
 
       if (!smsResult.success) {
         await this.cache.del(resendKey);
+        await sending.release();
         return { success: false, error: 'sms_send_failed' };
       }
 
@@ -469,7 +476,7 @@ export class PhoneTransferService {
   async initiateTransferForRegistration(
     request: PhoneTransferForRegistrationInitRequest
   ): Promise<PhoneTransferForRegistrationInitResult> {
-    const { phoneNumber, phoneCountryCode, pendingUsername, pendingEmail, language, ipAddress, userAgent } = request;
+    const { phoneNumber, phoneCountryCode, pendingUsername, pendingEmail, language: requesterLanguage, ipAddress, userAgent } = request;
 
     logger.info('[PhoneTransfer] 📱 transfert demandé à l\'inscription', { phoneNumber, username: pendingUsername, ipAddress });
 
@@ -486,6 +493,7 @@ export class PhoneTransferService {
           displayName: true,
           username: true,
           email: true,
+          ...RECIPIENT_LANG_SELECT,
         },
       });
 
@@ -494,7 +502,11 @@ export class PhoneTransferService {
         return { success: false, error: 'phone_not_found' };
       }
 
+      const sending = await claimTransferSms(this.cache, phoneNumber, { ipAddress });
+      if (!sending.admitted) return { success: false, error: 'rate_limited' };
+
       // 2. Generate SMS code
+      const language = phoneTransferSmsLanguage([...recipientLanguages(currentOwner), requesterLanguage]);
       const code = this.generateCode();
       const codeHash = crypto.createHash('sha256').update(code).digest('hex');
 
@@ -529,6 +541,7 @@ export class PhoneTransferService {
       if (!smsResult.success) {
         logger.error('[PhoneTransfer] ❌ SMS send failed', smsResult.error);
         await this.cache.del(`phone-transfer:${transferId}`);
+        await sending.release();
         return { success: false, error: 'sms_send_failed' };
       }
 
@@ -808,10 +821,15 @@ export class PhoneTransferService {
           profileCompletionRate: calculateProfileCompletionRate({ ...receiver, phoneNumber }),
         },
       });
-      if (contactChange) await recordContactReplacement(tx, { channel: 'phone', holder: receiver, proof: contactChange.proof, now });
+      // Le numéro que chacun quitte n'ouvre plus sa récupération.
+      if (contactChange) {
+        await revokeRecoveryForPhoneChange(tx, toUserId);
+        await recordContactReplacement(tx, { channel: 'phone', holder: receiver, proof: contactChange.proof, now });
+      }
 
       const phoneHash = this.hashForLog(phoneNumber);
       if (released.count > 0) {
+        await revokeRecoveryForPhoneChange(tx, fromUserId);
         await tx.securityEvent.create({
           data: {
             userId: fromUserId,

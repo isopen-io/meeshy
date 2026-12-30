@@ -19,6 +19,7 @@ import type { OutboxState } from '@/lib/send/outbox-store';
 
 import { patchConversation } from './conversations';
 import { mergeLastMessageCard, offerLastMessage } from './list-preview';
+import { patchMediaHubMessages } from './media-hub-cache';
 import {
   cachedThreadConversationIds,
   findCachedThreadMessage,
@@ -71,7 +72,7 @@ export function isSocketMessage(payload: unknown): payload is SocketIOMessage {
  * `rawMessageFromSocket` — projette `message:new` en la forme QUE LE CACHE
  * TIENT (D-26, « cache = forme du fil ») : les dates restent des CHAÎNES
  * (le fil encode `Date` en JSON par `JSON.stringify`, exactement comme le
- * port REST), jamais décodées ici — `decodeMessagesPage` (`api/messages.ts`,
+ * port REST), jamais décodées ici — `flattenMessagePages` (`messages-pages.ts`,
  * posé en `select`) est le SEUL site qui les revit en `Date`, que la donnée
  * vienne du réseau, du cache restauré OU d'ici. Un second décodage ferait
  * exactement la jumelle divergente que D-26 existe pour éviter.
@@ -324,7 +325,7 @@ export function isMessageTranslationEvent(payload: unknown): payload is Translat
  * (forme du cache, `MessageTranslation.createdAt: Date` REQUIS) divergent
  * sur un seul champ optionnel (`createdAt?`) — le cast `unknown` est le MÊME
  * motif documenté que `rawMessageFromSocket` ci-dessus (D-26 : le cache
- * tient des dates en CHAÎNES tant que `decodeMessagesPage` ne les a pas
+ * tient des dates en CHAÎNES tant que `flattenMessagePages` ne les a pas
  * revues).
  */
 function mergeMessageTranslations(message: Message, incoming: TranslationEvent['translations']): Message {
@@ -433,7 +434,7 @@ export function isAttachmentUpdated(payload: unknown): payload is AttachmentUpda
 function mergedAttachment(cached: Attachment, incoming: Record<string, unknown>): Attachment {
   /* Le cast est le motif documenté de `rawMessageFromSocket` ci-dessus : la
      charge socket est un `Record<string, unknown>` dont le type ne dit rien,
-     et le cache tient la FORME DU FIL (D-26) — c'est `decodeMessagesPage`,
+     et le cache tient la FORME DU FIL (D-26) — c'est `flattenMessagePages`,
      posé en `select`, qui dénullifie chaque pièce à la lecture
      (`decode.ts` § `decodeAttachment`), jamais ce puits. */
   /* Un `null` servi n'EFFACE pas ce que le cache tient déjà : la passerelle relit la pièce
@@ -487,9 +488,7 @@ export function applyMessageAttachmentUpdated(queryClient: QueryClient, data: At
   const attachmentId = attachmentIdOf(data.attachment);
   if (attachmentId === undefined) return;
 
-  const attachments = findCachedThreadMessage(queryClient, data.conversationId, data.messageId)?.attachments;
-  if (attachments === undefined || !attachments.some((a) => a.id === attachmentId)) return;
-
+  const holds = (message: Message | undefined): boolean => message?.attachments?.some((a) => a.id === attachmentId) === true;
   const incoming = data.attachment as Record<string, unknown>;
   /* Fusionnée SUR la rangée reçue, jamais sur un instantané : une relecture en
      vol rejoue cette écriture sur sa réponse (#18914). */
@@ -498,8 +497,14 @@ export function applyMessageAttachmentUpdated(queryClient: QueryClient, data: At
       ? message
       : { ...message, attachments: message.attachments.map((a) => (a.id === attachmentId ? mergedAttachment(a, incoming) : a)) };
 
-  patchThreadMessages(queryClient, data.conversationId, (messages) =>
-    messages.map((m) => (m.id === data.messageId ? enriched(m) : m)),
+  if (holds(findCachedThreadMessage(queryClient, data.conversationId, data.messageId))) {
+    patchThreadMessages(queryClient, data.conversationId, (messages) =>
+      messages.map((m) => (m.id === data.messageId ? enriched(m) : m)),
+    );
+  }
+  /* L'index des médias sert les pages de la visionneuse : une page balayée puis démontée y relit le résultat (#9280). */
+  patchMediaHubMessages(queryClient, data.conversationId, (messages) =>
+    messages.some((m) => m.id === data.messageId && holds(m)) ? messages.map((m) => (m.id === data.messageId ? enriched(m) : m)) : messages,
   );
 }
 

@@ -2,12 +2,15 @@
  * **CE QUE PORTE UN AVATAR SE DIMENSIONNE ICI, ET NULLE PART AILLEURS** (#22621) — point de présence, humeur, pastille
  * de cercle, batterie (et le téléphone injoignable qui prend son coin), 👀 d'épiage (#26255), orbite d'écoute.
  *
- * UNE grandeur décide de tout : `nominal`, la taille que l'hôte DEMANDE (44 dans une liste) — l'EMPREINTE de
- * l'avatar. Tailles ET ancres en découlent, jamais du visage tel qu'il est peint : un anneau de story, un contour
- * simple, un cadre illustré fixe ou animé changent ce qui se dessine DANS l'empreinte (le visage se réduit pour leur
- * faire place), pas ce que l'avatar porte. Deux lignes voisines ont donc les mêmes badges, à la même place, quelle
- * que soit la décoration de chacun — et les badges se posent AU-DESSUS d'elle, sur le cercle de l'empreinte, jamais
- * sous un film ni réduits avec le visage.
+ * UNE grandeur décide des TAILLES : `nominal`, la taille que l'hôte DEMANDE (44 dans une liste) — l'EMPREINTE de
+ * l'avatar, jamais le visage tel qu'il est peint. Deux lignes voisines ont donc des badges de la même taille, quelle
+ * que soit la décoration de chacun.
+ *
+ * **LES BADGES SE POSENT HORS DE LA DÉCORATION, JAMAIS SUR ELLE** (décision porteur du 2026-11-24, #20532). Sans
+ * décoration, ils sont sur le cercle de l'empreinte, à 45°. Un contour simple, un cadre illustré fixe ou animé donne
+ * `outerRadius`, le rayon de ce qu'il peint : chaque badge glisse alors le long de la diagonale de SON coin jusqu'à le
+ * laisser entier hors de ce cercle, au liseré près. L'orbite d'écoute s'en écarte de la même façon. L'anneau de story
+ * n'est pas une décoration : il ne déplace rien.
  *
  * Trois règles donnent à chaque emplacement la taille qui lui va :
  * 1. **Un plancher de lisibilité.** Un glyphe se lit ou ne se pose pas : jamais d'icône de 7 px.
@@ -41,6 +44,8 @@ export const AVATAR_ADORNMENT_LAW = {
   mood: { ratio: 0.42, minSide: 9, glyphRatio: 0.65, overhangRatio: 0.06 },
   circle: { ratio: 0.36, minDiameter: 10, maxDiameter: 30, minAvatar: 28, glyphRatio: 0.6 },
   peek: { ratio: 0.4, minDiameter: 12, maxDiameter: 32, minAvatar: 28, glyphRatio: 0.68 },
+  /** Le fond d'un badge de coin, en liserés : la capsule de la batterie (large, haut) et le disque du téléphone. */
+  plate: { batteryXRims: 1.5, batteryYRims: 1, discRims: 1 },
   battery: {
     widthRatio: 0.46,
     minWidth: 18,
@@ -98,8 +103,9 @@ export type AvatarAdornments = {
 export type AvatarAdornmentInput = {
   readonly nominal: number;
   /**
-   * Le rayon de ce qui se peint AUTOUR de l'empreinte quand une décoration en déborde (iOS, profil) ; absent : rien ne
-   * dépasse l'anneau de story. L'orbite d'écoute passe au-delà.
+   * Le rayon de ce qu'une décoration équipée peint autour du visage — l'empreinte elle-même (`nominal / 2`) quand le
+   * cadre tient dedans, davantage quand il en déborde ; absent : l'avatar n'a pas de décoration. Tous les badges et
+   * l'orbite d'écoute passent au-delà.
    */
   readonly outerRadius?: number;
   /** Le point indigo « ici », un peu plus gros que la pastille de présence. */
@@ -110,6 +116,13 @@ const clamp = (value: number, min: number, max: number): number => Math.min(max,
 const toHalf = (value: number): number => Math.round(value * 2) / 2;
 const usable = (value: number | undefined): value is number => value !== undefined && Number.isFinite(value) && value > 0;
 
+/**
+ * De combien un badge s'écarte, sur chaque axe, le long de la diagonale de son coin. `x` et `y` : la distance de son
+ * centre ROND (rayon compris dans `reach`) au centre de l'avatar, comptée vers son coin. `reach` : la distance à tenir.
+ */
+const outward = (x: number, y: number, reach: number): number =>
+  Math.max(0, (Math.sqrt(Math.max(0, 2 * reach * reach - (x - y) * (x - y))) - x - y) / 2);
+
 export function resolveAvatarAdornments({ nominal, outerRadius, here = false }: AvatarAdornmentInput): AvatarAdornments {
   const law = AVATAR_ADORNMENT_LAW;
   const size = usable(nominal) ? nominal : 0;
@@ -118,51 +131,69 @@ export function resolveAvatarAdornments({ nominal, outerRadius, here = false }: 
   const scale = avatarBadgeScale(size);
   const sized = (value: number): number => (shown ? value : 0);
 
+  const rim = sized(clamp(toHalf(scale * law.rim.ratio), law.rim.min, law.rim.max));
+  const half = size / 2;
+  const push = (x: number, y: number, radius: number): number => (painted > 0 && shown ? outward(x, y, painted + rim + radius) : 0);
+  const onCircle = half * Math.SQRT1_2;
+
+  const presenceDiameter = sized(Math.max(law.presence.minDiameter, scale * (here ? law.presence.hereRatio : law.presence.ratio)));
+  const presencePush = push(onCircle, onCircle, presenceDiameter / 2);
   const circleDiameter = sized(clamp(scale * law.circle.ratio, law.circle.minDiameter, law.circle.maxDiameter));
   const moodSide = sized(Math.max(law.mood.minSide, scale * law.mood.ratio, size >= law.circle.minAvatar ? circleDiameter : 0));
+  const moodOverhang = scale * law.mood.overhangRatio;
+  const moodReach = half + moodOverhang - moodSide / 2;
+  const circlePush = push(onCircle, onCircle, circleDiameter / 2);
   const peekDiameter = sized(clamp(scale * law.peek.ratio, law.peek.minDiameter, law.peek.maxDiameter));
   const iconWidth = sized(clamp(scale * law.battery.widthRatio, law.battery.minWidth, law.battery.maxWidth));
+  const iconHeight = iconWidth / law.battery.bodyAspect;
+  const phoneGlyph = sized(clamp(scale * law.phone.ratio, law.phone.minGlyph, law.phone.maxGlyph));
+  const peekPush = push(onCircle, onCircle, peekDiameter / 2);
   const corner: Point = shown ? { x: scale * law.battery.offsetXRatio, y: scale * law.battery.offsetYRatio } : { x: 0, y: 0 };
+  const capsuleEnd = iconHeight / 2 + rim * law.plate.batteryYRims;
+  const capsuleWidth = iconWidth + 2 * rim * law.plate.batteryXRims;
+  const batteryPush = push(half - (corner.x + capsuleWidth - capsuleEnd), half - (corner.y + capsuleEnd), capsuleEnd);
+  const discRadius = phoneGlyph / 2 + rim * law.plate.discRims;
+  const phonePush = push(half - (corner.x + discRadius), half - (corner.y + discRadius), discRadius);
   const cornerDrawn = size >= law.battery.minAvatar;
 
   const fontSize = sized(clamp(Math.round(scale * law.orbit.fontRatio), law.orbit.minFont, law.orbit.maxFont));
   const radius = Math.max(size / 2 + law.orbit.storyRingOutset, painted) + law.orbit.gap + fontSize / 2;
 
   return {
-    rim: sized(clamp(toHalf(scale * law.rim.ratio), law.rim.min, law.rim.max)),
+    rim,
     presence: {
-      diameter: sized(Math.max(law.presence.minDiameter, scale * (here ? law.presence.hereRatio : law.presence.ratio))),
-      center: { x: size * FAR_ANCHOR, y: size * FAR_ANCHOR },
+      diameter: presenceDiameter,
+      center: { x: size * FAR_ANCHOR + presencePush, y: size * FAR_ANCHOR + presencePush },
     },
     mood: {
       drawn: shown,
       side: moodSide,
       glyph: moodSide * law.mood.glyphRatio,
-      overhang: scale * law.mood.overhangRatio,
+      overhang: moodOverhang + push(moodReach, moodReach, moodSide / 2),
     },
     circle: {
       drawn: size >= law.circle.minAvatar,
       diameter: circleDiameter,
       glyph: circleDiameter * law.circle.glyphRatio,
-      center: { x: size * NEAR_ANCHOR, y: size * FAR_ANCHOR },
+      center: { x: size * NEAR_ANCHOR - circlePush, y: size * FAR_ANCHOR + circlePush },
     },
     peek: {
       drawn: size >= law.peek.minAvatar,
       diameter: peekDiameter,
       glyph: peekDiameter * law.peek.glyphRatio,
-      center: { x: size * FAR_ANCHOR, y: size * NEAR_ANCHOR },
+      center: { x: size * FAR_ANCHOR + peekPush, y: size * NEAR_ANCHOR - peekPush },
     },
     battery: {
       drawn: cornerDrawn,
       iconWidth,
-      iconHeight: iconWidth / law.battery.bodyAspect,
+      iconHeight,
       showsLevel: cornerDrawn && iconWidth >= law.battery.minLevelWidth,
-      offset: corner,
+      offset: { x: corner.x - batteryPush, y: corner.y - batteryPush },
     },
     phone: {
       drawn: cornerDrawn,
-      glyph: sized(clamp(scale * law.phone.ratio, law.phone.minGlyph, law.phone.maxGlyph)),
-      offset: corner,
+      glyph: phoneGlyph,
+      offset: { x: corner.x - phonePush, y: corner.y - phonePush },
     },
     orbit: {
       drawn: size >= law.orbit.minAvatar,

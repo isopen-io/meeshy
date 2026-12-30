@@ -189,7 +189,7 @@ describe('@ seul — les contacts, puis les participants, sans réseau', () => {
     expect(names(fx.el)).toEqual(['clovis', 'marc', 'albert']);
     await wait(50);
     expect(fx.contactFetches()).toBe(1);
-    expect(names(fx.el)[0]).toBe('bruno.laurent');
+    expect(names(fx.el)[0]).toBe('bruno_laurent');
   });
 
   test('sans @, les contacts ne sont jamais chargés', async () => {

@@ -6,6 +6,7 @@ import { CARD_LINKS, CARD_TYPEFACE_IDS, type MessageCardTemplateId } from '@/lib
 import type { TemplateUsage } from '@/lib/export/message-card-usage';
 import { translateExportCard, type ExportCardCatalogKey } from '@/lib/i18n-export-card-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 
 import { CONNECTOR_LABEL, TYPEFACE_LABEL, templateLabel } from './thread-export-labels';
 import { CardThumb, type ThumbSource } from './thread-export-thumb';
@@ -47,6 +48,7 @@ export function ExportGallery({
   readonly onPick: (id: MessageCardTemplateId) => void;
   readonly onClose: () => void;
 }) {
+  useBackDismiss(onClose, { escape: true });
   const [query, setQuery] = useState('');
   const [tone, setTone] = useState<CardTone | null>(null);
   const [shown, setShown] = useState(PAGE);
@@ -93,7 +95,7 @@ export function ExportGallery({
             onClick={onClose}
             aria-label={translateExportCard(language, 'export.card.gallery.close')}
             title={translateExportCard(language, 'export.card.gallery.close')}
-            className="grid shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
+            className="btn-press grid shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
             style={{ width: 44, height: 44, color: 'var(--color-ios-ink)', backgroundColor: 'color-mix(in srgb, var(--color-ios-ink) 7%, transparent)' }}
           >
             <Glyph name="x" size={18} />
@@ -108,7 +110,7 @@ export function ExportGallery({
               data-export-tone={value ?? ''}
               aria-pressed={value === tone}
               onClick={() => setTone(value)}
-              className="flex-1 rounded-full text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+              className="btn-press flex-1 rounded-full text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
               style={{
                 minHeight: 36,
                 color: value === tone ? 'var(--color-ios-surface)' : 'var(--color-ios-ink-2)',
@@ -127,7 +129,7 @@ export function ExportGallery({
               type="button"
               data-export-suggestion={word}
               onClick={() => suggest(word)}
-              className="shrink-0 rounded-full px-3 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+              className="btn-press shrink-0 rounded-full px-3 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
               style={{ minHeight: 32, color: 'var(--color-ios-ink)', backgroundColor: 'color-mix(in srgb, var(--color-ios-ink) 7%, transparent)' }}
             >
               {word}

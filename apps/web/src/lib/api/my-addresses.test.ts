@@ -45,6 +45,13 @@ describe('mes adresses, lues sur le serveur', () => {
     expect(result.ok).toBe(false);
   });
 
+  test('en fixtures, un corpus d’adresses est servi pour les témoins, sans réseau', async () => {
+    const transport = transportOf({ ok: false, status: 0, error: 'jamais appelé' });
+    const result = await loadMyAddresses({ source: 'fixtures', transport });
+    expect(result.ok && result.data.length).toBeGreaterThan(0);
+    expect(result.ok && result.data.every((address) => address.id !== '' && address.title !== '' && address.url.startsWith('https://'))).toBe(true);
+  });
+
   test('la clé de cache est stable', () => {
     expect(MY_ADDRESSES_QUERY_KEY).toEqual(['profile-addresses', 'mine']);
   });

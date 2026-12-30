@@ -43,24 +43,24 @@ function graphemeWidth(grapheme: string, fontSize: number): number {
 }
 
 /** Le texte qui tient sur le tour, « … » au bout s'il est trop long. */
-export function orbitTextOf(band: Pick<ListeningBand, 'glyph' | 'text'>, size: number): string {
+export function orbitTextOf(band: Pick<ListeningBand, 'glyph' | 'text'>, size: number, outerRadius?: number): string {
   const fontSize = orbitFontSize(size);
   const graphemes = orbitGraphemes(`${band.glyph} ${band.text}`);
   return fittedOrbitText({
     graphemes,
     widths: graphemes.map((grapheme) => graphemeWidth(grapheme, fontSize)),
-    circumference: orbitCircumference(size),
+    circumference: orbitCircumference(size, outerRadius),
     ellipsisWidth: graphemeWidth(LISTENING_ORBIT_ELLIPSIS, fontSize),
   }).join('');
 }
 
-export function ListeningOrbit({ band, size }: { readonly band: Pick<ListeningBand, 'glyph' | 'text'>; readonly size: number }) {
+export function ListeningOrbit({ band, size, outerRadius }: { readonly band: Pick<ListeningBand, 'glyph' | 'text'>; readonly size: number; readonly outerRadius?: number | undefined }) {
   if (!showsListeningOrbit(size)) return null;
-  const side = orbitSide(size);
+  const side = orbitSide(size, outerRadius);
   const offset = (side - size) / 2;
   const center = side / 2;
-  /* Un même diamètre trace le même cercle : deux orbites de même taille partagent un chemin identique. */
-  const pathId = `listening-orbit-${size}`;
+  /* Un même diamètre sous un même cadre trace le même cercle : ces deux orbites partagent un chemin identique. */
+  const pathId = `listening-orbit-${size}${outerRadius === undefined ? '' : `-${outerRadius}`}`;
   return (
     <svg
       data-listening-orbit=""
@@ -73,11 +73,11 @@ export function ListeningOrbit({ band, size }: { readonly band: Pick<ListeningBa
       style={{ left: -offset, top: -offset, overflow: 'visible' }}
     >
       <defs>
-        <path id={pathId} d={orbitPath(size)} />
+        <path id={pathId} d={orbitPath(size, outerRadius)} />
       </defs>
       <g className="listening-orbit-spin" style={{ transformOrigin: `${center}px ${center}px`, animationDuration: `${LISTENING_ORBIT_TURN_SECONDS}s` }}>
         <text fontSize={orbitFontSize(size)} fontWeight={FONT_WEIGHT} fill="var(--listening-orbit-ink)">
-          <textPath href={`#${pathId}`}>{orbitTextOf(band, size)}</textPath>
+          <textPath href={`#${pathId}`}>{orbitTextOf(band, size, outerRadius)}</textPath>
         </text>
       </g>
     </svg>

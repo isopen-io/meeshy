@@ -170,7 +170,8 @@ enum CommentComposerStaging {
             url: url.absoluteString,
             thumbnailColor: attachment.thumbnailColor,
             duration: attachment.duration.map { Int($0) },
-            fileName: attachment.name
+            fileName: attachment.name,
+            audioKind: UploadProvenance.published(fileURL: url, mimeType: mimeType).audioKind
         )
         return PendingCommentMedia(
             fileURL: url, mimeType: mimeType, mobileTranscription: nil, optimistic: optimistic

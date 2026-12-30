@@ -11,6 +11,15 @@ beforeAll(async () => {
   await loadInterfaceCatalog('fr');
 });
 
+describe('« Voir comme… » sur la bannière', () => {
+  test('un œil, et son nom entier pour qui l’écoute', () => {
+    const entry = mount(<VitrineEntry language="fr" onOpen={() => undefined} />).querySelector('[data-profile-vitrine-entry]');
+    expect(entry?.textContent).toBe('');
+    expect(entry?.getAttribute('aria-label')).toContain('Voir comme');
+    expect(entry?.querySelector('svg')).not.toBeNull();
+  });
+});
+
 describe('« Voir comme… » : le doigt posé prépare la feuille', () => {
   test('l’appui prépare, le toucher ouvre', () => {
     const calls: string[] = [];

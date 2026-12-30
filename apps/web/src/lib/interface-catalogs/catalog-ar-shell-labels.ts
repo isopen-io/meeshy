@@ -22,6 +22,7 @@ const arShellLabels = {
   'thread.state.backToList': 'العودة إلى المحادثات',
   'thread.state.error.title': 'تعذّر تحميل المحادثة',
   'thread.state.loading': 'جارٍ تحميل المحادثة',
+  'thread.state.loaded': 'تم تحميل المحادثة',
   'thread.empty.title': 'لا توجد رسائل بعد',
   'thread.empty.body': 'اكتب الرسالة الأولى — ستُترجم إلى لغة كل شخص.',
   'thread.select.message': 'تحديد هذه الرسالة',

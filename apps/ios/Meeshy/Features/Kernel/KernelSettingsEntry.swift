@@ -65,7 +65,10 @@ struct KernelSettingsSheet: View {
             }
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(String(localized: "kernel.close", defaultValue: "Fermer"), action: close) } }
         }
-        .onDisappear { KernelLingering.shared.hostClosed(model) }
+        // Ce qui attendait dans la file finit de partir sans l'écran (#22949).
+        .onDisappear {
+            if KernelLingering.shared.holds(model) || !KernelQueueRunner.shared.takesOver(model) { KernelLingering.shared.hostClosed(model) }
+        }
         // Une publication gardée s'ouvre là où elle vit : le Kernel se referme d'abord, clés effacées (#26059). Seul « Voir
         // dans la conversation » le retient (`KernelLingering.leave`).
         .closesForConversationOpening(.sheet, close: close)
@@ -122,7 +125,7 @@ final class KernelOpenPresenter {
     /// `request` : le chat rangé qu'on veut atteindre. Le Kernel ouvert y mène aussitôt (#26802).
     func open(on chip: KernelHomeChip = .home, for request: KernelChatRequest? = nil) {
         let inline = inlineHosts.allObjects.compactMap { $0 as? any KernelInlineHost }.first { $0.isOnScreen }
-        if let inline, chip != .chats { return inline.openKernel() }
+        if let inline, chip != .chats { return inline.openKernel(on: chip) }
         guard let presentsSheet else {
             let exit = KernelScreenCloser()
             return open(closedBy: exit) {
@@ -268,13 +271,13 @@ extension UIViewController {
 protocol KernelInlineHost: AnyObject {
     /// Vu à cet instant : dans une fenêtre, et rien de présenté par-dessus.
     var isOnScreen: Bool { get }
-    func openKernel()
+    func openKernel(on chip: KernelHomeChip)
 }
 
 /// Posée derrière un panneau qui sert l'onglet « My Kernel » : tant qu'elle est
 /// à l'écran, « Ouvrir » du toast y mène (#22948).
 struct KernelInlineHostProbe: UIViewRepresentable {
-    let onOpen: () -> Void
+    let onOpen: (KernelHomeChip) -> Void
 
     func makeUIView(context: Context) -> ProbeView {
         let probe = ProbeView()
@@ -287,7 +290,7 @@ struct KernelInlineHostProbe: UIViewRepresentable {
     func updateUIView(_ uiView: ProbeView, context: Context) { uiView.onOpen = onOpen }
 
     final class ProbeView: UIView, KernelInlineHost {
-        var onOpen: (() -> Void)?
+        var onOpen: ((KernelHomeChip) -> Void)?
 
         nonisolated deinit {}
 
@@ -299,7 +302,7 @@ struct KernelInlineHostProbe: UIViewRepresentable {
             return cover.isBeingDismissed
         }
 
-        func openKernel() { onOpen?() }
+        func openKernel(on chip: KernelHomeChip) { onOpen?(chip) }
     }
 }
 

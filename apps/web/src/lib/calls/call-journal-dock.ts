@@ -1,6 +1,7 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 
 import { useMediaFlag } from '@/lib/use-media-flag';
+import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 
 import { callActions } from './call-actions';
 import type { CallLayerEvent, CallPanelKind, CallPanels } from './call-screen-layer';
@@ -124,16 +125,14 @@ export function useJournalDock({ wide, available, panel, send }: JournalDockPara
   };
 }
 
-/** Échap replie d'abord le panneau, puis la colonne du journal ; rien d'ouvert, il réduit l'appel. */
+/**
+ * **ÉCHAP ET LE RETOUR MATÉRIEL REPLIENT CE QUI EST AU-DESSUS** (#18314) — un panneau de la pilule, puis la colonne du
+ * journal ; rien d'ouvert, l'appel plein se réduit en capsule. Trois couches de la pile (`useBackDismiss`) : une
+ * feuille, un menu ou une liste ouverts par-dessus répondent donc avant elles, et le retour ne change jamais l'écran
+ * caché sous l'appel.
+ */
 export function useEscapeFolds({ live, panelOpen, column, send }: { readonly live: boolean; readonly panelOpen: boolean; readonly column: JournalColumn; readonly send: (event: CallLayerEvent) => void }): void {
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || !live) return;
-      if (panelOpen) send({ type: 'close' });
-      else if (column.shown) column.close();
-      else callActions.minimize();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [live, panelOpen, column.shown]);
+  useBackDismiss(callActions.minimize, { held: true, escape: true, active: live });
+  useBackDismiss(column.close, { held: true, escape: true, active: live && column.shown });
+  useBackDismiss(() => send({ type: 'close' }), { held: true, escape: true, active: live && panelOpen });
 }

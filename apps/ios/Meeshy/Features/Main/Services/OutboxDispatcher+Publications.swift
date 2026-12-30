@@ -57,11 +57,10 @@ extension OutboxDispatcher {
                 // POUR QUI ce fichier est téléversé (`uploadContext: "post"`) :
                 // sans lui, le gateway crée un `MessageAttachment` et le post
                 // arrive publié et VIDE (`OutboxUploadContextGuardTests`).
-                try await uploader.uploadFile(
-                    fileURL: fileURL,
-                    mimeType: mimeType,
-                    credential: .bearer(token),
-                    uploadContext: "post", fileName: payload.originalMediaName(forSentFile: fileURL)
+                let chosenName = payload.originalMediaName(forSentFile: fileURL)
+                return try await uploader.uploadFile(
+                    fileURL: fileURL, mimeType: mimeType, credential: .bearer(token), uploadContext: "post",
+                    provenance: .published(fileURL: fileURL, mimeType: mimeType, chosenName: chosenName), fileName: chosenName
                 )
             }
             resolvedMediaIds = montes.ids + payload.attachmentIds

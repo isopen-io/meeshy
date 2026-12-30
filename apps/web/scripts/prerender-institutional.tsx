@@ -38,6 +38,7 @@ import { INSTITUTIONAL_PAGES } from '../src/institutional/pages';
 import type { ContentPage } from '../src/institutional/type';
 import type { SitePage } from '../src/landing/site-chrome';
 import { meeViewFiles } from '../src/institutional/mee-views';
+import { shownShellBuildNumber } from '../src/lib/shell-build-number.js';
 import { INLINE_SCHEME_BOOTSTRAP } from '../src/lib/inline-scheme-bootstrap.js';
 import { loadInterfaceCatalog } from '../src/lib/i18n-catalog';
 import { LANDING_LANGUAGES } from '../src/landing/landing-languages';
@@ -66,6 +67,9 @@ const DIST = resolveDistDir(HERE, process.argv);
  * l'application, au SEUL point de build qui compose ces pages (#5606, § E3).
  */
 const VERSION = packageJson.version;
+
+/** En coque, le numéro de l'artefact, posé par `build-shells.mjs` (#6263) ; `null` sur le web. */
+const BUILD_NUMBER = shownShellBuildNumber(process.env);
 
 /* Les pages sont des documents FRANÇAIS : le pied de marque lit l'annonce de
    son lien au catalogue d'interface (`brand.credit.hint`, #10827). */
@@ -126,7 +130,7 @@ const escape = (s: string): string =>
 const served = (s: string): string => escape(s).replace(/'/g, '&#x27;');
 
 function document(route: SitePage, page: ContentPage, sheet: string): string {
-  const body = renderToStaticMarkup(<InstitutionalPage page={page} route={route} version={VERSION} />);
+  const body = renderToStaticMarkup(<InstitutionalPage page={page} route={route} version={VERSION} buildNumber={BUILD_NUMBER} />);
   const url = `${ORIGIN}/${route}`;
   /* « À propos de Meeshy · Meeshy » : le suffixe de marque ne s'ajoute qu'aux
      titres qui ne la portent pas déjà. Un onglet qui bégaie le nom du produit
@@ -340,6 +344,7 @@ for (const language of LANDING_LANGUAGES) {
       sheet: deletionSheet,
       schemeScript: INLINE_SCHEME_BOOTSTRAP,
       version: VERSION,
+      buildNumber: BUILD_NUMBER,
       ogImagePath: BRAND_OG_IMAGE_PATH,
       ogImageAlt: SHARE_PREVIEW_COPY[language].brandImageAlt,
     }),

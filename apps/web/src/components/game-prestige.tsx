@@ -10,6 +10,7 @@ import type { PlayOptions } from '@/lib/game/play';
 import { formatCount, gameText, pointsLabel } from '@/lib/view/game-copy';
 import { trophyView } from '@/lib/view/game-copy-v2';
 import { starDetail } from '@/lib/view/game-detail';
+import { LAYER_MOTION_MS, layerMotion, useLayerPresence } from '@/lib/view/layer-presence';
 
 import { GameBird } from './game/game-bird';
 import { PrestigeScene } from './game/prestige-scene';
@@ -73,6 +74,8 @@ function passValues(level: GamePrestigeProps['level'], score: number, prestige: 
   ];
 }
 
+const CONFIRM_FILL = { backgroundColor: 'color-mix(in srgb, var(--color-ios-ink) 6%, transparent)' };
+
 export function GamePrestige({ level, score, prestige, online, pending, error, onPass, playOptions, createEnv }: GamePrestigeProps) {
   const [confirming, setConfirming] = useState(false);
   const [playKey, setPlayKey] = useState(0);
@@ -81,13 +84,16 @@ export function GamePrestige({ level, score, prestige, online, pending, error, o
   const passedLine = useRef<HTMLParagraphElement | null>(null);
   const actions = useRef<HTMLDivElement | null>(null);
   const backToGo = useRef(false);
+  /* « Rester » referme la confirmation en fondu ; le passage, lui, change les valeurs qu'elle montre : elle cède aussitôt (#18328). */
+  const confirmation = useLayerPresence(confirming ? true : null, backToGo.current ? LAYER_MOTION_MS : 0);
+  const asking = confirmation.value !== null;
   useArrivalFocus(confirmTitle, confirming);
   useArrivalFocus(passedLine, passed !== null);
   useEffect(() => {
-    if (confirming || !backToGo.current) return;
+    if (asking || !backToGo.current) return;
     backToGo.current = false;
     actions.current?.querySelector<HTMLElement>('[data-game-prestige-go]')?.focus();
-  }, [confirming]);
+  }, [asking]);
 
   useEffect(() => {
     if (error !== undefined) setPassed(null);
@@ -161,8 +167,8 @@ export function GamePrestige({ level, score, prestige, online, pending, error, o
           </div>
 
           <div ref={actions} className="flex flex-col gap-2">
-          {confirming ? (
-            <section role="group" aria-labelledby="game-prestige-confirm-title" data-game-prestige-confirm="" data-game-rise="" className="flex flex-col gap-2 rounded-card px-3 py-3" style={{ backgroundColor: 'color-mix(in srgb, var(--color-ios-ink) 6%, transparent)' }}>
+          {asking ? (
+            <section role="group" aria-labelledby="game-prestige-confirm-title" data-game-prestige-confirm="" {...(confirmation.leaving ? layerMotion(true, CONFIRM_FILL) : { 'data-game-rise': '', style: CONFIRM_FILL })} className="flex flex-col gap-2 rounded-card px-3 py-3">
               <h3 ref={confirmTitle} id="game-prestige-confirm-title" tabIndex={-1} className="text-body font-bold outline-none" style={{ color: GAME_INK }}>
                 {gameText('game.prestige.confirm.title', { number: formatCount(next) })}
               </h3>

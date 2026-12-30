@@ -12,7 +12,8 @@ import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useParams } from '@/lib/router';
 import { studioEditHydration, type StudioEditHydration } from '@/lib/stories/studio-edit';
-import { href, navigate } from '@/routes/route-table';
+import { leaveToOrigin, leaveToOriginOnceClosed } from '@/lib/view/header-back';
+import { href } from '@/routes/route-table';
 import StoryComposeScreen from '@/routes/story-compose';
 import { StudioShell } from '@/routes/story-compose-shell';
 
@@ -39,8 +40,10 @@ const PublicationEditSheet = lazy(() => import('@/components/publication-edit-sh
  * déjà la feuille sans passer par ici pour un post de texte ; l'adresse,
  * elle, peut être ouverte directement, et le repli lui répond aussi.
  *
- * Enregistrer ou abandonner REVIENT d'où l'auteur venait (`history.back`), ou,
- * ouvert à froid, sur la publication (le détail, ou « Mes stories »).
+ * Enregistrer ou abandonner REVIENT d'où l'auteur venait quand cet écran est
+ * dans Meeshy (`leaveToOrigin`), sinon — lien ouvert depuis un autre site ou à
+ * froid — sur la publication (le détail, ou « Mes stories »). La feuille de
+ * repli se referme d'abord : elle rend son entrée d'historique, puis l'écran part.
  */
 export function PublicationEditView({ postId }: { readonly postId: string }) {
   const lang = currentInterfaceLanguage();
@@ -57,13 +60,13 @@ export function PublicationEditView({ postId }: { readonly postId: string }) {
   }, [hydration, query.data]);
 
   const kind = hydration?.kind === 'studio' ? hydration.origin.kind : 'POST';
-  const leave = useCallback(() => {
-    if (window.history.length > 1) {
-      window.history.back();
-      return;
-    }
-    navigate(kind === 'STORY' ? href('storiesMine') : href('post', { post: postId }), true);
-  }, [kind, postId]);
+  const home = kind === 'STORY' ? href('storiesMine') : href('post', { post: postId });
+  const leave = useCallback(() => leaveToOrigin(home), [home]);
+  const [closed, setClosed] = useState(false);
+  const closeSheet = useCallback(() => setClosed(true), []);
+  useEffect(() => {
+    if (closed) leaveToOriginOnceClosed(home);
+  }, [closed, home]);
 
   if (hydration === null) {
     return (
@@ -83,14 +86,14 @@ export function PublicationEditView({ postId }: { readonly postId: string }) {
     const post = query.data;
     return (
       <StudioShell kind="POST" origin={null}>
-        {post !== undefined && hydration.reason !== 'not-author' ? (
+        {post !== undefined && !closed && hydration.reason !== 'not-author' ? (
           <Suspense fallback={null}>
             <PublicationEditSheet
               postId={postId}
               original={post.content ?? ''}
               originalLanguage={post.originalLanguage ?? ''}
               onSave={(id, content) => editPost({ postId: id, content, deps: { ...apiDeps, queryClient: appQueryClient } })}
-              onClose={leave}
+              onClose={closeSheet}
             />
           </Suspense>
         ) : null}

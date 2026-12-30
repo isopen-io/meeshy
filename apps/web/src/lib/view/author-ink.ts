@@ -98,12 +98,16 @@ export { legibleTint };
 const inkFor = (tint: string, scheme: 'dark' | 'light'): string =>
   legibleTint({ tint, toward: INK[scheme], backgrounds: AUTHOR_INK_BACKGROUNDS[scheme] });
 
-export const authorInk = ({ authorId, name }: { readonly authorId: string | undefined | null; readonly name: string }): AuthorInk => {
-  const tint = authorAccentColor(authorId, name).toLowerCase();
-  return { dark: inkFor(tint, 'dark'), light: inkFor(tint, 'light') };
-};
+const inkOf = (tint: string): AuthorInk => ({ dark: inkFor(tint.toLowerCase(), 'dark'), light: inkFor(tint.toLowerCase(), 'light') });
 
-export const authorInkStyle = (author: { readonly authorId: string | undefined | null; readonly name: string }): CSSProperties => {
-  const ink = authorInk(author);
+export const authorInk = ({ authorId, name }: { readonly authorId: string | undefined | null; readonly name: string }): AuthorInk =>
+  inkOf(authorAccentColor(authorId, name));
+
+/** Un accent déjà résolu (celui d'une conversation, #19340), rendu lisible par la même loi ; se peint avec `.author-ink`. */
+export const accentInkStyle = (accent: string): CSSProperties => {
+  const ink = inkOf(accent);
   return { '--author-ink-dark': ink.dark, '--author-ink-light': ink.light } as CSSProperties;
 };
+
+export const authorInkStyle = ({ authorId, name }: { readonly authorId: string | undefined | null; readonly name: string }): CSSProperties =>
+  accentInkStyle(authorAccentColor(authorId, name));

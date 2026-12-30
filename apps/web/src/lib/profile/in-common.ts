@@ -1,4 +1,5 @@
-import type { InCommon, InCommonCommunity, InCommonFriend, InCommonMedia, InCommonPart } from '@/lib/api/in-common';
+import { historyTimelineOf } from '@/lib/profile/pair-history';
+import type { InCommon, InCommonCommunity, InCommonFriend, InCommonHistoryStep, InCommonMedia, InCommonPart } from '@/lib/api/in-common';
 
 /**
  * **« EN COMMUN » EN VALEURS** (#19343) — miroir de `ProfileInCommonDigest.resolve`
@@ -17,6 +18,10 @@ export type InCommonDigest = {
   readonly friendsTotal: number;
   readonly media: readonly InCommonMedia[];
   readonly mediaTotal: number;
+  /** Où reprendre la lecture des médias, `null` quand tout est là. */
+  readonly mediaCursor: string | null;
+  /** Les étapes à relier, ou rien : une seule étape ne fait pas une frise. */
+  readonly history: readonly InCommonHistoryStep[];
   /** Ni conversation, ni partie ouverte qui contienne quelque chose. */
   readonly isNothingInCommon: boolean;
 };
@@ -46,6 +51,8 @@ export function inCommonDigestOf({ conversations, served }: { readonly conversat
     friendsTotal: friends.total,
     media: media.items,
     mediaTotal: media.total,
+    mediaCursor: served.mediaCursor ?? null,
+    history: historyTimelineOf(served.history ?? []),
     isNothingInCommon: conversations === 0 && communities.total === 0 && friends.total === 0 && media.total === 0,
   };
 }

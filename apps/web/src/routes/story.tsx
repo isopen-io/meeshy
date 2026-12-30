@@ -617,6 +617,11 @@ export default function StoryScreen() {
     anchorTop: safeTopSize.height,
     reducedMotion: prefersReducedMotion(),
   });
+  const framing = readerCardFraming({
+    viewport: sceneSize,
+    safeTop: safeTopSize.height,
+    presentation: storyReaderPresentation(readerSession),
+  });
   const sceneStyle = withCaptionVeil(scene.style, { expanded: captionExpanded, reducedMotion: prefersReducedMotion() });
 
   /* EXTRAIT dans `use-story-keyboard-shortcuts.ts` (§ budget, #7116) —
@@ -834,11 +839,7 @@ export default function StoryScreen() {
                 document={sceneDocument}
                 sceneIndex={0}
                 preferredLanguages={translation.languages}
-                framing={readerCardFraming({
-                  viewport: sceneSize,
-                  safeTop: safeTopSize.height,
-                  presentation: storyReaderPresentation(readerSession),
-                })}
+                framing={framing}
                 playing={!paused && !scrub.scrubbing}
                 muted={storySoundMuted}
                 onClock={scrub.onClock}
@@ -859,6 +860,7 @@ export default function StoryScreen() {
           ) : (
             <StoryMediaLayer
               storyId={currentStory.id}
+              framing={framing}
               mediaSrc={mediaSrc}
               mimeType={media?.mimeType}
               showsMedia={showsImage}

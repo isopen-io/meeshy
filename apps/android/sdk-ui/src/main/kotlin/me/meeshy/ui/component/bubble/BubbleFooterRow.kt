@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -128,14 +129,19 @@ private fun BubbleIdentityFooter(
         modifier = modifier,
     ) {
         Box {
-            val avatarModifier = Modifier
-                .clip(CircleShape)
-                .let { base ->
-                    if (onSenderTap == null) base
-                    else base.pressable().clickable(onClickLabel = profileLabel, role = Role.Button, onClick = onSenderTap)
-                }
+            val avatarModifier = if (onSenderTap == null) {
+                Modifier
+            } else {
+                Modifier.pressable().clickable(
+                    interactionSource = null,
+                    indication = ripple(bounded = false, radius = (AvatarContext.MessageBubble.size / 2).dp),
+                    onClickLabel = profileLabel,
+                    role = Role.Button,
+                    onClick = onSenderTap,
+                )
+            }
             if (content.senderIsAnonymous) {
-                BubbleSenderGhost(size = AvatarContext.MessageBubble.size.dp, color = senderColor, modifier = avatarModifier)
+                BubbleSenderGhost(size = AvatarContext.MessageBubble.size.dp, color = senderColor, modifier = Modifier.clip(CircleShape).then(avatarModifier))
             } else {
                 MeeshyAvatar(
                     name = name,

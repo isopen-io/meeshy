@@ -104,6 +104,13 @@ describe('le rail des catégories', () => {
     expect(html).not.toContain('data-kit-badge');
     expect(html).not.toContain('non lue"');
   });
+
+  test('chaque puce du rail réagit à l’appui', () => {
+    const html = renderToStaticMarkup(<NotificationCategoryRail language="fr" selected="all" onSelect={noop} />);
+    const buttons = html.match(/<button[^>]*>/g) ?? [];
+    expect(buttons.length).toBe(4);
+    expect(buttons.every((button) => button.includes('btn-press'))).toBe(true);
+  });
 });
 
 describe('les états', () => {

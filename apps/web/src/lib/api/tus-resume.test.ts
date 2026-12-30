@@ -2,8 +2,10 @@ import { describe, expect, test } from 'bun:test';
 
 import { fakeIndexedDb, type FakeIndexedDb } from '@/lib/share-incoming/idb-double';
 
+import { heldAccount } from '@/test-support/account-hold';
+import type { AccountHold } from './account-hold';
 import { uploadPostMedia, type PostMediaUploadParams } from './post-media-upload';
-import { TUS_CHECKPOINT_DB_NAME, TUS_CHECKPOINT_MAX_AGE_MS, TUS_CHECKPOINT_STORE_NAME, idbTusCheckpointStore, tusFingerprint, type TusCheckpoint } from './tus-checkpoint';
+import { TUS_CHECKPOINT_DB_NAME, TUS_CHECKPOINT_MAX_AGE_MS, TUS_CHECKPOINT_STORE_NAME, forgetTusCheckpointsOf, idbTusCheckpointStore, tusFingerprint, type TusCheckpoint } from './tus-checkpoint';
 
 const BASE = 'https://gate.staging.meeshy.me';
 const REGISTERED = { kind: 'registered', token: 'jwt-abc' } as const;
@@ -52,6 +54,7 @@ const paramsOf = (idb: FakeIndexedDb, overrides: Partial<PostMediaUploadParams> 
   source: 'gateway',
   base: BASE,
   credential: () => REGISTERED,
+  owner: heldAccount(),
   file: picture(),
   uploadContext: 'story',
   chunkSize: 2,
@@ -59,7 +62,19 @@ const paramsOf = (idb: FakeIndexedDb, overrides: Partial<PostMediaUploadParams> 
   ...overrides,
 });
 
-const fingerprintOfPicture = (): string => tusFingerprint({ base: BASE, uploadContext: 'story', file: picture() });
+const fingerprintOfPicture = (): string => tusFingerprint({ base: BASE, uploadContext: 'story', file: picture(), identity: 'u:a' });
+
+/** L’empreinte d’un envoi ouvert sous une identité donnée (#8682). */
+const fingerprintFor = (owner: string): string => {
+  const params = { base: BASE, uploadContext: 'story', file: picture(), identity: owner };
+  return tusFingerprint(params);
+};
+
+/** Les paramètres d’un envoi dont l’compte est tenu depuis le geste (#8682). */
+const paramsAs = (idb: FakeIndexedDb, owner: AccountHold, overrides: Partial<PostMediaUploadParams> = {}): PostMediaUploadParams => ({
+  ...paramsOf(idb, overrides),
+  owner,
+});
 const rows = (idb: FakeIndexedDb): ReadonlyMap<string, unknown> => idb.rowsOf(TUS_CHECKPOINT_DB_NAME, TUS_CHECKPOINT_STORE_NAME);
 const savedRow = (idb: FakeIndexedDb): TusCheckpoint => rows(idb).get(fingerprintOfPicture()) as TusCheckpoint;
 
@@ -338,5 +353,141 @@ describe('uploadPostMedia — la passerelle redémarre (#26629)', () => {
 
     expect(during).toMatchObject({ ok: false, status: 503 });
     expect(savedRow(idb)).toMatchObject({ location: `${BASE}/api/v1/uploads/up-1`, offset: 4 });
+  });
+});
+
+/**
+ * #8682 — TUS hors du transport commun : l’empreinte et le bail ne portent
+ * aucune identité, donc B reprenait la session de A. Le checkpoint reste
+ * cloisonné par identité ; la bascule en vol arrête l’envoi sans écrire ni
+ * effacer sous la nouvelle identité.
+ */
+describe('#8682 — un upload TUS appartient à l’identité qui l’a ouvert', () => {
+  test('le même fichier sous A puis sous B : deux sessions, et le checkpoint de A survit à l’envoi de B', async () => {
+    const idb = fakeIndexedDb();
+    const server = tusServer({ dropAfterPatches: 2 });
+
+    const first = await uploadPostMedia(paramsAs(idb, heldAccount('u:a'), { fetchImpl: server.fetchImpl }));
+    expect(first.ok).toBe(false);
+    expect(rows(idb).get(fingerprintFor('u:a'))).toMatchObject({ location: `${BASE}/api/v1/uploads/up-1`, offset: 4 });
+
+    const later = tusServer();
+    const second = await uploadPostMedia(
+      paramsAs(idb, heldAccount('u:b'), { fetchImpl: later.fetchImpl, credential: () => ({ kind: 'registered', token: 'jwt-b' }) }),
+    );
+
+    expect(second.ok).toBe(true);
+    expect(later.methods()).toEqual(['POST', 'PATCH', 'PATCH', 'PATCH']);
+    expect(rows(idb).size).toBe(1);
+    expect(rows(idb).get(fingerprintFor('u:a'))).toMatchObject({ location: `${BASE}/api/v1/uploads/up-1`, offset: 4, fingerprint: fingerprintFor('u:a') });
+    expect(rows(idb).get(fingerprintFor('u:b'))).toBeUndefined();
+  });
+
+  test('B ne lit pas le checkpoint de A : il repart neuf, sans HEAD, et la ligne de A reste', async () => {
+    const idb = fakeIndexedDb();
+    const checkpointA: TusCheckpoint = { location: `${BASE}/api/v1/uploads/up-1`, offset: 4, fileSize: 6, fingerprint: fingerprintFor('u:a'), savedAt: Date.now() };
+    await idbTusCheckpointStore(idb.factory).save(checkpointA);
+    const server = tusServer();
+
+    const result = await uploadPostMedia(paramsAs(idb, heldAccount('u:b'), { fetchImpl: server.fetchImpl }));
+
+    expect(result.ok).toBe(true);
+    expect(server.methods()).toEqual(['POST', 'PATCH', 'PATCH', 'PATCH']);
+    expect(rows(idb).get(fingerprintFor('u:a'))).toEqual(checkpointA);
+  });
+
+  test('un checkpoint retrouvé refusé (403) sous B repart en session neuve, sans détruire celui de A', async () => {
+    const idb = fakeIndexedDb();
+    const checkpointA: TusCheckpoint = { location: `${BASE}/api/v1/uploads/up-1`, offset: 4, fileSize: 6, fingerprint: fingerprintFor('u:a'), savedAt: Date.now() };
+    await idbTusCheckpointStore(idb.factory).save(checkpointA);
+    const server = tusServer();
+    const methods: string[] = [];
+    const refusingHead = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const method = init?.method ?? 'GET';
+      methods.push(method);
+      if (method === 'HEAD') return new Response('forbidden', { status: 403 });
+      return server.fetchImpl(input, init);
+    }) as typeof fetch;
+
+    const result = await uploadPostMedia(paramsAs(idb, heldAccount('u:b'), { fetchImpl: refusingHead }));
+
+    expect(result.ok).toBe(true);
+    expect(methods[0]).toBe('POST');
+    expect(rows(idb).get(fingerprintFor('u:a'))).toEqual(checkpointA);
+  });
+
+  test('bascule pendant l’envoi : arrêt sans PATCH sous B, checkpoint de A intact, aucun sous B', async () => {
+    const idb = fakeIndexedDb();
+    const server = tusServer();
+    const owner = heldAccount('u:a');
+    let currentToken = 'jwt-a';
+    const switching = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await server.fetchImpl(input, init);
+      if (init?.method === 'PATCH') {
+        owner.leave();
+        currentToken = 'jwt-b';
+      }
+      return response;
+    }) as typeof fetch;
+
+    const result = await uploadPostMedia(
+      paramsAs(idb, owner, {
+        fetchImpl: switching,
+        credential: () => ({ kind: 'registered', token: currentToken }),
+      }),
+    );
+
+    expect(result.ok).toBe(false);
+    expect(server.methods()).toEqual(['POST', 'PATCH']);
+    expect(rows(idb).size).toBe(1);
+    expect(rows(idb).get(fingerprintFor('u:a'))).toMatchObject({ location: `${BASE}/api/v1/uploads/up-1`, offset: 0 });
+    expect(rows(idb).get(fingerprintFor('u:b'))).toBeUndefined();
+  });
+
+  test('le compte a changé entre le geste et le départ : rien ne part, rien n’est rangé', async () => {
+    const idb = fakeIndexedDb();
+    const server = tusServer();
+    const owner = heldAccount('u:a');
+    owner.leave();
+
+    const result = await uploadPostMedia(paramsAs(idb, owner, { fetchImpl: server.fetchImpl }));
+
+    expect(result).toMatchObject({ ok: false, status: 0, code: 'ABORTED' });
+    expect(server.calls).toEqual([]);
+    expect(rows(idb).size).toBe(0);
+  });
+
+  test('le compte part pendant une tranche : la requête en vol est annulée et rien ne s’écrit après lui', async () => {
+    const idb = fakeIndexedDb();
+    const server = tusServer();
+    const owner = heldAccount('g:secret');
+    let aborted = false;
+    const leaving = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const response = await server.fetchImpl(input, init);
+      if (init?.method === 'PATCH') {
+        owner.leave();
+        await forgetTusCheckpointsOf('g:secret', idb.factory);
+        aborted = init.signal?.aborted === true;
+      }
+      return response;
+    }) as typeof fetch;
+
+    await uploadPostMedia(paramsAs(idb, owner, { fetchImpl: leaving }));
+
+    expect(aborted).toBe(true);
+    expect(rows(idb).size).toBe(0);
+  });
+
+  test('les lignes d’avant, dont la clé portait l’identité brute, partent à la première ouverture', async () => {
+    const idb = fakeIndexedDb();
+    const legacy = JSON.stringify([BASE, 'story', '', 'scene.png', 6, 1, 'image/png', 'g:jeton-secret']);
+    idb.put(TUS_CHECKPOINT_DB_NAME, TUS_CHECKPOINT_STORE_NAME, legacy, { location: `${BASE}/api/v1/uploads/up-9`, offset: 4, fileSize: 6, fingerprint: legacy, savedAt: Date.now() });
+    const server = tusServer({ dropAfterPatches: 1 });
+
+    await uploadPostMedia(paramsAs(idb, heldAccount('g:jeton-secret'), { fetchImpl: server.fetchImpl }));
+
+    expect(server.methods()[0]).toBe('POST');
+    expect(rows(idb).size).toBe(1);
+    expect(JSON.stringify([...rows(idb)])).not.toContain('jeton-secret');
   });
 });

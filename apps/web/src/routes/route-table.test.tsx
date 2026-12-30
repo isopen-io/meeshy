@@ -383,3 +383,25 @@ describe('ROUTES — « Mes amis » (#21589)', () => {
     expect(typeof ROUTES.myFriends.screen).toBe('function');
   });
 });
+
+/**
+ * `/invitations/opt-out` (#19321) — la page du lien « Ne plus recevoir
+ * d'invitation » que `invitationOptOutUrl()` grave dans chaque e-mail
+ * d'invitation : sans elle, le lien mène à « adresse inconnue » et personne
+ * ne se désinscrit. Publique, sans session, comme `revokeSessions`.
+ */
+describe('ROUTES — la désinscription des invitations (#19321)', () => {
+  test('invitationOptOut s’apparie à /invitations/opt-out et à rien d’autre, en import() paresseux', () => {
+    const compiled = compile(ROUTES.invitationOptOut.pattern);
+    expect(match(compiled, '/invitations/opt-out')).toEqual({});
+    expect(match(compiled, '/invitations/opt-out/x')).toBe(null);
+    expect(match(compiled, '/invitations')).toBe(null);
+    expect(match(compiled, '/invitations/email/opt-out')).toBe(null);
+    expect(typeof ROUTES.invitationOptOut.screen).toBe('function');
+  });
+
+  test('elle est SERVIE, par une route et une seule', () => {
+    const served = Object.values(ROUTES).filter((route) => match(compile(route.pattern), '/invitations/opt-out') !== null);
+    expect(served).toHaveLength(1);
+  });
+});

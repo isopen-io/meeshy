@@ -1,13 +1,15 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { CSSProperties } from 'react';
 import { useStore } from 'zustand/react';
 
 import { callStore } from '@/lib/calls/call-store';
-import { prefersReducedMotion } from '@/lib/game/haptics';
 import { useGamePrefs } from '@/lib/game/preferences';
+import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { audioCarryStore } from '@/lib/view/audio-carry';
 import {
+  PLAYER_BANNER_EXIT_CURVE,
   PLAYER_BANNER_EXIT_MS,
   PLAYER_BANNER_EXIT_REDUCED_MS,
   PLAYER_BANNER_HOLD_MS,
@@ -27,8 +29,10 @@ import {
   type BannerPhase,
   type TopBandSlots,
 } from '@/lib/view/top-band';
+import { chunkView } from '@/lib/view/retryable-chunk';
 
 import { CallResumeSlot } from './call-layer';
+import { OptionalChunk } from './optional-chunk';
 
 /**
  * LE MINI-LECTEUR (#9256) : le vocal que le lecteur plein écran jouait quand
@@ -36,7 +40,7 @@ import { CallResumeSlot } from './call-layer';
  * au-dessus de la racine iOS. Rien n'est chargé tant qu'aucune lecture n'a été
  * confiée.
  */
-const MiniAudioPlayerHost = lazy(() =>
+const MiniAudioPlayerHost = chunkView(() =>
   Promise.all([import('./mini-audio-player'), loadInterfaceCatalog(currentInterfaceLanguage())]).then(([m]) => {
     reportMiniPlayerReady();
     return m;
@@ -47,7 +51,7 @@ const MiniAudioPlayerHost = lazy(() =>
  * LA BANNIÈRE DU JOUEUR (#9494) : son chunk et le catalogue du jeu, chargés
  * quand elle a sa place — jamais avec la première peinture.
  */
-const PlayerBannerHost = lazy(() => import('./player-banner').then(async (m) => (await m.loadPlayerBannerCatalog(), m)));
+const PlayerBannerHost = chunkView(() => import('./player-banner').then(async (m) => (await m.loadPlayerBannerCatalog(), m)));
 
 const occupants = (slots: TopBandSlots): string =>
   (['call', 'audio', 'player'] as const).filter((slot) => slots[slot]).join(' ');
@@ -73,6 +77,16 @@ const occupants = (slots: TopBandSlots): string =>
 export type VisitTiming = { readonly holdMs: number; readonly exitMs: number; readonly schedule?: VisitSchedule };
 
 const DEFAULT_TIMING: VisitTiming = { holdMs: PLAYER_BANNER_HOLD_MS, exitMs: PLAYER_BANNER_EXIT_MS };
+
+const visitExitMs = (exitMs: number): number => (prefersReducedMotion() ? Math.min(exitMs, PLAYER_BANNER_EXIT_REDUCED_MS) : exitMs);
+
+/** Les deux sorties de la bannière durent ce que leur minuteur attend : `player-banner.css` lit ces variables (#18325). */
+const bannerMotionStyle = (exitMs: number) =>
+  ({
+    '--player-banner-leave-ms': `${BANNER_EXIT_MS}ms`,
+    '--player-banner-expire-ms': `${visitExitMs(exitMs)}ms`,
+    '--player-banner-expire-curve': PLAYER_BANNER_EXIT_CURVE,
+  }) as CSSProperties;
 
 export function TopBand({
   routeKey,
@@ -111,7 +125,7 @@ export function TopBand({
       data-top-bars
       data-top-band={occupants(slots)}
       className="pointer-events-none fixed inset-x-0 z-40 flex flex-col gap-2 px-4"
-      style={{ top: 'calc(env(safe-area-inset-top, 0px) + 8px)' }}
+      style={{ top: 'calc(env(safe-area-inset-top, 0px) + 8px)', ...bannerMotionStyle(timing.exitMs) }}
     >
       <CallResumeSlot />
       {audioPhase === 'gone' ? null : (
@@ -120,9 +134,9 @@ export function TopBand({
           className={audioPhase === 'leaving' ? 'top-band-audio-leaving' : 'top-band-audio-shown'}
           {...(audioPhase === 'leaving' ? { inert: true, 'aria-hidden': 'true' as const, onAnimationEnd: onAudioExited } : {})}
         >
-          <Suspense fallback={null}>
+          <OptionalChunk>
             <MiniAudioPlayerHost />
-          </Suspense>
+          </OptionalChunk>
         </div>
       )}
       {banner === 'gone' ? null : (
@@ -134,9 +148,9 @@ export function TopBand({
               ? { inert: true, 'aria-hidden': 'true' as const, className: 'player-banner-slot-leaving' }
               : {})}
         >
-          <Suspense fallback={null}>
+          <OptionalChunk>
             <PlayerBannerHost />
-          </Suspense>
+          </OptionalChunk>
         </div>
       )}
     </div>
@@ -163,7 +177,7 @@ function useBannerVisitClock({ holdMs, exitMs, schedule = scheduleOnTimers }: Vi
     const { send } = playerBannerVisitStore.getState();
     if (phase === 'armed' && signedIn) return schedule(() => send('missed'), holdMs);
     if (phase === 'shown') return schedule(() => send('expired'), holdMs);
-    if (phase === 'leaving') return schedule(() => send('exited'), prefersReducedMotion() ? Math.min(exitMs, PLAYER_BANNER_EXIT_REDUCED_MS) : exitMs);
+    if (phase === 'leaving') return schedule(() => send('exited'), visitExitMs(exitMs));
     return undefined;
   }, [phase, visit, signedIn, holdMs, exitMs, schedule]);
 }

@@ -56,7 +56,7 @@ struct BloodRitualView: View {
         case .consent: consentStep
         case .ready, .opening: readyStep
         case .waiting, .synchronised, .awaitingOther: holdStep
-        case .completed: outcome(icon: "drop.fill", tint: MeeshyColors.error, text: named(String(localized: "circles.ritual.completed", defaultValue: "Sang scellé avec %@", bundle: .main)), retry: false)
+        case .completed: outcome(icon: AvatarCircleBadge.glyph(.blood), tint: CircleLevelColor.color(for: .blood), text: named(String(localized: "circles.ritual.completed", defaultValue: "Sang scellé avec %@", bundle: .main)), retry: false)
         case .lapsed: outcome(icon: "hand.raised.fill", tint: theme.textMuted, text: String(localized: "circles.ritual.lapsed", defaultValue: "L'autre a lâché. Rien n'est enregistré, rien n'a changé.", bundle: .main), retry: true)
         case .unavailable: outcome(icon: "nosign", tint: theme.textMuted, text: unavailableText, retry: false)
         }
@@ -157,7 +157,7 @@ struct BloodRitualView: View {
                 String(localized: "circles.requests.ritual", defaultValue: "Ouvrir le rituel", bundle: .main),
                 kind: .accent,
                 width: .fill,
-                tint: MeeshyColors.error,
+                tint: CircleLevelColor.color(for: .blood),
                 isPending: viewModel.stage == .opening,
                 action: { Task { await viewModel.open() } }
             )
@@ -199,14 +199,13 @@ struct BloodRitualView: View {
         let reduce = MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
         return ZStack {
             Circle()
-                .stroke(MeeshyColors.error.opacity(MeeshyOpacity.light), lineWidth: 8)
+                .stroke(CircleLevelColor.color(for: .blood).opacity(MeeshyOpacity.light), lineWidth: 8)
             Circle()
                 .trim(from: 0, to: synchronised ? 1 : (viewModel.otherIsHolding ? 0.5 : 0.15))
-                .stroke(MeeshyColors.error, style: StrokeStyle(lineWidth: 8, lineCap: .round))
+                .stroke(CircleLevelColor.color(for: .blood), style: StrokeStyle(lineWidth: 8, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-            Image(systemName: "drop.fill")
+            CircleLevelGlyph(level: .blood)
                 .font(.largeTitle)
-                .foregroundStyle(MeeshyColors.error)
         }
         .frame(width: 180, height: 180)
         .scaleEffect(viewModel.isHolding ? 1.0 : (pulse && !reduce ? 1.06 : 1.0))

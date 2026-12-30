@@ -37,6 +37,7 @@ import {
 import { isGuestViewer, sendAccountRequired } from '../../services/guests/guestMemberVisibility';
 import { participantProfileDecor } from '../../services/appearance/profileDecor';
 import { startupPackIndex } from '../../services/packs/PackIndex';
+import { activeMembers } from '../../services/community-activity-reads';
 const logger = enhancedLogger.child({ module: 'ConversationParticipantReadRoutes' });
 
 /**
@@ -194,7 +195,7 @@ export function registerParticipantReadRoutes(
             where: {
               communityId: parentCommunity.communityId,
               userId: viewer.userId,
-              isActive: true
+              ...activeMembers
             },
             select: { role: true }
           });

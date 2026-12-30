@@ -1,4 +1,5 @@
 import { anySignal } from '@/lib/api/abort';
+import type { AccountHold } from '@/lib/api/account-hold';
 import type { PendingUpload } from '@/lib/api/attachments';
 import type { ConversationsDeps } from '@/lib/api/conversations';
 import type { ApiFailure } from '@/lib/api/http';
@@ -7,7 +8,7 @@ import type { SendTransfer } from './perform-send';
 import { unlessAborted } from './send-cancel';
 import { trackPreparation } from './send-progress';
 import { DIRECT_UPLOAD_LIMITS, uploadBatchesOf, type UploadBatchLimits } from './upload-batches';
-import { uploadPending } from './upload-pending';
+import { UPLOAD_ABORTED, uploadPending } from './upload-pending';
 
 /** L'identifiant serveur au rang de chaque pièce ; une pièce annulée n'en a pas. */
 export type RankedUpload = { readonly ok: true; readonly ids: readonly (string | undefined)[] } | { readonly ok: false; readonly failure: ApiFailure };
@@ -61,8 +62,10 @@ export async function uploadPiecesAsReady(params: {
   readonly prepared: readonly Promise<PendingUpload>[];
   /** Au rang de chaque pièce : celui qui tombe retire la sienne. */
   readonly signals?: readonly AbortSignal[];
+  /** Le compte du geste : il part, plus aucune pièce ne monte (#8682). */
+  readonly owner: AccountHold;
 }): Promise<RankedUpload> {
-  const { deps, transfer, groupId, pieces, prepared, signals = [] } = params;
+  const { deps, transfer, groupId, pieces, prepared, signals = [], owner } = params;
   const limits = transfer.limits ?? DIRECT_UPLOAD_LIMITS;
   const signalOf = (index: number): AbortSignal => signals[index] ?? NEVER;
   const isGone = (index: number): boolean => signalOf(index).aborted;
@@ -81,9 +84,10 @@ export async function uploadPiecesAsReady(params: {
   const ids: (string | undefined)[] = pieces.map(() => undefined);
   for (let next = 0; next < pieces.length; ) {
     if (!isGone(next)) {
-      await unlessAborted(arrivals[next] ?? Promise.resolve(), signalOf(next));
+      await unlessAborted(arrivals[next] ?? Promise.resolve(), anySignal([signalOf(next), owner.signal]));
       await nextTurn();
     }
+    if (!owner.held()) return { ok: false, failure: UPLOAD_ABORTED };
     const batch = readyBatch({ ready, from: next, isGone, limits });
     if (batch.length === 0) {
       next += 1;
@@ -94,6 +98,7 @@ export async function uploadPiecesAsReady(params: {
       pending: batch.map(({ piece }) => piece),
       clientMessageId: groupId,
       signal: anySignal(batch.map(({ index }) => signalOf(index))),
+      owner,
     });
     if (uploaded.ok) {
       batch.forEach(({ index }, rank) => (ids[index] = uploaded.ids[rank]));

@@ -7,6 +7,7 @@ import {
   PINNED_BAND_INSET_VAR,
   PINNED_RAIL_RELEASE_RATIO,
   PINNED_RAIL_REVEAL_RATIO,
+  pinnedBandHeight,
   pinnedBandInset,
   pinnedBandReveals,
 } from './pinned-rail';
@@ -53,6 +54,8 @@ describe('pinned-rail — la bande épinglée a sa rangée, et le chrome collant
   test('révélée, le retrait vaut la hauteur de la bande ; au repos, zéro', () => {
     expect(pinnedBandInset(true)).toEqual({ [PINNED_BAND_INSET_VAR]: `${PINNED_BAND_HEIGHT}px` });
     expect(pinnedBandInset(false)).toEqual({ [PINNED_BAND_INSET_VAR]: '0px' });
+    expect(pinnedBandInset(true, true)).toEqual({ [PINNED_BAND_INSET_VAR]: `${pinnedBandHeight(true)}px` });
+    expect(pinnedBandInset(false, true)).toEqual({ [PINNED_BAND_INSET_VAR]: '0px' });
   });
 
   test('la lecture porte son repli : hors d’un écran qui pose la variable, rien ne se décale', () => {

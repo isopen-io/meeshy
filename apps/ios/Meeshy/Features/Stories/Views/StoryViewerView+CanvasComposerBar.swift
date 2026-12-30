@@ -145,17 +145,8 @@ struct StoryComposerBarView: View {
         if let reply = privateReplyLink.reply.wrappedValue {
             StoryPrivateReplyBanner(reply: reply, accentColor: composerAccent) { privateReplyLink.reply.wrappedValue = nil }
         } else if let reply = replyingToStoryComment {
-            commentReplyBanner(reply)
+            CommentReplyBanner(reply: reply, ground: .media(showsBottomRule: true), onCancel: cancelCommentReply)
         }
-    }
-
-    private func commentReplyBanner(_ reply: FeedComment) -> some View {
-        StoryQuoteBanner(systemImage: "arrowshape.turn.up.left.fill",
-                         title: String(localized: "story.viewer.replyTo", defaultValue: "R\u{00E9}ponse \u{00E0} \(reply.author)", bundle: .main),
-                         preview: CommentVeilRules.quoted(reply),
-                         accentColor: reply.authorColor,
-                         showsBottomRule: true,
-                         onCancel: cancelCommentReply)
     }
 
     private var composerBar: some View {

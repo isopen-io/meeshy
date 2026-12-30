@@ -145,6 +145,12 @@ export function ViewerMenu({
       rtl,
     });
   }, [open, placement, items.length]);
+  /* LE FOYER ENTRE DANS LE MENU À L'OUVERTURE (#18325) : le premier choix, sinon la première entrée. */
+  useLayoutEffect(() => {
+    if (!open) return;
+    const box = menuRef.current;
+    (box?.querySelector<HTMLElement>('[role="menuitemradio"]') ?? box?.querySelector<HTMLElement>('[role="menuitem"]'))?.focus({ preventScroll: true });
+  }, [open]);
   const shown = items.filter((item) => item.onSelect !== undefined);
   if (shown.length === 0) return null;
   const blockShifted: CSSProperties = shift.block === 0 ? {} : placement === 'beside' ? { bottom: `${-shift.block}px` } : { top: `calc(100% + ${shift.block}px)` };
@@ -197,6 +203,7 @@ export function ViewerMenu({
                 onClick: (event: { stopPropagation: () => void }) => {
                   event.stopPropagation();
                   change(false);
+                  buttonRef.current?.focus({ preventScroll: true });
                   item.onSelect?.();
                 },
               };

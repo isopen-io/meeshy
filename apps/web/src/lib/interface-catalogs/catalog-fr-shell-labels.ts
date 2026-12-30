@@ -27,6 +27,7 @@ const frShellLabels = {
   'thread.state.backToList': 'Retour aux conversations',
   'thread.state.error.title': 'Impossible de charger le fil',
   'thread.state.loading': 'Chargement du fil',
+  'thread.state.loaded': 'Fil chargé',
   'thread.empty.title': 'Aucun message pour l’instant',
   'thread.empty.body': 'Écrivez le premier — il sera traduit dans la langue de chacun.',
   'thread.select.message': 'Sélectionner ce message',

@@ -190,5 +190,5 @@ export function forAdministration<T extends ActorTrace>(event: T): T {
  */
 export function forVaultJournal<T extends ActorTrace>(event: T): T {
   const actor = SECURITY_EVENT_ACTORS[event.eventType];
-  return actor === 'holder' || actor === 'unproven' ? event : masked(event);
+  return actor === 'holder' || actor === 'unproven' ? withoutKeptAddress(event) : masked(event);
 }

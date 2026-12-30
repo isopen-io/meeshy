@@ -1,12 +1,16 @@
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react';
 
+import { OptionalChunk } from '@/components/optional-chunk';
 import { wheelPlacement } from '@/lib/profile/entity-image-placement';
 import { pinchPose, pointerFraction } from '@/lib/stories/studio-grip';
 import type { StudioPose } from '@/lib/stories/studio-pose';
 import { snapPose, type SnapEngaged } from '@/lib/stories/studio-snap';
 import { LONG_PRESS_MS } from '@/lib/view/long-press';
-import { StudioManipulationLimits } from '@/routes/story-compose-limits';
+import { retryableChunk } from '@/lib/view/retryable-chunk';
 import type { StudioPlacement } from '@/routes/use-entity-image-placement';
+
+/* Peint pendant un geste seulement : chargé dès que la scène est montée, donc là au premier glissé, hors du poids de l'écran. */
+const LIMITS = retryableChunk(() => import('@/routes/story-compose-overlays').then((m) => ({ default: m.StudioManipulationLimits })));
 
 /**
  * **LES GESTES SUR LA SCÈNE — UNE SÉLECTION SILENCIEUSE** (lot 6, directive
@@ -166,6 +170,7 @@ export function StudioStageGestures({
   const lastTap = useRef<{ readonly id: string; readonly at: number } | null>(null);
   const [engaged, setEngaged] = useState<SnapEngaged | null>(null);
 
+  useEffect(() => void LIMITS.load().catch(() => undefined), []);
   useEffect(
     () => () => {
       if (press.current?.timer) clearTimeout(press.current.timer);
@@ -481,7 +486,7 @@ export function StudioStageGestures({
 
   return (
     <>
-      {engaged !== null ? <StudioManipulationLimits engaged={engaged} /> : null}
+      {engaged !== null ? <OptionalChunk><LIMITS.View engaged={engaged} /></OptionalChunk> : null}
       <div
         aria-hidden="true"
         data-story-stage-gestures

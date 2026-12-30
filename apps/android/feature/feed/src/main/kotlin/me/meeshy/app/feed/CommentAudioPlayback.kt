@@ -10,8 +10,13 @@ import me.meeshy.ui.component.audio.AudioPlayerState
 internal object CommentAudioPlayback {
     fun playerState(item: CommentMediaPreview, engine: AudioPlaybackState): AudioPlayerState {
         val declared = (item.durationMillis ?: 0).coerceAtLeast(0) / 1000.0
-        if (engine.attachmentId != item.id) return AudioPlayerState(durationSeconds = declared)
-        return AudioPlayerState(
+        val atRest = AudioPlayerState(
+            durationSeconds = declared,
+            presentation = item.audioPresentation,
+            title = item.audioPresentation.shownName(item.fileName),
+        )
+        if (engine.attachmentId != item.id) return atRest
+        return atRest.copy(
             isPlaying = engine.isPlaying,
             isLoading = engine.isLoading,
             liveFraction = engine.progress,

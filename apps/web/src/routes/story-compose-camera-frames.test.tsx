@@ -184,7 +184,32 @@ describe('StudioCamera — la famille « Cadres »', () => {
     });
     await settle();
     expect(journal).toEqual(['record:framed']);
-    expect(view.items()).toEqual([]);
+    expect(view.host.querySelectorAll('[data-story-camera-frames]:not([data-leaving])')).toHaveLength(0);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+    expect(view.items()).toHaveLength(0);
     expect(view.host.querySelector('[data-story-camera-frames-toggle]')).toBeNull();
+  });
+});
+
+describe('StudioCamera — le carrousel de cadres entre et sort en fondu (#18335)', () => {
+  test('ouvert, le carrousel porte le mouvement de couche ; refermé, il reste monté en sortie puis disparaît', async () => {
+    const { engine } = fakeEngine();
+    const view = await mount(frameDeps().deps, engine);
+    await view.press('[data-story-camera-frames-toggle]');
+    const opened = view.host.querySelector('[data-story-camera-frames]');
+    expect(opened).not.toBeNull();
+    expect(opened?.hasAttribute('data-layer-motion')).toBe(true);
+
+    await view.press('[data-story-camera-frames-toggle]');
+    const leaving = view.host.querySelector('[data-story-camera-frames]');
+    expect(leaving).not.toBeNull();
+    expect(leaving?.hasAttribute('data-leaving')).toBe(true);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    });
+    await settle();
+    expect(view.host.querySelector('[data-story-camera-frames]')).toBeNull();
   });
 });

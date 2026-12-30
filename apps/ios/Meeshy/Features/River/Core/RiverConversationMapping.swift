@@ -319,7 +319,7 @@ nonisolated enum RiverConversationMapping {
     static func replyPreview(of reference: ReplyReference) -> RiverReplyPreview {
         RiverReplyPreview(
             authorDisplayName: singleLine(reference.authorName),
-            text: singleLine(QuotedReplyPresentation.displayedPreviewText(for: reference)),
+            text: singleLine(QuotedReplyPresentation.previewLine(for: reference)),
             media: RiverQuotedMedia.resolve(reference),
             capturesBlocked: reference.quotedCapture(quotedMessage: nil).shieldsCapture(),
             contentCard: QuotedReplyPresentation.contentCard(for: reference),

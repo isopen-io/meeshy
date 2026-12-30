@@ -33,6 +33,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isEntryPoint } from './lib/entry-point.mjs';
 
 export const DEFAULT_SRC = fileURLToPath(new URL('../src', import.meta.url));
 
@@ -165,7 +166,7 @@ export const formatReport = (report) =>
       : `thème: ${report.total} second(s) moteur(s) — le schéma se lit dans les jetons et se décide dans src/lib/scheme.ts.`,
   ].join('\n');
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isEntryPoint({ moduleUrl: import.meta.url, invokedPath: process.argv[1] })) {
   const args = process.argv.slice(2);
   const srcAt = args.indexOf('--src');
   const src = srcAt === -1 ? DEFAULT_SRC : args[srcAt + 1];

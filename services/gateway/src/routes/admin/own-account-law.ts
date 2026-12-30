@@ -12,14 +12,17 @@ import { sendError } from '../../utils/response';
  *
  * Pour un contact, la valeur décide, jamais la présence du champ : la console
  * renvoie la fiche entière. Inchangé, il est accepté et n'est pas réécrit
- * (`OWN_CONTACT_FIELDS`) : ce que la personne change au même moment dans ses
+ * (`withoutOwnContacts`) : ce que la personne change au même moment dans ses
  * réglages reste.
  */
 export const OWN_ACCOUNT_CODE = 'OWN_ACCOUNT_USE_SETTINGS';
 
-export const OWN_CONTACT_FIELDS: ReadonlySet<string> = new Set(['email', 'phoneNumber', 'phoneCountryCode']);
+export function withoutOwnContacts<T extends object>(profile: T): Omit<T, 'email' | 'phoneNumber' | 'phoneCountryCode'> {
+  const { email: _email, phoneNumber: _phoneNumber, phoneCountryCode: _country, ...rest } = profile as T & Record<'email' | 'phoneNumber' | 'phoneCountryCode', unknown>;
+  return rest;
+}
 
-const SETTINGS_ONLY = ['emailVerified', 'phoneVerified', 'ageVerified', 'twoFactorEnabled'] as const;
+const SETTINGS_ONLY = ['emailVerified', 'phoneVerified', 'ageVerified', 'twoFactorEnabled', 'unlock'] as const;
 
 type Written = Readonly<Record<string, unknown>>;
 
@@ -28,10 +31,12 @@ const textOrNull = (value: unknown): string | null | undefined => {
   return value === null ? null : undefined;
 };
 
+const sameCase = (country: string | null | undefined): string => (country ?? '').trim().toUpperCase();
+
 async function changesOwnCountry(store: Pick<PrismaClient, 'user'>, accountId: string, country: string | null | undefined): Promise<boolean> {
   if (country === undefined) return false;
   const current = await store.user.findUnique({ where: { id: accountId }, select: { phoneCountryCode: true } });
-  return (country ?? '').trim().toUpperCase() !== (current?.phoneCountryCode ?? '');
+  return sameCase(country) !== sameCase(current?.phoneCountryCode);
 }
 
 async function changesOwnContact(store: Pick<PrismaClient, 'user'>, accountId: string, written: Written): Promise<boolean> {

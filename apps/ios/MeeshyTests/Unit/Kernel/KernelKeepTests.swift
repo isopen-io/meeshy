@@ -478,6 +478,14 @@ final class KernelKeepTests: XCTestCase {
                           in: try source("Meeshy/Features/Export/PostSaveMenuItems.swift"), "PostSaveMenuItems.init(post:)")
     }
 
+    /// Le ⋯ d'une carte de « Mes stories » ne l'offrait pas, seul le lecteur de la même story le faisait.
+    func test_myStories_offerKeepRightAfterSave_andMountTheKeepSheet() throws {
+        try assertInOrder(["\"story.mine.save\"", "KernelKeepMenuButton(action: actions.keepInKernel)", "\"story.viewer.action.send\""],
+                          in: try source("Meeshy/Features/Stories/Views/MyStoryActionMenu.swift"), "MyStoryActionMenu")
+        try assertInOrder([".mediaSaveFlow(kernelKeep, accentColor:", "keepInKernel: PostSaveAction.keepInKernelAction(for: KernelPublicationMark(story"],
+                          in: try source("Meeshy/Features/Stories/Views/MyStoriesView.swift"), "MyStoriesView")
+    }
+
     // MARK: - G3 : la rangée du plein écran d'un vocal
 
     private func voice(isViewOnce: Bool = false, isBlurred: Bool = false) -> MessageAttachment {

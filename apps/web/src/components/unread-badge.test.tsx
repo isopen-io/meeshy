@@ -65,6 +65,7 @@ describe('le rouge', () => {
     const html = render(<UnreadBadge count={2} />);
     expect(html).toContain('var(--color-error)');
     expect(html).not.toContain('var(--accent)');
+    expect(html).toContain('color:var(--color-on-status)');
   });
 });
 

@@ -38,7 +38,9 @@ function snapshot(): string | null {
   return current;
 }
 
-export function peekProfile(username: string): boolean {
+/** `known` : ce que la ligne touchée montrait, pour que la fiche — feuille ou page — ne s'ouvre jamais vide. */
+export function peekProfile(username: string, known?: Omit<KnownPerson, 'username'>): boolean {
+  if (known !== undefined) rememberPerson({ username, displayName: known.displayName, avatar: known.avatar, id: known.id ?? null });
   if (hosts === 0 || username === '') return false;
   current = username;
   emit();
@@ -82,9 +84,6 @@ export function peekProfileOnClick(
   known?: Omit<KnownPerson, 'username'>,
 ): (event: { preventDefault: () => void }) => void {
   return (event) => {
-    /* CE QU'ON VOYAIT AU TOUCHER AMORCE LA FICHE (#10092) — page comme
-       feuille : son premier rendu n'est jamais vide. */
-    if (known !== undefined) rememberPerson({ username, ...known });
-    if (peekProfile(username)) event.preventDefault();
+    if (peekProfile(username, known)) event.preventDefault();
   };
 }

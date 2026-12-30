@@ -1,7 +1,6 @@
-import { lazy } from 'react';
-
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
+import { chunkView } from '@/lib/view/retryable-chunk';
 
 /**
  * LE CHARGEMENT DES MENUS FLOTTANTS, PARTAGÉ PAR LEURS DEUX HÔTES (#10117) —
@@ -19,4 +18,4 @@ export const loadFloatingMenus = () =>
     default: m.FloatingMenus,
   }));
 
-export const LazyFloatingMenus = lazy(loadFloatingMenus);
+export const LazyFloatingMenus = chunkView(loadFloatingMenus);

@@ -1,8 +1,9 @@
-import { describe, expect, test } from 'bun:test';
+import { beforeAll, describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { defaultShareLinkDraft, type MyShareLink } from '@/lib/api/links';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { loadLinkFamiliesCatalog } from '@/lib/i18n-link-families-catalog';
 import { compile, match } from '@/lib/router';
 
 import {
@@ -23,6 +24,10 @@ import { ACCESS_RULES, ConversationChoice, LimitsFields, RulesSection } from './
  * prouvent ce qu'aucune capture ne dit : où une pièce MÈNE, ce qu'elle DIT à
  * un lecteur d'écran, et les contrôles qu'elle ne dessine PAS.
  */
+
+beforeAll(async () => {
+  await loadLinkFamiliesCatalog('fr');
+});
 
 const noop = () => undefined;
 const plain = (html: string) => html.replace(/\s/gu, ' ');

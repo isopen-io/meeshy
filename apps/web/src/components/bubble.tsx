@@ -403,7 +403,7 @@ export function Bubble({
             (violation `aria-hidden-focus`, pire qu'un texte nu). Les liens
             restent atteignables, nommés et au clavier. */
         /* LA CARTE REMPLACE SON LIEN (#21307) — l'adresse qu'elle représente quitte le texte lu. */
-        <MessageEmbeddedLinkText original={message.content} served={rendered.text} trackingLinks={message.trackingLinks} enabled={links !== 'plain'}>
+        <MessageEmbeddedLinkText messageId={message.id} original={message.content} served={rendered.text} trackingLinks={message.trackingLinks} enabled={links !== 'plain'}>
           {(text) => (
             <LongMessageText
               messageId={threadRowKeyOf(message)}

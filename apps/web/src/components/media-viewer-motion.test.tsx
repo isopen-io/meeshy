@@ -3,11 +3,17 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { POST_SCENE_DECORATED } from '@/lib/api/fixtures-feed';
+import type { FeedPost } from '@/lib/api/feed-pages';
+import { resolveFeedCardModel } from '@/lib/feed/card-model';
+import { composeSceneGalleryLot } from '@/lib/feed/gallery-lot';
 import type { Attachment } from '@/lib/api/types';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
+import { handOffSceneOpening, SCENE_OPENING_EASING, SCENE_OPENING_MS } from '@/lib/view/scene-opening';
+import { stubReducedMotion } from '../test-support/match-media';
 
-import MediaViewer from './media-viewer';
+import MediaViewer, { preloadViewerScenePage } from './media-viewer';
 import { preloadViewerGestures } from './media-viewer-motion';
 
 const photo = (id: string): Attachment =>
@@ -28,7 +34,7 @@ const photo = (id: string): Attachment =>
     createdAt: '2026-09-20T10:00:00.000Z',
   }) as unknown as Attachment;
 
-type Played = { readonly target: Element; readonly keyframes: readonly Keyframe[] };
+type Played = { readonly target: Element; readonly keyframes: readonly Keyframe[]; readonly options?: KeyframeAnimationOptions | undefined };
 type Animating = { animate?: (keyframes: Keyframe[], options?: KeyframeAnimationOptions) => Animation };
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -39,6 +45,8 @@ const played: Played[] = [];
 
 beforeAll(async () => {
   await preloadViewerGestures();
+  await preloadViewerScenePage();
+  await import('./scene-player');
   ensureHappyDomRegistered();
   globals.IS_REACT_ACT_ENVIRONMENT = true;
   await loadInterfaceCatalog('fr');
@@ -62,8 +70,8 @@ function animating(): void {
   const proto = HTMLElement.prototype as Animating;
   const own = Object.prototype.hasOwnProperty.call(proto, 'animate');
   const original = proto.animate;
-  proto.animate = function recorded(this: Element, keyframes: Keyframe[]) {
-    played.push({ target: this, keyframes });
+  proto.animate = function recorded(this: Element, keyframes: Keyframe[], options?: KeyframeAnimationOptions) {
+    played.push({ target: this, keyframes, options });
     return { cancel: () => {}, finished: Promise.resolve() } as unknown as Animation;
   };
   restoreAnimate = () => {
@@ -194,5 +202,69 @@ describe('La visionneuse — le cadre rejoint le plein cadre en mouvement (#2153
     } finally {
       window.matchMedia = original;
     }
+  });
+});
+
+describe('La visionneuse — le fond se lève en fondu, sur opacity seulement (#18325)', () => {
+  async function mountScene(post: FeedPost): Promise<HTMLElement> {
+    const model = resolveFeedCardModel(post, { preferredLanguages: ['fr'], now: new Date('2026-09-17T12:00:00.000Z') });
+    const lot = composeSceneGalleryLot(model);
+    if (lot === undefined) throw new Error('lot attendu');
+    container = document.createElement('div');
+    container.id = 'root';
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => {
+      root.render(
+        <MediaViewer
+          items={lot.items}
+          scenes={lot.scenes}
+          startIndex={0}
+          onClose={() => {}}
+          languages={['fr']}
+          fallbackLanguage="fr"
+          carrier={{ sender: { displayName: 'Mei', avatarUrl: null }, sentAt: model.createdAt, caption: null }}
+        />,
+      );
+    });
+    return document.body.querySelector<HTMLElement>('[data-media-viewer]')!;
+  }
+
+  const isChrome = (target: Element): boolean =>
+    target.closest('[data-viewer-top-bar], [data-viewer-bottom-bar], [data-scene-viewer-controls]') !== null;
+
+  test('ouverte depuis une carte, le fond anime opacity sur une couche dédiée, jamais backgroundColor', async () => {
+    animating();
+    handOffSceneOpening({ itemId: 'scene:post-scene-decorated#0', seconds: 0, origin: { left: 16, top: 300, width: 195, height: 346.5, radius: 12 } });
+    const dialog = await mountScene(POST_SCENE_DECORATED);
+    expect(played.some((entry) => entry.keyframes.some((frame) => 'backgroundColor' in frame))).toBe(false);
+    const backdrop = played.find((entry) => entry.target !== dialog && dialog.contains(entry.target) && !isChrome(entry.target) && entry.keyframes.every((frame) => 'opacity' in frame));
+    expect(backdrop).toBeDefined();
+    expect(backdrop!.keyframes).toEqual([{ opacity: 0 }, { opacity: 1 }]);
+    expect(backdrop!.options?.duration).toBe(SCENE_OPENING_MS);
+    expect(backdrop!.options?.easing).toBe(SCENE_OPENING_EASING);
+    // Le chrome garde son fondu, mais le fond n’est pas la couche entière.
+    expect(played.some((entry) => entry.target === dialog && entry.keyframes.some((frame) => 'backgroundColor' in frame))).toBe(false);
+  });
+
+  test('sous « Réduire les animations », l’ouverture depuis une carte ne joue rien', async () => {
+    animating();
+    const restore = stubReducedMotion(true);
+    try {
+      handOffSceneOpening({ itemId: 'scene:post-scene-decorated#0', seconds: 0, origin: { left: 16, top: 300, width: 195, height: 346.5, radius: 12 } });
+      await mountScene(POST_SCENE_DECORATED);
+      expect(played).toEqual([]);
+    } finally {
+      restore();
+    }
+  });
+
+  test('la notice d’action reste une seule région vivante, sans capsule au repos', () => {
+    const dialog = mount([photo('a')], () => {});
+    const notice = dialog.querySelector<HTMLElement>('[data-viewer-notice]')!;
+    expect(notice.getAttribute('role')).toBe('status');
+    expect(notice.getAttribute('aria-live')).toBe('polite');
+    expect(notice.getAttribute('data-viewer-notice')).toBe('');
+    expect(notice.querySelector('[data-viewer-notice-capsule]')).toBeNull();
   });
 });

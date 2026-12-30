@@ -79,7 +79,7 @@ export const showsPausedBadge = (presentation: StagePresentation, playable: bool
 /** `ConversationMediaGalleryView+Rules.swift` — la fenêtre de rendu ±1 page. */
 export const RENDER_WINDOW_RADIUS = 1;
 
-/** Une page dans la fenêtre ±1 rend ses pixels PLEINS ; hors fenêtre, le fond ThumbHash seul. */
+/** Une page dans la fenêtre ±1 rend ses pixels PLEINS ; hors fenêtre, elle n'est pas montée. */
 export const rendersFullPixels = (distance: number): boolean => Math.abs(distance) <= RENDER_WINDOW_RADIUS;
 
 /**

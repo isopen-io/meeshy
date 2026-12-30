@@ -50,6 +50,7 @@ import me.meeshy.sdk.audio.MediaRecorderEngine
 import me.meeshy.sdk.model.waveform.VoiceEncodingProfile
 import me.meeshy.sdk.media.MediaUploadItem
 import me.meeshy.sdk.media.takeMediaUploadItem
+import me.meeshy.sdk.model.AudioKind
 import me.meeshy.sdk.model.composer.sound.ComposerAudioRole
 import me.meeshy.sdk.model.composer.sound.ComposerSoundRoles
 import me.meeshy.ui.component.kit.MeeshyProgressRing
@@ -268,12 +269,16 @@ private fun rememberStorySoundRecorder(onTake: (MediaUploadItem, Float?) -> Unit
         request = { if (context.hasMic()) start() else permission.launch(Manifest.permission.RECORD_AUDIO) },
         stop = {
             capture.finish { take ->
-                take?.let { deliver(MediaUploadItem.onDisk(it.file, it.file.name, RECORDED_MIME, (it.durationSeconds * 1000).toLong()), it.durationSeconds.toFloat()) }
+                take?.let { deliver(recordedStorySound(it.file, it.durationSeconds), it.durationSeconds.toFloat()) }
             }
             session = capture.session
         },
     )
 }
+
+/** La prise du micro de la feuille Son : un vocal, et il le déclare à l'envoi (#21810). */
+internal fun recordedStorySound(file: File, durationSeconds: Double): MediaUploadItem =
+    MediaUploadItem.onDisk(file, file.name, RECORDED_MIME, (durationSeconds * 1000).toLong()).declaredAs(AudioKind.VOICE)
 
 private fun Context.hasMic(): Boolean =
     ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED

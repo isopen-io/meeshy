@@ -220,20 +220,11 @@ export class PhonePasswordResetService {
         return { success: false, error: 'invalid_phone' };
       }
 
-      // 3. Find user by phone number
-      const user = await this.prisma.user.findFirst({
-        where: {
-          phoneNumber: normalized.phoneNumber,
-          isActive: true
-        },
-        select: {
-          id: true,
-          username: true,
-          email: true,
-          displayName: true,
-          phoneVerifiedAt: true
-        }
-      });
+      // 3. Le compte qui a vérifié ce numéro, sinon celui qui ne fait que le porter (#26845)
+      const where = { phoneNumber: normalized.phoneNumber, isActive: true };
+      const select = { id: true, username: true, email: true, displayName: true, phoneVerifiedAt: true } as const;
+      const user = await this.prisma.user.findFirst({ where: { ...where, phoneVerifiedAt: { not: null } }, select })
+        ?? await this.prisma.user.findFirst({ where, select });
 
       if (!user) {
         logger.info('[PhonePasswordReset] ❌ User not found');

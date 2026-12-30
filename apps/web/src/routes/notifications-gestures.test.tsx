@@ -1,4 +1,5 @@
 import { act } from 'react';
+import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
@@ -102,6 +103,29 @@ describe('« Tout lire » répond au doigt', () => {
     await act(async () => button?.click());
     expect(marked).toBe(1);
     expect(cues).toContain('light');
+  });
+});
+
+describe('« Tout lire » s’efface sans claquer (#18330)', () => {
+  test('à zéro, il fond sur place, inerte, puis quitte l’en-tête', async () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    const header = (unread: number) => act(async () => root.render(<NotificationsHeader language="fr" unread={unread} onMarkAllRead={noop} />));
+    try {
+      await header(2);
+      const button = host.querySelector<HTMLButtonElement>('[data-mark-all-read]');
+      const ends: (() => void)[] = [];
+      if (button !== null) button.animate = (() => ({ finished: new Promise<void>((done) => ends.push(done)), cancel: noop })) as unknown as typeof button.animate;
+      await header(0);
+      expect(host.querySelector('[data-mark-all-read]')).toBe(button);
+      expect(button?.hasAttribute('inert')).toBe(true);
+      await act(async () => ends.forEach((done) => done()));
+      expect(host.querySelector('[data-mark-all-read]')).toBeNull();
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+    }
   });
 });
 
@@ -310,5 +334,50 @@ describe('glisser une notification non lue découvre « Lu », comme la cloche i
     const host = await mounter.mount(rowOf(true, noop));
     await swipe(host);
     expect(host.querySelector('[data-notification-swipe-actions]')).toBeNull();
+  });
+});
+
+describe('une ligne sans destination (#18330)', () => {
+  const row = (type: string, isRead: boolean) => (
+    <ul>
+      <NotificationRow
+        notification={{ ...invite(), type, actor: null, state: { isRead, createdAt: '2026-09-13T08:00:00.000Z' } }}
+        language="fr"
+        now={new Date('2026-09-13T08:05:00.000Z')}
+        onOpen={noop}
+        onMarkRead={noop}
+        onDelete={noop}
+      />
+    </ul>
+  );
+  const surface = (host: ParentNode) => host.querySelector('[data-notification-title]')?.closest('button, a') ?? null;
+
+  test('non lue, elle se touche ; lue, elle n’est plus un contrôle', async () => {
+    expect(surface(await mounter.mount(row('un_type_sans_ecran', false)))).not.toBeNull();
+    expect(surface(await mounter.mount(row('un_type_sans_ecran', true)))).toBeNull();
+  });
+
+  test('lue au clavier, elle garde le focus, et ne cesse d’être un contrôle qu’une fois quittée', async () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    try {
+      await act(async () => root.render(row('un_type_sans_ecran', false)));
+      const button = surface(host) as HTMLButtonElement | null;
+      await act(async () => button?.focus());
+      await act(async () => root.render(row('un_type_sans_ecran', true)));
+      expect(button).not.toBeNull();
+      expect(document.activeElement).toBe(button);
+      await act(async () => button?.blur());
+      expect(surface(host)).toBeNull();
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+    }
+  });
+
+  test('lue, elle reste un bouton quand la toucher répond encore : « Tout va bien ? », « Tu as la charge ? »', async () => {
+    expect(surface(await mounter.mount(row('wellness_check', true)))).not.toBeNull();
+    expect(surface(await mounter.mount(row('device_battery_ask', true)))).not.toBeNull();
   });
 });

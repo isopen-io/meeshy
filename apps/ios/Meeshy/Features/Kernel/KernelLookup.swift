@@ -69,21 +69,26 @@ final class KernelMediaLookup {
 
     /// Un essai dont la validation a pu partir garde son chemin : il se retrouverait lui-même.
     func holds(_ incoming: KernelIncoming) async -> Bool {
-        guard !incoming.mayBeKept, let wanted = incoming.object, await finds(wanted, for: incoming) else { return false }
+        guard !incoming.mayBeKept, let wanted = incoming.object else { return false }
+        return await holds(wanted, in: incoming.category, size: incoming.data.count, mimeType: incoming.mimeType)
+    }
+
+    func holds(_ wanted: KernelObject, in category: KernelCategory, size: Int, mimeType: String) async -> Bool {
+        guard await finds(wanted, in: category, size: size, mimeType: mimeType) else { return false }
         return model.epoch == epoch
     }
 
-    private func finds(_ wanted: KernelObject, for incoming: KernelIncoming) async -> Bool {
-        if kept[incoming.category]?.contains(wanted) == true { return true }
-        let lines = await lines(in: incoming.category)
+    private func finds(_ wanted: KernelObject, in category: KernelCategory, size: Int, mimeType: String) async -> Bool {
+        if kept[category]?.contains(wanted) == true { return true }
+        let lines = await lines(in: category)
         for line in lines where line.object == wanted { if await model.stands(line.row) { return true } }
         var left = KernelObject.comparedUpTo
         for (place, line) in lines.enumerated()
-        where line.object == nil && line.size == incoming.data.count && line.mimeType == incoming.mimeType {
+        where line.object == nil && line.size == size && line.mimeType == mimeType {
             left -= max(line.size, Self.leastRead)
             guard left >= 0 else { return false }
             guard let object = await content(of: line) else { continue }
-            folders[incoming.category]?[place].object = object
+            folders[category]?[place].object = object
             if object == wanted { return true }
         }
         return false
@@ -92,8 +97,10 @@ final class KernelMediaLookup {
     /// Ce lot vient de le garder : son jumeau, plus loin, est déjà là.
     func learn(_ incoming: KernelIncoming) {
         guard let object = incoming.object else { return }
-        kept[incoming.category, default: []].insert(object)
+        learn(object, in: incoming.category)
     }
+
+    func learn(_ object: KernelObject, in category: KernelCategory) { kept[category, default: []].insert(object) }
 
     private func content(of line: Line) async -> KernelObject? {
         let manifest = KernelManifest(name: "", mimeType: line.mimeType, plainSize: line.size)

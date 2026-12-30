@@ -39,6 +39,12 @@ type PrismaDouble = Record<string, Record<string, unknown>>;
  * fait échouer le test par TypeError plutôt que de rendre un verdict par
  * défaut — c'est voulu : une garde qui interroge silencieusement la mauvaise
  * table doit se voir.
+ *
+ * UNE exception (#20724) : la lecture de blocage de `canUserConsumePost`,
+ * fermée sur l'échec par décision de sécurité. Sans délégué `user` elle ne lève
+ * pas, elle REFUSE — un refus plausible, qui se lit comme une règle produit.
+ * D'où `noBlockUserDelegate()`, toujours fourni ; les deux comportements sont
+ * tenus en fin de fichier.
  */
 function makePrisma(opts: {
   post?: unknown;
@@ -265,5 +271,23 @@ describe('doUsersShareDirectConversation — le pendant pairwise de doUsersShare
     (prisma.participant.findMany as any).mockRejectedValue(new Error('mongo down'));
 
     expect(await doUsersShareDirectConversation(prisma, AUTHOR, VIEWER)).toBe(false);
+  });
+});
+
+describe('la doctrine du double — un délégué manquant lève, sauf la lecture fermée sur l’échec (#20724)', () => {
+  it('une lecture qui propage lève TypeError quand son délégué est absent', async () => {
+    await expect(loadPostAcl({} as any, POST_ID)).rejects.toThrow(TypeError);
+  });
+
+  it('la lecture de blocage, elle, refuse sans lever', async () => {
+    const { user: _absent, ...sansBlocage } = makePrisma();
+    const post = postAcl({ visibility: 'PUBLIC' });
+
+    await expect(canUserConsumePost(sansBlocage as any, post, VIEWER)).resolves.toBe(false);
+    await expect(canUserConsumePost(makePrisma(), post, VIEWER)).resolves.toBe(true);
+  });
+
+  it('l’auteur lit son post sans qu’aucun délégué soit interrogé', async () => {
+    await expect(canUserConsumePost({} as any, postAcl({ visibility: 'PRIVATE' }), AUTHOR)).resolves.toBe(true);
   });
 });

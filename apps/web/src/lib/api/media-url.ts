@@ -1,5 +1,6 @@
 import * as apiLegacyAttachmentsEndpoints from '@meeshy/shared/api/endpoints/api-legacy-attachments';
 import * as attachmentsEndpoints from '@meeshy/shared/api/endpoints/attachments';
+import { parseMediaRef } from '@meeshy/shared/api/media-ref';
 
 import { apiConfig } from './config';
 import type { ImageVariant } from './types';
@@ -182,8 +183,10 @@ function storageKeyOfPath(pathname: string): string | null {
  * donc `base` — sans quoi une page de staging irait chercher ses médias sur la
  * passerelle de PRODUCTION, l'hôte qu'un dump restauré a laissé en base. */
 export function resolveAttachmentSrc(fileUrl: string, base: string): string {
-  if (fileUrl === '') return fileUrl;
   if (LOCAL_OBJECT_URL_PATTERN.test(fileUrl)) return fileUrl;
+  const ref = parseMediaRef(fileUrl);
+  if (ref === null) return '';
+  if (ref.kind === 'key' && ref.store === 'static') return staticSrc(ref.key, base);
   if (ABSOLUTE_URL_PATTERN.test(fileUrl)) {
     const key = storageKeyOfLegacyUrl(fileUrl);
     return key === null ? fileUrl : streamSrc(key, base);
@@ -198,6 +201,18 @@ export function resolveAttachmentSrc(fileUrl: string, base: string): string {
 /** L'UNIQUE composition de la route de flux — clé encodée UNE fois. */
 function streamSrc(key: string, base: string): string {
   return `${base}${ATTACHMENT_STREAM_PREFIX}${encodeURIComponent(key)}`;
+}
+
+/**
+ * LE MAGASIN STATIQUE (`static:u/i/2025/11/…`, #4625, #6391) vit à côté de la passerelle : `gate.H` a
+ * `static.H`, la dérivation d'iOS (`MeeshyConfig.staticOrigin`). Une base sans ce nom (proxy de dev, IP) n'a
+ * pas de magasin connu : pas d'image, donc les initiales, jamais une adresse fausse.
+ */
+const GATEWAY_HOST_PATTERN = /^(https?:\/\/)gate\./i;
+
+function staticSrc(key: string, base: string): string {
+  if (!GATEWAY_HOST_PATTERN.test(base)) return '';
+  return `${base.replace(GATEWAY_HOST_PATTERN, '$1static.')}/${key.split('/').map(encodeURIComponent).join('/')}`;
 }
 
 /** L'UNIQUE évaluation contre `apiConfig.base` — tout consommateur importe

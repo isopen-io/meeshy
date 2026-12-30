@@ -46,9 +46,12 @@ class TalkieBannerLawTest {
     }
 
     @Test
-    fun `repondre fait taire la voix recue de celui a qui l'on repond, jamais une autre`() {
-        assertThat(TalkieBannerLaw.silencedByReply(replyingTo = alice, live = alice)).isEqualTo("t1")
-        assertThat(TalkieBannerLaw.silencedByReply(replyingTo = alice, live = bob)).isNull()
-        assertThat(TalkieBannerLaw.silencedByReply(replyingTo = null, live = alice)).isNull()
+    fun `repondre a une voix qui sonne la laisse a l'ecran, avec Couper et Parler`() {
+        val replyingTo = TalkieBannerLaw.replyingTo(pressed = true, live = alice, current = null, sending = true)
+        val shown = TalkieBannerLaw.speaker(active = alice, replyingTo = replyingTo)
+
+        assertThat(shown).isEqualTo(alice)
+        assertThat(TalkieBannerLaw.actions(speakerIsLive = shown == alice, offered = true))
+            .containsExactly(TalkieBannerAction.MUTE, TalkieBannerAction.TALK).inOrder()
     }
 }

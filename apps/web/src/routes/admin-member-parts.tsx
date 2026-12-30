@@ -4,6 +4,7 @@ import { useId, useState, type ReactNode } from 'react';
 import { AdminButton } from '@/components/admin/button';
 import { AdminFormStatus } from '@/components/admin/form';
 import { INK } from '@/components/admin/tone';
+import { OWN_ACCOUNT_REFUSAL } from '@/lib/admin/use-admin-action';
 import { adminUserDetailQueryKey, type AdminUserDetail } from '@/lib/api/admin-user-detail';
 import type { ApiFailure, ApiResult } from '@/lib/api/http';
 import { translateAdmin, type AdminPlainCatalogKey, type AdminLanguage } from '@/lib/i18n-admin-catalog';
@@ -44,6 +45,7 @@ export function refusalOf(failure: ApiFailure, language: AdminLanguage): string 
   if (failure.code === 'USERNAME_TAKEN') return translateAdmin(language, 'admin.create.usernameTaken');
   if (failure.code === 'EMAIL_TAKEN') return translateAdmin(language, 'admin.create.emailTaken');
   if (failure.code === 'TWO_FACTOR_NOT_ENROLLED') return translateAdmin(language, 'admin.security.twoFactorNotEnrolled');
+  if (failure.code === OWN_ACCOUNT_REFUSAL) return translateAdmin(language, 'admin.kit.refused.ownAccount');
   if (failure.status === 403) return translateAdmin(language, 'admin.prefs.reserved');
   if (failure.status === 400) return translateAdmin(language, 'admin.prefs.invalid');
   return translateAdmin(language, 'admin.edit.failed');

@@ -1,5 +1,4 @@
 import { Prisma, PrismaClient, UserRole } from '@meeshy/shared/prisma/client';
-import { isReservedAgentUsername } from '@meeshy/shared/utils/official-agent';
 import {
   FullUser,
   UserFilters,
@@ -19,12 +18,13 @@ import { assertEmailDomainAllowed } from '../auth/email-domain-guard';
 import { logger, logWarn } from '../../utils/logger';
 import { recipientLanguage } from '../../utils/recipient-language';
 import { searchTokensFor } from '../../utils/search-tokens';
-import { candidatsDePseudo } from '../../utils/username-candidates';
+import { candidatsDePseudo, pseudoReserve } from '../../utils/username-candidates';
 import {
   ensureGlobalConversationMembership,
   type GlobalMembershipSocketManager,
 } from '../conversations/ensureGlobalConversationMembership';
 import { returnWithOwnNumber, type ReturningNumber } from '../auth/returning-number';
+import type { ContactNotifier } from '../auth/contact-change-activation';
 import { numberTypedByTeam, teamContactChanges, writeTeamContacts } from './team-contact-change';
 import { cutTogetherWhere } from '../together/togetherDeps';
 import type { AccountExitFinish } from '../relations/accountExitLive';
@@ -96,6 +96,8 @@ export type UserManagementServiceDeps = {
    */
   readonly resolveSocketManager?: () => GlobalMembershipSocketManager | null | undefined;
   readonly notifyPasswordReset?: PasswordResetNotifier;
+  /** Le titulaire d'un contact changé par l'équipe l'apprend dans l'app (#26844). Résolu à l'appel. */
+  readonly resolveNotifications?: () => ContactNotifier | null | undefined;
   /**
    * Oublie les cercles de l'équipe après une écriture qui change ce que la loi d'accès
    * lit d'un compte — rôle, actif, désactivé, supprimé, date de naissance (#16623) : sans
@@ -375,7 +377,7 @@ export class UserManagementService {
     // Une coordonnée CHANGÉE emporte son état vérifié, la demande en attente et
     // les liens déjà émis, dans la MÊME écriture (`team-contact-change`).
     const user = await (contactChanges.email || contactChanges.phone
-      ? writeTeamContacts(this.prisma, { userId, changes: contactChanges, phoneNumber: phone.phoneNumber }, (tx, contactFields) => tx.user.update(write(contactFields)))
+      ? writeTeamContacts({ prisma: this.prisma, notifications: this.deps.resolveNotifications?.() }, { userId, changes: contactChanges, email, phoneNumber: phone.phoneNumber }, (tx, contactFields) => tx.user.update(write(contactFields)))
       : this.prisma.user.update(write())
     ).catch(rethrowIdentifierTaken);
 
@@ -415,7 +417,14 @@ export class UserManagementService {
       },
       select: { id: true },
     });
-    if (taken || isReservedAgentUsername(username)) throw new AdminIdentifierTakenError('username', await this.freeUsernameCandidates(username));
+    if (taken || (pseudoReserve(username) && !(await this.alreadyNamed(username, exceptUserId)))) throw new AdminIdentifierTakenError('username', await this.freeUsernameCandidates(username));
+  }
+
+  /** Le membre porte-t-il déjà ce pseudo ? Renvoyer sa fiche inchangée n'est pas en choisir un. */
+  private async alreadyNamed(username: string, userId?: string): Promise<boolean> {
+    if (!userId) return false;
+    const current = await this.prisma.user.findUnique({ where: { id: userId }, select: { username: true } });
+    return current?.username.toLowerCase() === username.toLowerCase();
   }
 
   /** Best-effort : une suggestion qui échoue ne change pas un 409 en 500. */

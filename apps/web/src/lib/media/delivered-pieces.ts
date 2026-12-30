@@ -1,15 +1,15 @@
 import { sessionStore, type SessionStoreApi } from '@/lib/api/session';
-import { idbGallerySavedRegistry } from '@/lib/gallery/saved-registry';
+import { eraseSavedRows, idbGallerySavedRegistry } from '@/lib/gallery/saved-registry';
 
 /**
  * CE QUE MEESHY A LIVRÉ À UN COMPTE (#25951) — téléchargement ou feuille de
  * partage. La question « Enregistrer une copie ? » en dépend hors de la galerie.
  *
  * Sur un navigateur partagé, un compte n'apprend pas ce qu'un autre a
- * enregistré : la clé porte le COMPTE, et la base entière part
- * - à sa déconnexion, forcée comprise (`account-caches.ts#forgetAccountCaches`,
- *   qui recopie son nom) ;
- * - au changement de compte, que ce chemin-là ne voit pas (`bindDeliveredPieces`).
+ * enregistré : la clé porte le COMPTE. Ses lignes partent à sa
+ * déconnexion, forcée comprise (`account-caches.ts#forgetAccountCaches`), et au
+ * changement de compte, que ce chemin-là ne voit pas (`bindDeliveredPieces`) ;
+ * celles des autres comptes restent (#8682).
  *
  * Sans compte (invité, visiteur), rien n'est lu ni écrit.
  */
@@ -43,6 +43,10 @@ export function deliveredPieces({ session = sessionStore, factory = browserFacto
   };
 }
 
+/** Le compte finit sur l'appareil : ses lignes partent, celles des autres restent ; rejette si la base refuse (#8682). */
+export const forgetDeliveredTo = (account: string, factory: IDBFactory): Promise<void> =>
+  eraseSavedRows({ factory, database: DELIVERED_DB_NAME }, (key) => key.startsWith(`${account}:`));
+
 /** Posé avec les crochets du cache de l'application (`app-cache-hooks.ts`). */
 export function bindDeliveredPieces({ session = sessionStore, factory = browserFactory() }: Place = {}): () => void {
   let account = accountOf(session);
@@ -51,11 +55,7 @@ export function bindDeliveredPieces({ session = sessionStore, factory = browserF
     if (arriving === account) return;
     const leaving = account;
     account = arriving;
-    if (leaving === null) return;
-    try {
-      factory?.deleteDatabase(DELIVERED_DB_NAME);
-    } catch {
-      /* rien à effacer */
-    }
+    if (leaving === null || factory === undefined) return;
+    void forgetDeliveredTo(leaving, factory).catch(() => undefined);
   });
 }

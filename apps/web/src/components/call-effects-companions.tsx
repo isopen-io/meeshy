@@ -1,7 +1,5 @@
-import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode, type RefObject } from 'react';
 
-import type { CallCaption } from '@/lib/calls/call-captions';
-import { speakingPeers } from '@/lib/calls/call-speaking';
 import { companionCapacity, companionCorner, companionLayout, companionRestingLeft, companionTileSize, otherCorner, type CompanionCorner, type CompanionTile } from '@/lib/calls/call-effects-companions';
 import { translateCallStudio } from '@/lib/i18n-call-studio-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
@@ -26,6 +24,8 @@ export type EffectsCompanion = {
   readonly id: string;
   readonly name: string;
   readonly color: string;
+  /** Le flux reçu de la personne, dont le niveau dit si elle parle ; `null` : rien à mesurer. */
+  readonly stream: MediaStream | null;
   readonly render: (width: number) => ReactNode;
 };
 
@@ -95,13 +95,42 @@ function CompanionView({ companion, width, height }: { readonly companion: Compa
   );
 }
 
-export function CallEffectsCompanions({ language, companions, captions, floor }: { readonly language: InterfaceLanguage; readonly companions: readonly EffectsCompanion[]; readonly captions: readonly CallCaption[]; readonly floor: RefObject<HTMLElement | null> }) {
+type Hear = (id: string, speaking: boolean) => void;
+
+const NOBODY: ReadonlySet<string> = new Set();
+
+/** Ceux qui parlent ; un relevé qui ne change rien ne rend rien. */
+function useSpeakers(): readonly [ReadonlySet<string>, Hear] {
+  const [speaking, setSpeaking] = useState(NOBODY);
+  const hear = useCallback<Hear>(
+    (id, speaks) => setSpeaking((last) => (last.has(id) === speaks ? last : new Set(speaks ? [...last, id] : [...last].filter((other) => other !== id)))),
+    [],
+  );
+  return [speaking, hear] as const;
+}
+
+/**
+ * La voix d'UN compagnon, au niveau reçu (#8776) — chacun est écouté, même hors cadre : c'est ainsi que
+ * l'orateur caché prend la dernière place. Ne rend rien. La mesure se charge d'ici, et non par `usePeerSpeaking` : ce crochet
+ * vit dans `call_overlay`, dont ce chunk n'importe rien.
+ */
+function CompanionVoice({ id, stream, hear }: { readonly id: string; readonly stream: MediaStream | null; readonly hear: Hear }): null {
+  useEffect(() => {
+    if (stream === null) return undefined;
+    const meter = new AbortController();
+    import('@/lib/calls/peer-audio-meter').then((module) => module.meterPeer(stream, (speaking) => hear(id, speaking), meter.signal), () => undefined);
+    return () => meter.abort();
+  }, [hear, id, stream]);
+  return null;
+}
+
+export function CallEffectsCompanions({ language, companions, floor }: { readonly language: InterfaceLanguage; readonly companions: readonly EffectsCompanion[]; readonly floor: RefObject<HTMLElement | null> }) {
   const band = useRef<HTMLDivElement>(null);
   const [room, rtl] = useRoom(band, floor);
   const [corner, setCorner] = useState<CompanionCorner>('top-trailing');
   const [drag, setDrag] = useState<Drag | null>(null);
 
-  const speaking = useMemo(() => speakingPeers(captions), [captions]);
+  const [speaking, hear] = useSpeakers();
   const tiles: readonly Companion[] = companions.map((companion) => ({ ...companion, isLocal: false, isSpeaking: speaking.has(companion.id) }));
   const everyone = companionLayout({ tiles, featuredId: null, capacity: 0 });
   const size = companionTileSize({ companionCount: everyone.overflow, freeHeight: room.height - 2 * INSET });
@@ -131,6 +160,7 @@ export function CallEffectsCompanions({ language, companions, captions, floor }:
 
   return (
     <div ref={band} className="pointer-events-none fixed inset-x-0 z-10" style={{ top: TOP }} data-call-effects-companions-band="">
+      {companions.map((companion) => <CompanionVoice key={companion.id} id={companion.id} stream={companion.stream} hear={hear} />)}
       <div
         role="group"
         aria-label={t(language, 'callStudio.companions.label')}

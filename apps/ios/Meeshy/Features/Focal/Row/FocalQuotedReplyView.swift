@@ -157,12 +157,8 @@ struct FocalQuotedReplyView: View, Equatable {
     /// paragraphe. C'est ce que #4946 demande — une citation ne se lit pas
     /// autrement selon la peau.
     private func quotedFlow() -> Text {
-        let fallback = attachmentKind?.shortLabel
-            ?? String(localized: "bubble.reply.media", defaultValue: "Médias", bundle: .main)
-        let shown = QuotedReplyPresentation.displayedPreviewText(for: reference)
-        let brut = shown.isEmpty && quotedContentCard == nil ? fallback : shown
         let coupe = QuotedReplyPresentation.wordTruncated(
-            brut,
+            QuotedReplyPresentation.previewLine(for: reference),
             maxCharacters: QuotedReplyPresentation.previewCharacterBudget(
                 for: .focal, dynamicTypeSize: dynamicTypeSize))
 
@@ -481,9 +477,8 @@ struct FocalQuotedReplyView: View, Equatable {
         } else {
             HStack(spacing: MeeshySpacing.xs) {
                 previewGlyph
-                let fallback = attachmentKind?.shortLabel ?? String(localized: "bubble.reply.media", defaultValue: "Médias", bundle: .main)
                 MessageTextRenderer.render(
-                    reference.previewText.isEmpty ? fallback : reference.previewText,
+                    QuotedReplyPresentation.previewLine(for: reference),
                     fontSize: 12,
                     color: previewColor,
                     mentionColor: MeeshyColors.mentionColor(isDark: isDark),

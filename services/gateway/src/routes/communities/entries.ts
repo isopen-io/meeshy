@@ -39,6 +39,7 @@ import {
   sealVerifiedAcceptances
 } from '../../services/community-join-request-lifecycle';
 import type { CommunityEngagementOptions } from './types';
+import { activeMembers, openCommunities } from '../../services/community-activity-reads';
 
 const logger = enhancedLogger.child({ module: 'CommunityEntryRoutes' });
 
@@ -100,11 +101,11 @@ export async function registerEntryRoutes(fastify: FastifyInstance, options: Com
   /** La communauté ACTIVE que le lecteur anime ou modère, ou rien (⇒ 404 générique). */
   async function stewardedCommunity(id: string, viewerId: string): Promise<Stewarded | null> {
     const community = await fastify.prisma.community.findFirst({
-      where: { id, isActive: true },
+      where: { id, ...openCommunities },
       select: {
         id: true,
         createdBy: true,
-        members: { where: { userId: viewerId, isActive: true }, select: { userId: true, role: true } }
+        members: { where: { userId: viewerId, ...activeMembers }, select: { userId: true, role: true } }
       }
     });
     return community && isCommunitySteward(community, viewerId) ? { id: community.id, createdBy: community.createdBy } : null;
@@ -140,7 +141,7 @@ export async function registerEntryRoutes(fastify: FastifyInstance, options: Com
     try {
       return await guarded(request, reply, id, async () => {
         const now = new Date();
-        const since = (days: number) => ({ communityId: id, isActive: true, joinedAt: { gte: entryWindowStart(now, days) } });
+        const since = (days: number) => ({ communityId: id, ...activeMembers, joinedAt: { gte: entryWindowStart(now, days) } });
         // Les comptes sont EXACTS (`count`) ; la série se lit sur les arrivées des 30 jours, bornée.
         const [recent, last7, last30, viaLink] = await Promise.all([
           fastify.prisma.communityMember.findMany({
@@ -151,7 +152,7 @@ export async function registerEntryRoutes(fastify: FastifyInstance, options: Com
           }),
           fastify.prisma.communityMember.count({ where: since(7) }),
           fastify.prisma.communityMember.count({ where: since(ENTRY_WINDOW_DAYS) }),
-          fastify.prisma.communityMember.count({ where: { communityId: id, isActive: true, joinedVia: 'link' } })
+          fastify.prisma.communityMember.count({ where: { communityId: id, ...activeMembers, joinedVia: 'link' } })
         ]);
         const stats = computeCommunityEntryStats({ joinedAt: recent.map((r) => r.joinedAt), viaLink, now });
         return sendSuccess(reply, { ...stats, last7, last30 });
@@ -257,7 +258,7 @@ export async function registerEntryRoutes(fastify: FastifyInstance, options: Com
 
   async function isActiveMember(communityId: string, userId: string): Promise<boolean> {
     const member = await fastify.prisma.communityMember.findFirst({
-      where: { communityId, userId, isActive: true },
+      where: { communityId, userId, ...activeMembers },
       select: { id: true }
     });
     return member !== null;

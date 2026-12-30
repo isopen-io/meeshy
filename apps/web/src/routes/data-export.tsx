@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useStore } from 'zustand/react';
 
 import { apiDeps } from '@/lib/api/deps';
@@ -70,7 +70,7 @@ type DataExportPageProps = {
 export function DataExportPage(props: DataExportPageProps) {
   if (!props.signedIn) return <SignedOutPage language={props.language} />;
   return (
-    <SettingsLinkFrame language={props.language} title={translate(props.language, 'settings.export_data')}>
+    <SettingsLinkFrame language={props.language} title={translate(props.language, 'dataExport.title')}>
       <DataExportStates {...props} />
     </SettingsLinkFrame>
   );
@@ -78,6 +78,9 @@ export function DataExportPage(props: DataExportPageProps) {
 
 function DataExportStates({ online, language, deps }: DataExportPageProps) {
   const [state, setState] = useState<ExportState>({ phase: 'idle' });
+  /** La livraison attend l'appareil : un second appui n'en lance pas une autre (#18332). */
+  const [delivering, setDelivering] = useState(false);
+  const inDelivery = useRef(false);
 
   async function runExport() {
     setState({ phase: 'exporting' });
@@ -91,7 +94,12 @@ function DataExportStates({ online, language, deps }: DataExportPageProps) {
   }
 
   async function deliver(file: ExportFile) {
+    if (inDelivery.current) return;
+    inDelivery.current = true;
+    setDelivering(true);
     const outcome = await deps.download(file.fileName, file.jsonText);
+    inDelivery.current = false;
+    setDelivering(false);
     if (outcome === 'delivered') success();
     setState(outcome === 'delivered' ? { phase: 'done' } : { phase: 'ready', file, undelivered: outcome === 'unavailable' });
   }
@@ -110,7 +118,7 @@ function DataExportStates({ online, language, deps }: DataExportPageProps) {
         title={translate(language, 'dataExport.ready.title')}
         body={state.undelivered ? <LinkAlert>{translate(language, 'dataExport.undelivered.body')}</LinkAlert> : undefined}
       >
-        <ActionButton onClick={() => void deliver(state.file)}>{translate(language, 'dataExport.action.deliver')}</ActionButton>
+        <ActionButton disabled={delivering} busy={delivering} onClick={() => void deliver(state.file)}>{translate(language, 'dataExport.action.deliver')}</ActionButton>
         <ActionLink to="settings" tone="secondary">
           {translate(language, 'linkPage.settings')}
         </ActionLink>

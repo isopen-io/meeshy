@@ -66,7 +66,11 @@ struct KernelHomeView: View {
         }
         .modifier(KernelExportFlow(asked: $exporting))
         .modifier(KernelRefusalAlert(message: $refusal))
-        .task(id: decodeKey) { await model.decodeEverything() }
+        .task(id: decodeKey) {
+            await model.decodeEverything()
+            KernelQueueRunner.shared.resume(with: model)
+        }
+        .adaptiveOnChange(of: opensOn) { _, _ in shown = nil }
         .adaptiveOnChange(of: cap) { _, now in selection.cap = now }
         .adaptiveOnChange(of: selection.ids) { _, now in model.reunion?.spare(now) }
         .adaptiveOnChange(of: selection.isActive) { _, now in pageSends?(now) }

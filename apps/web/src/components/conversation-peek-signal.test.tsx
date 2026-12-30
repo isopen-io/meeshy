@@ -208,11 +208,15 @@ describe('le dessin', () => {
     expect(badges(host)).toBe(0);
   });
 
-  test('sous un contour, une seule fois, au-dessus du cadre', async () => {
+  test('sous un contour, une seule fois, et HORS du cadre (#20532)', async () => {
     const ring = BUILTIN_RING_PACKS[0]!.items[0]!;
     const host = await mounter.mount(<ConversationAvatar conversationId="c-1" size={52} ring={ring} {...face} />);
     peek(['u-nour']);
     expect(badges(host)).toBe(1);
+    const law = resolveAvatarAdornments({ nominal: 52, outerRadius: 26 }).peek;
+    const top = Number.parseFloat(host.querySelector<HTMLElement>('[data-avatar-peek]')?.style.top ?? '');
+    expect(top).toBeCloseTo(law.center.y - law.diameter / 2, 3);
+    expect(Math.SQRT2 * (26 - (top + law.diameter / 2)) - law.diameter / 2).toBeGreaterThan(26);
   });
 
   test('il arrive en se montrant et part en diminuant ; déjà là au premier rendu, il ne bouge pas', async () => {

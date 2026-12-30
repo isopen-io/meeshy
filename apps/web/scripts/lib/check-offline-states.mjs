@@ -102,6 +102,8 @@ export async function checkOfflineStates({ browser, BASE, expect }) {
   /* L'annonce hors écran AVANT l'envoi : elle doit être vide, sans quoi la
      lecture qui suit l'échec ne prouverait pas que c'est L'ÉCHEC qui parle. */
   const liveRegion = page.locator('.offscreen[aria-live="polite"]');
+  /* #26868 — « Fil chargé » se dit 1,5 s à l'ouverture : l'envoi attend que la région se soit tue. */
+  await awaitCondition(page, () => (document.querySelector('.offscreen[aria-live="polite"]')?.textContent ?? '').trim() === '');
   const announcedBefore = ((await liveRegion.innerText()) ?? '').trim();
 
   const field = page.getByPlaceholder('Message…');

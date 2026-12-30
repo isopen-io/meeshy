@@ -10,7 +10,7 @@ internal data class FeedAudioCell(
     /** La langue de la piste servie ; `null` : l'original. */
     val language: String?,
     val durationSeconds: Double,
-    /** La transcription de la piste servie, `null` quand le serveur n'en a pas livré. */
+    /** La transcription de la piste servie, `null` quand le serveur n'en a pas livré, et pour une note de talkie. */
     val transcript: String?,
 )
 
@@ -29,7 +29,7 @@ internal object FeedAudioCellPrism {
         }
         val transcript = (translated?.transcription ?: item.transcription?.text)
             ?.trim()
-            ?.takeIf { it.isNotEmpty() }
+            ?.takeIf { it.isNotEmpty() && item.audioPresentation.showsTranscription }
         val millis = served.durationMs ?: item.durationSeconds?.let { it * 1000 }
         return FeedAudioCell(
             url = served.url,
@@ -41,9 +41,13 @@ internal object FeedAudioCellPrism {
 
     /** L'état du lecteur de CETTE carte : le moteur est unique, seul le vocal chargé y porte sa progression. */
     fun playerState(item: FeedMediaItem, cell: FeedAudioCell, engine: AudioPlaybackState): AudioPlayerState {
-        val mine = engine.attachmentId == item.id
-        if (!mine) return AudioPlayerState(durationSeconds = cell.durationSeconds)
-        return AudioPlayerState(
+        val atRest = AudioPlayerState(
+            durationSeconds = cell.durationSeconds,
+            presentation = item.audioPresentation,
+            title = item.audioPresentation.shownName(item.fileName),
+        )
+        if (engine.attachmentId != item.id) return atRest
+        return atRest.copy(
             isPlaying = engine.isPlaying,
             isLoading = engine.isLoading,
             liveFraction = engine.progress,

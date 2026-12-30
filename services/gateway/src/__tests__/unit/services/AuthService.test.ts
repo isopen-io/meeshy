@@ -107,7 +107,7 @@ jest.mock('../../../services/PhonePasswordResetService', () => ({
   maskDisplayName: jest.fn((name: string) => `${name[0]}***`)
 }));
 
-import { BCRYPT_COST } from '../../../utils/password-hash';
+import { BCRYPT_COST, UNMATCHED_PASSWORD_HASH } from '../../../utils/password-hash';
 import { executeurImmediat } from '../../helpers/after-response';
 import { freshLoginAttempts } from '../../helpers/login-attempt-store';
 import { AuthService, LoginCredentials, RegisterData, TokenPayload } from '../../../services/AuthService';
@@ -126,6 +126,7 @@ const UserRoleEnum = MockUserRoleEnum;
 
 // Mock normalize utilities
 jest.mock('../../../utils/normalize', () => ({
+  validatePhoneNumber: jest.requireActual<typeof import('../../../utils/normalize')>('../../../utils/normalize').validatePhoneNumber,
   normalizeEmail: jest.fn((email: string) => email.trim().toLowerCase()),
   normalizeUsername: jest.fn((username: string) => {
     const trimmed = username.trim();
@@ -193,7 +194,7 @@ const mockPrisma = {
     findUnique: jest.fn(),
     // La GÉNÉRATION de pseudo et les SUGGESTIONS d'un refus testent leurs
     // candidats en UNE requête (#5216) — sept candidats, un `findMany … { in }`.
-    findMany: jest.fn(),
+    findMany: jest.fn<() => Promise<unknown[]>>().mockResolvedValue([]),
     create: jest.fn(),
     update: jest.fn(),
     updateMany: jest.fn()
@@ -378,7 +379,7 @@ describe('AuthService', () => {
       const result = await authService.authenticate(validCredentials);
 
       expect(result).toBeNull();
-      expect(mockBcryptCompare).not.toHaveBeenCalled();
+      expect(mockBcryptCompare.mock.calls).toEqual([[validCredentials.password, UNMATCHED_PASSWORD_HASH]]);
     });
 
     it('should return null for invalid password', async () => {
@@ -528,7 +529,7 @@ describe('AuthService', () => {
 
     it("accompagne le refus de pseudo de suggestions LIBRES — un refus sans remède n'aide personne", async () => {
       mockPrisma.user.findFirst.mockResolvedValue({ ...mockUser, username: 'newuser' });
-      mockPrisma.user.findMany.mockResolvedValue([{ username: 'newuser1' }]);
+      mockPrisma.user.findMany.mockResolvedValueOnce([{ username: 'newuser1' }]).mockResolvedValueOnce([{ username: 'newuser1' }]);
 
       await expect(authService.register(validRegisterData)).rejects.toMatchObject({
         code: 'USERNAME_TAKEN',
@@ -2310,6 +2311,7 @@ describe('AuthService - renvoi de vérification pendant la CONNEXION', () => {
     const unverifiedUser = { ...mockUser, twoFactorEnabledAt: null, emailVerifiedAt: null };
 
     mockPrisma.user.findFirst
+      .mockResolvedValue(null) // no other account holds this identifier
       .mockResolvedValueOnce(unverifiedUser); // authenticate lookup
 
     mockBcryptCompare.mockResolvedValue(true);

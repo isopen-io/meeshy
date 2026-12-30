@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { BackgroundTrackAudio } from './background-track-audio';
 import { CoveredFocusRing } from './covered-focus-ring';
@@ -8,11 +8,14 @@ import { ReelPoster } from './reel-poster';
 import type { SceneClockHandle } from './scene-clock';
 import { SceneScrubBar, type SceneScrubPainter } from './scene-scrub-bar';
 import { VIEWER_GLASS } from './viewer-chrome';
-import { electBackgroundTrack } from '@/lib/canvas/background-sound';
+import { apiDeps } from '@/lib/api/deps';
+import type { MySoundsDeps } from '@/lib/api/my-sounds';
+import { electBackgroundTrack, sceneLibrarySound } from '@/lib/canvas/background-sound';
 import type { ProtectedMediaDeps, ProtectedMediaUnavailableReason } from '@/lib/api/protected-media';
 import { fitScene, SCENE_RATIO } from '@/lib/canvas/fit';
 import { sceneHasOpenings } from '@/lib/canvas/scene-openings';
 import { sceneDurationSeconds } from '@/lib/canvas/timeline';
+import { useLibraryTrack } from '@/lib/canvas/use-library-sound';
 import type { FeedCardScene } from '@/lib/feed/card-model';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
@@ -85,6 +88,10 @@ export type ReelSceneStageProps = {
   /** Injectable pour les témoins UNIQUEMENT — la production prend les
    * dépendances de `BackgroundTrackAudio`. */
   readonly mediaDeps?: ProtectedMediaDeps;
+  /** Le transport de `GET /sounds/:id` (son de bibliothèque) — injectable pour les témoins. */
+  readonly soundDeps?: MySoundsDeps;
+  /** Le son de bibliothèque a-t-il une adresse ? Son bouton n'existe qu'à partir de là. Stable, à la charge de l'hôte. */
+  readonly onLibrarySound?: (addressed: boolean) => void;
   /** Retenu sous la feuille de commentaires (#11307) : la scène s'arrête,
    * et reprend à sa fermeture — la pause du lecteur, elle, reste la sienne. */
   readonly held?: boolean;
@@ -105,6 +112,8 @@ export default function ReelSceneStage({
   onSoundBlocked,
   onSoundUnavailable,
   mediaDeps,
+  soundDeps = apiDeps,
+  onLibrarySound,
   held = false,
 }: ReelSceneStageProps) {
   // `far` ne charge ni le moteur ni la piste — même discipline que
@@ -125,7 +134,12 @@ export default function ReelSceneStage({
    * #7015, défaut 2) — même dégradation dessinée que `story-scene-layer.tsx`,
    * pour la MÊME piste résolue par le MÊME `BackgroundTrackAudio`. */
   const [soundUnavailable, setSoundUnavailable] = useState<ProtectedMediaUnavailableReason | null>(null);
-  const track = electBackgroundTrack({ document: scene.document, sceneIndex: 0, carrier: scene.carrier });
+  /* Le son de BIBLIOTHÈQUE du document se lit comme dans une story (#6924) ; `far` ne demande rien. */
+  const far = mode === 'far';
+  const librarySound = useMemo(() => (far ? null : sceneLibrarySound({ document: scene.document, sceneIndex: 0 })), [far, scene.document]);
+  const library = useLibraryTrack(librarySound, soundDeps);
+  const track = electBackgroundTrack({ document: scene.document, sceneIndex: 0, carrier: scene.carrier }) ?? library.track;
+  const unavailable = soundUnavailable ?? library.reason;
 
   // Quitter la page OUBLIE la pause (miroir `ReelsPlayerView+Scene.swift:111-115`) :
   // un retour ultérieur en `active` rejoue SANS tap.
@@ -146,11 +160,20 @@ export default function ReelSceneStage({
     setSoundUnavailable(null);
   }, [track?.src]);
 
+  const addressed = library.track !== null;
+  useEffect(() => {
+    onLibrarySound?.(addressed);
+    return () => onLibrarySound?.(false);
+  }, [addressed, onLibrarySound]);
+  useEffect(() => {
+    if (library.reason !== null) onSoundUnavailable?.(library.reason);
+  }, [library.reason]);
+
   const noteDuration = useCallback((ms: number) => {
     setKnownMaxMs((current) => (current === null || ms > current ? ms : current));
   }, []);
 
-  if (mode === 'far') return <ReelPoster src={poster} />;
+  if (far) return <ReelPoster src={poster} />;
 
   const scene0 = scene.document.scenes[0];
   const declared = scene0 !== undefined ? sceneDurationSeconds(scene0) : null;
@@ -202,7 +225,7 @@ export default function ReelSceneStage({
       data-reel-scene
       data-reel-scene-playing={playing ? 'true' : 'false'}
       className="absolute inset-0"
-      {...(soundUnavailable !== null ? { 'data-scene-sound-unavailable': soundUnavailable } : {})}
+      {...(unavailable !== null ? { 'data-scene-sound-unavailable': unavailable } : {})}
     >
       {opensLinks ? surface : null}
       <div
@@ -239,6 +262,7 @@ export default function ReelSceneStage({
             onDurationKnown={noteDuration}
             onPlaybackBlocked={onSoundBlocked}
             clock={clock}
+            {...(duration !== null ? { slideDurationMs: duration * 1000 } : {})}
             onUnavailable={(reason) => {
               setSoundUnavailable(reason);
               onSoundUnavailable?.(reason);

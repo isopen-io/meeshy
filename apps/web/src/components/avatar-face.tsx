@@ -14,7 +14,7 @@ import { identityTarget } from '@/lib/view/identity-target';
 import { useImpressionRef } from '@/lib/view/reading-telemetry';
 import { peekMood, useMoodPeekHosted } from '@/lib/view/mood-peek';
 import { peekProfileOnClick } from '@/lib/view/profile-peek';
-import { railRingBox, railStroke } from '@/components/rail-tile';
+import { railRingBox, railStroke, ringRadius } from '@/components/rail-tile';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { Link } from '@/routes/route-table';
@@ -270,7 +270,7 @@ export type AvatarProps = {
    * **ON ÉPIE CETTE CONVERSATION** (#26258) — la place de 👀 (`AvatarPeekBadge`), que l'hôte REMET : seules les listes
    * de conversations le chargent, l'avatar d'une personne n'en porte ni le signe ni le module.
    */
-  peek?: ReactNode;
+  peek?: (outerRadius: number | undefined) => ReactNode;
 };
 
 /**
@@ -341,8 +341,7 @@ export function renderAvatar({
   circle,
   peek: peeked,
 }: Omit<AvatarProps, 'ring' | 'ringRoom' | 'ringDecor' | 'ringOutset'>, storyRingSeparated = false, adornedByFrame = false) {
-  const showsImage = src !== undefined && src !== '';
-  const resolvedSrc = showsImage ? attachmentSrc(src) : undefined;
+  const resolvedSrc = src === undefined || src === '' ? '' : attachmentSrc(src);
   /* Une humeur VIDE n'est pas une humeur : `withMoods` la filtre déjà en
      amont, mais un appelant direct la laisserait passer et peindrait une
      pastille MUETTE — visible, sans rien dire. */
@@ -359,10 +358,10 @@ export function renderAvatar({
   const spoken = heard === undefined || device === undefined ? heard : `${heard}, ${device}`;
 
   /* CE QUE L'AVATAR PORTE EST UNE COUCHE À PART (#22621) — nu, elle vit dans la racine ; sous une décoration, c'est
-     le cadre qui la pose AU-DESSUS de ses films, à l'échelle de l'empreinte (`adornmentLayer`). */
+     le cadre qui la pose HORS de ce qu'il peint, à l'échelle de l'empreinte (`adornmentLayer`). */
   const badges = adornedByFrame
     ? null
-    : adornmentLayer({ size, presence, here, hereActive, hereFocused, name, profileUsername, mood, moodPostId, moodStill, moodAuthorId, outOfTabOrder, listening, battery, unreachable, circle, peek: peeked }, false);
+    : adornmentLayer({ size, presence, here, hereActive, hereFocused, name, profileUsername, mood, moodPostId, moodStill, moodAuthorId, outOfTabOrder, listening, battery, unreachable, circle, peek: peeked });
   const corps = (
     /* `block` — et ce n'est pas décoratif : un `<span>` reste INLINE, et un
        élément inline non remplacé IGNORE `width`/`height`. Dans un parent
@@ -377,7 +376,7 @@ export function renderAvatar({
       style={{ width: size, height: size, opacity: opacity ?? 1 }}
       {...(name === undefined ? {} : { role: 'img', 'aria-label': spoken })}
     >
-      {showsImage ? (
+      {resolvedSrc !== '' ? (
         /* `decoding` et `crossOrigin` — LES DEUX BOUTS DE #6973.
            `decoding="async"` : une liste qui monte des dizaines de portraits
            décodait sinon sur le fil principal, pendant le geste.
@@ -509,24 +508,24 @@ const drawnMoodOf = (mood: string | undefined, size: number): string | undefined
   mood !== undefined && mood !== '' && resolveAvatarAdornments({ nominal: size }).mood.drawn ? mood : undefined;
 
 /** Le bouton transparent qui ouvre l'humeur, quand elle se dessine et que son auteur est connu. */
-function moodPeekOf({ size, name, profileUsername, mood, moodAuthorId, outOfTabOrder }: Pick<AdornmentProps, 'size' | 'name' | 'profileUsername' | 'mood' | 'moodAuthorId' | 'outOfTabOrder'>): ReactElement | null {
+function moodPeekOf({ size, name, profileUsername, mood, moodAuthorId, outOfTabOrder }: Pick<AdornmentProps, 'size' | 'name' | 'profileUsername' | 'mood' | 'moodAuthorId' | 'outOfTabOrder'>, outerRadius?: number): ReactElement | null {
   const drawn = drawnMoodOf(mood, size);
   if (drawn === undefined || moodAuthorId === undefined || moodAuthorId === '') return null;
-  return <MoodPeekTarget authorId={moodAuthorId} emoji={drawn} name={name ?? profileUsername} size={size} {...(outOfTabOrder === true ? { outOfTabOrder } : {})} />;
+  return <MoodPeekTarget authorId={moodAuthorId} emoji={drawn} name={name ?? profileUsername} size={size} outerRadius={outerRadius} {...(outOfTabOrder === true ? { outOfTabOrder } : {})} />;
 }
 
 /**
  * **CE QUE L'AVATAR PORTE, EN UNE COUCHE** (#22621) — écoute, batterie ou téléphone injoignable, cercle, présence ou
  * humeur. Tout se lit sur `size`, l'EMPREINTE de l'avatar (`resolveAvatarAdornments`) : jamais sur le visage tel qu'il
- * est peint. Nu, l'avatar la monte dans sa racine. Sous une décoration — anneau de story, contour, cadre illustré fixe
- * ou animé —, le cadre la pose AU-DESSUS de ses films (`framed`) : rien ne passe sous un masque, rien ne rétrécit
- * avec le visage, et deux lignes voisines portent les mêmes badges à la même place.
+ * est peint. Nu, l'avatar la monte dans sa racine. Sous une décoration — contour, cadre illustré fixe ou animé —, le
+ * cadre la monte et donne `outerRadius`, le rayon de ce qu'il peint : la loi écarte alors chaque badge HORS de lui
+ * (#20532), et rien ne rétrécit avec le visage. Un anneau de story n'est pas une décoration : il ne déplace rien.
  */
 export function adornmentLayer(
   { size, presence, here = false, hereActive = false, hereFocused = false, name, profileUsername, mood, moodPostId, moodStill = false, moodAuthorId, outOfTabOrder, listening, battery, unreachable, circle, peek }: AdornmentProps,
-  framed: boolean,
+  outerRadius?: number,
 ): ReactElement {
-  const adornments = resolveAvatarAdornments({ nominal: size, here });
+  const adornments = resolveAvatarAdornments({ nominal: size, here, ...ringRadius(outerRadius) });
   const dot = adornments.presence.diameter;
   const showsDot = here || (presence !== undefined && presence !== 'offline');
   const dotColor = here || presence === undefined ? PRESENCE_HERE_HEX : PRESENCE_HEX[presenceTone(presence)];
@@ -535,10 +534,10 @@ export function adornmentLayer(
   const moodOutline: MoodOutline | undefined = here ? 'here' : presence === 'online' ? 'online' : undefined;
   return (
     <>
-      {listening === undefined ? null : <ListeningOrbit band={listening} size={size} />}
-      {unreachable !== undefined ? <AvatarPhoneUnreachableBadge size={size} /> : battery === undefined ? null : <AvatarBatteryBadge badge={battery} size={size} />}
-      {circle === undefined ? null : <AvatarCircleBadge circle={circle} size={size} />}
-      {peek}
+      {listening === undefined ? null : <ListeningOrbit band={listening} size={size} outerRadius={outerRadius} />}
+      {unreachable !== undefined ? <AvatarPhoneUnreachableBadge size={size} outerRadius={outerRadius} /> : battery === undefined ? null : <AvatarBatteryBadge badge={battery} size={size} outerRadius={outerRadius} />}
+      {circle === undefined ? null : <AvatarCircleBadge circle={circle} size={size} outerRadius={outerRadius} />}
+      {peek?.(outerRadius)}
       {drawnMood === undefined ? (
         /* `data-presence` — L'ANCRE de la pastille (revue #5935) : elle porte
            l'ÉTAT servi (`here`/`online`/`away`/`idle`), donc « point VERT » se
@@ -556,9 +555,9 @@ export function adornmentLayer(
         /* `data-mood` porte l'ÉTAT servi, comme `data-presence` et
            `data-story-ring` portent les leurs — un gate qui compterait les
            enfants de `.avatar-root` mentirait sur la cause (revue #5935). */
-        <MoodBadge mood={drawnMood} postId={moodPostId} here={here} motion={motion} outline={moodOutline} size={size} still={moodStill} />
+        <MoodBadge mood={drawnMood} postId={moodPostId} here={here} motion={motion} outline={moodOutline} size={size} outerRadius={outerRadius} still={moodStill} />
       )}
-      {framed ? moodPeekOf({ size, name, profileUsername, mood, moodAuthorId, outOfTabOrder }) : null}
+      {outerRadius === undefined ? null : moodPeekOf({ size, name, profileUsername, mood, moodAuthorId, outOfTabOrder }, outerRadius)}
     </>
   );
 }
@@ -567,8 +566,8 @@ export function adornmentLayer(
 const MOOD_PEEK_TARGET = 44;
 
 /** La géométrie de la pastille d'humeur — UN site, lu par le dessin et par sa cible. */
-const moodBadgeBox = (nominal: number): { readonly side: number; readonly overhang: number; readonly rim: number } => {
-  const { mood, rim } = resolveAvatarAdornments({ nominal });
+const moodBadgeBox = (nominal: number, outerRadius: number | undefined): { readonly side: number; readonly overhang: number; readonly rim: number } => {
+  const { mood, rim } = resolveAvatarAdornments({ nominal, ...ringRadius(outerRadius) });
   return { side: Math.round(mood.side), overhang: Math.round(mood.overhang), rim };
 };
 
@@ -584,6 +583,7 @@ export function MoodPeekTarget({
   emoji,
   name,
   size,
+  outerRadius,
   inset = 0,
   outOfTabOrder = false,
 }: {
@@ -591,6 +591,8 @@ export function MoodPeekTarget({
   readonly emoji: string;
   readonly name: string | undefined;
   readonly size: number;
+  /** Le rayon que peint le cadre de cet avatar : la cible suit la pastille qu'il écarte (#20532). */
+  readonly outerRadius?: number | undefined;
   /** L'écart entre l'avatar et la boîte qui porte la cible, quand un hôte la
    * pose lui-même (le liseré du profil). */
   readonly inset?: number;
@@ -598,7 +600,7 @@ export function MoodPeekTarget({
 }) {
   const hosted = useMoodPeekHosted();
   if (!hosted) return null;
-  const { side, overhang } = moodBadgeBox(size);
+  const { side, overhang } = moodBadgeBox(size, outerRadius);
   const target = Math.max(MOOD_PEEK_TARGET, side);
   const edge = inset - overhang - (target - side) / 2;
   return (
@@ -733,6 +735,7 @@ function MoodBadge({
   motion,
   outline,
   size,
+  outerRadius,
   still,
 }: {
   readonly mood: string;
@@ -741,6 +744,7 @@ function MoodBadge({
   readonly motion: HereMotion;
   readonly outline: MoodOutline | undefined;
   readonly size: number;
+  readonly outerRadius: number | undefined;
   readonly still: boolean;
 }) {
   const impressionRef = useImpressionRef(postId, 'status', 'mood_avatar');
@@ -767,7 +771,7 @@ function MoodBadge({
     return () => clearTimeout(timer);
   }, [here, still]);
 
-  const { side, overhang, rim } = moodBadgeBox(size);
+  const { side, overhang, rim } = moodBadgeBox(size, outerRadius);
   const box: CSSProperties = { width: side, height: side, right: -overhang, bottom: -overhang };
   const face = (motionClass: string, glyphOutline: MoodOutline | undefined) => (
     <span

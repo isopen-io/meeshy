@@ -31,7 +31,7 @@
 import { rowRhythm } from '@meeshy/shared/utils/row-rhythm';
 
 import { awaitCondition } from './await-fact.mjs';
-import { pageÀInstantFigé } from './instant.mjs';
+import { pageAtFrozenInstant } from './instant.mjs';
 import { scrollRowIntoView } from './scroll-row.mjs';
 import { waitForValueSettled } from './settle-value.mjs';
 
@@ -101,7 +101,7 @@ export async function checkOwnRowRail({ browser, BASE, setScheme, preferFocal, e
     const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'fr-FR' });
     await setScheme(context, 'light');
     if (mode === 'focal') await preferFocal(context);
-    const page = await pageÀInstantFigé(context);
+    const page = await pageAtFrozenInstant(context);
     await page.goto(`${BASE}${THREAD}`, { waitUntil: 'load' });
     await page.waitForSelector('main li');
     /* `m1` est CENTRÉE : l'élection de Focal se pose sur elle, loin de la suite mesurée. */

@@ -9,6 +9,7 @@ import {
   type AppPreferencesDeps,
   type PreferencesPatch,
 } from './app-preferences';
+import { holdPreferenceWrite } from './preference-writes';
 import { takeWriteTurn } from './write-turns';
 
 /**
@@ -68,6 +69,15 @@ export async function performPreferenceEdit(params: {
   const { patch, deps } = params;
   if (!deps.isOnline()) return { status: 'offline' };
 
+  const release = holdPreferenceWrite(deps.queryClient, KEY);
+  try {
+    return await editPreferences(deps, patch);
+  } finally {
+    release();
+  }
+}
+
+async function editPreferences(deps: PreferenceActionDeps, patch: PreferencesPatch): Promise<PreferenceEditOutcome> {
   const turn = takeWriteTurn<PreferencesPatch>(deps.queryClient, Object.keys(patch));
   await deps.queryClient.cancelQueries({ queryKey: KEY });
   const snapshot = deps.queryClient.getQueryData<AppPreferences>(KEY);

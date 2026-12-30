@@ -1,11 +1,12 @@
-import { lazy, useLayoutEffect } from 'react';
+import { useLayoutEffect } from 'react';
 import { useStore } from 'zustand/react';
 
 import { closePeekersSheet, peekersSheetStore } from '@/lib/view/peekers-request';
+import { chunkView } from '@/lib/view/retryable-chunk';
 
 import { OptionalChunk } from './optional-chunk';
 
-const PeekersSheet = lazy(() => import('./peekers-sheet').then((m) => ({ default: m.PeekersSheet })));
+const PeekersSheet = chunkView(() => import('./peekers-sheet').then((m) => ({ default: m.PeekersSheet })));
 
 /** L'HÔTE DE « QUI ÉPIE » (#26295) — la modale et ses textes se chargent au premier toucher ; changer d'écran la referme. */
 export function PeekersSheetMount({ routeKey }: { readonly routeKey: string }) {

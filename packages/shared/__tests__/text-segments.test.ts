@@ -18,7 +18,7 @@
  */
 import { describe, expect, it } from 'vitest';
 
-import { hasRichText, segmentText } from '../utils/text-segments';
+import { segmentText } from '../utils/text-segments';
 
 const texts = (content: string, options?: Parameters<typeof segmentText>[1]) =>
   segmentText(content, options).map((s) => s.kind);
@@ -403,23 +403,19 @@ describe('segmentText — la reconstruction', () => {
   });
 });
 
-describe('hasRichText — la question qu’une surface se pose avant de monter des segments', () => {
-  it('un texte nu ne porte rien à enrichir', () => {
-    expect(hasRichText('Bonjour tout le monde')).toBe(false);
+describe('segmentText — ce qui n’est pas à enrichir reste du texte nu', () => {
+  it('une chaîne vide ne rend aucun segment', () => {
+    expect(texts('')).toEqual([]);
   });
 
-  it('une chaîne vide ne porte rien à enrichir', () => {
-    expect(hasRichText('')).toBe(false);
+  it('une mention, un lien ou une emphase cessent d’être du texte nu', () => {
+    expect(texts('salut @alice')).toEqual(['text', 'mention']);
+    expect(texts('vois https://meeshy.me/a')).toEqual(['text', 'url']);
+    expect(texts('**gras**')).toEqual(['emphasis']);
   });
 
-  it('une mention, un lien ou une emphase font basculer la réponse à VRAI', () => {
-    expect(hasRichText('salut @alice')).toBe(true);
-    expect(hasRichText('vois https://meeshy.me/a')).toBe(true);
-    expect(hasRichText('**gras**')).toBe(true);
-  });
-
-  it('un hashtag ne compte QUE si l’option est activée — le chemin nominal reste nu sinon', () => {
-    expect(hasRichText('on avance sur #projet')).toBe(false);
-    expect(hasRichText('on avance sur #projet', { hashtags: true })).toBe(true);
+  it('un hashtag ne compte QUE si l’option est activée', () => {
+    expect(texts('on avance sur #projet')).toEqual(['text']);
+    expect(texts('on avance sur #projet', { hashtags: true })).toEqual(['text', 'hashtag']);
   });
 });

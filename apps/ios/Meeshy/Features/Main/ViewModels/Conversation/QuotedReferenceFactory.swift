@@ -13,11 +13,14 @@ enum QuotedReferenceFactory {
     /// - `servedText` : le texte que la BULLE du cité rend en ce moment (traduction élue par le Prisme,
     ///   bascule manuelle comprise, `nil` ⇒ l'original, jamais `translations.first`). Jamais appelé pour
     ///   un message protégé : une réponse ne republie pas le secret le temps que le serveur accuse.
+    /// - `servedTranscript` : le texte de la piste que la bulle du vocal cité JOUE (#6122). Jamais demandé pour une
+    ///   pièce protégée ni pour un contenu qui disparaît (`contentExitLaw`), avec ou sans échéance servie.
     /// - `viewerId` : le LECTEUR — l'avis d'un appel cité (#17441) se dit de son point de vue.
     static func reference(
         quoting quoted: Message,
         citing named: MessageAttachment?,
         viewerId: String? = nil,
+        servedTranscript: (MessageAttachment) -> String? = { _ in nil },
         servedText: () -> String?
     ) -> ReplyReference {
         let representative = named
@@ -26,24 +29,28 @@ enum QuotedReferenceFactory {
         let messageIsProtected = quoted.isViewOnce || quoted.isBlurred || quoted.isEncrypted
         let representativeIsProtected = representative.map { $0.declaresViewOnce || $0.declaresBlur } ?? false
         let mediaMayTravel = !messageIsProtected && !representativeIsProtected
+        let nature = quoted.contentExitLaw.nature
         var reference = ReplyReference(
             messageId: quoted.id,
             authorName: quoted.senderName ?? String(localized: "common.unknown_user", defaultValue: "Utilisateur", bundle: .main),
             previewText: messageIsProtected
                 ? protectedPlaceholder(for: quoted, representative: representative)
                 : noticeText(of: quoted, viewerId: viewerId)
-                    ?? previewText(for: quoted, representative: representative, servedText: servedText),
+                    ?? previewText(for: quoted, representative: representative,
+                                   isRetained: nature != .ordinary || representativeIsProtected,
+                                   servedTranscript: servedTranscript, servedText: servedText),
             isMe: quoted.isMe,
             authorColor: quoted.senderColor,
             authorAvatarUrl: quoted.senderAvatarURL,
             attachmentType: representative?.type.rawValue,
             attachmentId: representative?.id,
             attachmentThumbnailUrl: mediaMayTravel ? thumbnailUrl(of: representative) : nil,
-            attachmentFileUrl: mediaMayTravel ? representative.flatMap { $0.fileUrl.isEmpty ? nil : $0.fileUrl } : nil,
+            attachmentFileUrl: mediaMayTravel
+                ? QuotedPieceText.address(representative?.fileUrl, mimeType: representative?.mimeType ?? "", nature: nature) : nil,
             attachmentIsProtected: messageIsProtected ? true : representative.map { $0.declaresViewOnce || $0.declaresBlur },
             attachmentFacts: representative.map { facts(of: $0, mediaMayTravel: mediaMayTravel) }
         )
-        reference.quotedExitNature = quoted.contentExitLaw.nature
+        reference.quotedExitNature = nature
         reference.quotedBring = messageIsProtected ? nil : quoted.bringMark
         if mediaMayTravel, representative?.type == .audio {
             reference.quotedAudioKindWire = representative?.audioKind?.rawValue
@@ -64,19 +71,23 @@ enum QuotedReferenceFactory {
         return notice?.text(viewerId: viewerId, strings: ConversationPreviewCatalog.strings())
     }
 
+    /// Une pièce RETENUE (elle disparaît, elle est à vue unique ou floutée) ne dit que son genre : une transcription, un
+    /// nom de fichier, le contact d'une carte de visite sont son contenu.
     private static func previewText(
-        for quoted: Message, representative: MessageAttachment?, servedText: () -> String?
+        for quoted: Message, representative: MessageAttachment?, isRetained: Bool,
+        servedTranscript: (MessageAttachment) -> String?, servedText: () -> String?
     ) -> String {
         if !quoted.content.isEmpty {
             return servedText() ?? quoted.content
         }
         guard let first = representative else { return "" }
-        if let contact = ContactCardFile.mediaLabel(
-            mimeType: first.mimeType, fileName: first.originalName.isEmpty ? first.fileName : first.originalName
-        ) {
-            return contact
-        }
-        return MediaKindLabel.summary(for: first)
+        let name = first.originalName.isEmpty ? first.fileName : first.originalName
+        let kind = MediaKindLabel.summary(MediaKindLabel.kind(for: first.type))
+        guard !isRetained else { return ContactCardFile.kindLabel(mimeType: first.mimeType, fileName: name) ?? kind }
+        return QuotedPieceText.of(
+            mimeType: first.mimeType, fileName: name, audioKind: first.audioKind,
+            transcript: first.type == .audio ? servedTranscript(first) : nil
+        ) ?? MediaKindLabel.summary(for: first)
     }
 
     /// Une photo tout juste envoyée n'a pas encore de vignette serveur : la citation montre le fichier lui-même.

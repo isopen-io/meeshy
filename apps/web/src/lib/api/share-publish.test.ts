@@ -82,6 +82,15 @@ describe('repostWithCaption', () => {
   });
 });
 
+test('reprise sous une clé donnée, chaque création la porte telle quelle (#8682)', async () => {
+  const { deps, requests } = recording();
+  const mutationId = 'cmid_550e8400-e29b-41d4-a716-446655440000';
+  await repostWithCaption({ ...deps, postId: 'p9', isQuote: false, mutationId });
+  await createTextPost({ ...deps, type: 'POST', content: 'Un extrait', mutationId });
+  await publishFromAttachment({ ...deps, attachmentId: 'a1', target: 'POST', mutationId });
+  expect(requests.map((request) => request.headers?.['X-Client-Mutation-Id'])).toEqual([mutationId, mutationId, mutationId]);
+});
+
 describe('createTextPost', () => {
   test('POST /posts avec le type et le texte', async () => {
     const { deps, requests } = recording();

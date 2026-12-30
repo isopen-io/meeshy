@@ -102,11 +102,13 @@ export type DeletionGuideDocumentInput = {
   readonly sheet: string;
   readonly schemeScript: string;
   readonly version: string;
+  /** Le numéro de build de la coque (#6263) ; absent sur le web. */
+  readonly buildNumber?: number | null | undefined;
   readonly ogImagePath: string;
   readonly ogImageAlt: string;
 };
 
-export function deletionGuideBody(language: LandingLanguage, version: string): string {
+export function deletionGuideBody(language: LandingLanguage, version: string, buildNumber?: number | null | undefined): string {
   return renderToStaticMarkup(
     <DeletionGuide
       language={language}
@@ -119,7 +121,7 @@ export function deletionGuideBody(language: LandingLanguage, version: string): s
       )}
       footerEnd={
         <div className="ld-wrap ld-footer-signature">
-          <BrandSignature version={version} language={language} />
+          <BrandSignature version={version} buildNumber={buildNumber} language={language} />
         </div>
       }
     />,
@@ -162,7 +164,7 @@ ${alternates.join('\n')}
 <script>${input.schemeScript}</script>
 <script src="${ACCOUNT_DELETION_BOOT_PATH}" async></script>
 </head>
-<body>${deletionGuideBody(language, input.version)}</body>
+<body>${deletionGuideBody(language, input.version, input.buildNumber)}</body>
 </html>
 `;
 }

@@ -1,3 +1,4 @@
+import type { AccountHold } from './account-hold';
 import type { ApiFailure, ApiResult, HttpRequest, HttpTransport } from './http';
 
 /** Le refus d'une requête qu'une opération liée à un compte aurait émise sous un autre. */
@@ -37,4 +38,26 @@ export function boundToIdentity(transport: HttpTransport): BoundTransport {
     return held() ? transport.request<T>(req) : changed;
   }
   return Object.assign((req: HttpRequest) => request(req), { request, identity, held }) as BoundTransport;
+}
+
+/**
+ * **ATTENDRE TANT QUE LE COMPTE EST LÀ** (#8682) — la réponse d'une identité
+ * quittée ne se règle jamais (#8674, `http.ts`) : une file, un verrou ou un
+ * compteur qui l'attend resterait pris jusqu'au rechargement. Rend `true` si
+ * `work` a fini, `false` si le compte est parti d'abord — même s'il est revenu
+ * depuis. Sans prise (témoin), l'attente est celle de `work`.
+ */
+export function whileHeld(work: Promise<unknown>, owner: Pick<AccountHold, 'signal'> | undefined): Promise<boolean> {
+  const done = work.then(() => true);
+  if (owner === undefined) return done;
+  const { signal } = owner;
+  if (signal.aborted) {
+    done.catch(() => undefined);
+    return Promise.resolve(false);
+  }
+  return new Promise((resolve, reject) => {
+    const leave = (): void => resolve(false);
+    signal.addEventListener('abort', leave, { once: true });
+    done.then(resolve, reject).finally(() => signal.removeEventListener('abort', leave));
+  });
 }

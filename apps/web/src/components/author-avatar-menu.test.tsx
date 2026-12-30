@@ -132,8 +132,9 @@ const avatarLink = (): HTMLAnchorElement => {
   return link;
 };
 
+/** Les entrées OFFERTES : un menu qui joue sa sortie (#18331) est inerte, il n'en offre plus. */
 const entries = (): string[] =>
-  [...document.querySelectorAll<HTMLElement>('[data-avatar-menu-entry]')].map((node) => node.dataset.avatarMenuEntry ?? '');
+  [...document.querySelectorAll<HTMLElement>('[data-avatar-menu]:not([data-leaving]) [data-avatar-menu-entry]')].map((node) => node.dataset.avatarMenuEntry ?? '');
 
 const contextMenuOn = (target: Element) =>
   act(() => {
@@ -284,5 +285,54 @@ describe('AuthorAvatar — le menu de la PERSONNE, jamais celui du message (#782
       document.querySelector<HTMLButtonElement>('[data-avatar-menu-entry="details"]')?.click();
     });
     expect(ouvertures).toEqual(['details']);
+  });
+
+  test('le retour matériel (history.back) ferme le menu seul, rend le focus à l’avatar, et ne démonte qu’après la sortie', async () => {
+    monte({ skin: 'bubble' });
+    contextMenuOn(avatarLink());
+    expect(entries()).toEqual(['profile']);
+    await act(async () => {
+      window.history.back();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    const leaving = document.querySelector('[role="menu"]');
+    expect(leaving).not.toBeNull();
+    expect(leaving?.hasAttribute('data-layer-motion')).toBe(true);
+    expect(leaving?.hasAttribute('data-leaving')).toBe(true);
+    expect(leaving?.hasAttribute('inert')).toBe(true);
+    expect(document.activeElement).toBe(avatarLink());
+    expect(window.location.pathname).toBe('/c/c-menu');
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 260));
+    });
+    expect(document.querySelector('[data-avatar-menu]')).toBeNull();
+    expect(window.location.pathname).toBe('/c/c-menu');
+  });
+
+  test('pendant la sortie, le menu reste monté et inerte, et un choix ne déclenche aucune action', async () => {
+    const ouvertures: string[] = [];
+    monte({ skin: 'bubble', details: () => ouvertures.push('details') });
+    contextMenuOn(avatarLink());
+    expect(entries()).toEqual(['profile', 'details']);
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    await act(async () => {});
+    const leaving = document.querySelector('[role="menu"]');
+    expect(leaving).not.toBeNull();
+    expect(leaving?.hasAttribute('data-layer-motion')).toBe(true);
+    expect(leaving?.hasAttribute('data-leaving')).toBe(true);
+    expect(leaving?.hasAttribute('inert')).toBe(true);
+    const entry = document.querySelector<HTMLButtonElement>('[data-avatar-menu-entry="details"]');
+    expect(entry).not.toBeNull();
+    act(() => {
+      entry?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+    });
+    expect(ouvertures).toEqual([]);
+    expect(window.location.pathname).toBe('/c/c-menu');
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 260));
+    });
+    expect(document.querySelector('[data-avatar-menu]')).toBeNull();
   });
 });

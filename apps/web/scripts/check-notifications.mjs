@@ -408,6 +408,7 @@ try {
       await page.waitForFunction(() => document.querySelector('.floating-menus [data-unread]') === null).catch(() => null);
       check((await badgeOf(page)) === null, `${label} : à zéro, la pastille DISPARAÎT`);
       check((await countText(page)) === null, `${label} : à zéro, la puce « Non lues » ne dit plus de compte`);
+      await page.waitForFunction(() => document.querySelector('[data-mark-all-read]') === null, undefined, { timeout: 5_000 }).catch(() => null);
       check((await page.$('[data-mark-all-read]')) === null, `${label} : « Tout lire » s'efface avec ce qu'il avait à lire`);
       const readRows = await rowsOf(page);
       check(readRows.every((r) => r.read === 'true'), `${label} : toutes les rangées sont lues (${JSON.stringify(readRows.filter((r) => r.read !== 'true'))})`);

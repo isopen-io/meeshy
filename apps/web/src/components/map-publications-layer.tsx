@@ -27,6 +27,7 @@ import {
   type PublicationMode,
 } from '@/lib/map/publications';
 import { screenPoint, type MapView } from '@/lib/map/slippy';
+import type { ZoneHeadline } from '@/lib/map/unified-map-zone';
 
 import { Glyph } from './glyph';
 import type { GlyphName } from './glyphs';
@@ -162,6 +163,13 @@ function OriginZones({ language, zones, view, onOpen }: { readonly language: Int
       })}
     </>
   );
+}
+
+const HEADLINE_KEY = { POST: 'map.zone.headline.POST', REEL: 'map.zone.headline.REEL', STORY: 'map.zone.headline.STORY', STATUS: 'map.zone.headline.STATUS' } as const satisfies Readonly<Record<PublicationKind, string>>;
+
+/** « surtout des réels », ou une zone mêlée : dit pareil par la feuille d'une zone et par sa ligne en liste. */
+export function headlineText(language: InterfaceLanguage, headline: ZoneHeadline): string {
+  return translateCircles(language, headline.kind === 'mixed' ? 'map.zone.headline.mixed' : HEADLINE_KEY[headline.of]);
 }
 
 const ZONE_PLURAL = { one: 'map.zone.pin.one', other: 'map.zone.pin.other' } as const;

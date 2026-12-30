@@ -1,8 +1,10 @@
-import { memo, useMemo, type ReactNode } from 'react';
+import { memo, useCallback, useMemo, type ReactNode } from 'react';
 
 import type { ContentTrackingLink } from '@meeshy/shared/types/post';
+import type { ContentLinkTarget } from '@meeshy/shared/utils/content-link';
 
 import { linkEmbedOf, type ContentLinkCandidates } from '@/lib/links/content-link';
+import { useEmbeddedLinkPublisher } from '@/lib/links/embedded-link-channel';
 import { isAppPath } from '@/routes/app-paths';
 
 import { ContentLinkCards } from './content-link-cards';
@@ -53,12 +55,14 @@ const NO_CANDIDATES: ContentLinkCandidates = [];
  * carte, donc rien ne part.
  */
 export function MessageEmbeddedLinkText({
+  messageId,
   original,
   served,
   trackingLinks,
   enabled,
   children,
 }: {
+  readonly messageId: string;
   readonly original: string;
   readonly served: string;
   readonly trackingLinks?: readonly ContentTrackingLink[] | undefined;
@@ -70,8 +74,10 @@ export function MessageEmbeddedLinkText({
     const embed = linkEmbedOf(original, { origins: pageOrigins(), isAppPath, trackingLinks });
     return embed?.kind === 'content' ? embed.candidates : NO_CANDIDATES;
   }, [enabled, original, trackingLinks]);
+  const publish = useEmbeddedLinkPublisher();
+  const onElected = useCallback((target: ContentLinkTarget | null) => publish(messageId, target), [messageId, publish]);
   return (
-    <EmbeddedLinkText candidates={candidates} served={served} trackingLinks={trackingLinks}>
+    <EmbeddedLinkText onElected={onElected} candidates={candidates} served={served} trackingLinks={trackingLinks}>
       {children}
     </EmbeddedLinkText>
   );

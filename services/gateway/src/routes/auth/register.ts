@@ -19,6 +19,7 @@ import { AffiliateTrackingService } from '../../services/AffiliateTrackingServic
 import { openSession } from './open-session';
 import { isRegistrationRefusal } from '../../services/auth/registration-refusal';
 import { PhoneNumberLockUnavailable } from '../../services/auth/phone-number-lock';
+import { readDeclaredPhone } from '../../services/auth/declared-phone';
 import { createRegisterRateLimiter, createAuthGlobalRateLimiter, type RateLimiter } from '../../utils/rate-limiter.js';
 import { deferAfterResponse, type AfterResponse } from '../../utils/after-response';
 import { localeDeLaRequete } from './request-locale';
@@ -670,12 +671,9 @@ export function registerRegistrationRoutes(context: AuthRouteContext) {
       }
 
       if (phoneNumber) {
-        const requestContext = await getRequestContext(request);
-        const defaultCountry = requestContext?.geoData?.country || 'FR';
-        const { normalizePhoneWithCountry } = await import('../../utils/normalize');
-        const normalise = normalizePhoneWithCountry(phoneNumber, defaultCountry);
-        result.phoneNumberValid = Boolean(normalise && normalise.isValid);
-        result.phoneNumberE164 = normalise && normalise.isValid ? normalise.phoneNumber : null;
+        const lu = readDeclaredPhone({ phoneNumber }, await getRequestContext(request));
+        result.phoneNumberValid = lu !== null;
+        result.phoneNumberE164 = lu?.phoneNumber ?? null;
       }
 
       return sendSuccess(reply, result);

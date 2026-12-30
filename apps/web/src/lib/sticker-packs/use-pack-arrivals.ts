@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react';
+import { useRef } from 'react';
 
 import { readInOrder } from '@/lib/media/each-bounded';
 import { draftItemOf, type DraftItem } from '@/lib/sticker-packs/draft';
+import { useMountedState } from '@/lib/view/use-mounted-state';
 
 const READ_AT_ONCE = 3;
 
@@ -10,8 +11,8 @@ export type PackArrival = { readonly id: string; readonly file: File };
 
 /** `add` montre chaque fichier aussitôt et remet son sticker dès qu'il est lu ; `setAside` : les noms de ceux qui n'en feront pas un. */
 export function usePackArrivals(onItem: (item: DraftItem) => void) {
-  const [arrivals, setArrivals] = useState<readonly PackArrival[]>([]);
-  const [setAside, setSetAside] = useState<readonly string[]>([]);
+  const [arrivals, setArrivals] = useMountedState<readonly PackArrival[]>([]);
+  const [setAside, setSetAside] = useMountedState<readonly string[]>([]);
   const counter = useRef(0);
 
   const add = async (files: readonly File[]): Promise<void> => {

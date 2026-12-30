@@ -85,7 +85,7 @@ const readPersisted = <T,>(persistence: OfflineQueuePersistence<T>): readonly (r
 
 export function createOfflineQueue<T>(persistence?: OfflineQueuePersistence<T>): OfflineQueue<T> {
   const jobs = new Map<string, T>(persistence === undefined ? [] : readPersisted(persistence));
-  let flushing = false;
+  let replaying: object | null = null;
 
   function save(): void {
     if (persistence === undefined) return;
@@ -110,20 +110,23 @@ export function createOfflineQueue<T>(persistence?: OfflineQueuePersistence<T>):
   /**
    * Toujours la TÊTE de la file : un job remplacé pendant son envoi garde sa
    * place et repart avec sa valeur la plus récente, au lieu d'être retiré
-   * avec celle qui vient de partir.
+   * avec celle qui vient de partir. Une file VIDÉE pendant un envoi (le
+   * lecteur est parti, #8682) est libre aussitôt : la réponse d'un lecteur
+   * parti ne se règle jamais, et ce rejeu-là ne touche plus à rien.
    */
   async function flush(run: (payload: T) => Promise<boolean>): Promise<void> {
-    if (flushing) return;
-    flushing = true;
+    if (replaying !== null) return;
+    const mine = {};
+    replaying = mine;
     try {
       for (let head = jobs.entries().next(); !head.done; head = jobs.entries().next()) {
         const [key, payload] = head.value;
         const succeeded = await run(payload);
-        if (!succeeded) break;
+        if (!succeeded || replaying !== mine) break;
         if (jobs.get(key) === payload) remove(key);
       }
     } finally {
-      flushing = false;
+      if (replaying === mine) replaying = null;
     }
   }
 
@@ -137,6 +140,7 @@ export function createOfflineQueue<T>(persistence?: OfflineQueuePersistence<T>):
 
   function clear(): void {
     jobs.clear();
+    replaying = null;
     save();
   }
 

@@ -1,5 +1,10 @@
 package me.meeshy.app.chat
 
+import org.robolectric.Shadows.shadowOf
+import me.meeshy.sdk.recording.AudioRecordingResult
+import me.meeshy.sdk.recording.AudioRecordingProviding
+import me.meeshy.sdk.model.waveform.VoiceRecordingSession
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -319,5 +324,45 @@ class UniversalComposerHostTest {
 
     private companion object {
         const val HOST_MENTIONS_TAG = "host-mention-suggestions"
+    }
+
+    @Test fun `#21810 la prise du micro rejoint le commentaire comme un vocal, jamais comme un fichier`() {
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.RECORD_AUDIO)
+        val voices = mutableListOf<java.io.File>()
+        val files = mutableListOf<java.io.File>()
+        val base = spec(ComposerConfiguration.COMMENT).copy(onAttachFile = { file, _, _ -> files += file }, onAttachVoice = { file -> voices += file })
+        val take = OneTake()
+        compose.setContent {
+            MeeshyTheme(darkTheme = false) {
+                CompositionLocalProvider(LocalComposerVoiceRecorder provides { take }) { UniversalComposerHost(base, Modifier) }
+            }
+        }
+
+        compose.onNodeWithContentDescription(string(R.string.chat_record_voice)).performTouchInput { down(center) }
+        compose.waitUntil(timeoutMillis = 5_000) { take.session.isRecording }
+        compose.onRoot().performTouchInput { up() }
+        compose.waitUntil(timeoutMillis = 5_000) { voices.isNotEmpty() || files.isNotEmpty() }
+
+        assertThat(voices).hasSize(1)
+        assertThat(files).isEmpty()
+        voices.forEach { it.delete() }
+    }
+
+    /** Une prise d'une seconde, qui rend un vrai fichier. */
+    private class OneTake : AudioRecordingProviding {
+        override var session: VoiceRecordingSession = VoiceRecordingSession.idle()
+        override var onInterrupted: ((AudioRecordingResult?) -> Unit)? = null
+        override fun start(onStarted: (Boolean) -> Unit) {
+            session = session.start().tick(1.0)
+            onStarted(true)
+        }
+        override fun tick(deltaSeconds: Double) = Unit
+        override fun finish(onResult: (AudioRecordingResult?) -> Unit) {
+            session = session.stop().session
+            val file = java.io.File.createTempFile("take", ".m4a").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+            onResult(AudioRecordingResult(file, 1.0, emptyList(), "audio/mp4"))
+        }
+        override fun cancel() { session = session.cancel() }
+        override fun abandon(onResult: (AudioRecordingResult?) -> Unit) = onResult(null)
     }
 }

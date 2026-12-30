@@ -116,6 +116,8 @@ export function ProfileCard({
   const [slots, setSlots] = useState<Readonly<Record<ProfileImageKind, Slot>>>(() => ({ avatar: idle(avatar), banner: idle(banner) }));
   const inputs = useRef<Partial<Record<ProfileImageKind, HTMLInputElement | null>>>({});
   const alive = useRef(true);
+  /** L'image dont la reprise est partie : un second appui avant le rendu suivant n'en lance pas une autre (#18331). */
+  const retried = useRef<Blob | null>(null);
   useEffect(
     () => () => {
       alive.current = false;
@@ -262,7 +264,11 @@ export function ProfileCard({
             data-onb-action="profile.retry"
             onClick={() => {
               const file = slots[failedKind].failed;
-              if (file !== null) void send(failedKind, file);
+              if (file === null || retried.current === file) return;
+              retried.current = file;
+              void send(failedKind, file).finally(() => {
+                retried.current = null;
+              });
             }}
           >
             {translateOnboardingProfile(lang, 'onboarding.profile.retry')}

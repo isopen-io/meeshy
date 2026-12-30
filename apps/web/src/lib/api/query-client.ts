@@ -6,6 +6,8 @@ import { createAccountCacheShelf } from './account-caches';
 import { ENGAGEMENT_PROGRESS_QUERY_KEY, keepNewerGameState } from './game-state-order';
 import { pruneGoneEphemerals, withoutMemoryOnlyDetail } from './ephemeral-cache';
 import { apiConfig } from './config';
+import { isStorageQuotaError } from '@/lib/storage-quota';
+import { boundedQueries, createDataSerializer, MAX_PERSISTED_CHARS } from './persisted-cache-budget';
 import { resetAbsentMedia } from './media-absent';
 import { noteOwnRead } from './own-reads';
 import { reactionStore } from './reaction-store';
@@ -186,6 +188,8 @@ export type CreateAppQueryClientOptions = {
   /** L'horloge qui juge les éphémères partis à l'écriture et à la relecture
    * (#8900). Défaut : `Date.now` — un témoin l'injecte. */
   readonly now?: () => number;
+  /** Le plafond du cache rangé, en caractères. Défaut : {@link MAX_PERSISTED_CHARS}. */
+  readonly maxPersistedChars?: number;
 };
 
 export { purgeReaderCaches, type CacheStorageLike } from './account-caches';
@@ -249,10 +253,16 @@ export function createAppQueryClient(options: CreateAppQueryClientOptions): AppQ
     }
   };
 
-  const serialize = (sealedWith: string): string => {
-    const state = pruneGoneEphemerals(dehydrate(client, { shouldDehydrateQuery: persistableQuery }), now());
-    const reactions = reactionStore.getState().mine;
-    return JSON.stringify({ buster: sealedWith, state, reactions }, keepAbsentPageParams);
+  const stringify = (value: unknown): string | undefined => JSON.stringify(value, keepAbsentPageParams);
+  const dataJson = createDataSerializer(stringify);
+  const maxChars = options.maxPersistedChars ?? MAX_PERSISTED_CHARS;
+
+  /** Le cache rangé, borné (#5790) : `shrunkTo` resserre encore quand le navigateur, lui, est plein. */
+  const serialize = (sealedWith: string, shrunkTo = maxChars): { readonly payload: string; readonly queries: number } => {
+    const { queries, ...state } = pruneGoneEphemerals(dehydrate(client, { shouldDehydrateQuery: persistableQuery }), now());
+    const head = `{"buster":${stringify(sealedWith)},"reactions":${stringify(reactionStore.getState().mine)},"state":${stringify(state)?.slice(0, -1)},"queries":[`;
+    const kept = boundedQueries(queries, Math.min(shrunkTo, maxChars - head.length - 3), stringify, dataJson);
+    return { payload: `${head}${kept}]}}`, queries: kept.length };
   };
 
   const removeActive = (): void => {
@@ -275,15 +285,21 @@ export function createAppQueryClient(options: CreateAppQueryClientOptions): AppQ
   })();
   if (initial !== null && !restoreFrom(initial, buster)) removeActive();
 
-  const persist = (): void => {
+  /* UN STOCKAGE PLEIN RESSERRE LE CACHE, IL NE COUPE PLUS SA MÉMOIRE (#5790) — l'erreur était avalée : le démarrage suivant
+     repartait d'un état ancien ou vide. On réécrit les trois quarts les plus récents, puis encore, jusqu'à ce que cela tienne. Un
+     refus d'une autre nature (navigation privée) ne se retente pas : le cache tient pour l'onglet, comme `session.ts`. */
+  const persist = (shrunkTo?: number): void => {
+    let queries = 0;
     try {
-      storage.setItem(CACHE_KEY, serialize(buster));
-    } catch {
-      /* Stockage refusé (quota, navigation privée) : le cache tient pour
-       * l'onglet, sans se souvenir — même doctrine que `session.ts`. */
+      const written = serialize(buster, shrunkTo);
+      queries = written.queries;
+      storage.setItem(CACHE_KEY, written.payload);
+    } catch (error) {
+      if (queries > 0 && isStorageQuotaError(error)) persist(Math.floor(queries * 0.75));
     }
   };
-  client.persist = persist;
+  const persistNow = (): void => persist();
+  client.persist = persistNow;
 
   // AUTO-PERSISTANCE, DÉBOUNCÉE — chaque écriture réussie du cache déclenche
   // une écriture différée, jamais synchrone (un défilement qui met à jour
@@ -291,7 +307,7 @@ export function createAppQueryClient(options: CreateAppQueryClientOptions): AppQ
   let debounceHandle: ReturnType<typeof setTimeout> | undefined;
   const schedulePersist = () => {
     if (debounceHandle !== undefined) clearTimeout(debounceHandle);
-    debounceHandle = setTimeout(persist, DEBOUNCE_MS);
+    debounceHandle = setTimeout(persistNow, DEBOUNCE_MS);
   };
   client.getQueryCache().subscribe(schedulePersist);
   // `reactionStore` DÉCLENCHE AUSSI (revue #5814, défaut majeur 5) — chaque
@@ -309,7 +325,7 @@ export function createAppQueryClient(options: CreateAppQueryClientOptions): AppQ
     });
   }
   if (typeof window !== 'undefined') {
-    window.addEventListener('pagehide', persist);
+    window.addEventListener('pagehide', persistNow);
   }
 
   if (options.session !== undefined) {
@@ -343,7 +359,7 @@ export function createAppQueryClient(options: CreateAppQueryClientOptions): AppQ
       if (debounceHandle !== undefined) clearTimeout(debounceHandle);
       if (leaving !== null) {
         try {
-          shelf.put(leaving, serialize(busterOf(leaving)));
+          shelf.put(leaving, serialize(busterOf(leaving)).payload);
         } catch {
           /* Déshydratation impossible : le compte quitté repartira du réseau. */
         }

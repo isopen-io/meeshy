@@ -819,6 +819,44 @@ describe('StoryComposeScreen — la publication REMPLACE le studio dans l’hist
   });
 });
 
+describe('StoryComposeScreen — les sorties du socle (#18335)', () => {
+  const click = (element: Element | null) => {
+    if (element === null) throw new Error('élément absent');
+    act(() => (element as HTMLElement).click());
+  };
+
+  const wait = async (ms: number) => {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, ms));
+    });
+  };
+
+  test('le cadre du texte du post joue sa sortie avant de disparaître', async () => {
+    const el = mount(harness({}).deps, 'POST');
+    typeText(el, 'Sur la scène');
+    click(el.querySelector('[data-story-post-text]'));
+    await flush(() => el.querySelector('[data-story-post-text-frame]') !== null);
+    click(el.querySelector('[data-story-post-text-done]'));
+    const leaving = el.querySelector('[data-story-post-text-frame]');
+    expect(leaving).not.toBeNull();
+    expect(leaving?.hasAttribute('data-leaving')).toBe(true);
+    await wait(300);
+    expect(el.querySelector('[data-story-post-text-frame]')).toBeNull();
+  });
+
+  test('premier objet retiré : la capsule Publier reste montée en sortie, puis disparaît', async () => {
+    const el = mount(harness({}).deps);
+    typeText(el, 'Une seule phrase');
+    expect(publishButton(el)).not.toBeNull();
+    typeText(el, '');
+    const capsule = el.querySelector('[data-publish-split]');
+    expect(capsule).not.toBeNull();
+    expect(capsule?.closest('[data-leaving]')).not.toBeNull();
+    await wait(300);
+    expect(el.querySelector('[data-publish-split]')).toBeNull();
+  });
+});
+
 describe('StoryComposeScreen — « Post it » (#6303)', () => {
   test('la pièce déposée par la visionneuse devient le fond de la page, montée comme un fichier choisi', async () => {
     offerStudioSeed(image());

@@ -64,6 +64,7 @@ import me.meeshy.ui.format.rememberRelativeTimeLongStrings
 import me.meeshy.ui.profile.ProfileAvatar
 import me.meeshy.ui.profile.ProfileAvatarSize
 import me.meeshy.ui.profile.ProfileFullscreenImage
+import me.meeshy.ui.profile.profileAvatarRoomBelow
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
@@ -174,6 +175,9 @@ internal fun ProfileCollapsibleHeader(
                 name = header.displayName,
                 avatarUrl = avatarUrl,
                 accent = accent,
+                modifier = Modifier.padding(
+                    bottom = profileAvatarRoomBelow(ring, ProfileAvatarSize, gap = MeeshySpacing.xsPlus) - MeeshySpacing.xsPlus,
+                ),
                 storyRing = signs.storyRing,
                 moodEmoji = signs.moodEmoji,
                 presence = signs.presence,

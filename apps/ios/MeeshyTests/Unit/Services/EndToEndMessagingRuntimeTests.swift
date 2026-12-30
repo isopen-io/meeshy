@@ -383,6 +383,53 @@ final class EndToEndDeviceLimitViewModelTests: XCTestCase {
         XCTAssertEqual(served.keys.sorted(), ["m1"])
     }
 
+    func test_pieces_areThoseTheKeptTextsDesignate_forTheirAccountOnly() async throws {
+        let runtimes = try device([alice, bob])
+        let asAlice = try XCTUnwrap(runtimes[alice]), asBob = try XCTUnwrap(runtimes[bob])
+        try await enrolled(asAlice, as: alice)
+        let piece = E2EEAttachmentPointer(
+            id: "6add00000000000000000a02", key: Data(repeating: 1, count: 64), digest: Data(repeating: 2, count: 32),
+            size: 10, contentType: "image/jpeg", fileName: "a.jpg", kind: .image
+        )
+        let withPiece = E2EEContent(text: "", language: "fr", replyTo: nil, conversationId: "c1", clientMessageId: "cid_2", sentAt: Date(),
+                                    attachments: [piece])
+        await asAlice.remember(withPiece, from: alice, as: ["m1"])
+        await asAlice.remember(written(by: alice), from: alice, as: ["m2"])
+
+        let held = try await asAlice.pieces(of: ["m1", "m2", "absent"], as: alice)
+        XCTAssertEqual(held.map(\.id), [piece.id])
+
+        await asAlice.close()
+        await asBob.open(session: bob)
+        let servedToBob = try await asBob.pieces(of: ["m1"], as: bob)
+        XCTAssertEqual(servedToBob.count, 0)
+        await assertPiecesAreUnknown(asBob, ["m1"], as: alice)
+    }
+
+    /// « Aucune pièce » se lit dans le coffre ; une base qui échoue, elle, se dit.
+    func test_pieces_whenThePlaintextsCannotBeRead_throws() async throws {
+        let vault = try PlaintextReadFailureVault()
+        let provisioning = try LibsignalDeviceProvisioning.sharedDevice(on: LibsignalTestGateway(), userIds: [alice], vault: vault)
+        let runtime = EndToEndMessagingRuntime(provisioning: try XCTUnwrap(provisioning[alice]))
+        try await enrolled(runtime, as: alice)
+        await runtime.remember(written(by: alice), from: alice, as: ["m1"])
+        let held = try await runtime.pieces(of: ["m1"], as: alice)
+        XCTAssertEqual(held.count, 0)
+
+        vault.failPlaintextReads()
+
+        await assertPiecesAreUnknown(runtime, ["m1"], as: alice)
+    }
+
+    private func assertPiecesAreUnknown(
+        _ runtime: EndToEndMessagingRuntime, _ messageIds: [String], as account: String, file: StaticString = #filePath, line: UInt = #line
+    ) async {
+        do {
+            _ = try await runtime.pieces(of: messageIds, as: account)
+            XCTFail("des pièces inconnues ne se confondent pas avec aucune pièce", file: file, line: line)
+        } catch {}
+    }
+
     func test_plaintexts_ofAnotherAccountOnTheSameDevice_areNeverServed() async throws {
         let runtimes = try device([alice, bob])
         let asAlice = try XCTUnwrap(runtimes[alice]), asBob = try XCTUnwrap(runtimes[bob])

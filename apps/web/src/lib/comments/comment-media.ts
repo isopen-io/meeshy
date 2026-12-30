@@ -1,6 +1,7 @@
 import { MAX_POST_MEDIA } from '@meeshy/shared/types/attachment';
 
 import type { ApiResult } from '@/lib/api/http';
+import { holdAccount } from '@/lib/api/account-hold';
 import type { PostMediaUploadResult } from '@/lib/api/post-media-upload';
 import { prepareImageForUpload } from '@/lib/media/prepare-image-upload';
 import { fileSignature, pendingAttachmentOf, type PendingAttachment } from '@/lib/send/attachments';
@@ -118,6 +119,7 @@ export async function uploadCommentMedia(
 export const browserCommentUploadFor =
   (owner: string, prepare: (file: File) => Promise<File> = (file) => prepareImageForUpload(file)): CommentMediaUpload =>
   async (file, onProgress) => {
+    const hold = holdAccount();
     onProgress?.(null);
     const prepared = prepare(file);
     const [{ uploadPostMedia }, { postMediaUploadDeps }, { currentOwnerCredential }] = await Promise.all([
@@ -129,6 +131,7 @@ export const browserCommentUploadFor =
     onProgress?.(0);
     return uploadPostMedia({
       ...postMediaUploadDeps,
+      owner: hold,
       credential: () => currentOwnerCredential(owner),
       file: ready,
       uploadContext: 'comment',

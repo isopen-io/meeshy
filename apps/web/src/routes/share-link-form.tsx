@@ -451,7 +451,7 @@ export function CreateLinkButton({ language, submitting, disabled }: { readonly 
       style={{ ...BRAND_BUTTON_STYLE, minHeight: 50, opacity: disabled && !submitting ? 0.55 : 1 }}
     >
       {submitting ? null : <LinksGlyph name="link" size={18} />}
-      <PendingLabel pending={submitting}>{translateLinkFamilies(language, submitting ? 'links.create.inprogress' : 'links.create.button')}</PendingLabel>
+      <PendingLabel pending={submitting}>{translateLinkFamilies(language, submitting ? 'linkFamilies.create.inprogress' : 'links.create.button')}</PendingLabel>
     </button>
   );
 }

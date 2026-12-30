@@ -11,6 +11,7 @@ import { NOT_DELETED } from './postIncludes';
 import { withMentions, type WireReader } from './postReferences';
 import { postListSelect, withTopComments } from './topComments';
 import { withViewerPostState } from './viewerPostState';
+import { openCommunities } from '../community-activity-reads';
 
 /**
  * Ce que le lecteur peut lire des publications d'une communauté (#6379).
@@ -38,7 +39,7 @@ export async function communityFeedAccess(
 ): Promise<CommunityFeedAccess> {
   if (!isValidObjectId(communityId)) return 'none';
   const community = await prisma.community.findFirst({
-    where: { id: communityId, isActive: true },
+    where: { id: communityId, ...openCommunities },
     select: { isPrivate: true, createdBy: true },
   });
   if (community === null) return 'none';

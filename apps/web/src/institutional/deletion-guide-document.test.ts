@@ -8,7 +8,12 @@ import { ACCOUNT_DELETION_GUIDE_KEYS, translateAccountDeletionGuide } from '@/li
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { INTERFACE_LANGUAGE_KEY, SUPPORTED_INTERFACE_LANGUAGES } from '@/lib/inline-interface-language-bootstrap.js';
 
-import { ACCOUNT_DELETION_BOOT_PATH, accountDeletionPagePath, deletionGuideDocument } from './deletion-guide-document';
+import {
+  ACCOUNT_DELETION_BOOT_PATH,
+  accountDeletionPagePath,
+  deletionGuideBody,
+  deletionGuideDocument,
+} from './deletion-guide-document';
 
 /**
  * **LE GUIDE STATIQUE DE `/account/deletion`** (#21170, décision porteur du
@@ -67,6 +72,33 @@ describe('un document par langue, qui dit tout ce que Google exige', () => {
     expect(html).toContain(`<script>${SCHEME}</script>`);
     expect(existsSync(new URL(`../../public${ACCOUNT_DELETION_BOOT_PATH}`, import.meta.url))).toBe(true);
     expect(bodyOf(html)).not.toContain('<script');
+  });
+});
+
+describe('la signature de marque du guide, version seule sur le web, avec build en coque (#6263)', () => {
+  test('sans buildNumber, le pied reste « Meeshy {version} » seul, sans parenthèse', () => {
+    const body = bodyOf(documentIn('fr'));
+    expect(body).toContain('Meeshy 2.0.0');
+    expect(body).not.toContain('Meeshy 2.0.0 (');
+  });
+
+  test('avec buildNumber, le document pré-rendu de coque affiche « Meeshy {version} ({build}) »', () => {
+    const html = deletionGuideDocument({
+      language: 'fr',
+      origin: 'https://meeshy.me',
+      sheet: '.dg-page{}',
+      schemeScript: SCHEME,
+      version: '2.0.0',
+      buildNumber: 20220,
+      ogImagePath: '/og/meeshy.png',
+      ogImageAlt: 'Meeshy',
+    });
+    expect(bodyOf(html)).toContain('Meeshy 2.0.0 (20220)');
+  });
+
+  test('deletionGuideBody traverse le numéro de build vers la signature', () => {
+    expect(deletionGuideBody('fr', '2.0.0', 20220)).toContain('Meeshy 2.0.0 (20220)');
+    expect(deletionGuideBody('fr', '2.0.0')).not.toContain('Meeshy 2.0.0 (');
   });
 });
 

@@ -128,6 +128,8 @@ export const mediaSelect = Prisma.validator<Prisma.PostMediaSelect>()({
   processingState: true,
   // #11327 — la lens qui a produit le média de story/post : « Lens par X » à la lecture.
   lensSlug: true,
+  // #21810 — la forme d'un son (onde, spectre, capsule), comme en conversation.
+  audioKind: true,
   duration: true,
   order: true,
   caption: true,
@@ -396,6 +398,8 @@ export const postScalarSelect = Prisma.validator<Prisma.PostSelect>()({
   // Lu pour poser `copiesEphemeralSource` (`copyMarker.ts`), jamais servi :
   // `withMentions` retire l'identifiant et ne garde que le booléen.
   snapshotAuthorId: true,
+  // À qui est la liste d'audience (`audienceList.ts`, #7422) : même sort.
+  audienceAuthorId: true,
   isQuote: true,
   storyEffects: true,
   allowSoundExtraction: true,

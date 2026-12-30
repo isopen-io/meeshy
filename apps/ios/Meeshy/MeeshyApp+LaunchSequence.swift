@@ -76,6 +76,7 @@ extension MeeshyApp {
         Task { await SharePendingSendConsumer.shared.consumeAll() }
         Task { await ShareComposeHandoffConsumer.shared.consumeNext() }
         ShareRelayConsumer.shared.consumeNext()
+        KernelQueueRunner.shared.recall()
         UserPreferencesManager.shared.onSettingsMutationEnqueued = {
             Task { await OutboxFlushTrigger.flushNow() }
         }

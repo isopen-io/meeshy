@@ -4,6 +4,7 @@ import { GameBird } from '@/components/game';
 import type { PhotoMoment } from '@/lib/game-photo/moments';
 import { gameText } from '@/lib/view/game-copy';
 
+import { PRESS } from './game-press';
 import { GAME_BRAND, GAME_INK, GAME_INK_2, GameCard } from './game-surface';
 
 /**
@@ -44,7 +45,7 @@ export function GamePhotoOffer({
             type="button"
             data-photo-offer-start=""
             onClick={() => onStart(moment)}
-            className="rounded-chip px-4 text-body font-bold"
+            className={`${PRESS} rounded-chip px-4 text-body font-bold`}
             style={{ minHeight: 44, backgroundColor: GAME_BRAND, color: 'var(--color-ios-surface)' }}
           >
             {gameText('game.photo.offer.start')}
@@ -53,7 +54,7 @@ export function GamePhotoOffer({
             type="button"
             data-photo-offer-later=""
             onClick={() => onLater(moment)}
-            className="rounded-chip px-3 text-body font-semibold"
+            className={`${PRESS} rounded-chip px-3 text-body font-semibold`}
             style={{ minHeight: 44, color: GAME_INK_2 }}
           >
             {gameText('game.photo.later')}

@@ -7,7 +7,7 @@ import { MeeshyToggleRow } from '@/components/kit/meeshy-toggle-row';
 import { GlyphSvg } from '@/components/glyph';
 import { FEED_GLYPHS } from '@/components/glyphs-feed';
 import { LINKS_GLYPHS } from '@/components/glyphs-links';
-import { profileShareUrl } from '@/lib/feed/share-url';
+import { profileShortUrl } from '@/lib/feed/share-url';
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { copyPlainText } from '@/lib/view/copy-text';
@@ -50,7 +50,7 @@ export function ProfileCopyLinkRow({
   /** Une rangée posée AVANT dans le même verre (la synthèse des conversations en commun d'une fiche bloquée, #21913). */
   readonly before?: ReactNode;
 }) {
-  const url = profileShareUrl(username);
+  const url = profileShortUrl(username);
   return (
     <MeeshyGlass tone="theme" className="grid overflow-hidden rounded-card">
       {before}
@@ -92,7 +92,7 @@ export function ProfileCardSection({
   useEffect(() => {
     void prepareCode(language).catch(() => undefined);
   }, [prepareCode, language]);
-  const url = profileShareUrl(username);
+  const url = profileShortUrl(username);
   const copy = copyProfileLink(language, url, onCopied);
   const openCode = () => {
     if (opening) return;

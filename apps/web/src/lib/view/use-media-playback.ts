@@ -8,6 +8,7 @@ import { followDucking } from './interruption-duck';
 import { mediaCoordinator, type MediaCoordinator } from './media-coordinator';
 import { shellVideoFloat } from './shell-video-float';
 import { setVideoSoundMuted, subscribeVideoSound, videoSoundMuted } from './video-sound-preference';
+import { useMounted } from '@/lib/view/use-mounted-state';
 
 /**
  * LA LECTURE D'UN MÉDIA, DERRIÈRE UN `<audio>` OU UN `<video>` RÉEL (#5805,
@@ -343,6 +344,7 @@ export function useMediaPlayback(params: {
   const [buffering, setBuffering] = useState(false);
   const [reportedFraction, setReportedFraction] = useState(0);
   const [reportedComplete, setReportedComplete] = useState(false);
+  const mounted = useMounted();
   const elementRef = useRef<HTMLMediaElement | null>(null);
   const lastEmittedProgressRef = useRef(0);
   const lastEmittedPositionRef = useRef(0);
@@ -665,6 +667,7 @@ export function useMediaPlayback(params: {
         const refusal = playRefusalOf(reason);
         if (refusal === 'interrupted') return;
         coordinator.release(claimId);
+        if (!mounted()) return;
         if (refusal === 'broken') {
           setStatus('error');
           return;
@@ -681,7 +684,7 @@ export function useMediaPlayback(params: {
       });
     };
     attempt();
-  }, [claimId, coordinator, status]);
+  }, [claimId, coordinator, mounted, status]);
 
   const seek = useCallback(
     (seconds: number): void => {

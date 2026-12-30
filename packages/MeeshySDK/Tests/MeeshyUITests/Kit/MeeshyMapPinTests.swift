@@ -146,7 +146,7 @@ struct MeeshyMapPinTests {
         try KitAssemblyGuards.assertAgnostic(["MeeshyMapPinParts.swift"])
         let source = try KitAtomVectors.code("MeeshyMapPinParts.swift")
         #expect(!source.contains("PresenceState"), "la loi de présence reste chez l'hôte")
-        #expect(source.contains("AvatarBadgeLayout(footprint: footprint)"), "le point lit la loi des badges d'avatar")
+        #expect(source.contains("AvatarBadgeLayout(footprint: footprint, outerRadius: outerRadius)"), "le point lit la loi des badges d'avatar")
     }
 
     @Test("garde de source (loi 12) : les cartes posent « moi » et la présence par les pièces du kit, sans les redessiner")

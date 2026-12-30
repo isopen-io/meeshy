@@ -3,7 +3,9 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { resolveColor, wcagContrastRatio } from '../../scripts/lib/glass-contrast.mjs';
+import { IOS_ALIAS_PATH, resolveColor, wcagContrastRatio } from '../../scripts/lib/glass-contrast.mjs';
+
+import { SYNC_PILL_TINTS } from './sync-pill';
 
 /**
  * **LE CONTRASTE DU TON `error`, REJOUÉ DEPUIS LES JETONS RÉELS** (revue-
@@ -16,9 +18,9 @@ import { resolveColor, wcagContrastRatio } from '../../scripts/lib/glass-contras
  * **LE DÉFAUT, MESURÉ** — `LiveAnnouncement` peignait `#fff` codé en dur sur
  * `--color-error` (alias de `--color-danger`) et affirmait dans son doc-
  * comment que c'était « la seule encre qui tienne AA dans les DEUX
- * schémas ». Faux en sombre : `--color-danger` y vaut `#f45b5b`
- * (`packages/design-tokens/dark.css`), luminance relative 0,275, sur lequel
- * du blanc ne contraste qu'à 3,23:1 — sous le 4,5:1 qu'exige
+ * schémas ». Faux en sombre : `--color-danger` y vaut `#f87171`
+ * (`--ios-error`, `packages/design-tokens/ios.css`), sur lequel
+ * du blanc ne contraste qu'à 2,77:1 — sous le 4,5:1 qu'exige
  * `text-caption font-semibold` (WCAG 1.4.3). Chaque échec annoncé par la
  * pastille (profil, découvrir, invitation, « Mes stories ») était donc sous
  * AA en sombre.
@@ -27,8 +29,8 @@ import { resolveColor, wcagContrastRatio } from '../../scripts/lib/glass-contras
  * PAR SCHÉMA déjà servi ailleurs pour ce même besoin (texte plein sur une
  * puce de statut colorée, `share-link-detail-parts.tsx`) : blanc en clair,
  * `--color-bg` (quasi noir) en sombre. Aucune encre FIXE ne pouvait tenir AA
- * sur les deux rouges à la fois — `#c81e1e` (clair) est presque deux fois
- * plus sombre que `#f45b5b` (sombre), donc l'un demande une encre claire et
+ * sur les deux rouges à la fois — `#c81e1e` (clair) est bien plus sombre
+ * que `#f87171` (sombre), donc l'un demande une encre claire et
  * l'autre une encre foncée.
  */
 
@@ -69,6 +71,10 @@ const scheme = {
   },
 } as const;
 
+/** L'alias que la pastille peint réellement (`--color-error`), lu dans `app.css` : repointé vers un jeton voisin, il échapperait à la mesure du seul `--color-danger`. */
+const APP_CSS = readFileSync(join(HERE, '..', 'styles', 'app.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const ERROR_ALIAS = /--color-error\s*:\s*([^;]+);/.exec(APP_CSS)?.[1]?.trim() ?? '';
+
 describe('LiveAnnouncement — le ton `error` tient AA dans les DEUX schémas (issue #7859)', () => {
   test('LE DÉFAUT REJOUÉ : `#fff` fixe sur `--color-error` sombre reste SOUS AA', () => {
     expect(wcagContrastRatio(WHITE, scheme.dark.danger)).toBeLessThan(4.5);
@@ -81,4 +87,22 @@ describe('LiveAnnouncement — le ton `error` tient AA dans les DEUX schémas (i
   test('l\'encre servie (`--color-on-status`) sur `--color-error` SOMBRE tient AA — c\'était le défaut', () => {
     expect(wcagContrastRatio(scheme.dark.onStatus, scheme.dark.danger)).toBeGreaterThanOrEqual(4.5);
   });
+
+  test('le fond réellement peint, lu par l’alias `--color-error`, tient AA dans les deux schémas', () => {
+    expect(ERROR_ALIAS).not.toBe('');
+    expect(wcagContrastRatio(scheme.light.onStatus, resolveColor(ERROR_ALIAS, lightVars))).toBeGreaterThanOrEqual(4.5);
+    expect(wcagContrastRatio(scheme.dark.onStatus, resolveColor(ERROR_ALIAS, darkVars))).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+/** La pastille de synchronisation dit la même chose en haut de l'écran : elle peignait une encre de texte sur l'ambre et du blanc sur le rouge clair. */
+describe('SyncPill — chaque état tient AA dans les DEUX schémas (#7859)', () => {
+  const aliases = Object.fromEntries([...(APP_CSS + readFileSync(IOS_ALIAS_PATH, 'utf8')).matchAll(/(--color-[\w-]+)\s*:\s*([^;]+);/g)].map((match) => [match[1] ?? '', (match[2] ?? '').trim()]));
+  for (const [name, vars] of [['clair', { ...aliases, ...lightVars }], ['sombre', { ...aliases, ...darkVars }]] as const) {
+    for (const [state, tint] of Object.entries(SYNC_PILL_TINTS)) {
+      test(`${state}, en ${name}`, () => {
+        expect(wcagContrastRatio(resolveColor(tint.encre, vars), resolveColor(tint.fond, vars))).toBeGreaterThanOrEqual(4.5);
+      });
+    }
+  }
 });

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useStore } from 'zustand/react';
 
@@ -10,11 +10,10 @@ import { MeeshyBadge } from '@/components/kit/meeshy-badge';
 import { MeeshySectionHeader } from '@/components/kit/meeshy-section-header';
 import { MeeshySegmentedPages } from '@/components/kit/meeshy-segmented';
 import { GameBannerOwnSlot, GameBannerVisitorSlot } from '@/components/game-profile-slots';
-import { ProfileOwnPositionHero } from '@/components/profile-own-position-hero';
 import { ProfileSeeOnMapRow } from '@/components/profile-see-on-map';
 import { sharedLocationSharingCenter } from '@/lib/shared-locations/shared-location-sharing-live';
 import { PROFILE_FACES_BAR_HEIGHT, ProfileFacePanel, ProfileFacesBar, useProfileFace } from '@/components/profile-faces';
-import { CircleLadderCard, ProfileNextCircles } from '@/components/profile-relation-face';
+import { CircleSheetRow, ProfileNextCircles } from '@/components/profile-relation-face';
 import { ReportSheet } from '@/components/report-sheet';
 import { apiDeps } from '@/lib/api/deps';
 import { inCommonQueryOptions } from '@/lib/api/in-common';
@@ -30,11 +29,12 @@ import { profileFailureOf } from '@/lib/profile/failure';
 import { inCommonDigestFrom } from '@/lib/profile/in-common';
 import { teamSharesShownFor } from '@/lib/profile/relation';
 import { circleLadderOf, nextCirclesOf, PROFILE_FACES, relationActionsOf } from '@/lib/profile/relation-face';
-import { relationLevelIcon, relationLevelLabel, relationLevelTint } from '@/lib/relations/level-labels';
+import { relationLevelIcon, relationLevelLabel, relationLevelInk } from '@/lib/relations/level-labels';
 import { useParams } from '@/lib/router';
 import { openSendSheet } from '@/lib/send/send-sheet-store';
 import { profileSendRequest } from '@/lib/view/profile-share';
 import { returnToOrigin } from '@/lib/view/header-back';
+import { isWide, subscribeWide } from '@/lib/view/split-query';
 import { usePostGesture } from '@/lib/view/use-post-gesture';
 import { browserIdle } from '@/lib/view/screen-preload';
 import { Link, navigate } from '@/routes/route-table';
@@ -64,6 +64,25 @@ import { ProfileBodySkeleton, ProfileFailureNotice, ProfileOfflineBanner, Profil
 
 /* LA FICHE D'UN COLLÈGUE DE L'ÉQUIPE (#16864) : son propre chunk, chargé à la demande — la fiche d'un utilisateur ordinaire n'en paie rien. */
 const ProfileTeamShares = lazy(() => import('@/routes/profile-team-shares').then((m) => ({ default: m.ProfileTeamShares })));
+
+/* SES ADRESSES (#19177) ET SES COMMUNAUTÉS OUVERTES (#19340) : à la demande, quand la fiche en sert. */
+const ProfileReachSection = lazy(() => import('@/routes/user-profile-reach').then((m) => ({ default: m.ProfileReachSection })));
+
+/* MA POSITION (#21567, #20242) : sur MA fiche seulement, hors du chunk que paie celle d'un autre. */
+const ProfileOwnPositionHero = lazy(() => import('@/components/profile-own-position-hero').then((m) => ({ default: m.ProfileOwnPositionHero })));
+
+/* SES PUCES, EN DIRECT, SA VOIX (#19337) : les sections de la planche que ma fiche partage, hors du chunk de l'écran. */
+const ProfileFacts = lazy(() => import('@/routes/profile-vitrine-parts').then((m) => ({ default: m.ProfileFacts })));
+const ProfileVoiceSection = lazy(() => import('@/routes/profile-vitrine-parts').then((m) => ({ default: m.ProfileVoiceSection })));
+const ProfileLiveSection = lazy(() => import('@/routes/profile-live-section').then((m) => ({ default: m.ProfileLiveSection })));
+
+/* LA PAGE PUBLIQUE SUR GRAND ÉCRAN (#19169) : publications à gauche, le reste en rail — en CSS, rien ne se remonte au redimensionnement. */
+const PublicProfileRail = lazy(() => import('@/routes/user-profile-public-rail').then((m) => ({ default: m.PublicProfileRail })));
+const PUBLIC_COLUMNS = 'grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]';
+const PUBLIC_RAIL = 'grid min-w-0 content-start gap-6 lg:order-2';
+
+/* « NOTRE CERCLE » (#19339) : la feuille se charge au toucher de la pilule ou de sa rangée. */
+const UserProfileCircleSheet = lazy(() => import('@/routes/user-profile-circle-sheet').then((m) => ({ default: m.UserProfileCircleSheet })));
 
 /**
  * **LE PROFIL PUBLIC DE QUELQU'UN** (#7032, complété par #7083) — `/u/$username`,
@@ -104,10 +123,12 @@ const ProfileTeamShares = lazy(() => import('@/routes/profile-team-shares').then
 export { visitorSignInHref } from '@/lib/view/visitor-sign-in';
 
 export function ProfileTopBar({ title }: { readonly title: string }) {
+  /* SANS COMPTE, LA LISTE MÈNE À LA CONNEXION (#19169) : ouverte directement, la page publique rend l'accueil. */
+  const anonymous = useStore(sessionStore, (state) => state.session.status === 'anonymous');
   return (
     <header className="flex shrink-0 items-center gap-1 px-2 pt-3 pb-2">
       <Link
-        to="list"
+        to={anonymous ? 'home' : 'list'}
         replace
         onClick={returnToOrigin}
         aria-label={translate(currentInterfaceLanguage(), 'common.back')}
@@ -185,7 +206,8 @@ export function UserProfileView({ username }: { readonly username: string }) {
    * comprises. `viewerId` reste l'identité de COMPTE, qui gouverne les gestes.
    */
   const session = useStore(sessionStore, (state) => state.session);
-  const rowViewerId = resolveViewer({ source: apiDeps.source, session }).id ?? '';
+  const viewer = resolveViewer({ source: apiDeps.source, session });
+  const rowViewerId = viewer.id ?? '';
   const showsContent = relation.kind !== 'blocked';
   /* Avant la fiche servie, « soi » se lit sur l'identifiant que le cache
      portait : jamais une question « partagées avec moi-même » au serveur. */
@@ -194,8 +216,14 @@ export function UserProfileView({ username }: { readonly username: string }) {
      jamais demandé par avatar. */
   const storyRingOf = useAuthorStoryRings({ id: rowViewerId === '' ? null : rowViewerId, isAnonymous: !signedIn });
 
+  const isPublicPage = !signedIn && !isSelf;
+  const wide = useSyncExternalStore(subscribeWide, isWide, () => false);
+
   const [chosenFace, selectFace, faceBase] = useProfileFace('vitrine');
   const face = isSelf ? 'vitrine' : chosenFace;
+  const [circleOpen, setCircleOpen] = useState(false);
+  const openCircle = useCallback(() => setCircleOpen(true), []);
+  const closeCircle = useCallback(() => setCircleOpen(false), []);
 
   /**
    * **CE QUE VOUS PARTAGEZ DÉJÀ** (#7124) — `?withUserId=<id>`, le filtre que
@@ -276,11 +304,11 @@ export function UserProfileView({ username }: { readonly username: string }) {
         content={{ label: relationLevelLabel(language, served.level) }}
         leading={{ glyph: <span aria-hidden="true">{relationLevelIcon(served.level)}</span> }}
         surface="outline"
-        tint={relationLevelTint(served.level)}
+        tint={relationLevelInk(served.level)}
         size={22}
         label={relationLevelLabel(language, served.level)}
         className="tap-target-22"
-        onPress={() => selectFace('actions')}
+        onPress={openCircle}
       />
     );
 
@@ -304,7 +332,7 @@ export function UserProfileView({ username }: { readonly username: string }) {
       <ProfileTopBar title={person === undefined && seed === null ? translate(language, 'userProfile.title') : name} />
       <main id="contenu" className="scrollbar-none flex flex-1 flex-col overflow-y-auto px-4 pb-safe">
         {person !== undefined ? (
-          <div className={`mx-auto grid w-full max-w-xl gap-6 pt-2 ${showsFaces ? 'pb-28' : 'pb-12'}`}>
+          <div className={`mx-auto grid w-full max-w-xl gap-6 pt-2 ${isPublicPage ? 'lg:max-w-5xl' : ''} ${showsFaces ? 'pb-28' : 'pb-12'}`}>
             {online ? null : <ProfileOfflineBanner language={language} updatedAt={view.dataUpdatedAt} />}
             <ProfileHero
               profile={person}
@@ -327,6 +355,11 @@ export function UserProfileView({ username }: { readonly username: string }) {
                 ) : null
               }
             />
+            {relation.kind === 'blocked' ? null : (
+              <Suspense fallback={null}>
+                <ProfileFacts language={language} languages={person.languages} city={person.city} timezone={person.timezone} />
+              </Suspense>
+            )}
             {relation.kind === 'blocked' ? (
               <ProfileBlockedCard language={language} username={person.username} online={online} busy={busy} pending={pending} onAction={onAction} onCopied={announce}>
                 <ProfileBlockedSharedRow language={language} conversations={shared.data ?? []} viewerId={rowViewerId} />
@@ -337,17 +370,32 @@ export function UserProfileView({ username }: { readonly username: string }) {
                   {(shown) =>
                     shown === 'vitrine' ? (
                     <ProfileFacePanel language={language} face="vitrine" idBase={faceBase}>
+                      <div data-profile-columns={isPublicPage ? 'public' : 'one'} className={isPublicPage ? PUBLIC_COLUMNS : 'contents'}>
+                      <div className={isPublicPage ? PUBLIC_RAIL : 'contents'}>
                       {/* LA VITRINE D'UN VISITEUR SANS COMPTE (#18878) : la page publique EST la Vitrine au cercle Public (loi 2), là où il arrive. */}
-                      {isSelf || signedIn ? null : <VisitorVitrine language={language} targetId={person.id} />}
+                      {isSelf || signedIn ? null : <VisitorVitrine language={language} />}
                       {/* SA PROPRE FICHE MÈNE À SON ÉDITION dès la face où l'on arrive (revue #18879). */}
                       {isSelf ? <ProfileSelfSection language={language} /> : null}
                       {isSelf && signedIn ? <ProfileCardSection language={language} username={person.username} name={name} own onSend={onSendProfile} onCopied={announce} /> : null}
-                      {isSelf && signedIn ? <ProfileOwnPositionHero language={language} name={name} sharing={sharedLocationSharingCenter()?.store ?? null} /> : null}
+                      <Suspense fallback={null}>
+                        {isSelf && signedIn ? <ProfileOwnPositionHero language={language} name={name} sharing={sharedLocationSharingCenter()?.store ?? null} /> : null}
+                        {isSelf || !signedIn ? null : <ProfileLiveSection language={language} userId={person.id} />}
+                        {person.voiceSampleUrl === undefined ? null : (
+                          <ProfileVoiceSection
+                            language={language}
+                            ownerId={person.id}
+                            accent={accent}
+                            voiceSampleUrl={person.voiceSampleUrl}
+                            {...(person.voiceSampleDurationMs === undefined ? {} : { voiceSampleDurationMs: person.voiceSampleDurationMs })}
+                          />
+                        )}
+                      </Suspense>
                       <ProfileStatsSection language={language} stats={stats} loading={statsLoading} />
                       {isSelf || !signedIn ? null : (
-                        <ProfileInCommonSection language={language} digest={inCommonDigest}>
+                        <ProfileInCommonSection language={language} userId={person.id} digest={inCommonDigest}>
                           {shared.isPending || shared.isError || (shared.data?.length ?? 0) > 0 ? (
                             <ProfileConversationsSection
+                              folds
                               language={language}
                               conversations={shared.data ?? []}
                               viewerId={rowViewerId}
@@ -359,15 +407,33 @@ export function UserProfileView({ username }: { readonly username: string }) {
                           ) : null}
                         </ProfileInCommonSection>
                       )}
+                      {isSelf || (view.data?.addresses === undefined && view.data?.openCommunities === undefined) ? null : (
+                        <Suspense fallback={null}>
+                          <ProfileReachSection
+                            language={language}
+                            addresses={view.data.addresses}
+                            openCommunities={view.data.openCommunities}
+                            onAnnounce={announce}
+                            {...(signedIn ? {} : { join: null })}
+                          />
+                        </Suspense>
+                      )}
+                      {isPublicPage && wide ? (
+                        <Suspense fallback={null}>
+                          <PublicProfileRail language={language} username={person.username} name={name} onCopied={announce} onSignIn={onSignIn} />
+                        </Suspense>
+                      ) : null}
+                      </div>
                       <section data-profile-posts-section="" className="grid min-w-0 gap-3">
                         <MeeshySectionHeader title={translate(language, 'userProfile.tab.posts')} level={2} />
                         <ProfilePostsPanel language={language} authorId={person.id} stats={stats} online={online} gestures={gestures} announce={onPostsAnnounce} />
                       </section>
+                      </div>
                     </ProfileFacePanel>
                   ) : (
                     <ProfileFacePanel language={language} face="actions" idBase={faceBase}>
                       <>
-                          {signedIn ? <ProfileSeeOnMapRow language={language} personId={person.id} name={name} avatar={person.avatar} accent={accent} presence={presence?.status} /> : null}
+                          {signedIn ? <ProfileSeeOnMapRow language={language} personId={person.id} name={name} avatar={person.avatar} accent={accent} presence={presence?.status} circle={served?.level} /> : null}
                           <ProfileRelationSection
                             language={language}
                             relation={relation}
@@ -378,12 +444,12 @@ export function UserProfileView({ username }: { readonly username: string }) {
                             busy={busy}
                             pending={pending}
                             onAction={onAction}
-                            circle={ladder === null || relation.kind === 'friend' ? null : <CircleLadderCard language={language} ladder={ladder} name={name} compact />}
+                            circle={ladder === null || relation.kind === 'friend' ? null : <CircleSheetRow language={language} ladder={ladder} name={name} onOpen={openCircle} />}
                           />
                           {signedIn && (relation.kind === 'friend' || relation.kind === 'none') ? (
                             <div data-profile-relation-rows="" className="grid gap-2">
                               <ProfileRelationRows language={language} person={person} relation={relation} viewerId={viewerId} items={rowItems} announce={announce} />
-                              {ladder !== null && relation.kind === 'friend' ? <CircleLadderCard language={language} ladder={ladder} name={name} compact /> : null}
+                              {ladder !== null && relation.kind === 'friend' ? <CircleSheetRow language={language} ladder={ladder} name={name} onOpen={openCircle} /> : null}
                             </div>
                           ) : null}
                           {nextCircles === null ? null : <ProfileNextCircles language={language} steps={nextCircles} name={name} />}
@@ -457,6 +523,22 @@ export function UserProfileView({ username }: { readonly username: string }) {
       />
       {reporting && person !== undefined ? (
         <ReportSheet name={name} busy={busy} onPick={onPickReason} onClose={closeReport} />
+      ) : null}
+      {circleOpen && person !== undefined ? (
+        <Suspense fallback={null}>
+          <UserProfileCircleSheet
+            language={language}
+            person={person}
+            name={name}
+            accent={accent}
+            verdict={verdict}
+            viewer={viewer}
+            viewerId={viewerId}
+            raisable={relation.kind === 'friend'}
+            announce={announce}
+            onClose={closeCircle}
+          />
+        </Suspense>
       ) : null}
       {repostConfirm}
     </div>

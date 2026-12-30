@@ -105,7 +105,8 @@ extension ContentCard.Sound {
     /// Le premier média audio du contenu, sinon son son de fond (`audioUrl`) — dont le fil ne garde pas la durée.
     init?(feedShown shown: FeedShownContent) {
         if let audio = shown.media.first(where: { $0.type == .audio }), let url = ContentCard.nonBlank(audio.url) {
-            self.init(attachmentId: audio.id, url: url, durationSeconds: audio.duration)
+            self.init(attachmentId: audio.id, url: url, durationSeconds: audio.duration, audioKind: audio.audioKind,
+                      fileName: audio.audioKind == .file ? ContentCard.nonBlank(audio.fileName) : nil)
             return
         }
         guard let url = ContentCard.nonBlank(shown.audioUrl) else { return nil }

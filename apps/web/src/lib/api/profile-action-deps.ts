@@ -1,10 +1,14 @@
 import { safeLocalStorage } from '../storage';
 
 import { createAccountVault } from './accounts';
+import { appProfileEditQueue } from './app-profile-edit-queue';
 import { apiDeps } from './deps';
 import type { ProfileActionDeps } from './profile-actions';
 import { appQueryClient } from './query-client';
+import { bindProfileEdits } from './profile-edit-queue';
 import { sessionStore } from './session';
+
+bindProfileEdits(appQueryClient, appProfileEditQueue);
 
 /**
  * LES DÉPENDANCES RÉELLES DES GESTES DU PROFIL — un seul assemblage pour le
@@ -19,4 +23,5 @@ export const appProfileActionDeps = (): ProfileActionDeps => ({
   session: sessionStore,
   accounts: createAccountVault({ storage: safeLocalStorage(), now: () => Date.now() }),
   isOnline: () => navigator.onLine,
+  edits: appProfileEditQueue(),
 });

@@ -69,6 +69,9 @@ data class ApiPostMedia(
     /** D4 — variantes WebP réduites, plus étroites que l'original (miroir iOS) ; absent = `null`, l'original reste. */
     @Serializable(with = LossyMeeshyImageVariantsSerializer::class)
     val imageVariants: List<MeeshyImageVariant>? = null,
+    /** La nature d'un son (`PostMedia.audioKind`, #21810) : voice, file ou talkie. Absente ou inconnue : un vocal, comme avant. */
+    @Serializable(with = TolerantWireStringSerializer::class)
+    val audioKind: String? = null,
 )
 
 /**

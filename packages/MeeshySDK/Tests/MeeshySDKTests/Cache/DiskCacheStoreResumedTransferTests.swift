@@ -15,6 +15,9 @@ private final class CuttingFileServer: URLProtocol {
         /// Sert `cutsAfter` octets puis se tait : à l'appelant d'annuler.
         var hangs = false
         var ignoresRange = false
+        /// L'`ETag` et la taille qu'une suite annonce quand le serveur se contredit.
+        var claimedEtag: String?
+        var claimedTotal: Int?
     }
 
     struct Asked: Equatable {
@@ -26,11 +29,14 @@ private final class CuttingFileServer: URLProtocol {
     nonisolated(unsafe) private static let lock = NSLock()
     nonisolated(unsafe) private static var files: [String: File] = [:]
     nonisolated(unsafe) private static var log: [String: [Asked]] = [:]
+    /// Là où les octets servis finissent par s'écrire.
+    nonisolated(unsafe) private static var landing: URL?
 
-    static func reset() {
+    static func reset(landingUnder folder: URL? = nil) {
         lock.withLock {
             files = [:]
             log = [:]
+            landing = folder
         }
     }
 
@@ -61,9 +67,9 @@ private final class CuttingFileServer: URLProtocol {
         let served = (200...299).contains(status) ? file.body.subdata(in: min(start, total)..<total) : Data("{}".utf8)
 
         var headers = ["Content-Length": "\(served.count)", "Content-Type": "video/mp4", "Accept-Ranges": "bytes"]
-        headers["ETag"] = file.etag
+        headers["ETag"] = file.claimedEtag ?? file.etag
         headers["Cache-Control"] = file.cacheControl
-        if status == 206 { headers["Content-Range"] = "bytes \(start)-\(total - 1)/\(total)" }
+        if status == 206 { headers["Content-Range"] = "bytes \(start)-\(total - 1)/\(file.claimedTotal ?? total)" }
         let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: headers)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         guard let cut = file.cutsAfter, cut < served.count else {
@@ -72,7 +78,28 @@ private final class CuttingFileServer: URLProtocol {
             return
         }
         if cut > 0 { client?.urlProtocol(self, didLoad: served.prefix(cut)) }
-        if !file.hangs { client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost)) }
+        guard !file.hangs else { return }
+        waitUntilWritten(start + cut)
+        client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
+    }
+
+    /// Une panne annoncée dans la foulée fait jeter au système les octets qu'on
+    /// vient de lui remettre : le réseau ne tombe qu'une fois ceux-ci écrits.
+    private nonisolated func waitUntilWritten(_ count: Int) {
+        guard let folder = Self.lock.withLock({ Self.landing }) else { return }
+        let deadline = Date().addingTimeInterval(1)
+        while Date() < deadline, !Self.holdsAFile(of: count, under: folder) {
+            if let task, task.state != .running { return }
+            Thread.sleep(forTimeInterval: 0.001)
+        }
+    }
+
+    private nonisolated static func holdsAFile(of count: Int, under folder: URL) -> Bool {
+        let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)?.allObjects as? [URL] ?? []
+        return files.contains { file in
+            let size = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.size] as? NSNumber
+            return !file.hasDirectoryPath && (size?.intValue ?? 0) >= count
+        }
     }
 
     override nonisolated func stopLoading() {}
@@ -95,9 +122,9 @@ final class DiskCacheStoreResumedTransferTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        CuttingFileServer.reset()
         tempDir = FileManager.default.temporaryDirectory
             .appendingPathComponent("DiskCacheStoreResumedTransferTests-\(UUID().uuidString)", isDirectory: true)
+        CuttingFileServer.reset(landingUnder: tempDir)
     }
 
     override func tearDown() {
@@ -281,7 +308,110 @@ final class DiskCacheStoreResumedTransferTests: XCTestCase {
         XCTAssertEqual(CuttingFileServer.asked(renewed).map(\.range), ["bytes=25000-"])
     }
 
+    // MARK: - Une adresse signée ne vaut que quelques heures
+
+    private let api = "https://media.resumed.meeshy.test/api/v1"
+
+    private func signed(_ hour: Int, _ key: String = "2026%2F12%2Ffilm.mp4") -> String {
+        "\(api)/attachments/signed/piece1.lecteur1.\(1_760_000_400 + hour * 3600).mac\(hour)/\(key)"
+    }
+
+    private func serveSheet(_ addresses: [String], status: Int? = nil) {
+        let body = #"{"success":true,"data":{"files":["# + addresses.map { "\"\($0)\"" }.joined(separator: ",") + "]}}"
+        CuttingFileServer.serve(.init(body: Data(body.utf8), status: status), at: "\(api)/attachments/piece1/metadata")
+    }
+
+    private func gone() -> CuttingFileServer.File { .init(body: Data(), status: 404) }
+
+    /// Le téléchargement commencé cette semaine, repris la suivante depuis le même
+    /// message : son adresse est échue, le fichier est toujours là.
+    func test_expiredAddress_resumesAtTheAddressOfTheDay_forEveryKindOfTransfer() async throws {
+        for (index, readable) in [true, false].enumerated() {
+            let key = "2026%2F12%2Ffilm-\(index).mp4"
+            let payload = body(seed: index + 3)
+            let store = makeStore(readsWhileDownloading: readable)
+            CuttingFileServer.serve(.init(body: payload, cutsAfter: 25_000), at: signed(0, key))
+            await cutDownload(of: signed(0, key), from: store)
+
+            CuttingFileServer.serve(gone(), at: signed(0, key))
+            CuttingFileServer.serve(.init(body: payload), at: signed(168, key))
+            serveSheet([signed(168, "2026%2F12%2Fvignette.jpg"), signed(168, key)])
+            let served = try await store.data(for: signed(0, key), progress: { _, _ in })
+
+            XCTAssertEqual(served, payload)
+            XCTAssertEqual(CuttingFileServer.asked(signed(168, key)).map(\.range), ["bytes=25000-"])
+            XCTAssertNotNil(store.cachedFileURL(for: signed(200, key)), "le fichier entier se retrouve sous toute adresse")
+        }
+    }
+
+    func test_expiredAddress_ofAnImage_isRenewedToo() async throws {
+        let key = "2026%2F12%2Fphoto.jpg"
+        let store = makeStore(policy: .mediaImages, transfer: .inMemory, readsWhileDownloading: false)
+        CuttingFileServer.serve(gone(), at: signed(0, key))
+        CuttingFileServer.serve(.init(body: body(4_000)), at: signed(9, key))
+        serveSheet([signed(9, key)])
+
+        let served = try await store.data(for: signed(0, key))
+
+        XCTAssertEqual(served, body(4_000))
+    }
+
+    func test_expiredAddress_whoseSheetCannotBeRead_keepsThePartial() async throws {
+        for status in [401, 503] {
+            let key = "2026%2F12%2Fmuet-\(status).mp4"
+            let store = makeStore()
+            CuttingFileServer.serve(.init(body: body(), cutsAfter: 40_000), at: signed(0, key))
+            await cutDownload(of: signed(0, key), from: store)
+            CuttingFileServer.serve(gone(), at: signed(0, key))
+            serveSheet([], status: status)
+
+            await cutDownload(of: signed(0, key), from: store)
+
+            XCTAssertEqual(store.interruptedBytes(for: signed(0, key)), 40_000)
+        }
+    }
+
+    /// La pièce n'existe plus, ou n'a plus ce fichier : le début s'efface, et
+    /// rien n'est redemandé en boucle.
+    func test_refusedAddress_ofAPieceThatIsGone_erasesThePartial_withoutLooping() async throws {
+        for (index, sheet) in [404, 410, 200].enumerated() {
+            let key = "2026%2F12%2Fperdu-\(index).mp4"
+            let store = makeStore()
+            CuttingFileServer.serve(.init(body: body(), cutsAfter: 40_000), at: signed(0, key))
+            await cutDownload(of: signed(0, key), from: store)
+            CuttingFileServer.serve(gone(), at: signed(0, key))
+            serveSheet([signed(0, key)], status: sheet)
+
+            await cutDownload(of: signed(0, key), from: store)
+
+            XCTAssertEqual(store.interruptedBytes(for: signed(0, key)), 0)
+            XCTAssertEqual(CuttingFileServer.asked(signed(0, key)).count, 2)
+        }
+    }
+
     // MARK: - Jamais deux versions recollées
+
+    /// Le serveur répond `206` pour une autre version que celle du début.
+    func test_aRestThatNamesAnotherVersion_isRefused_andTheFileStartsOver() async throws {
+        let liars: [CuttingFileServer.File] = [
+            .init(body: body(), claimedEtag: "\"v2\""),
+            .init(body: body(), claimedTotal: 99_999),
+        ]
+        for (index, liar) in liars.enumerated() {
+            let url = base + "menteur-\(index).mp4"
+            let store = makeStore()
+            CuttingFileServer.serve(.init(body: body(), cutsAfter: 40_000), at: url)
+            await cutDownload(of: url, from: store)
+
+            CuttingFileServer.serve(liar, at: url)
+            await cutDownload(of: url, from: store)
+            XCTAssertEqual(store.interruptedBytes(for: url), 0)
+
+            CuttingFileServer.serve(.init(body: body(seed: 11), etag: "\"v2\""), at: url)
+            let served = try await store.data(for: url)
+            XCTAssertEqual(served, body(seed: 11))
+        }
+    }
 
     func test_fileChangedOnTheServer_startsOver_andServesTheNewVersionWhole() async throws {
         let url = base + "remplace.mp4"
@@ -385,6 +515,15 @@ final class DiskCacheStoreResumedTransferTests: XCTestCase {
 
         XCTAssertEqual(readable.snapshot.file.availableBytes, 0)
         XCTAssertEqual(try readable.read(offset: 0, length: 16), Data())
+    }
+
+    // MARK: - La sauvegarde de l'appareil
+
+    func test_receivedMedia_areNotInTheDeviceBackup() throws {
+        let directory = tempDir.appendingPathComponent("hors-sauvegarde", isDirectory: true)
+        _ = DiskCacheStore(policy: .mediaDocuments, baseDirectory: directory)
+
+        XCTAssertEqual(try directory.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
     }
 
     // MARK: - Vider le cache efface les parties

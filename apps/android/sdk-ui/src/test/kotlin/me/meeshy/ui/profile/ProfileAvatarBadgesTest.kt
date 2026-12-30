@@ -12,9 +12,13 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.PresenceState
+import me.meeshy.sdk.model.appearance.AvatarRingDesign
+import me.meeshy.sdk.model.appearance.AvatarRingStroke
+import me.meeshy.sdk.model.appearance.RingStrokeStyle
 import me.meeshy.sdk.model.avatar.AvatarBadgeLayout
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.AvatarPresenceDotTestTag
@@ -55,6 +59,40 @@ class ProfileAvatarBadgesTest {
 
         assertThat(dot.width.value).isWithin(1f).of(law.width)
         assertThat(dotCentre - hostCentre).isWithin(1f).of(law.centerX - ProfileAvatarSize.value / 2f)
+    }
+
+    @Test
+    fun `sous un contour le point se pose hors de ce qu'il peint`() {
+        show { ProfileAvatar(name = "Ada", avatarUrl = null, accent = Color.Red, presence = PresenceState.ONLINE, ring = ring) }
+        val law = AvatarBadgeLayout(ProfileAvatarSize.value, outerRadius = ProfileAvatarSize.value / 2f).presence()
+        val bare = AvatarBadgeLayout(ProfileAvatarSize.value).presence()
+
+        assertThat(law.centerX).isGreaterThan(bare.centerX + 1f)
+        assertThat(dotFromCentre()).isWithin(1f).of(law.centerX - ProfileAvatarSize.value / 2f)
+    }
+
+    @Test
+    fun `le texte sous l'avatar descend sous les badges d'un contour, et ne bouge pas sans lui`() {
+        assertThat(profileAvatarRoomBelow(null, ProfileAvatarSize, gap = 6.dp)).isEqualTo(6.dp)
+
+        val room = profileAvatarRoomBelow(ring, ProfileAvatarSize, gap = 6.dp).value
+        val spill = AvatarBadgeLayout(ProfileAvatarSize.value, outerRadius = ProfileAvatarSize.value / 2f).spill
+        val halo = 4f
+
+        assertThat(room + halo).isGreaterThan(spill)
+        assertThat(profileAvatarRoomBelow(ring, ProfileAvatarSize, gap = 40.dp)).isEqualTo(40.dp)
+    }
+
+    private val ring = AvatarRingDesign(
+        key = "anneau",
+        stroke = AvatarRingStroke(style = RingStrokeStyle.entries.first(), width = 0.04, colors = listOf("#FF0000")),
+    )
+
+    /** L'écart horizontal entre le centre de la photo et celui du point. */
+    private fun dotFromCentre(): Float {
+        val host = compose.onNodeWithTag(HOST).getUnclippedBoundsInRoot()
+        val dot = compose.onNodeWithTag(AvatarPresenceDotTestTag, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        return (dot.left.value + dot.right.value) / 2f - (host.left.value + host.right.value) / 2f
     }
 
     @Test

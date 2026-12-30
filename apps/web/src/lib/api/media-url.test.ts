@@ -338,3 +338,27 @@ describe('attachmentPictureSrcSets — AVIF puis WebP', () => {
     ).toEqual({});
   });
 });
+
+describe('resolveAttachmentSrc — le magasin statique (`static:`, #6391)', () => {
+  const KEY = 'u/i/2025/11/avatar_1763143871947_o0.jpg';
+
+  test('l’avatar se cherche sur `static.` à côté de la passerelle, jamais sur sa route de flux', () => {
+    expect(resolveAttachmentSrc(`static:${KEY}`, 'https://gate.staging.meeshy.me')).toBe(`https://static.staging.meeshy.me/${KEY}`);
+    expect(resolveAttachmentSrc(`static:/${KEY}`, 'https://gate.meeshy.me')).toBe(`https://static.meeshy.me/${KEY}`);
+    expect(resolveAttachmentSrc(`static:${KEY}`, 'https://gate.chat.acme.fr:8443')).toBe(`https://static.chat.acme.fr:8443/${KEY}`);
+  });
+
+  test('un nom à espace ou à dièse ne casse pas l’adresse', () => {
+    expect(resolveAttachmentSrc('static:u/i/mon fichier #1.jpg', 'https://gate.meeshy.me')).toBe('https://static.meeshy.me/u/i/mon%20fichier%20%231.jpg');
+  });
+
+  test('sans magasin connu, ou sans clé : aucune image, l’écran garde les initiales', () => {
+    for (const base of ['', 'http://10.0.0.5:3000', 'https://api.acme.fr']) expect(resolveAttachmentSrc(`static:${KEY}`, base)).toBe('');
+    expect(resolveAttachmentSrc('static:', 'https://gate.meeshy.me')).toBe('');
+    expect(resolveAttachmentSrc('   ', 'https://gate.meeshy.me')).toBe('');
+  });
+
+  test('une clé nue reste à la passerelle', () => {
+    expect(resolveAttachmentSrc('2026/09/a/photo.png', 'https://gate.meeshy.me')).toBe('https://gate.meeshy.me/api/v1/attachments/file/2026%2F09%2Fa%2Fphoto.png');
+  });
+});

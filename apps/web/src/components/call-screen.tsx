@@ -51,7 +51,6 @@ import { useCallModeration } from '@/lib/calls/use-call-moderation';
 import { translateCallControls } from '@/lib/i18n-call-controls-catalog';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
-import { useLayerPresence } from '@/lib/view/layer-presence';
 import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 import { blurCapable, browserColorSupport, cameraSourceOf, effectsOffered, effectsUsedOf, videoEffectsStore } from '@/lib/calls/video-effects';
 import { useMediaSystemBars } from '@/lib/use-media-system-bars';
@@ -108,7 +107,7 @@ import '@/styles/call-motion.css';
 
 const INK = 'var(--color-on-media)';
 const INK_2 = 'var(--color-on-media-3)';
-const BACKDROP = 'linear-gradient(180deg, var(--ios-indigo-950) 0%, var(--color-media-backdrop) 100%)';
+const BACKDROP = 'linear-gradient(180deg, var(--call-surface) 0%, var(--color-media-backdrop) 100%)';
 
 /**
  * LA RÉPONSE À UN APPEL ENTRANT, CHARGÉE À PART (#17650, P17) — l'appelant et
@@ -241,7 +240,7 @@ const PREFETCH: readonly (() => Promise<unknown>)[] = [
   loadPeople,
   loadJournal,
   loadCaptions,
-  () => import('./call-devices-sheet'),
+  () => loadRelay().then((relay) => relay.loadDevicesSheet()),
   () => import('./call-quality-detail'),
   () => import('./call-waiting-banner'),
   loadFloatingPill,
@@ -439,7 +438,6 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
   const moderation = useCallModeration(call);
   const liveFrame = useLiveFrameState();
   const phase = call.phase.kind;
-  const declineLayer = useLayerPresence(declineOpen && phase === 'incoming' ? true : null);
   const joined = phase === 'connected' || phase === 'reconnecting';
   const statusKey = callStatusKey(call);
   const hintKey = callStatusHintKey(call);
@@ -538,7 +536,7 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
     if (selector !== null) root.current?.querySelector<HTMLElement>(selector)?.focus();
   });
 
-  useEscapeFolds({ live, panelOpen: chrome.panel !== null, column, send });
+  useEscapeFolds({ live: live && motion?.leaving !== true, panelOpen: pillPanel !== null, column, send });
 
   const hidden = visibility !== 'shown' || immersive;
   /* LES SOUS-TITRES VIVENT DANS LA PILULE (#17343, `call-pill-text.ts`) : au repos
@@ -741,7 +739,6 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
         preview={<StreamVideo stream={call.localStream} mirrored={selfPreviewMirrored(call)} className="size-full" videoRef={myPreview} />}
         selfVideo={() => myPreview.current}
         others={{ ...call, Portrait, colorOf: speakerColor }}
-        captions={call.captions}
         onExit={exitMode}
         startOn={looksStart}
         hold={liveFrameHold(call, liveFrame)}
@@ -883,9 +880,9 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
           )}
         </HeldSwap>
         {chrome.panel !== null && !panelInThePill(chrome.panel) ? <OptionalChunk>{panelOf(chrome.panel)}</OptionalChunk> : null}
-        {declineLayer.value === null ? null : (
+        {!declineOpen ? null : (
           <OptionalChunk>
-            <CallDeclineSheet call={call} language={language} onClose={() => setDeclineOpen(false)} leaving={declineLayer.leaving} />
+            <CallDeclineSheet call={call} language={language} onClose={() => setDeclineOpen(false)} />
           </OptionalChunk>
         )}
       </div>

@@ -89,3 +89,25 @@ export function vitrinePreviewOf(view: ProfileCircleView): VitrinePreview {
  */
 export const localVitrineView = (params: { readonly level: RelationLevel; readonly targetId: string }): ProfileCircleView =>
   resolveProfileCircleViewAs(params);
+
+/** L'échelle se lit sans personne : la loi exige une cible NOMMÉE (une cible vide n'ouvre rien). */
+const LADDER_TARGET = 'vitrine-ladder';
+
+/**
+ * Ce que `to` ouvre et que `from` fermait (#19169) — deux lectures de la même loi, jamais une table de plus.
+ * Un niveau qui n'est pas plus intime n'ajoute rien.
+ */
+export function vitrineAddsBetween(from: RelationLevel, to: RelationLevel): readonly VitrineRow[] {
+  if (compareRelationLevel(to, from) <= 0) return [];
+  const before = new Set(vitrinePreviewOf(localVitrineView({ level: from, targetId: LADDER_TARGET })).opened.map((row) => row.key));
+  return vitrinePreviewOf(localVitrineView({ level: to, targetId: LADDER_TARGET })).opened.filter((row) => !before.has(row.key));
+}
+
+export type VitrineStep = { readonly level: RelationLevel; readonly adds: readonly VitrineRow[] };
+
+/** « Ce que chaque cercle ajoute » : l'échelle entière, Public en tête avec ce qu'il ouvre déjà. */
+export const vitrineSteps = (): readonly VitrineStep[] =>
+  VITRINE_LEVELS.map((level, index) => {
+    const before = VITRINE_LEVELS[index - 1];
+    return { level, adds: before === undefined ? vitrinePreviewOf(localVitrineView({ level, targetId: LADDER_TARGET })).opened : vitrineAddsBetween(before, level) };
+  });

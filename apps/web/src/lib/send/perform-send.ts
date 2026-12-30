@@ -9,6 +9,7 @@ import type { TusCheckpointStore } from '@/lib/api/tus-checkpoint';
 import { E2EE_PLAINTEXT_WITHHELD } from '@/lib/end-to-end-regime-ledger';
 import { browserImagePreparer, type ImagePreparer } from '@/lib/media/prepare-image-upload';
 import { newClientMessageId } from '@/lib/api/client-message-id';
+import { holdAccount, type AccountHold } from '@/lib/api/account-hold';
 import type { ConversationsDeps } from '@/lib/api/conversations';
 import { offerLastMessage } from '@/lib/api/list-preview';
 import { findCachedThreadMessage, messagesQueryKey, sendMessage, upsertThreadMessage, type SendMessageBody } from '@/lib/api/messages';
@@ -47,7 +48,11 @@ export type SendDeps = ConversationsDeps & {
   /** Le téléversement par reprise (TUS) des gros fichiers et la progression
    * de chaque envoi (#16134) — absent ⇒ tout part en multipart, sans progression. */
   readonly transfer?: SendTransfer;
+  /** Le compte du geste (#8682) — pris par `performSend` / `retrySend` dès l'appel, injectable par les témoins. */
+  readonly owner?: AccountHold;
 };
+
+type Attempt = { readonly conversationId: string; readonly message: LocalMessage; readonly deps: SendDeps; readonly owner: AccountHold };
 
 export type ResumableUploader = (params: PendingProvenance & Pick<PendingAttachment, 'memoryOnly'> & {
   readonly file: File;
@@ -197,12 +202,8 @@ function declaredAttachmentType(
  * L'ENVOL, ET SA GARDE — `dispatch` ne rend JAMAIS un rejet, quoi qu'il
  * arrive à `attempt` (revue-correction).
  */
-async function dispatch(params: {
-  readonly conversationId: string;
-  readonly message: LocalMessage;
-  readonly deps: SendDeps;
-}): Promise<void> {
-  const { conversationId, message, deps } = params;
+async function dispatch(params: Attempt): Promise<void> {
+  const { conversationId, message, deps, owner } = params;
   try {
     await attempt(params);
   } catch {
@@ -214,7 +215,7 @@ async function dispatch(params: {
        qu'on lui donne. Direction de l'erreur choisie par le COÛT DE
        RÉPARATION — un « Réessayer » de trop se rejoue (l'appel est idempotent
        par `clientMessageId`), une horloge figée ne se répare pas. */
-    deps.outbox.getState().markFailed(conversationId, message.clientMessageId);
+    if (owner.held()) deps.outbox.getState().markFailed(conversationId, message.clientMessageId);
   }
 }
 
@@ -228,18 +229,19 @@ async function uploadPieces(params: {
   readonly clientMessageId: string;
   readonly files: readonly PendingAttachment[];
   readonly signal: AbortSignal;
+  readonly owner: AccountHold;
 }): Promise<UploadOutcome> {
-  const { deps, clientMessageId, files, signal } = params;
+  const { deps, clientMessageId, files, signal, owner } = params;
   const { transfer } = deps;
   const early = new Map<string, (piece: PendingUpload) => void>();
   const each = files.map(({ localId }) => new Promise<PendingUpload>((resolve) => void early.set(localId, resolve)));
   const all = (deps.prepare ?? browserImagePreparer).prepareUploads(files, (piece) => early.get(piece.localId ?? '')?.(piece));
   if (transfer === undefined) {
     const pending = await unlessAborted(all, signal);
-    return pending === null ? { ok: false, failure: UPLOAD_ABORTED } : uploadPending({ deps, pending, clientMessageId, signal });
+    return pending === null ? { ok: false, failure: UPLOAD_ABORTED } : uploadPending({ deps, pending, clientMessageId, signal, owner });
   }
   const prepared = files.map((file, index) => Promise.race([each[index] ?? file, all.then((pieces) => pieces[index] ?? file)]));
-  const uploaded = await uploadPiecesAsReady({ deps, transfer, groupId: clientMessageId, pieces: files, prepared, signals: files.map(() => signal) });
+  const uploaded = await uploadPiecesAsReady({ deps, transfer, groupId: clientMessageId, pieces: files, prepared, signals: files.map(() => signal), owner });
   if (!uploaded.ok) return uploaded;
   const ids = uploaded.ids.flatMap((id) => (id === undefined ? [] : [id]));
   if (ids.length < files.length) return { ok: false, failure: UPLOAD_ABORTED };
@@ -270,12 +272,8 @@ async function uploadPieces(params: {
  * les échecs PAR FICHIER sous `success: true` — moins d'attachements que de
  * fichiers envoyés est un ÉCHEC d'envoi, jamais un envoi partiel silencieux.
  */
-async function uploadPhase(params: {
-  readonly conversationId: string;
-  readonly message: LocalMessage;
-  readonly deps: SendDeps;
-}): Promise<readonly string[] | null> {
-  const { conversationId, message, deps } = params;
+async function uploadPhase(params: Attempt): Promise<readonly string[] | null> {
+  const { conversationId, message, deps, owner } = params;
   const entry = entriesOf(deps.outbox.getState(), conversationId).find(
     (e) => e.message.clientMessageId === message.clientMessageId,
   );
@@ -307,8 +305,10 @@ async function uploadPhase(params: {
     return [];
   }
   const { clientMessageId } = message;
-  const uploaded = await cancellableUpload(clientMessageId, (signal) => uploadPieces({ deps, clientMessageId, files: upload.files, signal }));
+  const uploaded = await cancellableUpload(clientMessageId, (signal) => uploadPieces({ deps, clientMessageId, files: upload.files, signal, owner }));
   deps.transfer?.progress.getState().clear(message.clientMessageId);
+  /* Le compte du geste est parti (#8682) : l'outbox tenue est celle du suivant, la file rangée de l'auteur rejouera. */
+  if (!owner.held()) return null;
   if (!uploaded.ok) {
     deps.outbox.getState().markFailed(conversationId, message.clientMessageId, uploaded.failure);
     return null;
@@ -319,12 +319,8 @@ async function uploadPhase(params: {
   return attachmentIds;
 }
 
-async function attempt(params: {
-  readonly conversationId: string;
-  readonly message: LocalMessage;
-  readonly deps: SendDeps;
-}): Promise<void> {
-  const { conversationId, message, deps } = params;
+async function attempt(params: Attempt): Promise<void> {
+  const { conversationId, message, deps, owner } = params;
 
   /* #12949 — la garde AVANT le téléversement : retenir le seul message
      laisserait le fichier déjà parti en clair au serveur. */
@@ -339,7 +335,7 @@ async function attempt(params: {
   }
 
   const attachmentIds = await uploadPhase(params);
-  if (attachmentIds === null) return; // markFailed déjà posé par uploadPhase.
+  if (attachmentIds === null || !owner.held()) return; // markFailed déjà posé par uploadPhase, ou compte parti.
 
   const result = await sendMessage({
     source: deps.source,
@@ -430,6 +426,7 @@ export async function performSend(params: {
   readonly deps: SendDeps;
 }): Promise<void> {
   const { conversationId, draft, viewerId, sender, deps } = params;
+  const owner = deps.owner ?? holdAccount();
   /* #13171 — dans une conversation vue chiffrée de bout en bout, le clair ne
      naît nulle part : ni entrée d'outbox, ni ligne de liste optimiste (que le
      cache RANGE sur le disque), ni requête. L'appelant dit le refus
@@ -477,7 +474,7 @@ export async function performSend(params: {
 
   if (!deps.online) return; // hors ligne (D-16) : aucun appel.
 
-  await dispatch({ conversationId, message, deps });
+  await dispatch({ conversationId, message, deps, owner });
 }
 
 /**
@@ -500,6 +497,7 @@ export async function retrySend(params: {
   readonly deps: SendDeps;
 }): Promise<void> {
   const { conversationId, clientMessageId, deps } = params;
+  const owner = deps.owner ?? holdAccount();
   const entry = entriesOf(deps.outbox.getState(), conversationId).find(
     (e) => e.message.clientMessageId === clientMessageId,
   );
@@ -511,5 +509,5 @@ export async function retrySend(params: {
   // Le MÊME `clientMessageId` et la MÊME `originalLanguage` — `entry.message`
   // est repris tel quel, jamais reconstruit (« aucune régénération au
   // renvoi », § 10 de la spécification #5813).
-  await dispatch({ conversationId, message: entry.message, deps });
+  await dispatch({ conversationId, message: entry.message, deps, owner });
 }

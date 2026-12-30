@@ -57,6 +57,9 @@ public struct FeedMedia: Identifiable, Sendable, Codable {
     /// et le plein écran ne pouvait pas savoir qu'un GIF s'anime. `nil` pour un
     /// blob persisté avant le champ : le pont garde alors son repli par famille.
     public var mimeType: String?
+    /// Ce que le son EST (`PostMedia.audioKind`, #21810), remis à la pièce jointe pour que le lecteur prenne la
+    /// même forme que dans une conversation. `nil` pour ce qui n'est pas un son et pour un blob d'avant le champ.
+    @LossyAudioKind public var audioKind: AudioKind?
 
     /// Ratio largeur/hauteur dérivé de `width`/`height`. `nil` si l'un des
     /// deux est absent ou si l'un des deux vaut 0 (évite une division par
@@ -79,7 +82,8 @@ public struct FeedMedia: Identifiable, Sendable, Codable {
                 translatedAudios: [MessageTranslatedAudio] = [],
                 imageVariants: [MeeshyImageVariant]? = nil,
                 mimeType: String? = nil,
-                byteCount: Int? = nil) {
+                byteCount: Int? = nil,
+                audioKind: AudioKind? = nil) {
         self.id = id; self.type = type; self.url = url; self.thumbnailUrl = thumbnailUrl; self.thumbHash = thumbHash; self.thumbnailColor = thumbnailColor
         self.width = width; self.height = height; self.duration = duration
         self.fileName = fileName; self.fileSize = fileSize; self.pageCount = pageCount
@@ -92,6 +96,7 @@ public struct FeedMedia: Identifiable, Sendable, Codable {
         self.imageVariants = imageVariants
         self.mimeType = mimeType
         self.byteCount = byteCount
+        self.audioKind = audioKind
     }
 
     /// La descente du Prisme sur LA LÉGENDE de ce média (#6280) — projection de
@@ -153,7 +158,7 @@ public struct FeedMedia: Identifiable, Sendable, Codable {
         case id, type, url, thumbnailUrl, thumbHash, thumbnailColor
         case width, height, duration, fileName, fileSize, pageCount
         case caption, alt, captionLanguage, captionTranslations
-        case transcription, translatedAudios, imageVariants, mimeType, byteCount
+        case transcription, translatedAudios, imageVariants, mimeType, byteCount, audioKind
     }
 
     public init(from decoder: Decoder) throws {
@@ -179,6 +184,7 @@ public struct FeedMedia: Identifiable, Sendable, Codable {
         _imageVariants = try c.decode(LossyImageVariants.self, forKey: .imageVariants)
         mimeType = try c.decodeIfPresent(String.self, forKey: .mimeType)
         byteCount = try c.decodeIfPresent(Int.self, forKey: .byteCount)
+        _audioKind = try c.decode(LossyAudioKind.self, forKey: .audioKind)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -206,6 +212,7 @@ public struct FeedMedia: Identifiable, Sendable, Codable {
         try c.encodeIfPresent(imageVariants, forKey: .imageVariants)
         try c.encodeIfPresent(mimeType, forKey: .mimeType)
         try c.encodeIfPresent(byteCount, forKey: .byteCount)
+        try c.encodeIfPresent(audioKind, forKey: .audioKind)
     }
 }
 
@@ -230,7 +237,8 @@ extension FeedMedia {
             latitude: nil,
             longitude: nil,
             thumbnailColor: thumbnailColor,
-            imageVariants: imageVariants
+            imageVariants: imageVariants,
+            audioKind: audioKind
         )
     }
 

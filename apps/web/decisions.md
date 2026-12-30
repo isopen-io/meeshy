@@ -2319,6 +2319,8 @@ Le poids : `first_paint` était mesuré à 40,5 Ko (plafond 41, D-53) avant ce t
 
 **L'@identifiant et les contacts restent en LECTURE.** Le critère de #6289 citait l'identifiant parmi les champs éditables ; la référence (D-1) l'affiche en lecture, et le changer exige le mot de passe (`PATCH /users/me/username`), comme un e-mail exige sa preuve de possession (`POST /users/me/contact-changes`). Ces parcours ont leur issue (#6326).
 
+> **Suite, 2026-12-30 (#6326).** Les trois se changent depuis `/me`, chacun dans sa feuille (`routes/profile-credentials-sheets.tsx`, chargée au premier toucher) : mot de passe courant pour ouvrir, puis possession prouvée — code SMS dans la feuille, ou lien reçu à la nouvelle adresse (`/settings/verify-email-change`). Rien d'optimiste ni en file : le profil, la session et la ligne du compte ne bougent qu'une fois la passerelle d'accord (`lib/api/identity-actions.ts`).
+
 **Hors ligne, l'édition est REFUSÉE**, jamais simulée : lecture intacte, « Modifier » et les rangs du Prisme désactivés. iOS met la modification en file ; le web n'a pas de file d'écriture (#6325).
 
 **La photo part recompressée** (`lib/profile/image-recompress.ts`, miroir `ImageCompressor`) : WebP d'abord, JPEG si le navigateur ne sait pas l'écrire, bornes 512 px (avatar) et 1500 px (bannière), jamais pire que l'original. Le ré-encodage retire l'EXIF (dont la position GPS) et applique l'orientation. Le chemin est celui d'iOS : `POST /attachments/upload` (le port du composeur), puis `PATCH /users/me/avatar|banner`. **L'aperçu local vit dans l'état de l'écran, jamais dans le cache** : une URL `blob:` persistée survivrait au rechargement sans rien désigner. Annulation par `AbortController`. La progression réelle et la reprise (#6323), le recadrage (#6324) restent à faire.
@@ -3715,6 +3717,14 @@ compagnon (même milestone)** :
    est nécessaire pour ne pas fabriquer une fausse frontière, mais son effet
    de bord retire aussi le séparateur au cas où D-L2 sert le plus : une
    conversation réellement jamais ouverte.
+
+**Précisé le 2026-12-30 (#26856).** Le séparateur se pose au MILIEU de l'écran,
+comme sur l'iPhone (`revealFrozenUnreadSeparator`, `.centeredVertically`) :
+aligné en haut, il naissait sous l'en-tête flottant. Et l'ouverture attend que
+les rangées soient montrées (`rowsShown`) : la préférence de lecture se lit
+après le premier rendu, donc un fil de plus de quinze non-lus gardé en Focal
+naissait en Résumé, et son saut se perdait. Une sortie du Résumé vers un
+message précis (`jumpPending`) vaut ouverture : le séparateur ne la reprend pas.
 
 Dimensions mûres : 6 (cohérence — même teinte primaire que le reste du
 prisme de lecture), 7 (ouverture sans geste), 9 (sept langues), 11 (loi
@@ -6923,3 +6933,32 @@ Un appel GSM déjà en cours livre une piste micro muette dès son acquisition :
 **Ce que ce lot ne couvre pas.** L'export d'une scène en image ou en vidéo (`lib/export/scene/scene-export-paint.ts`) peint encore 🔗 à la place des formes et de la carte : les formes viendront avec leur propre lot.
 
 **Gardes.** `components/scene-links.test.tsx`, `components/scene-links-hosts.test.tsx`, `lib/canvas/link-face.test.ts`, `lib/canvas/scene-mention.test.ts`, `lib/feed/scene-content-face.test.ts`, `lib/stories/studio-pieces.test.ts`, `routes/story-compose-pieces.test.tsx`, `lib/i18n-scene-object-catalog.test.ts` ; budget `interface_catalogs_scene_object`.
+
+## D-290 — Une rangée du fil ne rend qu'à son entrée dans la fenêtre, et le Résumé ne rend rien au défilement (2026-12-30, #5789, #5783)
+
+Mesuré par `check-thread-render-counts.mjs` : construction de banc en source `gateway`, bouchon HTTP de 50 messages à dates ISO, lecture Script, 40 pas de défilement d'un bout à l'autre.
+
+| | avant | après |
+|---|---|---|
+| rendus de rangée, en remontant | 1 048 | 37 (une par rangée entrée) |
+| rendus de rangée, en redescendant | 764 | 36 |
+| changements d'identité de `messages` | 0 | 0 |
+| rendus de l'écran en Résumé | 6 | 0 |
+
+- **La cause n'était pas la liste, mais deux props de `FocalRow`** : `onReact`, une fonction neuve par rangée et par rendu, et `ephemeralDeadline`, un objet recalculé qui disait la même chose. `onReact` reçoit désormais l'id du message (une référence pour toutes les rangées) et `sameFocalRowProps` compare l'échéance par sa valeur.
+- **Les compteurs ne voyagent pas** : `lib/view/render-counts.ts` est un corps vide hors de la construction de banc (`__BENCH__`).
+- **Ce qui reste** : `ThreadScreen` lui-même rend environ une fois par pas, parce que le virtualiseur y vit ; et la peau `Bubble` n'est pas mémoïsée.
+
+## D-291 — Les badges d'un avatar se posent hors de sa décoration, et l'hôte serré leur garde la place (2026-12-30, #20532)
+
+Décision du porteur du 2026-11-24. La loi est partagée (`packages/shared/utils/avatar-adornments.ts`, `outerRadius`) ; sa décision vit dans `packages/MeeshySDK/decisions/2026-12-30-les-badges-d-un-avatar-se-posent-hors-de-sa-decoration-20532.md`. Ici, ce que le web en fait.
+
+- **Le cadre donne son rayon, une fois.** `RingBox` (`components/avatar-ring.tsx`) sait ce qu'il peint : sa boîte, ou son film quand un film s'affiche. Il le remet à la couche des badges (`overlay(outerRadius)`), et chaque badge le passe à la loi. Aucun badge ne calcule un décalage, aucun ne change de taille. 👀 arrive de l'hôte comme une fonction de ce rayon.
+- **Une cible suit son signe.** Un signe ou une cible posés À CÔTÉ de l'avatar lisent le même rayon par `useRingOuterRadius` : 👀 dans la liste et l'en-tête, l'humeur sur les deux fiches de profil.
+- **La place se réserve sur la RÉFÉRENCE servie, pas sur le dessin.** Le dessin arrive après l'écran (#25610) : attendre lui ferait sauter la rangée. `decoratedSpill` et `framedSpill` (`components/avatar-ring.tsx`) disent ce qu'un avatar décoré peint au-delà de son empreinte ; sans cadre, `0`, donc aucun style ajouté.
+- **Le rail garde le haut et le bas pour tous, les côtés pour la seule tuile décorée** : visages et noms restent alignés. La bande épinglée passe de 48 à 62 px tant qu'un cadre s'y montre, et le chrome collant descend d'autant. L'en-tête du fil descend de 7 px, sauf sous une encoche, où la place y est déjà.
+- **L'anneau de story n'est pas une décoration** : il ne déplace rien.
+- **Sang et Proche ont leur couleur** (`lib/relations/level-labels.ts`, et `styles/circle-badge.css` pour leur disque) : goutte rouge sang, flamme du jaune au rouge, sur une plaque sombre et non plus indigo. La TEINTE se peint (point, épingle, lavis, trait) ; l'ENCRE s'écrit, et passe AA dans les deux schémas. La flamme vacille trois fois puis se pose, jamais sous « Réduire les animations ».
+- **De droite à gauche, rien ne change** : présence, humeur et cercle restent physiques ; batterie, téléphone, 👀 et « + » suivent le sens de lecture. Les réserves sont symétriques.
+
+**Gardes.** `components/avatar-badges-outside-decor.test.tsx` (géométrie peinte à 28, 32, 44, 56 et 96 px), `components/story-rail-decor.test.tsx`, `components/thread-header-decor.test.tsx`, `components/decorated-hosts.test.tsx`, `routes/profile-decor-badges.test.tsx`, `lib/relations/level-paint.test.tsx`.

@@ -3,6 +3,7 @@
  */
 import { userMinimalSchema } from '@meeshy/shared/types/api-schemas';
 import { unescapeSerializedText } from '../../utils/serialized-text';
+import { activeMembers } from '../../services/community-activity-reads';
 
 type CommunityWithCount = {
   _count: { members: number; Conversation: number };
@@ -141,11 +142,11 @@ export function communityDetailInclude(viewerId: string) {
  * sur `members[]`.
  */
 export function activeMembershipOf(userId: string) {
-  return { userId, isActive: true } as const;
+  return { userId, ...activeMembers } as const;
 }
 
 /** Les compteurs servis : les seuls membres ACTIFS (#16603) et les seuls salons ACTIFS — ni fermés, ni rendus obsolètes (#19541). */
-export const COMMUNITY_ACTIVE_COUNTS = { members: { where: { isActive: true } }, Conversation: { where: { isActive: true } } } as const;
+export const COMMUNITY_ACTIVE_COUNTS = { members: { where: activeMembers }, Conversation: { where: { isActive: true } } } as const;
 
 /**
  * Une communauté telle que la voit `viewerId` : compteurs aplatis et rôle

@@ -90,6 +90,17 @@ describe('les refus du brouillon', () => {
     expect(draftIssues(profileOf(), draft({ firstName: 'A', displayName: 'B' }))).toEqual({ firstName: 'too-short', displayName: 'too-short' });
   });
 
+  test('un prénom ou un nom changé qui porte un emoji est refusé, le nom affiché le garde (#6331)', () => {
+    expect(draftIssues(profileOf(), draft({ firstName: 'Awa 🌍' }))).toEqual({ firstName: 'emoji' });
+    expect(draftIssues(profileOf(), draft({ lastName: 'Diallo ❤️' }))).toEqual({ lastName: 'emoji' });
+    expect(draftIssues(profileOf(), draft({ displayName: 'Awa 🌍' }))).toEqual({});
+  });
+
+  test('un prénom DÉJÀ servi avec un emoji, laissé tel quel, ne bloque pas la bio', () => {
+    const served = profileOf({ firstName: 'Awa 🌍' });
+    expect(draftIssues(served, { ...draftOf(served), bio: 'Nouvelle bio' })).toEqual({});
+  });
+
   test('un nom DÉJÀ servi d\'un seul caractère, laissé tel quel, ne bloque pas l\'enregistrement de la bio', () => {
     const served = profileOf({ firstName: 'A' });
     expect(draftIssues(served, { ...draftOf(served), bio: 'Nouvelle bio' })).toEqual({});

@@ -1,10 +1,11 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, type ReactNode } from 'react';
 
 import type { ComposeQuestionWording } from '@/components/compose-language-question';
 import { loadTranslationSheetCatalog } from '@/lib/i18n-translation-sheet-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { browserIdle } from '@/lib/view/screen-preload';
 import type { ComposeLanguage } from '@/lib/view/use-compose-language';
+import { useMountedState } from '@/lib/view/use-mounted-state';
 
 const loadQuestion = () => import('@/components/compose-language-question');
 const ComposeLanguageQuestion = lazy(async () => ({ default: (await loadQuestion()).ComposeLanguageQuestion }));
@@ -32,7 +33,7 @@ export type ComposeLanguageGate = {
 /** La porte d'envoi de toute saisie (#26317) : une seule question, la même partout. */
 export function useComposeLanguageQuestion(compose: ComposeLanguage, wording: ComposeQuestionWording): ComposeLanguageGate {
   const { language, question: detectedFor, noteAnswered } = compose;
-  const [asked, setAsked] = useState<Asked | null>(null);
+  const [asked, setAsked] = useMountedState<Asked | null>(null);
   const isOpening = useRef(false);
 
   useEffect(() => {
@@ -60,7 +61,7 @@ export function useComposeLanguageQuestion(compose: ComposeLanguage, wording: Co
         },
       );
     },
-    [detectedFor, language],
+    [detectedFor, language, setAsked],
   );
 
   return {

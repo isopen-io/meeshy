@@ -2,10 +2,12 @@
  * L'ACTIVATION d'un nouveau contact prouvé (#26844) : le site unique où les deux
  * familles de routes écrivent `User.email` et `User.phoneNumber`, avec tout ce
  * qui part à côté — l'événement de sécurité, le cache d'identité, l'avis au
- * contact déjà vérifié, l'arrivée annoncée et l'engagement crédité.
+ * contact déjà vérifié, l'arrivée annoncée et l'engagement crédité. Un contact
+ * changé par l'équipe s'écrit ailleurs (`services/admin/team-contact-change`), et
+ * s'annonce par ici (`prepareTeamContactNotices`).
  */
 import type { FastifyReply } from 'fastify';
-import type { PrismaClient, User } from '@meeshy/shared/prisma/client';
+import type { Prisma, PrismaClient, User } from '@meeshy/shared/prisma/client';
 import { authUserCacheKey } from '../../middleware/auth';
 import { deferAfterResponse } from '../../utils/after-response';
 import { enhancedLogger } from '../../utils/logger-enhanced';
@@ -17,13 +19,15 @@ import { maskEmail } from '../PhonePasswordResetService';
 import { scheduleContactJoinedAnnouncement } from '../notifications/contact-joined';
 import type { NotificationService } from '../notifications/NotificationService';
 import { creditContactProof } from './contact-proof-engagement';
-import { contactChangeToAnnounce, emailBeforeHold, recordContactReplacement, type ContactHolder, type ContactProof } from './contact-replacement';
+import { contactChangeToAnnounce, emailBeforeHold, eraseEndedHoldAddresses, eraseKeptAddresses, recordContactReplacement, type ContactHolder, type ContactProof } from './contact-replacement';
 import { contactReplacementText, type ContactAlertType, type ContactChangeKind, type ContactChannel } from './contact-replacement-texts';
-import { PhoneNumberBusy, numberHeldElsewhere, withPhoneNumberLock } from './phone-number-lock';
+import { inContactTurn } from './contact-turns';
+import { sendPhoneCheckUnavailable } from './phone-check-unavailable';
+import { PhoneNumberBusy, PhoneNumberLockUnavailable, numberHeldElsewhere, withPhoneNumberLock } from './phone-number-lock';
 
 const logger = enhancedLogger.child({ module: 'ContactChangeActivation' });
 
-type ContactNotifier = Pick<NotificationService, 'createNotification'>;
+export type ContactNotifier = Pick<NotificationService, 'createNotification'>;
 
 export type ContactChange = {
   readonly channel: ContactChannel;
@@ -34,6 +38,9 @@ export type ContactChange = {
   /** La langue du titulaire, pour l'avis. */
   readonly language: string;
 };
+
+/** Ce qu'un avis dit : `null` quand le numéro a été retiré sans être remplacé. */
+type AnnouncedChange = Pick<ContactChange, 'channel' | 'holder' | 'language'> & { readonly value: string | null };
 
 const activatedFields = (channel: ContactChannel, value: string, now: Date) =>
   channel === 'email'
@@ -84,45 +91,50 @@ export async function renewContactRequest(
   }
 }
 
-type RefusedActivation = 'request-gone' | 'value-taken';
+type RefusedActivation = 'request-gone' | 'value-taken' | 'phone-check-unavailable';
 export type ContactActivation = { readonly kind: 'activated'; readonly user: User } | { readonly kind: RefusedActivation };
+
+type WrittenActivation = { readonly kind: 'activated'; readonly user: User; readonly addresses: readonly string[] } | { readonly kind: RefusedActivation };
 
 export async function activateContactChange(
   deps: ContactChangeDeps,
   change: ContactChange & Pick<PendingRequest, 'storedSecret'>,
 ): Promise<ContactActivation> {
   const activation = change.channel === 'phone' ? await activateNumber(deps.prisma, change) : await writeActivation(deps.prisma, change);
-  if (activation.kind === 'activated') await settleContactChange(deps, change);
-  return activation;
+  if (activation.kind !== 'activated') return activation;
+  await settleContactChange(deps, change, activation.addresses);
+  return { kind: 'activated', user: activation.user };
 }
 
-/** Un numéro vérifié n'a qu'un titulaire : la question et l'écriture tiennent sous le verrou du numéro (#26845). */
-async function activateNumber(prisma: PrismaClient, change: ContactChange & Pick<PendingRequest, 'storedSecret'>): Promise<ContactActivation> {
+/** Un numéro vérifié n'a qu'un titulaire : la question se pose sous le verrou du numéro, et dans la transaction qui l'écrit (#26845). */
+async function activateNumber(prisma: PrismaClient, change: ContactChange & Pick<PendingRequest, 'storedSecret'>): Promise<WrittenActivation> {
   try {
-    return await withPhoneNumberLock(change.value, async () =>
-      (await numberHeldElsewhere(prisma, change.value, change.holder.id)) ? { kind: 'value-taken' } : writeActivation(prisma, change));
+    return await withPhoneNumberLock(change.value, () => writeActivation(prisma, change));
   } catch (error) {
     if (error instanceof PhoneNumberBusy) return { kind: 'value-taken' };
+    if (error instanceof PhoneNumberLockUnavailable) return { kind: 'phone-check-unavailable' };
     throw error;
   }
 }
 
-async function writeActivation(prisma: PrismaClient, change: ContactChange & Pick<PendingRequest, 'storedSecret'>): Promise<ContactActivation> {
+async function writeActivation(prisma: PrismaClient, change: ContactChange & Pick<PendingRequest, 'storedSecret'>): Promise<WrittenActivation> {
   const { channel, holder, value, proof, storedSecret } = change;
-  const now = new Date();
   try {
     // Dans la MÊME écriture, révoquer ce que l'ancien contact a reçu pour
     // réinitialiser le compte (#6661).
-    const user = await withRetry(() => prisma.$transaction(async (tx) => {
-      const activated = await tx.user.update({
+    const written = await inContactTurn(holder.id, () => withRetry(() => prisma.$transaction(async (tx) => {
+      if (channel === 'phone' && (await numberHeldElsewhere(tx, value, holder.id))) return null;
+      const now = new Date();
+      const user = await tx.user.update({
         where: stillPending({ channel, userId: holder.id, value, storedSecret }),
         data: activatedFields(channel, value, now),
       });
       await (channel === 'email' ? revokePasswordResetTokensForEmailChange(tx, holder.id) : revokeRecoveryForPhoneChange(tx, holder.id));
       await recordContactReplacement(tx, { channel, holder, proof, now });
-      return activated;
-    }));
-    return { kind: 'activated', user };
+      // Lues ICI, avec l'écriture : un autre changement peut les effacer dès qu'elle est validée.
+      return { user, addresses: contactChangeToAnnounce(change) ? await addressesToInform(tx, change) : [] };
+    })));
+    return written ? { kind: 'activated', ...written } : { kind: 'value-taken' };
   } catch (error) {
     if (prismaCodeOf(error) === REQUEST_GONE) return { kind: 'request-gone' };
     if (prismaCodeOf(error) === VALUE_TAKEN) return { kind: 'value-taken' };
@@ -133,25 +145,58 @@ async function writeActivation(prisma: PrismaClient, change: ContactChange & Pic
 const REFUSALS = {
   email: { 'request-gone': 'No pending email change', 'value-taken': 'This email address is no longer available' },
   phone: { 'request-gone': 'No pending phone change', 'value-taken': 'This phone number is no longer available' },
-} as const satisfies Record<ContactChannel, Record<RefusedActivation, string>>;
+} as const satisfies Record<ContactChannel, Record<Exclude<RefusedActivation, 'phone-check-unavailable'>, string>>;
 
 /** Les refus que ces routes rendaient déjà, dits de la même façon quand ils se découvrent à l'écriture. */
-export function sendContactRequestRefusal(reply: FastifyReply, channel: ContactChannel, refusal: RefusedActivation): void {
+export function sendContactRequestRefusal(reply: FastifyReply, channel: ContactChannel, refusal: RefusedActivation, language = 'fr'): void {
+  if (refusal === 'phone-check-unavailable') return sendPhoneCheckUnavailable(reply, language);
   sendBadRequest(reply, REFUSALS[channel][refusal]);
 }
 
-/** Ce qui SUIT l'écriture du contact, une fois la transaction validée. Rien ici ne fait échouer le changement. */
-export async function settleContactChange({ prisma, notifications }: ContactChangeDeps, change: ContactChange): Promise<void> {
+/**
+ * Ce qui SUIT l'écriture du contact, une fois la transaction validée. Rien ici ne
+ * fait échouer le changement. `informed` : les adresses à prévenir, lues avec
+ * l'écriture ; sans elles, elles se lisent ici.
+ */
+export async function settleContactChange({ prisma, notifications }: ContactChangeDeps, change: ContactChange, informed?: readonly string[]): Promise<void> {
   const { channel, holder } = change;
   await forgetServedIdentity(holder.id);
   const kind = contactChangeToAnnounce(change);
-  if (kind) {
-    deferAfterResponse(() => informOfContactChange({ prisma, notifications }, change, kind), 'contact-change-notice');
-  }
+  deferAfterResponse(async () => {
+    const addresses = kind ? informed ?? await addressesToInform(prisma, change) : [];
+    await Promise.all([
+      kind ? informOfContactChange(notifications, change, kind, addresses) : undefined,
+      eraseAfter(channel)(prisma, holder.id),
+    ]);
+  }, 'contact-change-notice');
   // « X a rejoint Meeshy » (#8105) : un identifiant NEUVEMENT vérifié.
   scheduleContactJoinedAnnouncement(prisma, holder.id);
   creditContactProof({ prisma }, holder.id, channel === 'email' ? 'profile.email_verified' : 'profile.phone_verified');
 }
+
+/**
+ * Un contact changé par l'équipe s'annonce comme celui que la personne change :
+ * dans l'app, et à l'adresse vérifiée d'avant. À appeler AVANT l'écriture, qui
+ * lève l'attente et son adresse avec elle, et dans sa transaction (`tx`) ; la
+ * fonction rendue s'appelle une fois celle-ci validée.
+ */
+export async function prepareTeamContactNotices(
+  { prisma, notifications }: ContactChangeDeps,
+  tx: Prisma.TransactionClient,
+  changes: ReadonlyArray<AnnouncedChange>,
+): Promise<() => Promise<void>> {
+  const notices = await Promise.all(changes.map(async (change) => ({ change, addresses: await addressesToInform(tx, change) })));
+  return async () => {
+    await Promise.all([...new Set(changes.map(({ holder }) => holder.id))].map(forgetServedIdentity));
+    changes.forEach(({ channel, holder }) =>
+      deferAfterResponse(() => eraseAfter(channel)(prisma, holder.id), 'kept-address-erasure'));
+    notices.forEach(({ change, addresses }) =>
+      deferAfterResponse(() => informOfContactChange(notifications, change, 'team', addresses), 'team-contact-change-notice'));
+  };
+}
+
+/** Seul un changement d'adresse peut terminer l'attente d'une adresse ; un numéro n'efface que celles d'une attente déjà finie. */
+const eraseAfter = (channel: ContactChannel) => (channel === 'email' ? eraseKeptAddresses : eraseEndedHoldAddresses);
 
 async function forgetServedIdentity(userId: string): Promise<void> {
   try {
@@ -165,7 +210,7 @@ const maskContact = (channel: ContactChannel, value: string): string =>
   (channel === 'email' ? maskEmail(value) : `${'•'.repeat(6)}${value.slice(-2)}`).replace(/[^\p{L}\p{N}@.•*_+-]/gu, '*');
 
 /** Les adresses à prévenir : la vérifiée d'avant CE changement, et celle d'avant l'attente en cours. Jamais la nouvelle. */
-async function addressesToInform(prisma: PrismaClient, { channel, holder, value }: ContactChange): Promise<readonly string[]> {
+async function addressesToInform(prisma: Pick<PrismaClient, 'securityEvent'>, { channel, holder, value }: AnnouncedChange): Promise<readonly string[]> {
   const current = holder.emailVerifiedAt ? holder.email : null;
   const before = await emailBeforeHold(prisma, { channel, holder }).catch((error: unknown) => {
     logger.error('adresse d’avant l’attente illisible', error as Error);
@@ -182,11 +227,15 @@ async function addressesToInform(prisma: PrismaClient, { channel, holder, value 
  * L'alerte part en priorité `normal` : `high` enverrait en plus l'e-mail
  * immédiat des notifications, à l'adresse ACTUELLE du compte.
  */
-async function informOfContactChange({ prisma, notifications }: ContactChangeDeps, change: ContactChange, kind: ContactChangeKind): Promise<void> {
-  const { channel, holder, value, language } = change;
+async function informOfContactChange(
+  notifications: ContactNotifier | null | undefined,
+  { channel, holder, value, language }: AnnouncedChange,
+  kind: ContactChangeKind,
+  addresses: readonly string[],
+): Promise<void> {
   const text = contactReplacementText(language, channel)[kind];
   const alertType: ContactAlertType = `${channel}_${kind}`;
-  const details = text.notice.replace('{value}', () => maskContact(channel, value));
+  const details = value === null ? contactReplacementText(language, 'phone').teamRemoved : text.notice.replace('{value}', () => maskContact(channel, value));
 
   const sendMail = async (to: string) => {
     const { EmailService } = await import('../EmailService');
@@ -206,7 +255,7 @@ async function informOfContactChange({ prisma, notifications }: ContactChangeDep
     });
   };
 
-  const outcomes = await Promise.allSettled([notify(), ...(await addressesToInform(prisma, change)).map(sendMail)]);
+  const outcomes = await Promise.allSettled([notify(), ...addresses.map(sendMail)]);
   outcomes.forEach((outcome) => {
     if (outcome.status === 'rejected') logger.error('avis de changement de contact non envoyé', { channel, kind, error: outcome.reason });
   });

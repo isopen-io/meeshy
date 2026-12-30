@@ -93,6 +93,8 @@ export type ApiFailure = {
    * valide là où il sert.
    */
   readonly resetAt?: string;
+  /** L'instant où un pseudo redevient modifiable (#6326) — `nextChangeAllowedAt` du 429 de `PATCH /users/me/username`. */
+  readonly nextChangeAllowedAt?: string;
   /**
    * LA FIN D'UN VERROU DE COMPTE (#25978) — `lockedUntil` d'un `423
    * USER_LOCKED`, étalé à la racine par `typedErrorResponse`
@@ -426,7 +428,7 @@ function rootStringsOf(envelope: Record<string, unknown>, key: 'withoutDeviceUse
 }
 
 /** Un texte étalé à la racine d'un refus ; vide, il est absent. */
-function rootTextOf<K extends 'resetAt' | 'lockedUntil' | 'reason'>(envelope: Record<string, unknown>, key: K): { readonly [key in K]?: string } {
+function rootTextOf<K extends 'resetAt' | 'nextChangeAllowedAt' | 'lockedUntil' | 'reason'>(envelope: Record<string, unknown>, key: K): { readonly [key in K]?: string } {
   const text = envelope[key];
   return typeof text === 'string' && text !== '' ? ({ [key]: text } as { readonly [key in K]: string }) : {};
 }
@@ -636,6 +638,7 @@ export function createHttpTransport(options: HttpTransportOptions): HttpTranspor
       ...retryAfterOf(envelope, response.headers),
       ...(Number.isInteger(envelope.limit) && (envelope.limit as number) > 0 ? { limit: envelope.limit as number } : {}),
       ...rootTextOf(envelope, 'resetAt'),
+      ...rootTextOf(envelope, 'nextChangeAllowedAt'),
       ...rootTextOf(envelope, 'lockedUntil'),
       ...(suggestions === undefined || suggestions.length === 0 ? {} : { suggestions }),
       ...(typeof envelope.suggestedNickname === 'string' && envelope.suggestedNickname.trim() !== ''

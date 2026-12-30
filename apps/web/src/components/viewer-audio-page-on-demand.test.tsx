@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
@@ -5,7 +6,11 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import type { ConversationsDeps } from '@/lib/api/conversations';
 import { attachmentDefaults, message } from '@/lib/api/fixtures-base';
 import type { ApiResult, HttpRequest, HttpTransport } from '@/lib/api/http';
-import type { Attachment } from '@/lib/api/types';
+import { messagesQueryKey } from '@/lib/api/messages';
+import { applyMessageAttachmentUpdated } from '@/lib/api/realtime-apply';
+import { applyTranscriptionReady } from '@/lib/api/realtime-transcription-ready';
+import type { Attachment, Message } from '@/lib/api/types';
+import { threadPages } from '@/test-support/thread-cache';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { audioCarryStore, dropCarriedAudio } from '@/lib/view/audio-carry';
 import type { MediaCarrier } from '@/lib/view/media';
@@ -15,6 +20,7 @@ import { WithTranslation, translationHostOf, type TranslationGesture } from '@/t
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import MediaViewer from './media-viewer';
+import ThreadMediaViewer from './thread-media-viewer';
 import { ViewerMessageTranslation } from './viewer-message-translation';
 
 /**
@@ -350,5 +356,158 @@ describe('Fermer pendant la lecture confie le vocal au mini-lecteur (#9256)', ()
 
     expect(page()).toBeNull();
     expect(audioCarryStore.getState().carried).toBeNull();
+  });
+});
+
+/**
+ * #9280 — LA PAGE BALAYÉE. La visionneuse conversation-entière sert ses
+ * pages depuis l'index des médias ; une page à distance > 1 est démontée
+ * (`media-viewer.tsx:740`), et `useAudioOnDemand` est local à un montage.
+ * La demande part sur la page active, le résultat arrive pendant le
+ * démontage : au retour, il doit être là, sans nouvelle demande.
+ */
+describe('#9280 — une page balayée relit le résultat arrivé pendant son démontage', () => {
+  const voiceAt = (n: number, partial: Partial<Attachment> = {}): Attachment =>
+    bare({
+      id: `a${n}`,
+      messageId: `m${n}`,
+      fileName: `voice${n}.wav`,
+      originalName: `voice${n}.wav`,
+      fileUrl: `https://cdn.meeshy.me/voice${n}.wav`,
+      ...partial,
+    });
+
+  const spokenAt = (n: number, attachment: Attachment): Message =>
+    message({
+      id: `m${n}`,
+      conversationId: 'c1',
+      senderId: 'u-kwame',
+      createdAt: new Date(`2026-10-04T09:${String(n * 10).padStart(2, '0')}:00.000Z`),
+      translations: [],
+      originalLanguage: 'en',
+      content: '',
+      messageType: 'audio',
+      attachments: [attachment],
+    });
+
+  const dialog = (): HTMLElement | null => document.body.querySelector<HTMLElement>('[data-media-viewer]');
+  const press = (key: 'ArrowLeft' | 'ArrowRight'): void => {
+    act(() => {
+      dialog()?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+    });
+  };
+  const atPage = async (id: string): Promise<void> => {
+    await until(() => dialog()?.getAttribute('data-viewer-attachment') === id);
+  };
+
+  const mountSwiped = (messages: readonly Message[]) => {
+    const { calls, deps } = gateway((request) => {
+      if (request.path.includes('view=media')) return { ok: true, data: [...messages], cursorPagination: { hasMore: false, nextCursor: null, limit: 30 } };
+      if (request.path.includes('/transcribe')) return { ok: true, data: { status: 'processing', transcription: null } };
+      return { ok: false, status: 404, error: 'inconnu' };
+    });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    client.setQueryData(messagesQueryKey('c1'), threadPages(messages));
+    const opened = messages[2]!;
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    act(() => {
+      root.render(
+        <QueryClientProvider client={client}>
+          <ThreadMediaViewer
+            kind="audio"
+            opened={opened}
+            openedVisual={opened.attachments as readonly Attachment[]}
+            startIndex={0}
+            viewerId="u-viewer"
+            onReplyToMedia={() => {}}
+            onClose={() => {}}
+            languages={['fr']}
+            fallbackLanguage="en"
+            deps={deps}
+          />
+        </QueryClientProvider>,
+      );
+    });
+    return { client, calls };
+  };
+
+  test('la transcription demandée sur une page balayée est là au retour, sans nouvelle demande', async () => {
+    const messages = [1, 2, 3, 4].map((n) => spokenAt(n, voiceAt(n)));
+    const { client, calls } = mountSwiped(messages);
+    await atPage('a3');
+    await until(() => page('a1') !== null);
+
+    press('ArrowLeft');
+    await atPage('a1');
+    await until(() => page('a1')?.querySelector<HTMLButtonElement>('[data-viewer-audio-transcribe]') !== null);
+    act(() => page('a1')?.querySelector<HTMLButtonElement>('[data-viewer-audio-transcribe]')?.click());
+    await until(() => page('a1')?.querySelector<HTMLButtonElement>('[data-viewer-audio-transcribe]')?.getAttribute('aria-busy') === 'true');
+
+    /* À distance > 1 de a1, la page est démontée : le résultat arrive sans elle. */
+    press('ArrowRight');
+    await atPage('a3');
+    press('ArrowRight');
+    await atPage('a4');
+    expect(page('a1')).toBeNull();
+
+    act(() => {
+      applyTranscriptionReady(client, {
+        conversationId: 'c1',
+        messageId: 'm1',
+        attachmentId: 'a1',
+        transcription: { id: 't1', text: 'On se retrouve demain à neuf heures.', language: 'fr', confidence: 0.9 },
+      });
+    });
+
+    press('ArrowLeft');
+    await atPage('a3');
+    press('ArrowLeft');
+    await atPage('a1');
+    await until(() => page('a1')?.querySelector<HTMLElement>('[data-viewer-audio-transcript]')?.textContent === 'On se retrouve demain à neuf heures.');
+    expect(page('a1')?.querySelector<HTMLElement>('[data-viewer-audio-transcript]')?.textContent).toBe('On se retrouve demain à neuf heures.');
+    expect(calls.filter((call) => call.path.includes('/transcribe'))).toHaveLength(1);
+  });
+
+  test('la traduction arrivée pendant le démontage rend sa puce et sa piste au retour', async () => {
+    const englishVoice = voiceAt(1, { transcription: { type: 'audio', transcribedText: 'See you tomorrow at nine.', language: 'en', confidence: 0.9, source: 'whisper' } });
+    const messages = [spokenAt(1, englishVoice), ...[2, 3, 4].map((n) => spokenAt(n, voiceAt(n)))];
+    const { client } = mountSwiped(messages);
+    await atPage('a3');
+    await until(() => page('a1') !== null);
+
+    press('ArrowLeft');
+    await atPage('a1');
+    expect(page('a1')?.querySelector<HTMLAudioElement>('audio[data-viewer-audio-track]')?.getAttribute('data-viewer-audio-track')).toBe('en');
+
+    press('ArrowRight');
+    await atPage('a3');
+    press('ArrowRight');
+    await atPage('a4');
+    expect(page('a1')).toBeNull();
+
+    act(() => {
+      applyMessageAttachmentUpdated(client, {
+        conversationId: 'c1',
+        messageId: 'm1',
+        attachment: {
+          id: 'a1',
+          messageId: 'm1',
+          mimeType: 'audio/wav',
+          fileUrl: 'https://cdn.meeshy.me/voice1.wav',
+          transcription: { type: 'audio', transcribedText: 'See you tomorrow at nine.', language: 'en' },
+          translations: { fr: { type: 'audio', transcription: 'À demain neuf heures.', url: 'https://cdn.meeshy.me/voice1-fr.wav' } },
+        },
+      });
+    });
+
+    press('ArrowLeft');
+    await atPage('a3');
+    press('ArrowLeft');
+    await atPage('a1');
+    await until(() => page('a1')?.querySelector<HTMLButtonElement>('[data-viewer-audio-language="fr"]') !== null);
+    expect(page('a1')?.querySelector<HTMLAudioElement>('audio[data-viewer-audio-track]')?.getAttribute('data-viewer-audio-track')).toBe('fr');
+    expect(page('a1')?.querySelector<HTMLElement>('[data-viewer-audio-transcript]')?.textContent).toBe('À demain neuf heures.');
   });
 });

@@ -30,8 +30,8 @@
  *     s'y inscrit (dans sa langue, `lang=`), et « Retirer » la retire ;
  *  6. une photo de téléphone (4032 × 3024) part RECOMPRESSÉE : les octets
  *     réellement montés sont mesurés, et la photo se peint ;
- *  7. hors ligne, le profil reste lisible, le dit, et ses gestes d'écriture sont
- *     désactivés ;
+ *  7. hors ligne, le profil reste lisible, le dit, et ses textes comme ses langues
+ *     se modifient encore (#6325) ;
  *  8. aucune erreur de page.
  *
  * SECONDE PASSE (#7083) — `/u/<pseudo>`, LE PROFIL PUBLIC DE QUELQU'UN, dans
@@ -65,6 +65,7 @@ import { join } from 'node:path';
 
 import { readTranslated } from './lib/automatic-translation.mjs';
 import { launchChromium } from './lib/browser.mjs';
+import { checkPlayerBanner } from './lib/check-player-banner.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
 import { chipContrastOf, contrastOf } from './lib/contrast.mjs';
 import { reachAtRest, resumeExclusions } from './lib/reach-at-rest.mjs';
@@ -298,6 +299,15 @@ try {
     ]) {
       const label = `${scheme === 'light' ? 'clair' : 'sombre'} ${width}×${height}`;
       const context = await browser.newContext({ viewport: { width, height }, colorScheme: scheme, locale: 'fr-FR' });
+      /* LA SUITE SE CHARGE AUSSI AU DÉFILEMENT (#20539), et chaque `page.click` fait défiler : la sentinelle des
+         publications se tait ici pour que ces mesures portent sur le GESTE « Charger plus ». Le défilement, lui, a son
+         témoin dans `routes/user-profile-posts.test.tsx`. */
+      await context.addInitScript(() => {
+        const observe = IntersectionObserver.prototype.observe;
+        IntersectionObserver.prototype.observe = function observeUnlessPosts(node) {
+          if (!node.hasAttribute('data-profile-posts-reach')) observe.call(this, node);
+        };
+      });
       const page = await context.newPage();
       page.setDefaultTimeout(10_000);
       const errors = [];
@@ -339,8 +349,8 @@ try {
       );
       check(cerclesDebordants.length === 0, `${label} : Mes cercles — chaque libellé tient dans sa colonne — ${JSON.stringify(cerclesDebordants)}`);
       check(
-        ((await textOf(page, '[data-profile-circle-requests]')) ?? '').startsWith('3 '),
-        `${label} : les demandes à répondre se lisent dans Mes cercles (« ${await textOf(page, '[data-profile-circle-requests]')} »)`,
+        ((await page.getAttribute('[data-profile-circle-requests]', 'aria-label')) ?? '').startsWith('3 '),
+        `${label} : les demandes à répondre se lisent dans Mes cercles (« ${await page.getAttribute('[data-profile-circle-requests]', 'aria-label')} »)`,
       );
       const debordement = await page.evaluate(() => {
         const main = document.getElementById('contenu');
@@ -519,10 +529,10 @@ try {
       // ------------------------------------------------ 7. hors ligne
       await context.setOffline(true);
       await page.waitForSelector('[data-profile-offline]');
-      check(await page.$eval('[data-profile-edit]', (el) => el.disabled || el.getAttribute('aria-disabled') === 'true'), `${label} : hors ligne, « Modifier » est désactivé`);
+      check(await page.$eval('[data-profile-edit]', (el) => !el.disabled && el.getAttribute('aria-disabled') !== 'true'), `${label} : hors ligne, « Modifier » reste offert (#6325)`);
       check(
-        (await page.$$eval('[data-prism-rank] button', (els) => els.filter((el) => !el.disabled).length)) === 0,
-        `${label} : hors ligne, aucun rang du Prisme ne s'ouvre`,
+        (await page.$$eval('[data-prism-rank] button', (els) => els.filter((el) => el.disabled).length)) === 0,
+        `${label} : hors ligne, les rangs du Prisme s'ouvrent encore (#6325)`,
       );
       check((await textOf(page, '[data-profile-hero] p')) !== null, `${label} : hors ligne, le profil reste lisible`);
       await capture(page, `profil-hors-ligne-${scheme}-${width}x${height}`);
@@ -995,6 +1005,9 @@ try {
   check(servi.includes('the report is ready'), `prisme ['fr','en'] : la publication espagnole se lit au RANG 2 — « ${servi.slice(0, 70)} »`);
   check(!servi.includes('el informe'), `prisme ['fr','en'] : et l'original n'est plus le texte servi`);
   await rangContext.close();
+
+  /* Le bandeau du joueur, entier à 320 px dans les sept langues (#18284). */
+  await checkPlayerBanner({ browser, base: BASE, check, capture });
 } finally {
   await browser.close();
   served.close();

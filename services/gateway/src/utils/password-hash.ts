@@ -57,6 +57,12 @@ const logger = enhancedLogger.child({ module: 'PasswordHash' });
  */
 export const BCRYPT_COST = 12;
 
+/**
+ * Une empreinte au coût du dépôt, qu'aucun mot de passe n'ouvre. La connexion
+ * s'y confronte quand elle n'a aucun compte à comparer (#26875).
+ */
+export const UNMATCHED_PASSWORD_HASH = `$2b$${BCRYPT_COST}$${'.'.repeat(53)}`;
+
 /** Ce que le module attend d'une implémentation bcrypt — les deux la satisfont. */
 type MoteurBcrypt = {
   hash(data: string, saltOrRounds: string | number): Promise<string>;

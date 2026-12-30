@@ -1,7 +1,8 @@
 /**
  * UNE ligne active par personne et par communauté, quelle que soit la porte.
  *
- * Aucun index unique ne tient la paire (communityId, userId) : deux entrées simultanées
+ * L'index unique de la paire (communityId, userId) ne se pose que par la migration #16696, que
+ * ce code n'attend pas ; sans lui, deux entrées simultanées
  * lisaient « aucune ligne » et en créaient chacune une, dont le retrait ou le changement de
  * rôle n'atteignait que la première. La ligne créée porte donc un identifiant DÉRIVÉ de la
  * paire : la base refuse la seconde, et la porte qui a perdu rend la ligne de l'autre.
@@ -10,6 +11,7 @@ import { createHash } from 'node:crypto';
 import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import { withRetry } from '../utils/write-conflict-retry';
 import { memberReturn } from './community-activity-pair';
+import { activeMembersFirst, departedMembers } from './community-activity-reads';
 
 export type MemberPair = { readonly communityId: string; readonly userId: string };
 
@@ -41,6 +43,20 @@ type MemberPrisma = Pick<PrismaClient, 'communityMember'>;
 export const communityMemberId = ({ communityId, userId }: MemberPair): string =>
   createHash('sha256').update(`community-member:${communityId}:${userId}`).digest('hex').slice(0, 24);
 
+/**
+ * Les personnes déjà ENTRÉES quand une admission groupée a levé (#20705). Notées
+ * à côté de l'erreur, qui remonte elle-même : son code et son message servent
+ * aux portes. Sans ce reste, une panne au milieu du lot rendait le débit de tous.
+ */
+const enteredBeforeFailure = new WeakMap<object, readonly string[]>();
+
+export const entriesWrittenBefore = (error: unknown): readonly string[] =>
+  (typeof error === 'object' && error !== null ? enteredBeforeFailure.get(error) : undefined) ?? [];
+
+export function noteEntriesBefore(error: unknown, userIds: readonly string[]): void {
+  if (typeof error === 'object' && error !== null && userIds.length > 0) enteredBeforeFailure.set(error, userIds);
+}
+
 type MemberWrite = { readonly member: MemberRow; readonly entered: boolean };
 
 const errorCode = (error: unknown): unknown => (error as { readonly code?: unknown } | null)?.code;
@@ -51,7 +67,7 @@ const isMemberAlreadyBack = (error: unknown): boolean => errorCode(error) === 'P
 export function readMemberRow(prisma: MemberPrisma, { communityId, userId }: MemberPair): Promise<MemberRow | null> {
   return prisma.communityMember.findFirst({
     where: { communityId, userId },
-    orderBy: [{ isActive: 'desc' }, { id: 'asc' }],
+    orderBy: [activeMembersFirst, { id: 'asc' }],
     include: MEMBER_WITH_USER
   });
 }
@@ -61,7 +77,7 @@ async function reactivate(prisma: MemberPrisma, pair: MemberPair, id: string, en
   try {
     const member = await withRetry(() =>
       prisma.communityMember.update({
-        where: { id, isActive: false },
+        where: { id, ...departedMembers },
         data: { ...entry, ...memberReturn(), joinedAt: new Date() },
         include: MEMBER_WITH_USER
       })
@@ -123,8 +139,9 @@ export async function createMemberRows<Entrant extends { readonly userId: string
     const entered: Entrant[] = [];
     for (const entrant of entrants) {
       const written = await prisma.communityMember.create({ data: rowOf(entrant) }).then(() => true, (refusal: unknown) => {
-        if (!isMemberAlreadyWritten(refusal)) throw refusal;
-        return false;
+        if (isMemberAlreadyWritten(refusal)) return false;
+        noteEntriesBefore(refusal, entered.map(({ userId }) => userId));
+        throw refusal;
       });
       if (written) entered.push(entrant);
     }

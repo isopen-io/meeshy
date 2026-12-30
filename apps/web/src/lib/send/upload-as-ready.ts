@@ -1,5 +1,6 @@
 import type { StoreApi } from 'zustand/vanilla';
 
+import type { AccountHold } from '@/lib/api/account-hold';
 import type { ConversationsDeps } from '@/lib/api/conversations';
 import type { ApiResult } from '@/lib/api/http';
 import type { PostMediaUploadDeps } from '@/lib/api/post-media-upload';
@@ -13,6 +14,8 @@ import type { UploadBatchLimits } from './upload-batches';
 import { uploadPiecesAsReady } from './upload-pieces-as-ready';
 
 export type UploadRoutes = {
+  /** Le compte pour qui la feuille s'est ouverte (#8682). */
+  readonly owner: AccountHold;
   readonly deps: ConversationsDeps;
   readonly media: PostMediaUploadDeps;
   readonly prepare: ImagePreparer;
@@ -48,6 +51,7 @@ export async function uploadAsReady(params: {
     pieces,
     prepared: pieces.map(async (piece) => ({ ...piece, file: await routes.prepare.prepare(piece.file) })),
     signals,
+    owner: routes.owner,
   });
   if (!uploaded.ok) return uploaded.failure;
   mounted.forget(pieces.map((piece) => piece.localId));

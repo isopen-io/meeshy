@@ -306,8 +306,10 @@ function Pin({
   /* Hors ligne, la position n'est plus que la dernière connue : son heure d'arrivée ne se dit plus. */
   const arriving = offline ? null : shownArrival({ arrival: location.arrival, updatedAt: location.updatedAt, now });
   const arrival = arriving === null ? null : arrivalWords(language, arriving);
-  /* L'heure d'arrivée prime sur l'âge d'une position posée ; hors ligne, l'âge seul. */
-  const caption = (offline ? stampText : (arrival?.caption ?? stampText)) ?? null;
+  /* L'heure d'arrivée prime sur l'âge d'une position posée ; hors ligne, l'âge seul. En ligne, la plaque de la
+     personne choisie dit déjà cet âge : l'épingle ne le répète pas à l'œil, son nom le dit toujours. */
+  const age = selected && !offline ? null : stampText;
+  const caption = (offline ? stampText : (arrival?.caption ?? age)) ?? null;
   const label = spokenPin({ label: pinLifeLabel(arrival === null ? text : `${text} · ${arrival.text}`, life), lastKnown: offline ? translateCircles(language, 'map.pin.lastKnown') : null, stamp: stampText });
   return (
     <>

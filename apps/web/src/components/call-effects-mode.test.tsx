@@ -1,9 +1,9 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, jest, test } from 'bun:test';
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
-import type { CallCaption } from '@/lib/calls/call-captions';
+import { SPEECH_ENTER, SPEECH_EXIT } from '@/lib/calls/call-speaking';
 import type { ClipEnv } from '@/lib/calls/call-capture-live';
 import type { CallMember } from '@/lib/calls/call-store';
 import type { CaptureFile } from '@/lib/calls/call-capture-save';
@@ -27,20 +27,59 @@ import { CallEffectsMode, companionsOf, type CallOthers, type FrameGrab } from '
  * tapes sur l'effet choisi capturent mon image, un appui long la filme.
  */
 
+/* Un niveau PAR flux que le témoin règle : l'analyseur rend un signal dont la valeur efficace vaut celle du flux que sa source lui branche (un contexte sert tous les compagnons, comme `call-grid-speech.test.tsx`). */
+const levels = new Map<MediaStream, number>();
+const metered: MediaStream[] = [];
+const closed: unknown[] = [];
+class FakeAudioContext {
+  createMediaStreamSource(stream: MediaStream) {
+    metered.push(stream);
+    return { connect: (analyser: { stream: MediaStream | null }) => void (analyser.stream = stream), disconnect: () => undefined };
+  }
+  createAnalyser() {
+    const analyser: { stream: MediaStream | null; fftSize: number; connect: () => void; disconnect: () => void; getFloatTimeDomainData: (into: Float32Array) => void } = {
+      stream: null,
+      fftSize: 0,
+      connect: () => undefined,
+      disconnect: () => undefined,
+      getFloatTimeDomainData: (into: Float32Array) => into.fill(levels.get(analyser.stream as MediaStream) ?? 0),
+    };
+    return analyser;
+  }
+  resume = async () => undefined;
+  close = async () => void closed.push(true);
+}
+
+const voiceStream = (): MediaStream => Object.defineProperty(new MediaStream(), 'getAudioTracks', { value: () => [{ kind: 'audio', readyState: 'live' }] });
+const silentStream = (): MediaStream => Object.defineProperty(new MediaStream(), 'getAudioTracks', { value: () => [] });
+
 describe('CallEffectsMode', () => {
   const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
   beforeAll(async () => {
     await loadCallStudioCatalog('fr');
     await loadCallControlsCatalog('fr');
+    await import('@/lib/calls/peer-audio-meter');
     ensureHappyDomRegistered();
     globals.IS_REACT_ACT_ENVIRONMENT = true;
   });
 
   const mounted = new Set<() => void>();
+  const audioSaved: { descriptor?: PropertyDescriptor | undefined } = {};
+
+  beforeEach(() => {
+    levels.clear();
+    metered.length = 0;
+    closed.length = 0;
+    audioSaved.descriptor = Object.getOwnPropertyDescriptor(globalThis, 'AudioContext');
+    Object.defineProperty(globalThis, 'AudioContext', { configurable: true, writable: true, value: FakeAudioContext });
+  });
 
   afterEach(() => {
     [...mounted].forEach((done) => done());
+    jest.useRealTimers();
+    if (audioSaved.descriptor === undefined) Reflect.deleteProperty(globalThis, 'AudioContext');
+    else Object.defineProperty(globalThis, 'AudioContext', audioSaved.descriptor);
   });
 
   afterAll(async () => {
@@ -49,16 +88,15 @@ describe('CallEffectsMode', () => {
     await releaseHappyDomIfRegistered();
   });
 
-  const companion = (id: string): EffectsCompanion => ({
+  const companion = (id: string, stream: MediaStream | null = null): EffectsCompanion => ({
     id,
     name: id,
     color: '#123456',
+    stream,
     render: () => <video data-testid={`peer-${id}`} />,
   });
 
-  const saying = (speakerId: string): CallCaption => ({ id: `${speakerId}-1`, speakerId, speakerName: speakerId, original: '…', translated: null, pair: null, isFinal: false, at: 1, mine: false });
-
-  const mount = (options: { readonly color?: boolean; readonly blur?: boolean; readonly effects?: VideoEffects; readonly companions?: readonly EffectsCompanion[]; readonly captions?: readonly CallCaption[] } = {}) => {
+  const mount = (options: { readonly color?: boolean; readonly blur?: boolean; readonly effects?: VideoEffects; readonly companions?: readonly EffectsCompanion[] } = {}) => {
     videoEffectsStore.setState({ effects: options.effects ?? NO_EFFECTS });
     const applied: Array<Partial<VideoEffects>> = [];
     const exits: string[] = [];
@@ -79,32 +117,31 @@ describe('CallEffectsMode', () => {
     const host = document.createElement('div');
     document.body.appendChild(host);
     const root = createRoot(host);
-    act(() =>
-      root.render(
-        <CallEffectsMode
-          language="fr"
-          colorAvailable={options.color ?? true}
-          blurAvailable={options.blur ?? false}
-          preview={
-            <>
-              <video data-testid="decoy" />
-              <video data-testid="self-preview" />
-            </>
-          }
-          selfVideo={() => host.querySelector<HTMLVideoElement>('[data-testid="self-preview"]')}
-          companions={options.companions ?? []}
-          captions={options.captions ?? []}
-          onExit={() => void exits.push('exit')}
-          grab={grab}
-          clipEnv={clipEnv}
-          save={async (files) => (saved.push(files), { saved: files.length, failed: 0, cancelled: 0 })}
-          apply={(patch) => {
-            applied.push(patch);
-            videoEffectsStore.setState((state) => ({ effects: { ...state.effects, ...patch } }));
-          }}
-        />,
-      ),
+    const renderMode = (companions: readonly EffectsCompanion[]) => (
+      <CallEffectsMode
+        language="fr"
+        colorAvailable={options.color ?? true}
+        blurAvailable={options.blur ?? false}
+        preview={
+          <>
+            <video data-testid="decoy" />
+            <video data-testid="self-preview" />
+          </>
+        }
+        selfVideo={() => host.querySelector<HTMLVideoElement>('[data-testid="self-preview"]')}
+        companions={companions}
+        onExit={() => void exits.push('exit')}
+        grab={grab}
+        clipEnv={clipEnv}
+        save={async (files) => (saved.push(files), { saved: files.length, failed: 0, cancelled: 0 })}
+        apply={(patch) => {
+          applied.push(patch);
+          videoEffectsStore.setState((state) => ({ effects: { ...state.effects, ...patch } }));
+        }}
+      />
     );
+    act(() => root.render(renderMode(options.companions ?? [])));
+    const renderCompanions = (companions: readonly EffectsCompanion[]) => act(() => root.render(renderMode(companions)));
     const find = (selector: string) => host.querySelector(selector);
     const all = (selector: string) => [...host.querySelectorAll(selector)];
     const press = (selector: string) => act(() => (find(selector) as HTMLElement | null)?.click());
@@ -118,7 +155,7 @@ describe('CallEffectsMode', () => {
       host.remove();
     };
     mounted.add(done);
-    return { host, find, all, press, settle, applied, exits, saved, grabbed, released, done };
+    return { host, find, all, press, settle, renderCompanions, applied, exits, saved, grabbed, released, done };
   };
 
   test('une région nommée, ma vidéo en plein écran derrière, un seul carrousel', () => {
@@ -469,17 +506,162 @@ describe('CallEffectsMode', () => {
     view.done();
   });
 
-  test('en groupe : trois vignettes dans l’ordre d’arrivée, le reste en « +N » nommé ; l’orateur hors cadre prend la dernière place (#8737)', () => {
-    const view = mount({ companions: ['a', 'b', 'c', 'd', 'e'].map(companion), captions: [saying('e')] });
-    expect(view.all('[data-call-effects-companion]').map((tile) => tile.getAttribute('data-call-effects-companion'))).toEqual(['a', 'b', 'e']);
-    const chip = view.find('[data-call-effects-companions-more]');
-    expect(chip?.textContent).toBe('+2');
-    expect(chip?.getAttribute('aria-label')).toBe('2 autres participants');
-    const speaker = view.find('[data-call-effects-companion="e"]') as HTMLElement;
-    expect(speaker.hasAttribute('data-call-effects-companion-speaking')).toBe(true);
-    expect(speaker.style.borderWidth).toBe('4px');
-    expect((view.find('[data-call-effects-companion="a"]') as HTMLElement).style.borderWidth).toBe('2px');
-    view.done();
+  /**
+   * #8776 — LE LISERÉ « ORATEUR » SUIT LA VOIX REÇUE, PAS LES SOUS-TITRES : la mesure
+   * (`usePeerSpeaking` / `hearing`, seuils et maintien déjà prouvés) vit au parent,
+   * un sous-composant par compagnon, pour que l’orateur hors cadre soit connu avant
+   * le layout. Sans sous-titre en entrée, le seul signal est le niveau du flux.
+   */
+  describe('le liseré orateur suit la voix reçue (#8776)', () => {
+    const settle = () => act(async () => {});
+    const tick = (ms: number) => act(() => void jest.advanceTimersByTime(ms));
+    type View = ReturnType<typeof mount>;
+    const tile = (view: View, id: string) => view.find(`[data-call-effects-companion="${id}"]`) as HTMLElement | null;
+    const speaking = (view: View, id: string): boolean => tile(view, id)?.hasAttribute('data-call-effects-companion-speaking') ?? false;
+    const peers = (loud: readonly string[]): readonly EffectsCompanion[] =>
+      ['a', 'b', 'c', 'd', 'e'].map((id) => {
+        const stream = voiceStream();
+        if (loud.includes(id)) levels.set(stream, SPEECH_ENTER * 2);
+        return companion(id, stream);
+      });
+
+    test('un niveau au-dessus du seuil allume le liseré 4 px, sans aucun sous-titre', async () => {
+      jest.useFakeTimers();
+      const stream = voiceStream();
+      levels.set(stream, SPEECH_ENTER * 2);
+      const view = mount({ companions: [companion('amina', stream)] });
+      await settle();
+      expect(speaking(view, 'amina')).toBe(false);
+      tick(400);
+      await settle();
+      expect(speaking(view, 'amina')).toBe(true);
+      expect(tile(view, 'amina')?.style.borderWidth).toBe('4px');
+      view.done();
+    });
+
+    test('sous le seuil d’entrée, personne n’est marqué', async () => {
+      jest.useFakeTimers();
+      const stream = voiceStream();
+      levels.set(stream, SPEECH_ENTER - 0.01);
+      const view = mount({ companions: [companion('amina', stream)] });
+      await settle();
+      tick(1000);
+      await settle();
+      expect(speaking(view, 'amina')).toBe(false);
+      expect(tile(view, 'amina')?.style.borderWidth).toBe('2px');
+      view.done();
+    });
+
+    test('entre le seuil de sortie et celui d’entrée l’état tient ; un silence tenu l’éteint après le maintien', async () => {
+      jest.useFakeTimers();
+      const stream = voiceStream();
+      levels.set(stream, SPEECH_ENTER * 2);
+      const view = mount({ companions: [companion('amina', stream)] });
+      await settle();
+      tick(400);
+      await settle();
+      expect(speaking(view, 'amina')).toBe(true);
+      levels.set(stream, (SPEECH_ENTER + SPEECH_EXIT) / 2);
+      tick(400);
+      await settle();
+      expect(speaking(view, 'amina')).toBe(true);
+      levels.set(stream, 0);
+      tick(400);
+      await settle();
+      expect(speaking(view, 'amina')).toBe(true);
+      tick(1200);
+      await settle();
+      expect(speaking(view, 'amina')).toBe(false);
+      view.done();
+    });
+
+    test('en groupe, l’orateur hors cadre mesuré prend la dernière place ; le reste en « +N » nommé', async () => {
+      jest.useFakeTimers();
+      const view = mount({ companions: peers(['e']) });
+      await settle();
+      tick(400);
+      await settle();
+      expect(view.all('[data-call-effects-companion]').map((entry) => entry.getAttribute('data-call-effects-companion'))).toEqual(['a', 'b', 'e']);
+      const chip = view.find('[data-call-effects-companions-more]');
+      expect(chip?.textContent).toBe('+2');
+      expect(chip?.getAttribute('aria-label')).toBe('2 autres participants');
+      expect(speaking(view, 'e')).toBe(true);
+      expect(tile(view, 'e')?.style.borderWidth).toBe('4px');
+      expect(tile(view, 'a')?.style.borderWidth).toBe('2px');
+      view.done();
+    });
+
+    test('si un visible parle déjà, le bloc ne se réagence pas, même si un hors cadre parle', async () => {
+      jest.useFakeTimers();
+      const view = mount({ companions: peers(['a', 'e']) });
+      await settle();
+      tick(400);
+      await settle();
+      expect(view.all('[data-call-effects-companion]').map((entry) => entry.getAttribute('data-call-effects-companion'))).toEqual(['a', 'b', 'c']);
+      expect(speaking(view, 'a')).toBe(true);
+      view.done();
+    });
+
+    test('flux nul ou sans piste audio : éteint, et aucune mesure ne s’ouvre', async () => {
+      jest.useFakeTimers();
+      const view = mount({ companions: [companion('amina', null), companion('bintou', silentStream())] });
+      await settle();
+      tick(1000);
+      await settle();
+      expect(speaking(view, 'amina')).toBe(false);
+      expect(speaking(view, 'bintou')).toBe(false);
+      expect(metered).toEqual([]);
+      view.done();
+    });
+
+    test('sans AudioContext, rien ne s’ouvre et le liseré reste éteint', async () => {
+      jest.useFakeTimers();
+      Reflect.deleteProperty(globalThis, 'AudioContext');
+      const stream = voiceStream();
+      levels.set(stream, SPEECH_ENTER * 2);
+      const view = mount({ companions: [companion('amina', stream)] });
+      await settle();
+      tick(1000);
+      await settle();
+      expect(speaking(view, 'amina')).toBe(false);
+      expect(metered).toEqual([]);
+      view.done();
+    });
+
+    test('changer de flux coupe la mesure et remet « se tait »', async () => {
+      jest.useFakeTimers();
+      const loud = voiceStream();
+      levels.set(loud, SPEECH_ENTER * 2);
+      const view = mount({ companions: [companion('amina', loud)] });
+      await settle();
+      tick(400);
+      await settle();
+      expect(speaking(view, 'amina')).toBe(true);
+      const quiet = voiceStream();
+      levels.set(quiet, 0);
+      view.renderCompanions([companion('amina', quiet)]);
+      await settle();
+      expect(speaking(view, 'amina')).toBe(false);
+      tick(400);
+      await settle();
+      expect(speaking(view, 'amina')).toBe(false);
+      expect(metered).toContain(quiet);
+      view.done();
+    });
+
+    test('quitter le mode ferme la mesure', async () => {
+      jest.useFakeTimers();
+      const stream = voiceStream();
+      levels.set(stream, SPEECH_ENTER * 2);
+      const view = mount({ companions: [companion('amina', stream)] });
+      await settle();
+      tick(400);
+      await settle();
+      expect(speaking(view, 'amina')).toBe(true);
+      expect(closed).toHaveLength(0);
+      view.done();
+      expect(closed).toHaveLength(1);
+    });
   });
 
   test('glissé, le bloc suit le doigt puis rejoint le coin du haut le plus proche ; « Changer de côté » le fait au clavier (#8737)', () => {
@@ -539,6 +721,7 @@ describe('companionsOf — les autres, composés dans le chunk du mode (#8737)',
       ['u-a', 'U-A', 'color-u-a'],
       ['u-b', 'U-B', 'color-u-b'],
     ]);
+    expect(companions.map((companion) => companion.stream)).toEqual([filming, null]);
     const [video, portrait] = companions.map((companion) => companion.render(120) as { readonly type: unknown; readonly props: Readonly<Record<string, unknown>> });
     expect(video?.type).not.toBe(Face);
     expect(video?.props.label).toBe('U-A');
@@ -546,8 +729,15 @@ describe('companionsOf — les autres, composés dans le chunk du mode (#8737)',
     expect(portrait?.props).toMatchObject({ name: 'U-B', size: 60, pulse: true, presenceKey: 'u-b' });
   });
 
-  test('caméra allumée sans image reçue : le portrait, jamais une vidéo noire', () => {
+  test('caméra allumée sans image reçue : le portrait, jamais une vidéo noire, et aucun flux à mesurer', () => {
     const [only] = companionsOf({ members: { 'u-a': peer('u-a', { cameraOn: true }) }, remoteStreams: {}, localStream: null, Portrait: Face, colorOf: () => 'c' });
+    expect((only?.render(80) as { readonly type: unknown } | undefined)?.type).toBe(Face);
+    expect(only?.stream).toBeNull();
+  });
+
+  test('le flux distant est porté même quand la vidéo ne se montre pas : la mesure lit l’audio (#8776)', () => {
+    const [only] = companionsOf({ members: { 'u-a': peer('u-a') }, remoteStreams: { 'u-a': filming }, localStream: null, Portrait: Face, colorOf: () => 'c' });
+    expect(only?.stream).toBe(filming);
     expect((only?.render(80) as { readonly type: unknown } | undefined)?.type).toBe(Face);
   });
 });

@@ -10,7 +10,8 @@
  * (`apps/ios/Meeshy/Features/Main/Components/BrandSignature.swift`), avec les
  * adaptations que la spécification #5606 nomme :
  *
- *   · le web n'a pas de `CFBundleVersion` — pas de numéro de build (§ 9 Q3) ;
+ *   · le web n'a pas de `CFBundleVersion` — seule la coque montre un numéro de
+ *     build, celui de son artefact (#6263) ;
  *   · `renderingMode(.template)` devient un masque CSS côté consommateur, ce
  *     module ne fait que nommer le fichier gabarit qui le nourrit.
  */
@@ -82,13 +83,22 @@ export const BRAND_DASHES = [
 ] as const;
 
 /**
- * `Meeshy {version}` — la ligne de version de `BrandSignature.swift`, sans
- * numéro de build (le web n'en a pas d'équivalent). La version ENTRE en
- * paramètre plutôt que d'être lue ici : une seule lecture de
- * `package.json`, au point de préchauffage (`scripts/prerender-institutional.tsx`).
+ * La version, suivie du numéro de build quand une COQUE le porte (#6263) :
+ * « 2.0.0 (20220) », comme `BrandSignature.swift` et la rangée « Version » des
+ * réglages. Le web n'a pas d'artefact : la version seule.
  */
-export function brandVersionLine(version: string): string {
-  return `Meeshy ${version}`;
+export function versionLabel(version: string, buildNumber?: number | null): string {
+  return buildNumber === undefined || buildNumber === null ? version : `${version} (${buildNumber})`;
+}
+
+/**
+ * `Meeshy {version}` — la ligne de version de `BrandSignature.swift`. La
+ * version et le numéro ENTRENT en paramètres plutôt que d'être lus ici : une
+ * seule lecture de `package.json`, au point de préchauffage
+ * (`scripts/prerender-institutional.tsx`).
+ */
+export function brandVersionLine(version: string, buildNumber?: number | null): string {
+  return `Meeshy ${versionLabel(version, buildNumber)}`;
 }
 
 /*

@@ -115,38 +115,22 @@ export function createAccountCacheShelf(storage: SafeStorage): AccountCacheShelf
   };
 }
 
-export type IndexedDbEraser = { readonly deleteDatabase: (name: string) => unknown };
-
 /**
- * LES POINTS DE REPRISE DES ENVOIS DE MÉDIAS (#11311) — la base IndexedDB de
- * `tus-checkpoint.ts`, dont le nom est recopié ici plutôt qu'importé : le
- * client TUS se charge à la demande, et l'importer ferait payer un module de
- * plus avant le premier pixel. `account-query-cache.test.ts` lie les deux noms
- * (il efface `TUS_CHECKPOINT_DB_NAME`, importé du client). Un point de reprise
- * porte l'adresse d'une session ouverte par le compte : rien du compte
- * précédent ne survit à sa déconnexion (#104). Meilleur effort, silencieux.
+ * Les bases que `account-databases.ts` nettoie ligne à ligne, nommées ici pour le jour où il ne se charge pas :
+ * une déconnexion hors ligne les supprime ENTIÈRES plutôt que de laisser quoi que ce soit du compte (#8682).
  */
-const TUS_CHECKPOINT_DB = 'meeshy-tus';
+export const ACCOUNT_DATABASE_NAMES = ['meeshy-tus', 'meeshy-people', 'meeshy-delivered', 'meeshy-interrupted'] as const;
 
-/**
- * LE CACHE DE PERSONNES (#23240) — la base de `people/known-people-records.ts`,
- * nom recopié pour la même raison que celle des envois ; un témoin lie les deux.
- * Elle part avec le compte : rien de ce qu'il a vu ne survit à sa déconnexion.
- */
-const KNOWN_PEOPLE_DB = 'meeshy-people';
+type RowsEraser = (userId: string, factory: IDBFactory) => Promise<void>;
 
-/** CE QUE MEESHY LUI A LIVRÉ (#25951) — la base de `media/delivered-pieces.ts`, nom recopié et lié de même. */
-const DELIVERED_DB = 'meeshy-delivered';
+/* Chargé au geste. */
+const accountRows: RowsEraser = async (userId, factory) => (await import('./account-databases')).forgetAccountRows(userId, factory);
 
-function forgetDeviceDatabases(factory: IndexedDbEraser | null): void {
+function forgetDeviceRows(userId: string, factory: IDBFactory | null, rows: RowsEraser): void {
   if (factory === null) return;
-  [TUS_CHECKPOINT_DB, KNOWN_PEOPLE_DB, DELIVERED_DB].forEach((name) => {
-    try {
-      factory.deleteDatabase(name);
-    } catch {
-      /* rien à effacer */
-    }
-  });
+  void rows(userId, factory)
+    .catch(() => ACCOUNT_DATABASE_NAMES.forEach((name) => factory.deleteDatabase(name)))
+    .catch(() => undefined);
 }
 
 export type CacheStorageLike = {
@@ -181,8 +165,8 @@ export function purgeReaderCaches(storage?: CacheStorageLike): void {
 /**
  * LA FIN D'UN COMPTE SUR L'APPAREIL (#8674) — déconnexion, session révoquée ou
  * expirée : son cache rangé part, son journal réseau d'appels (#8698) aussi,
- * les seaux du service worker et les points de reprise de ses envois de
- * médias (IndexedDB `meeshy-tus`, #11311) avec eux, et ses publications non
+ * les seaux du service worker et ses lignes dans les bases de l'appareil
+ * (`account-databases.ts`) avec eux, et ses publications non
  * envoyées (médias et intention du studio, #13416) : une déconnexion explicite
  * vaut suppression par l'utilisateur — la règle « rien ne s'efface avant la
  * confirmation du serveur » ne vaut que pour le compte connecté.
@@ -201,18 +185,20 @@ export function forgetAccountCaches({
   cacheStorage,
   indexedDb = typeof indexedDB === 'undefined' ? null : indexedDB,
   publications = studioPublications,
+  rows = accountRows,
 }: {
   readonly userId: string;
   readonly storage?: SafeStorage;
   readonly cacheStorage?: CacheStorageLike;
-  readonly indexedDb?: IndexedDbEraser | null;
+  readonly indexedDb?: IDBFactory | null;
   readonly publications?: PublicationsEraser;
+  readonly rows?: RowsEraser;
 }): void {
   const local = storage ?? safeLocalStorage();
   createAccountCacheShelf(local).forget(userId);
   forgetCallJournal(local, userId);
   purgeReaderCaches(cacheStorage);
-  forgetDeviceDatabases(indexedDb);
+  forgetDeviceRows(userId, indexedDb, rows);
   try {
     void publications.clear(userId).catch(() => undefined);
   } catch {

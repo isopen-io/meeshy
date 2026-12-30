@@ -24,6 +24,7 @@ import { partitionAttachments, type MediaGridFrame } from '@/lib/view/media-grid
 import { waveformOf } from '@/lib/view/message';
 import { useMediaPlayback } from '@/lib/view/use-media-playback';
 import { handOffVideoPosition } from '@/lib/view/video-handoff';
+import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 import { useCarriedPlayback } from '@/lib/view/audio-carry';
 import { useAudioFullscreenRequest } from '@/lib/view/audio-fullscreen-request';
 import { keyboardSeekTargetIn, seekFractionIn } from '@/lib/view/seek-track';
@@ -37,6 +38,7 @@ import { useAudioOnDemand } from '@/lib/view/use-audio-on-demand';
 import { useVoiceNowPlaying } from '@/lib/view/use-voice-now-playing';
 import { useVoiceVersions } from '@/lib/view/use-voice-versions';
 import { translate } from '@/lib/i18n-catalog';
+import { loadMessagePiecesCatalog, translateMessagePieces } from '@/lib/i18n-message-pieces-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { fileWeightLabel } from '@/lib/view/file-weight';
 import { startsAlone } from '@/lib/view/voice-starts-alone';
@@ -46,7 +48,7 @@ import { MediaGrid } from './media-grid';
 import { AttachmentReactionBadge } from './attachment-reaction-badge';
 import { AudioSpeedSlot, audioSpeedShown } from './audio-speed-slot';
 import { AudioRemainingCounter, MeeshyAudioCapsule } from './kit/meeshy-audio-capsule';
-import { AudioWaveCounter, MeeshyAudioPlayRing } from './kit/meeshy-audio-play-ring';
+import { AudioWaveCounter, MeeshyAudioPlayRing, fullscreenDoor, meeshyAudioPlayRingPhaseOf } from './kit/meeshy-audio-play-ring';
 import { MeeshyTalkieSpectrum } from './kit/meeshy-talkie-spectrum';
 import { VoiceFileName, VoiceKindHeading, VoiceTranscribeZone, VoiceOriginLine } from './voice-bubble-parts';
 import { VoiceConsentNotice } from './voice-consent-notice';
@@ -269,6 +271,9 @@ function VoiceAttachment({
     onExpand();
   };
   useAudioFullscreenRequest(attachment.id, expand);
+  /* UNE SEULE PORTE (#25404) : au repos, un fichier son s'ouvre par son titre ; dès qu'il avance, par son pourcentage. Un vocal n'a pas de titre. */
+  const titleCanOpen = presentation.heading === 'file';
+  const door = fullscreenDoor({ titleCanOpen, percentIsWritten: !titleCanOpen || isPlaying || progress > 0, hasFullscreen: true, inFullscreen: false });
   /**
    * LA LANGUE SERVIE EST TOUJOURS ANNONCÉE (revue-correction #7017).
    *
@@ -340,7 +345,7 @@ function VoiceAttachment({
         {...(trackSrc === '' ? {} : { src: trackSrc })}
       />
       {presentation.heading === null ? null : (
-        <VoiceKindHeading heading={presentation.heading} fileName={presentation.fileName} originalName={attachment.originalName ?? ''} language={uiLanguage} />
+        <VoiceKindHeading heading={presentation.heading} fileName={presentation.fileName} originalName={attachment.originalName ?? ''} language={uiLanguage} {...(door === 'title' ? { onOpen: expand } : {})} />
       )}
       <div className="flex items-end gap-2.5">
         <MeeshyAudioPlayRing
@@ -349,12 +354,12 @@ function VoiceAttachment({
           progress={progress}
           restingFraction={restingFraction}
           fallbackDuration={seconds}
-          phase={isError ? 'failed' : waiting && isPlaying ? 'buffering' : 'ready'}
+          phase={meeshyAudioPlayRingPhaseOf({ failed: isError, waiting, isPlaying })}
           toggleLabel={translate(uiLanguage, isError ? 'media.playback.failed' : isPlaying ? 'media.audio.pause' : 'media.audio.play')}
           progressLabel={translate(uiLanguage, 'media.audio.position')}
           expandLabel={translate(uiLanguage, 'media.viewer.open_fullscreen')}
           onToggle={playToggle}
-          onExpand={expand}
+          {...(door === 'percent' ? { onExpand: expand } : {})}
           toggleData={VOICE_PLAY_DATA}
           percentData={VOICE_EXPAND_DATA}
           {...(consumptionPercent >= 1 ? { data: { 'data-consumption': String(consumptionPercent) } } : {})}
@@ -504,29 +509,37 @@ function FileAttachmentRow({
   const name = attachment.originalName;
   const opensInPlace = inShell() && attachment.fileUrl.startsWith('blob:');
   const badge = fileBadgeOf({ originalName: name, mimeType: attachment.mimeType });
+  const { text: announced, announce } = useLiveAnnouncer();
 
   return (
-    <a
-      {...(opensInPlace ? {} : { href: attachmentSrc(attachment.fileUrl), target: '_blank', rel: 'noopener noreferrer' })}
-      aria-label={translate(lang, 'message-detail.attachment.open', { name })}
-      data-attachment-file={attachment.id}
-      /* LE FICHIER EN CARTE, SON FORMAT EN BADGE (#10004) — « TXT » pour le
-         texte que World Wide accepte de ses invités (#10001). */
-      className="file-card flex items-center gap-2.5"
-      style={{ minHeight: 44 }}
-      onClick={() => {
-        const report = attachmentOpenReport({ isMine });
-        if (report === null) return;
-        void reportAttachmentStatus({ ...(deps ?? apiDeps), attachmentId: attachment.id, report });
-      }}
-    >
-      <span aria-hidden data-file-badge={badge} className="file-card-badge">
-        {badge}
+    <>
+      <a
+        {...(opensInPlace ? {} : { href: attachmentSrc(attachment.fileUrl), target: '_blank', rel: 'noopener noreferrer' })}
+        aria-label={translate(lang, 'message-detail.attachment.open', { name })}
+        data-attachment-file={attachment.id}
+        /* LE FICHIER EN CARTE, SON FORMAT EN BADGE (#10004) — « TXT » pour le
+           texte que World Wide accepte de ses invités (#10001). */
+        className="file-card flex items-center gap-2.5"
+        style={{ minHeight: 44 }}
+        onClick={() => {
+          if (!opensInPlace) void loadMessagePiecesCatalog(lang).then(() => announce(translateMessagePieces(lang, 'message.piece.opensTab', { name })), () => undefined);
+          const report = attachmentOpenReport({ isMine });
+          if (report === null) return;
+          void reportAttachmentStatus({ ...(deps ?? apiDeps), attachmentId: attachment.id, report });
+        }}
+      >
+        <span aria-hidden data-file-badge={badge} className="file-card-badge">
+          {badge}
+        </span>
+        <span className="min-w-0 flex-1 truncate text-title font-semibold">{name}</span>
+        <PieceTransfer attachmentId={attachment.id} placement="inline" />
+        {attachment.fileSize > 0 ? <span className="text-time opacity-70">{fileWeightLabel(attachment.fileSize, currentInterfaceLanguage())}</span> : null}
+      </a>
+      {/* LE CHANGEMENT D'ONGLET SE DIT (#7483) : la région existe avant la phrase, sans quoi elle ne s'annonce pas. */}
+      <span role="status" aria-live="polite" className="sr-only" data-attachment-open-announce="">
+        {announced}
       </span>
-      <span className="min-w-0 flex-1 truncate text-title font-semibold">{name}</span>
-      <PieceTransfer attachmentId={attachment.id} placement="inline" />
-      {attachment.fileSize > 0 ? <span className="text-time opacity-70">{fileWeightLabel(attachment.fileSize, currentInterfaceLanguage())}</span> : null}
-    </a>
+    </>
   );
 }
 

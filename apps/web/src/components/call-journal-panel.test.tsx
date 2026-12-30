@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { stubPrototype } from '@/test-support/prototype-patch';
 import type { CallCaption } from '@/lib/calls/call-captions';
 import type { CallJournalNote } from '@/lib/calls/call-journal-notes';
 import { loadCallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
@@ -317,7 +318,7 @@ describe('CallJournalPanel', () => {
     const live = view.find('[data-call-journal-live]') as HTMLElement;
     expect(live.textContent).toBe('Revenir au direct');
     act(() => live.click());
-    expect(view.find('[data-call-journal-live]')).toBeNull();
+    expect(view.find('[data-call-journal-live]:not([data-leaving])')).toBeNull();
     view.done();
   });
 
@@ -368,6 +369,45 @@ describe('CallJournalPanel', () => {
     act(() => view.find('[data-call-journal-panel]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
     act(() => (view.find('[data-call-journal-toggle]') as HTMLElement).click());
     expect(view.events).toEqual(['close', 'close']);
+    view.done();
+  });
+
+  test('« Revenir au direct » défile en smooth, en auto sous « Réduire les animations » (#18314)', () => {
+    const savedMedia = Object.getOwnPropertyDescriptor(window, 'matchMedia');
+    const scrolls: ScrollBehavior[] = [];
+    const restoreScrollTo = stubPrototype(HTMLElement.prototype, 'scrollTo', function (this: HTMLElement, options?: ScrollToOptions | number) {
+      if (options !== undefined && typeof options === 'object') scrolls.push(options.behavior ?? 'auto');
+    });
+    const withReduced = (reduced: boolean) => {
+      Object.defineProperty(window, 'matchMedia', { configurable: true, value: () => ({ matches: reduced }) });
+      const view = mount(lines(3));
+      const list = view.find('[data-call-journal]') as HTMLElement;
+      scrollBox(list, { top: 100, height: 1000, client: 400 });
+      act(() => list.dispatchEvent(new Event('scroll')));
+      act(() => (view.find('[data-call-journal-live]') as HTMLElement).click());
+      view.done();
+    };
+    try {
+      withReduced(false);
+      withReduced(true);
+      expect(scrolls).toEqual(['smooth', 'auto']);
+    } finally {
+      restoreScrollTo();
+      if (savedMedia === undefined) Reflect.deleteProperty(window, 'matchMedia');
+      else Object.defineProperty(window, 'matchMedia', savedMedia);
+    }
+  });
+
+  test('le bouton « En direct » entre et repart en mouvement (#18314)', () => {
+    const view = mount(lines(3));
+    const list = view.find('[data-call-journal]') as HTMLElement;
+    const live = () => view.find('[data-call-journal-live]') as HTMLElement;
+    scrollBox(list, { top: 100, height: 1000, client: 400 });
+    act(() => list.dispatchEvent(new Event('scroll')));
+    expect(live().hasAttribute('data-layer-motion')).toBe(true);
+    expect(live().hasAttribute('data-leaving')).toBe(false);
+    act(() => live().click());
+    expect(live().hasAttribute('data-leaving')).toBe(true);
     view.done();
   });
 });

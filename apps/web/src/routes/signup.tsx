@@ -15,6 +15,7 @@ import { Glyph } from '@/components/glyph';
 import { KeepSignedIn } from '@/components/keep-signed-in';
 import { LanguageSheet } from '@/components/language-sheet';
 import { MagicLinkPanel, defaultMagicLinkDeps, type MagicLinkPanelDeps } from '@/components/magic-link-panel';
+import type { PhoneTransferDeps } from '@/components/phone-transfer-dialog';
 import { RungReveal } from '@/components/rung-reveal';
 import { SIGNUP_IDENTITY_EDITOR_ID, SignupChips } from '@/components/signup-chips';
 import {
@@ -30,7 +31,7 @@ import { SignupInviterHero } from '@/components/signup-inviter-hero';
 import { SignupPhoneGlass, phoneRefusalMessage } from '@/components/signup-phone-glass';
 import { getLanguageInfo } from '@meeshy/shared/utils/languages';
 
-import { auth, isPhoneConflict, isVerificationRequired, type RegisterBody, type RegisterResponseData } from '@/lib/api/auth';
+import { auth, isPhoneConflict, isVerificationRequired, type PhoneOwnerInfo, type RegisterBody, type RegisterResponseData } from '@/lib/api/auth';
 import type { ApiResult } from '@/lib/api/http';
 import { keepChoice as deviceKeepChoice, type KeepChoice } from '@/lib/api/keep-choice';
 import { type Country } from '@/lib/countries';
@@ -161,6 +162,15 @@ function identityBlockerId(form: SignupFormState): string | null {
 }
 
 /** `POST /auth/register` — injectable pour les témoins, `auth.register` sinon. */
+/**
+ * LA REPRISE D'UN NUMÉRO RATTACHÉ (#6650) — sa modale et ses textes viennent au conflit, jamais avec l'inscription.
+ * La preuve vaut pour CE numéro : changé ensuite, l'inscription part sans elle.
+ */
+type TransferScreen = typeof import('@/components/phone-transfer-dialog');
+type NumberProof = { readonly token: string; readonly phoneNumber: string | undefined; readonly phoneCountryCode: string | undefined };
+
+const INVALID_TRANSFER_TOKEN = 'INVALID_TRANSFER_TOKEN';
+
 export type SignupRegister = (body: RegisterBody) => Promise<ApiResult<RegisterResponseData>>;
 
 export default function SignupScreen({
@@ -168,6 +178,7 @@ export default function SignupScreen({
   register = auth.register,
   magicLinkDeps,
   keepChoice = deviceKeepChoice,
+  phoneTransferDeps,
 }: {
   readonly referralDeps?: SignupReferralDeps;
   readonly register?: SignupRegister;
@@ -175,6 +186,7 @@ export default function SignupScreen({
   readonly magicLinkDeps?: MagicLinkPanelDeps;
   /** Pose « Rester connecté » sur la session du compte créé (#24012). */
   readonly keepChoice?: KeepChoice;
+  readonly phoneTransferDeps?: PhoneTransferDeps;
 } = {}) {
   const session = useStore(sessionStore, (s) => s.session);
   const online = useOnline();
@@ -187,6 +199,11 @@ export default function SignupScreen({
   const [takenEmail, setTakenEmail] = useState<string | null>(null);
   /** Non nul : le lien de connexion part vers cette adresse (#8216). */
   const [signInLinkEmail, setSignInLinkEmail] = useState<string | null>(null);
+  const [transfer, setTransfer] = useState<{ readonly owner: PhoneOwnerInfo; readonly expired: boolean; readonly screen: TransferScreen } | null>(null);
+  const lastTransfer = useRef<{ readonly owner: PhoneOwnerInfo; readonly screen: TransferScreen } | null>(null);
+  const numberProof = useRef<NumberProof | null>(null);
+  /* COMPTE NÉ SANS LE NUMÉRO REPRIS (#26845) — l'arrivée attend que ce soit lu. */
+  const [NotMoved, setNotMoved] = useState<TransferScreen | null>(null);
   const [isSubmitting, setSubmitting] = useState(false);
   /** La zone que la puce `@pseudo` replie a été DEMANDÉE (#23998). */
   const [isIdentityRequested, setIdentityRequested] = useState(false);
@@ -282,8 +299,26 @@ export default function SignupScreen({
    * code — le jeton d'attente retenu en mémoire vive (#8083), jamais le mot
    * de passe : il est déjà enregistré sur le compte (#8055).
    */
+  async function openTransfer(owner: PhoneOwnerInfo, expired: boolean) {
+    try {
+      const screen = await import('@/components/phone-transfer-dialog');
+      await screen.preparePhoneTransfer(interfaceLanguage);
+      lastTransfer.current = { owner, screen };
+      setTransfer({ owner, expired, screen });
+    } catch {
+      /* Sans réseau pour la chercher, le refus reste dit sous le numéro. */
+    }
+  }
+
   async function createAccount({ claimEmail = false }: { readonly claimEmail?: boolean } = {}) {
     if (refuseWithoutPhone()) return;
+    const body = composeRegisterBody(form, { referralCode: referral.code });
+    const held = numberProof.current;
+    const proof = held !== null && held.phoneNumber === body.phoneNumber && held.phoneCountryCode === body.phoneCountryCode ? held : null;
+    if (claimEmail && proof !== null && lastTransfer.current !== null) {
+      setFeedback({ ...feedback, bannerError: lastTransfer.current.screen.claimWithTransferRefusal(interfaceLanguage) });
+      return;
+    }
     setSubmitting(true);
     setFeedback(EMPTY_FEEDBACK);
     /* La session que `auth.register` établit REND le magasin « connecté »
@@ -292,11 +327,20 @@ export default function SignupScreen({
        au lieu de l'onboarding (#8288). */
     setJustRegistered(true);
 
-    const body = composeRegisterBody(form, { referralCode: referral.code });
-    const result = await register(claimEmail ? { ...body, claimEmail: true } : body);
+    const result = await register({
+      ...body,
+      ...(claimEmail ? { claimEmail: true as const } : {}),
+      ...(proof === null ? {} : { phoneTransferToken: proof.token }),
+    });
     setSubmitting(false);
 
     if (!result.ok || isPhoneConflict(result.data)) setJustRegistered(false);
+    if (!result.ok && result.code === INVALID_TRANSFER_TOKEN && lastTransfer.current !== null) {
+      numberProof.current = null;
+      setFeedback(placeSignupFailure({ kind: 'phone-conflict' }, interfaceLanguage));
+      void openTransfer(lastTransfer.current.owner, true);
+      return;
+    }
     if (!result.ok) {
       const placed = placeSignupFailure(result, interfaceLanguage);
       setFeedback(placed);
@@ -305,8 +349,10 @@ export default function SignupScreen({
     }
     if (isPhoneConflict(result.data)) {
       setFeedback(placeSignupFailure({ kind: 'phone-conflict' }, interfaceLanguage));
+      void openTransfer(result.data.phoneOwnerInfo, false);
       return;
     }
+    numberProof.current = null;
     /* LE PARRAINAGE EST NOUÉ PAR LA CRÉATION DU COMPTE (#8058) : le code a
        servi, il est OUBLIÉ — sinon il se rattacherait à une inscription
        suivante sur ce navigateur. */
@@ -319,6 +365,10 @@ export default function SignupScreen({
       return;
     }
     keepChoice(keepSignedIn);
+    if (result.data.phoneTransferFailed === true && lastTransfer.current !== null) {
+      setNotMoved(lastTransfer.current.screen);
+      return;
+    }
     navigate(landingAfterRegistration({ next }), true);
   }
 
@@ -568,6 +618,35 @@ export default function SignupScreen({
         </div>
         <AuthSiteFooter omit={['terms', 'privacy']} />
       </div>
+
+      {transfer !== null ? (
+        <transfer.screen.PhoneTransferDialog
+          language={interfaceLanguage}
+          owner={transfer.owner}
+          expired={transfer.expired}
+          online={online}
+          request={{
+            phoneNumber: normalizedPhoneDigits(form.phoneDigits),
+            phoneCountryCode: form.country.id,
+            pendingUsername: effectiveUsername(form),
+            pendingEmail: form.email.trim().toLowerCase(),
+          }}
+          deps={phoneTransferDeps}
+          onProven={(token) => {
+            numberProof.current = { token, phoneNumber: normalizedPhoneDigits(form.phoneDigits), phoneCountryCode: form.country.id };
+            setTransfer(null);
+            void createAccount();
+          }}
+          onClose={() => {
+            setTransfer(null);
+            setPhoneFocusRequest((n) => n + 1);
+          }}
+        />
+      ) : null}
+
+      {NotMoved !== null ? (
+        <NotMoved.PhoneNotMovedDialog language={interfaceLanguage} onAdd={() => navigate(href('profile'), true)} onContinue={() => navigate(landingAfterRegistration({ next }), true)} />
+      ) : null}
 
       {isShowingCountrySheet ? (
         <CountrySheet

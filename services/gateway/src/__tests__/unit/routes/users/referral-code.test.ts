@@ -25,7 +25,12 @@ const CURRENT_USER_ID = '507f1f77bcf86cd799439011';
 function makePrisma(options: { referralCode?: string | null } = {}) {
   const { referralCode = null } = options;
   let stored: string | null = referralCode;
+  let invitation: { createdBy: string } | null = null;
   return {
+    affiliateToken: {
+      findUnique: jest.fn<any>().mockImplementation(async () => invitation),
+      create: jest.fn<any>().mockImplementation(async (args: any) => (invitation = { createdBy: args.data.createdBy })),
+    },
     user: {
       findUnique: jest.fn<any>().mockImplementation(async (args: any) => {
         if (args.where.id === CURRENT_USER_ID) return { id: CURRENT_USER_ID, referralCode: stored };

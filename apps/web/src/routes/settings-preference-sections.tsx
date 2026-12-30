@@ -201,7 +201,7 @@ const PRIVACY_DATA_TOGGLES = [
 ] as const satisfies readonly ToggleSpec[];
 
 const NOTIFICATION_GENERAL_TOGGLES = [
-  { key: 'pushEnabled', label: 'settings.notifications.title', icon: { set: 'ecran', name: 'bellRinging' }, tint: 'var(--color-error)' },
+  { key: 'pushEnabled', label: 'settings.section.notifications', icon: { set: 'ecran', name: 'bellRinging' }, tint: 'var(--color-error)' },
   { key: 'soundEnabled', label: 'settings.notif.sounds', icon: { set: 'ecran', name: 'speakerHigh' }, tint: 'var(--ios-indigo-300)' },
 ] as const satisfies readonly ToggleSpec[];
 

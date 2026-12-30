@@ -1,3 +1,4 @@
+import '@/styles/call-button-press.css';
 import { memo, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 
 import { JournalNoteSentence, noteDirection } from '@/components/call-journal-note';
@@ -14,6 +15,8 @@ import { callJournalHeight, journalPlan, type JournalStage } from '@/lib/calls/c
 import { translateCallControls as t } from '@/lib/i18n-call-controls-catalog';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
+import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 
 /**
  * **LE JOURNAL DE L'APPEL** (#8579) — « Journal », dans la rangée « L'appel »,
@@ -168,6 +171,8 @@ function JournalFoot({ label, language, onClose, views }: { readonly label: stri
 const listSize = (windowHeight: number | undefined, plan: { readonly list: number } | null): CSSProperties =>
   windowHeight === undefined ? { maxHeight: 'min(28rem, calc(100dvh - 23rem))' } : plan !== null ? { height: `${plan.list}px` } : { height: `${callJournalHeight(windowHeight)}px`, maxHeight: 'max(8rem, calc(100dvh - 20rem))' };
 
+const LIVE_SHIFT = { '--layer-shift': '0 8px' } as CSSProperties;
+
 const atBottom = (list: HTMLElement): boolean => list.scrollHeight - list.scrollTop - list.clientHeight <= NEAR_BOTTOM;
 
 export function CallJournalPanel(props: JournalProps) {
@@ -176,6 +181,7 @@ export function CallJournalPanel(props: JournalProps) {
   const list = useRef<HTMLOListElement>(null);
   const stuck = useRef(true);
   const [away, setAway] = useState(false);
+  const live = useLayerPresence(away ? true : null);
   const [view, setView] = useState<JournalView>('translated');
   const { revealed, toggle } = useCaptionReveals(callId, 'journal');
   const speaker = (caption: CallCaption): string => (caption.mine ? translate(language, 'callCaptions.self') : caption.speakerName !== '' ? caption.speakerName : translate(language, 'callCaptions.participant'));
@@ -202,7 +208,7 @@ export function CallJournalPanel(props: JournalProps) {
     if (element === null) return;
     stuck.current = true;
     setAway(false);
-    element.scrollTo?.({ top: element.scrollHeight, behavior: 'smooth' });
+    element.scrollTo?.({ top: element.scrollHeight, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
     if (element.scrollTo === undefined) element.scrollTop = element.scrollHeight;
   };
 
@@ -246,11 +252,12 @@ export function CallJournalPanel(props: JournalProps) {
               ),
             )}
           </ol>
-          {away ? (
+          {live.value !== null ? (
             <button
               type="button"
               onClick={backToLive}
-              className="absolute bottom-3 left-1/2 min-h-11 -translate-x-1/2 rounded-full bg-on-media px-4 text-mini font-semibold text-[var(--ios-indigo-950)] shadow-lg"
+              className="call-button-press absolute inset-x-0 bottom-3 mx-auto min-h-11 w-fit rounded-full bg-on-media px-4 text-mini font-semibold text-[var(--ios-indigo-950)] shadow-lg"
+              {...layerMotion(live.leaving, LIVE_SHIFT)}
               data-call-journal-live=""
             >
               {t(language, 'callControls.journal.live')}

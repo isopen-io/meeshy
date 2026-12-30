@@ -134,3 +134,34 @@ describe('la bannière in-app bouge sur les ressorts du kit, comme RootSharedLay
     expect(cues).toEqual(['light']);
   });
 });
+
+describe('un seul Échap ne ferme que la bannière, posée au-dessus de tout (#18330)', () => {
+  const escapeFrom = (target: EventTarget) => {
+    const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    act(() => void target.dispatchEvent(event));
+    return event;
+  };
+
+  test('la couche ouverte dessous ne reçoit pas la frappe, et sa fermeture native est annulée', async () => {
+    const heard: string[] = [];
+    const host = await mounter.mount(
+      <div onKeyDown={(event) => heard.push(event.key)}>
+        <button type="button">dessous</button>
+        <NotificationBanner notification={record} onDismiss={noop} />
+      </div>,
+    );
+    const beneath = host.querySelector('button');
+    if (beneath === null) throw new Error('couche absente');
+    expect(escapeFrom(beneath).defaultPrevented).toBe(true);
+    expect(card(host)?.hasAttribute('data-banner-leaving')).toBe(true);
+    expect(heard).toEqual([]);
+    escapeFrom(beneath);
+    expect(heard).toEqual(['Escape']);
+  });
+
+  test('retirée de la vue, elle n’avale aucune frappe', async () => {
+    const host = await mounter.mount(<NotificationBanner notification={record} onDismiss={noop} withdrawn />);
+    expect(escapeFrom(document.body).defaultPrevented).toBe(false);
+    expect(card(host)?.hasAttribute('data-banner-leaving')).toBe(false);
+  });
+});

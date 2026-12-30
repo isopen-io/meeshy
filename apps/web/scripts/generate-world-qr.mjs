@@ -17,6 +17,7 @@
 import { writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+import { isEntryPoint } from './lib/entry-point.mjs';
 
 export const WORLD_QR_URL = 'https://meeshy.me/world';
 export const WORLD_QR_FILE = fileURLToPath(new URL('../public/world-qr.svg', import.meta.url));
@@ -38,7 +39,7 @@ export function worldQrModules(url = WORLD_QR_URL) {
   return qrcode.create(url, { errorCorrectionLevel: worldQrOptions.errorCorrectionLevel }).modules;
 }
 
-if (process.argv[1] !== undefined && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (isEntryPoint({ moduleUrl: import.meta.url, invokedPath: process.argv[1] })) {
   writeFileSync(WORLD_QR_FILE, await worldQrSvg());
   console.log(`world-qr.svg écrit (${WORLD_QR_URL})`);
 }

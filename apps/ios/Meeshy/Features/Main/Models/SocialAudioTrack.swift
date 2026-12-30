@@ -305,7 +305,9 @@ struct SocialVoiceSelection {
             receivedAt: receivedAt,
             trackLanguage: served.language,
             isTranslatedTrack: served.isTranslated,
-            playsOverMedia: true
+            playsOverMedia: true,
+            audioKind: media.audioKind,
+            fileName: media.fileName
         )
     }
 

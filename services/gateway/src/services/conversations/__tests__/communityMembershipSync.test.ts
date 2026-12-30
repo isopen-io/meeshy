@@ -159,3 +159,66 @@ describe('planCommunityAdmission — qui entre dans la communauté', () => {
     expect(prisma.communityMember.updateMany).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('applyCommunityAdmission — createMany en P2002 (#16696)', () => {
+  const p2002 = () => Object.assign(new Error('Unique constraint failed on the fields: (`communityId`, `userId`)'), { code: 'P2002' });
+
+  const applyPrisma = ({ createManyError }: { readonly createManyError: unknown }) => ({
+    communityMember: {
+      findMany: jest.fn<any>().mockResolvedValue([]),
+      updateMany: jest.fn<any>().mockResolvedValue({ count: 0 }),
+      createMany: jest.fn<any>().mockRejectedValue(createManyError),
+      create: jest.fn<any>(),
+    },
+    communityJoinRequest: { updateMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
+  });
+
+  it('lot refusé : chaque ligne se rejoue seule, celle déjà écrite reste telle quelle et ne s’annonce pas', async () => {
+    const prisma = applyPrisma({ createManyError: p2002() });
+    prisma.communityMember.create.mockImplementation(async ({ data }: any) => {
+      if (data.userId === 'u-active') throw p2002();
+      return data;
+    });
+    const announced: { readonly userId: string }[] = [];
+
+    const written = await applyCommunityAdmission(
+      prisma as never,
+      COMMUNITY_ID,
+      {
+        kind: 'admitted',
+        reactivations: [],
+        creations: [
+          { userId: 'u-active', role: 'member', via: 'invited' },
+          { userId: 'u-absent', role: 'admin', via: 'self' },
+        ],
+      } as never,
+      (changes) => announced.push(...(changes as readonly { readonly userId: string }[])),
+    );
+
+    expect(prisma.communityMember.createMany).toHaveBeenCalledTimes(1);
+    expect(prisma.communityMember.updateMany).not.toHaveBeenCalled();
+    expect(prisma.communityMember.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ communityId: COMMUNITY_ID, userId: 'u-absent', role: 'admin' }),
+    });
+    expect(written.map((entrant) => entrant.userId)).toEqual(['u-absent']);
+    expect(announced.map((change) => change.userId)).toEqual(['u-absent']);
+  });
+
+  it('une erreur autre que l’unicité sur createMany remonte, sans relecture ni annonce', async () => {
+    const failure = Object.assign(new Error('database down'), { code: 'P1001' });
+    const prisma = applyPrisma({ createManyError: failure });
+    const announce = jest.fn<any>();
+
+    await expect(
+      applyCommunityAdmission(prisma as never, COMMUNITY_ID, {
+        kind: 'admitted',
+        reactivations: [],
+        creations: [{ userId: 'u1', role: 'member', via: 'invited' }],
+      } as never, announce),
+    ).rejects.toBe(failure);
+
+    expect(prisma.communityMember.findMany).not.toHaveBeenCalled();
+    expect(prisma.communityMember.create).not.toHaveBeenCalled();
+    expect(announce).not.toHaveBeenCalled();
+  });
+});

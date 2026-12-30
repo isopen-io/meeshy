@@ -78,9 +78,9 @@ public struct APIMessageAttachment: Decodable, Sendable {
     public let isBlurred: Bool?
     public let effectFlags: UInt32?
 
-    /// Protection DÉCLARÉE par le fil — `nil` quand il n'en dit RIEN (les deux
-    /// drapeaux absents), ce qui n'est pas la même chose que « dit qu'elle est
-    /// absente ». Site UNIQUE de la dérivation pour `ReplyReference
+    /// Protection DÉCLARÉE par le fil, par ses champs OU par ses seuls `effectFlags`
+    /// — `nil` quand il n'en dit RIEN, ce qui n'est pas la même chose que « dit
+    /// qu'elle est absente ». Site UNIQUE de la dérivation pour `ReplyReference
     /// .attachmentIsProtected`, que le chemin réseau (`uiReplyTo`) et le chemin
     /// cache (`MessagePersistenceActor`) gravent tous les deux.
     ///
@@ -89,6 +89,8 @@ public struct APIMessageAttachment: Decodable, Sendable {
     /// média ordinaire, et le jour où le fil se met à porter les drapeaux, le
     /// blob gravé continuerait de mentir. `nil` se laisse corriger.
     public var declaredProtection: Bool? {
+        let flags = MessageEffectFlags(rawValue: effectFlags ?? 0)
+        if flags.contains(.viewOnce) || flags.contains(.blurred) { return true }
         guard isViewOnce != nil || isBlurred != nil else { return nil }
         return (isViewOnce ?? false) || (isBlurred ?? false)
     }

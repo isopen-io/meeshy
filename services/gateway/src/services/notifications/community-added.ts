@@ -39,6 +39,7 @@ import { getSharedNotificationService } from './notification-service-registry.js
 import { USABLE_ACCOUNT_WHERE } from '../relations/usableAccount';
 import { unescapeSerializedText } from '../../utils/serialized-text';
 import { mapFanOut } from './notificationFanOutBudget';
+import { openCommunities } from '../community-activity-reads';
 
 const logger = enhancedLogger.child({ module: 'CommunityAdded' });
 
@@ -72,7 +73,7 @@ export async function announceAddedToCommunity(
   if (ids.length === 0) return 0;
 
   const community = await deps.prisma.community.findFirst({
-    where: { id: request.communityId, isActive: true },
+    where: { id: request.communityId, ...openCommunities },
     select: { name: true },
   });
   if (!community) return 0;

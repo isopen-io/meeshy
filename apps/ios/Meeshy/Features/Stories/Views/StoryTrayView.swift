@@ -133,22 +133,25 @@ struct StoryTrayView: View {
         // (50 rings = 2.5s) which feels like lag, not animation.
         // Late rings appear instantly when scrolled into view.
         let staggerCap = 10
+        let reserve = StoryEntryMetrics.railReserve(
+            [AuthManager.shared.currentUser?.profileDecor?.avatarRing] + visibleGroups.map(\.authorRing)
+        )
         return ScrollView(.horizontal, showsIndicators: false) {
             // F5 — `LazyHStack` instead of `HStack` so off-screen rings
             // are not materialised. A heavy user with 50+ story groups
             // previously instantiated all 50 `MeeshyAvatar` instances at
             // tray load (~8-12MB) even when only 4-5 fit on screen.
             LazyHStack(spacing: StoryEntryMetrics.itemSpacing) {
-                myStoryButton
+                myStoryButton(reserve: reserve)
                     .bounceOnAppear(delay: 0)
 
                 ForEach(Array(visibleGroups.enumerated()), id: \.element.id) { visibleIndex, group in
                     Group {
                         if visibleIndex < staggerCap {
-                            storyRingCell(for: group)
+                            storyRingCell(for: group, reserve: reserve)
                                 .staggeredAppear(index: visibleIndex, baseDelay: 0.05)
                         } else {
-                            storyRingCell(for: group)
+                            storyRingCell(for: group, reserve: reserve)
                         }
                     }
                 }
@@ -160,9 +163,10 @@ struct StoryTrayView: View {
 
     // MARK: - My Story Button (utilisateur connecté)
 
-    private var myStoryButton: some View {
+    private func myStoryButton(reserve: StoryEntryMetrics.DecorReserve) -> some View {
         MyStoryButton(
             viewModel: viewModel,
+            reserve: reserve,
             onViewMyStory: {
                 // Chemin de présentation unique : le coordinator (covers
                 // RootView / iPadRootView) remplace l'ancien fullScreenCover
@@ -201,9 +205,10 @@ struct StoryTrayView: View {
     /// Full-size trail ring — thin wrapper over the shared `StoryRingCell` so
     /// the grande trail and the pinned mini-trail render an identical cell,
     /// only differing by `context` size.
-    private func storyRingCell(for group: StoryGroup) -> some View {
+    private func storyRingCell(for group: StoryGroup, reserve: StoryEntryMetrics.DecorReserve) -> some View {
         LivePresence { StoryRingCell(
             group: group,
+            reserve: reserve,
             onViewStory: {
                 ContentOpenReporter.shared.openStory(of: group)
                 presentStory(userId: group.id)
@@ -270,6 +275,7 @@ func latestStoryThumbnailURL(_ group: StoryGroup) -> String? {
 
 private struct MyStoryButton: View {
     let viewModel: StoryViewModel
+    let reserve: StoryEntryMetrics.DecorReserve
     let onViewMyStory: () -> Void
     var onAddStatus: (() -> Void)?
     var onManageStories: (() -> Void)?
@@ -299,7 +305,10 @@ private struct MyStoryButton: View {
         let hasAnyStory = viewModel.hasStories(forUserId: userId)
         let userName = currentUser?.displayName ?? currentUser?.username ?? String(localized: "story.tray.me", defaultValue: "Moi", bundle: .main)
         let accentColor = DynamicColorGenerator.colorForName(currentUser?.username ?? "")
-        let decorReserve = StoryEntryMetrics.decorReserve(ProfileDecorResolver.ring(currentUser?.profileDecor?.avatarRing))
+        let ring = currentUser?.profileDecor?.avatarRing
+        // La place des deux pastilles : hors de mon cadre (#20532), à la taille de `badges`.
+        let placed = AvatarBadgeLayout.wearing(ring, footprint: StoryEntryMetrics.avatar)
+        let isDecorated = ProfileDecorResolver.ring(ring) != nil
         let storyState: StoryRingState = myGroup.map { $0.hasUnviewed ? .unread : .read } ?? .none
 
         VStack(spacing: StoryEntryMetrics.labelSpacing) {
@@ -312,7 +321,7 @@ private struct MyStoryButton: View {
                         avatarURL: myGroup.flatMap { latestStoryThumbnailURL($0) } ?? currentUser?.avatar,
                         storyState: storyState,
                         moodEmoji: myMoodEmoji,
-                        ring: currentUser?.profileDecor?.avatarRing,
+                        ring: ring,
                         onTap: {
                             CardBounceAction.perform({ openMyStories(hasMyStory: hasMyStory, hasAnyStory: hasAnyStory) }, through: bounce)
                         },
@@ -376,7 +385,7 @@ private struct MyStoryButton: View {
                 .overlay {
                     if myMoodEmoji == nil {
                         moodPlaceholderButton
-                            .avatarBadge(centeredAt: Self.badges.moodCenter, footprint: Self.badges.footprint)
+                            .avatarBadge(centeredAt: placed.moodCenter, footprint: placed.footprint)
                     }
                 }
                 .overlay {
@@ -392,56 +401,48 @@ private struct MyStoryButton: View {
                 // donc AU-DESSUS : composer une 2e story pendant qu'une monte
                 // n'est plus interdit, et l'anneau en état `.failed`
                 // (`allowsHitTesting(isFailed)`) ne doit pas lui voler le tap.
-                .overlay(alignment: .topLeading) {
-                    // Composer entry badge — discoverable affordance for adding
-                    // a new story without going through long-press menu. Visible
-                    // et tapable EN PERMANENCE, y compris pendant un upload. The
-                    // plus sign uses brand gradient matching the published
-                    // `MeeshyColors.brandGradient`.
-                    Button {
-                        viewModel.showStoryComposer = true
-                    } label: {
-                        // User request: le (+) était COUPÉ en haut du tray
-                        // — un offset négatif le faisait déborder de la
-                        // cellule, et le conteneur scrollable rognait tout
-                        // dépassement. Le disque tient ENTIER dans les
-                        // bounds de l'avatar (topLeading sans débord) :
-                        // seul son liseré dépasse, dans la marge du tray.
-                        // Son côté est celui de la pastille d'humeur que
-                        // la loi des badges donne à cette tuile : les deux
-                        // pastilles de « Moi » sont jumelles, glyphe compris.
-                        // Glyphe figé (déborderait s'il scalait, doctrine
-                        // 86i) ; le bouton porte le libellé.
-                        Image(systemName: "plus")
-                            .font(MeeshyFont.fixedGlyph(Self.badges.moodGlyph, weight: .bold))
-                            .foregroundStyle(Color.white)
-                            .frame(width: Self.badges.moodSide, height: Self.badges.moodSide)
-                            .background(
-                                Circle()
-                                    .fill(MeeshyColors.brandGradient)
-                                    .avatarBadgeRim(theme.backgroundPrimary, width: Self.badges.rim)
-                            )
-                            // Cible de 44 pt autour du disque (#9363), dans la marge du tray.
-                            .padding(Self.plusHitMargin)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .offset(x: -Self.plusHitMargin, y: -Self.plusHitMargin)
-                    .accessibilityLabel(String(localized: "story.tray.addStory",
-                                               defaultValue: "Ajouter une story"))
-                }
+                .overlay(alignment: .topLeading) { composeBadge(placed: placed, isDecorated: isDecorated) }
 
                 // Story count dots (si plusieurs stories)
                 if let group = myGroup, group.stories.count > 1 {
                     storyCountDots(group)
                 }
             }
-            .padding(EdgeInsets(top: decorReserve.top, leading: decorReserve.side, bottom: decorReserve.bottom, trailing: decorReserve.side))
+            .padding(reserve.insets(isDecorated: isDecorated))
 
             Text(String(localized: "story.tray.me", defaultValue: "Moi", bundle: .main))
                 .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .semibold))
                 .foregroundStyle(theme.textSecondary)
         }
+    }
+
+    /// Le (+) de ma tuile : ajouter une story sans passer par l'appui long, visible et tapable EN PERMANENCE, y compris
+    /// pendant un envoi. Le disque tient ENTIER dans l'avatar (un débord serait rogné par le rail défilant), seul son
+    /// liseré dépasse ; sous un cadre, il s'écarte autant que l'humeur, dans la réserve du rail (#20532). Son côté est
+    /// celui de la pastille d'humeur : les deux pastilles de « Moi » sont jumelles. Glyphe figé (il déborderait s'il
+    /// grandissait) : le bouton porte le libellé.
+    private func composeBadge(placed: AvatarBadgeLayout, isDecorated: Bool) -> some View {
+        let outset = Self.plusHitMargin + (isDecorated ? placed.moodReach - placed.rim : 0)
+        return Button {
+            viewModel.showStoryComposer = true
+        } label: {
+            Image(systemName: "plus")
+                .font(MeeshyFont.fixedGlyph(Self.badges.moodGlyph, weight: .bold))
+                .foregroundStyle(Color.white)
+                .frame(width: Self.badges.moodSide, height: Self.badges.moodSide)
+                .background(
+                    Circle()
+                        .fill(MeeshyColors.brandGradient)
+                        .avatarBadgeRim(theme.backgroundPrimary, width: Self.badges.rim)
+                )
+                // Cible de 44 pt autour du disque (#9363), dans la marge du tray.
+                .padding(Self.plusHitMargin)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .offset(x: -outset, y: -outset)
+        .accessibilityLabel(String(localized: "story.tray.addStory",
+                                   defaultValue: "Ajouter une story"))
     }
 
     /// Une seule règle, testable, pour le routage ET pour l'annonce VoiceOver (cf. `StoryTrayActionResolver`).

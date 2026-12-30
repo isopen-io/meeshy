@@ -11,6 +11,7 @@ import { composerFoldMemory, type ComposerFoldMemory } from '@/lib/view/composer
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { Composer } from './composer';
+import { COMPOSER_LINE_GLYPHS } from './glyphs-composer-line';
 import { ThreadComposerChrome } from './thread-composer-chrome';
 
 /**
@@ -317,7 +318,7 @@ describe('le contexte du repli garde le composeur `memo` au repos', () => {
 });
 
 describe('la bulle de réouverture est un verre du kit qui rebondit, et le repli se sent', () => {
-  test('la bulle est un disque de verre du kit à 44 px, glyphe teinté par l’accent, qui contrôle le corps', () => {
+  test('la bulle est un disque de verre du kit à 44 px, glyphe à l’encre du thème, qui contrôle le corps', () => {
     const view = mount('c-1', composerFoldMemory(disk()));
     view.click('[data-composer-fold]');
     const bubble = view.container.querySelector<HTMLElement>('[data-composer-unfold]');
@@ -325,8 +326,9 @@ describe('la bulle de réouverture est un verre du kit qui rebondit, et le repli
     expect(bubble?.style.background).toBe('');
     expect(bubble?.getAttribute('aria-expanded')).toBe('false');
     expect(bubble?.getAttribute('aria-controls')).toBe(view.container.querySelector('[data-composer-fold-body]')?.id ?? null);
-    expect(bubble?.outerHTML).toContain('var(--accent');
+    expect(bubble?.style.getPropertyValue('--kit-btn-ink')).toBe('var(--color-ios-ink)');
     expect(bubble?.closest('[data-composer-unfold-pop]')).not.toBeNull();
+    expect(bubble?.querySelector('svg path')?.getAttribute('d')).toBe(/ d="([^"]+)"/u.exec(COMPOSER_LINE_GLYPHS.chatCircleFill.body)?.[1] ?? 'absent');
     view.close();
   });
 

@@ -17,7 +17,7 @@
  *      capsule de réaction ⇒ son compte bascule, tampon ⇒ la fiche du message
  *      s'ouvre —, et aucun ne déplace l'élection.
  */
-import { pageÀInstantFigé } from './instant.mjs';
+import { pageAtFrozenInstant } from './instant.mjs';
 import { scrollRowIntoView } from './scroll-row.mjs';
 import { awaitCondition } from './await-fact.mjs';
 
@@ -96,7 +96,7 @@ async function checkOne({ browser, BASE, setScheme, preferFocal, expect, touch }
   const context = await browser.newContext({ locale: 'fr-FR', viewport: { width: 390, height: 844 }, hasTouch: touch, isMobile: touch });
   await setScheme(context, 'dark');
   await preferFocal(context);
-  const page = await pageÀInstantFigé(context);
+  const page = await pageAtFrozenInstant(context);
   await page.goto(`${BASE}/c/${CONVERSATION}`, { waitUntil: 'load' });
   await page.waitForSelector('main li');
   await page.waitForTimeout(400);
@@ -257,7 +257,7 @@ async function checkBlurredElected({ browser, BASE, setScheme, expect }) {
       /* navigation privée : le sous-test verra Script, et le dira. */
     }
   }, conversation);
-  const page = await pageÀInstantFigé(context);
+  const page = await pageAtFrozenInstant(context);
   await page.goto(`${BASE}/c/${conversation}`, { waitUntil: 'load' });
   await page.waitForSelector('main li');
   await page.waitForTimeout(400);

@@ -414,7 +414,7 @@ function FrameTabBar({
             tabIndex={selected ? 0 : -1}
             {...(candidate === SHOP_TAB ? { 'data-frame-shop-tab': '' } : { 'data-frame-pack-tab': candidate })}
             onClick={() => onSelect(candidate)}
-            className="shrink-0 rounded-chip px-4 text-body font-semibold"
+            className="btn-press shrink-0 rounded-chip px-4 text-body font-semibold"
             style={{
               minHeight: 44,
               color: selected ? 'var(--color-ios-on-brand)' : 'var(--color-ios-ink)',

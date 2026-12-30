@@ -42,6 +42,11 @@ describe('le bandeau d’appel en attente', () => {
     expect(html.indexOf('Refuser')).toBeLessThan(html.indexOf('Répondre'));
     expect(html.match(/min-h-11/g)?.length).toBe(2);
   });
+
+  test('« Répondre » porte sur son vert l’encre sombre du disque Accepter, jamais le blanc à 1,9:1 (#8935)', () => {
+    const html = renderToStaticMarkup(<CallWaitingBanner waiting={waiting()} />);
+    expect(html).toContain('style="background:var(--ios-success);color:var(--ios-indigo-950)"');
+  });
 });
 
 describe('le second appel — ce qui arrive et ce qui est refusé, dans un seul chunk', () => {

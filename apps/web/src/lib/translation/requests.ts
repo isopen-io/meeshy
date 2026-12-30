@@ -15,6 +15,7 @@ import {
 
 import { ApiError, unwrap } from '../api/client';
 import type { HttpTransport } from '../api/http';
+import { mediaHubConversationKey } from '../api/media-hub-cache';
 import { findCachedThreadMessage, messagesQueryKey } from '../api/messages';
 import { askThreadLanguage, currentThreadLanguages, rereadUncoveredWindows } from '../api/thread-languages';
 
@@ -92,7 +93,9 @@ export function createTranslationRequests({
     const held = () => findCachedThreadMessage(queryClient, place.conversationId, place.messageId);
     const reread = (): void => {
       const message = held();
-      if (message === undefined || !holdsTranslation(message, request)) void queryClient.invalidateQueries({ queryKey: messagesQueryKey(place.conversationId) });
+      if (message !== undefined && holdsTranslation(message, request)) return;
+      void queryClient.invalidateQueries({ queryKey: messagesQueryKey(place.conversationId) });
+      void queryClient.invalidateQueries({ queryKey: mediaHubConversationKey(place.conversationId) });
     };
     if (isLive && held() !== undefined) afterTextGrace(reread);
     else reread();

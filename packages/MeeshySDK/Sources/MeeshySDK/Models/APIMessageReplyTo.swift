@@ -30,6 +30,10 @@ public struct APIMessageReplyTo: Decodable, Sendable {
     public let isViewOnce: Bool?
     public let isBlurred: Bool?
     public let expiresAt: Date?
+    /// La durée d'un éphémère, en secondes : servie avant même que le décompte du lecteur ait une échéance.
+    public let ephemeralDuration: Double?
+    /// Une échéance ou une durée servie sous une forme illisible : un éphémère DÉCLARÉ, jamais un champ absent (#6122).
+    public let declaresUnreadableLifetime: Bool
     public let effectFlags: UInt32?
     public let isEncrypted: Bool?
     public let encryptionMode: String?
@@ -59,7 +63,7 @@ public struct APIMessageReplyTo: Decodable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case id, content, senderId, sender, attachments
         case originalLanguage, translations
-        case isViewOnce, isBlurred, expiresAt, effectFlags, isEncrypted, encryptionMode
+        case isViewOnce, isBlurred, expiresAt, ephemeralDuration, effectFlags, isEncrypted, encryptionMode
         case attachmentReplyTo, deletedAt, visualAttachmentCount, notice, bring
     }
 
@@ -79,9 +83,14 @@ public struct APIMessageReplyTo: Decodable, Sendable {
         isViewOnce = try c.decodeIfPresent(Bool.self, forKey: .isViewOnce)
         isBlurred = try c.decodeIfPresent(Bool.self, forKey: .isBlurred)
         // La date suit la stratégie du décodeur appelant ; une forme qu'elle
-        // ne lit pas laisse le champ nil sans perdre la citation — l'expiration
-        // ne gouverne aucune protection ici (voir `isProtected`).
-        expiresAt = (try? c.decodeIfPresent(Date.self, forKey: .expiresAt)) ?? nil
+        // ne lit pas laisse le champ nil sans perdre la citation, et le DIT à
+        // la loi de sortie (`declaresUnreadableLifetime`).
+        let deadline = (try? c.decodeIfPresent(Date.self, forKey: .expiresAt)) ?? nil
+        let duration = (try? c.decodeIfPresent(Double.self, forKey: .ephemeralDuration)) ?? nil
+        func isServed(_ key: CodingKeys) -> Bool { c.contains(key) && (try? c.decodeNil(forKey: key)) != true }
+        expiresAt = deadline
+        ephemeralDuration = duration
+        declaresUnreadableLifetime = (deadline == nil && isServed(.expiresAt)) || (duration == nil && isServed(.ephemeralDuration))
         effectFlags = try c.decodeIfPresent(UInt32.self, forKey: .effectFlags)
         isEncrypted = try c.decodeIfPresent(Bool.self, forKey: .isEncrypted)
         encryptionMode = try c.decodeIfPresent(String.self, forKey: .encryptionMode)
@@ -108,6 +117,18 @@ public struct APIMessageReplyTo: Decodable, Sendable {
         let flags = MessageEffectFlags(rawValue: effectFlags ?? 0)
         return isViewOnce == true || isBlurred == true || isEncrypted == true
             || flags.contains(.viewOnce) || flags.contains(.blurred)
+    }
+
+    /// Ce que la loi de sortie lit du message cité et de ses pièces. Une durée ou une échéance illisible y déclare un
+    /// éphémère : la loi ne lit d'`expiresAt` que sa présence.
+    var contentExitSubject: ContentExitLaw.Subject {
+        ContentExitLaw.Subject(
+            isViewOnce: isViewOnce, isBlurred: isBlurred, effectFlags: effectFlags, ephemeralDuration: ephemeralDuration,
+            expiresAt: expiresAt ?? (declaresUnreadableLifetime ? .distantPast : nil),
+            attachments: (attachments ?? []).map {
+                ContentExitLaw.Piece(isViewOnce: $0.isViewOnce, isBlurred: $0.isBlurred, effectFlags: $0.effectFlags)
+            }
+        )
     }
 }
 
@@ -210,10 +231,12 @@ public extension APIMessageReplyTo {
             ? attachments?.quotedRepresentative
             : attachments?.first { $0.id == attachmentReplyTo?.attachmentId }
         let placeholder = isProtected ? protectedPlaceholder(for: representative) : nil
+        let nature = ContentExitLaw.of(contentExitSubject).nature
         var reference = ReplyReference(
             messageId: id,
             authorName: sender?.name ?? "?",
-            previewText: placeholder ?? noticeText ?? servedPreviewText(preferredLanguages: preferredLanguages, representative: representative),
+            previewText: placeholder ?? noticeText
+                ?? servedPreviewText(preferredLanguages: preferredLanguages, representative: representative, nature: nature),
             isMe: currentUserId.map { (sender?.resolvedUserId ?? senderId) == $0 } ?? false,
             authorAvatarUrl: sender?.resolvedAvatar,
             attachmentType: representative?.mimeType.map { AttachmentKind(mimeType: $0).rawValue }
@@ -221,7 +244,8 @@ public extension APIMessageReplyTo {
             attachmentId: attachmentReplyTo?.attachmentId,
             attachmentThumbnailUrl: representative?.thumbnailUrl,
             // Retenue par l'init dès que la citation est déclarée protégée.
-            attachmentFileUrl: representative?.fileUrl,
+            attachmentFileUrl: QuotedPieceText.address(
+                representative?.fileUrl, mimeType: representative?.mimeType ?? "", nature: nature),
             attachmentIsProtected: isProtected ? true : representative?.declaredProtection,
             attachmentFacts: representative.map { ReplyReference.QuotedAttachmentFacts($0) },
             // #9371 — la PERSONNE citée, pour que `user:updated` la repeigne.
@@ -237,14 +261,7 @@ public extension APIMessageReplyTo {
         // #9573 — la nature de disparition du cité, lue par la loi de sortie
         // sur ce que le fil déclare. Sans `effectFlags`, rien n'est déclaré :
         // la citation reste illisible, et son contenu ne sortira pas.
-        reference.quotedExitNature = effectFlags.map { flags in
-            ContentExitLaw.of(ContentExitLaw.Subject(
-                isViewOnce: isViewOnce, isBlurred: isBlurred, effectFlags: flags, expiresAt: expiresAt,
-                attachments: (attachments ?? []).map {
-                    ContentExitLaw.Piece(isViewOnce: $0.isViewOnce, isBlurred: $0.isBlurred, effectFlags: $0.effectFlags)
-                }
-            )).nature
-        }
+        reference.quotedExitNature = effectFlags.map { _ in nature }
         // #9911 — le compte des tuiles d'une citation du message ENTIER. La
         // passerelle sert au plus quatre pièces du cité, et leur compte TOTAL
         // à côté (#9915) ; sans lui, les pièces servies sont un plancher.
@@ -259,7 +276,8 @@ public extension APIMessageReplyTo {
         if let representative, !reference.quotedMediaIsProtected, reference.attachmentFileUrl != nil,
            AttachmentKind(mimeType: representative.mimeType ?? "") == .audio {
             reference.quotedAudioTracks = ReplyReference.QuotedAudioTracks(
-                originalLanguage: originalLanguage,
+                // La langue de SA transcription d'abord : la piste s'élit depuis le même point que le texte (#10691).
+                originalLanguage: representative.transcription?.language ?? originalLanguage,
                 translations: representative.translations
             )
             reference.quotedAudioKindWire = representative.audioKind?.rawValue
@@ -267,14 +285,25 @@ public extension APIMessageReplyTo {
         return reference
     }
 
-    /// Le texte servi par le Prisme ; sans texte, une carte de visite se dit
-    /// par son contact (« 👤 Zoé »), jamais par son nom de fichier (#8122).
-    private func servedPreviewText(preferredLanguages: [String], representative: APIMessageAttachment?) -> String {
+    /// Le texte servi par le Prisme ; sans texte, ce que la pièce citée dit
+    /// d'elle-même (#6122, `QuotedPieceText`). Rien d'une pièce qui ne se
+    /// déclare pas ouverte, ni d'un contenu qui DISPARAÎT : une transcription est
+    /// une copie durable. Sa nature vient de `ContentExitLaw`, jamais de la seule
+    /// échéance, absente tant que le décompte du lecteur n'a pas démarré. Le
+    /// genre suffit alors, carte de visite comprise : le nom du contact EST son
+    /// contenu (« 👤 Contact partagé »).
+    private func servedPreviewText(
+        preferredLanguages: [String], representative: APIMessageAttachment?, nature: ContentExitLaw.Nature
+    ) -> String {
         let text = prismPreviewText(preferredLanguages: preferredLanguages)
-        guard text.isEmpty, let representative else { return text }
-        return ContactCardFile.mediaLabel(
-            mimeType: representative.mimeType ?? "",
-            fileName: representative.originalName ?? representative.fileName ?? ""
+        guard text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let representative else { return text }
+        let mimeType = representative.mimeType ?? ""
+        guard nature == .ordinary, representative.declaresItselfOpen else {
+            return ContactCardFile.kindLabel(mimeType: mimeType, fileName: representative.quotedFileName) ?? text
+        }
+        return QuotedPieceText.of(
+            mimeType: mimeType, fileName: representative.quotedFileName, audioKind: representative.audioKind,
+            transcript: representative.servedTranscript(preferredLanguages: preferredLanguages, fallbackLanguage: originalLanguage)
         ) ?? text
     }
 

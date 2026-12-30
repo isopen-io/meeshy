@@ -97,4 +97,14 @@ class AudioPresentationTest {
         }
         assertThat(MediaKindLabel.audioSummary("talkie", null, legacy)).isEqualTo("🎙️ Message vocal")
     }
+
+    @Test
+    fun `seul un fichier montre son nom`() {
+        assertThat(AudioPresentation.FILE.shownName("  Podcast.mp3 ")).isEqualTo("Podcast.mp3")
+        assertThat(AudioPresentation.FILE.shownName("  ")).isNull()
+        assertThat(AudioPresentation.FILE.shownName(null)).isNull()
+        assertThat(AudioPresentation.VOICE.shownName("note.m4a")).isNull()
+        assertThat(AudioPresentation.TALKIE.shownName("note.m4a")).isNull()
+        assertThat(AudioPresentation.VOICEMAIL.shownName("note.m4a")).isNull()
+    }
 }

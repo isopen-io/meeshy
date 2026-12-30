@@ -35,7 +35,13 @@ const SILENT = { text: '', tone: 'neutral', quiet: false } as const;
  */
 export type AnnouncementTone = 'neutral' | 'error';
 
-export type AnnouncementPresentation = 'toast' | 'quiet';
+/**
+ * `toast` se voit et se dit ; `quiet` se dit seulement. `ambient` se dit
+ * seulement ET CÈDE LA PLACE (#26868) : personne ne l'a demandée (la fin d'un
+ * chargement), elle n'efface donc jamais une annonce encore dite. Vide, elle
+ * retire la précédente annonce ambiante.
+ */
+export type AnnouncementPresentation = 'toast' | 'quiet' | 'ambient';
 
 export type Announcer = {
   /** Le texte À LIRE en ce moment — `''` hors annonce, jamais `undefined` :
@@ -83,6 +89,8 @@ export type Announcer = {
 export function useLiveAnnouncer(durationMs: number = ANNOUNCEMENT_DURATION_MS): Announcer {
   const [current, setCurrent] = useState<{ readonly text: string; readonly tone: AnnouncementTone; readonly quiet: boolean }>(SILENT);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Une annonce demandée est encore dite : lu au moment de l'appel, avant le rendu. */
+  const holdsRef = useRef(false);
   /** `announce` est une fermeture DISTRIBUÉE : l'hôte la remet à ses sources
    * (`useSend`, `useMessageMenu`, `use-admin-action`…), et une promesse en vol
    * la tient encore après que l'écran a changé. Le nettoyage de démontage ne
@@ -93,9 +101,15 @@ export function useLiveAnnouncer(durationMs: number = ANNOUNCEMENT_DURATION_MS):
   const announce = useCallback(
     (message: string, tone: AnnouncementTone = 'neutral', presentation: AnnouncementPresentation = 'toast') => {
       if (!mountedRef.current) return;
+      const ambient = presentation === 'ambient';
+      if (ambient && holdsRef.current) return;
       if (timerRef.current !== null) clearTimeout(timerRef.current);
-      setCurrent({ text: message, tone, quiet: presentation === 'quiet' });
-      timerRef.current = setTimeout(() => setCurrent(SILENT), durationMs);
+      holdsRef.current = !ambient;
+      setCurrent({ text: message, tone, quiet: presentation !== 'toast' });
+      timerRef.current = setTimeout(() => {
+        holdsRef.current = false;
+        setCurrent(SILENT);
+      }, durationMs);
     },
     [durationMs],
   );

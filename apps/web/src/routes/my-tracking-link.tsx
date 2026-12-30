@@ -34,6 +34,7 @@ import { takeCreatedAndCopied } from '@/lib/links/created-notice';
 import { useOnline } from '@/lib/net/online';
 import { useParams } from '@/lib/router';
 import { success, warning } from '@/lib/view/haptics';
+import { leaveToOriginOnceClosed } from '@/lib/view/header-back';
 import { useTapGate } from '@/lib/view/tap-gate';
 import {
   DetailActions,
@@ -50,7 +51,7 @@ import { LinkActiveRow, LinkDeleteButton } from '@/routes/links-active-row';
 import { TrackingMeasures } from '@/routes/tracking-link-measures';
 import { LinksCodeSheet } from '@/routes/links-code-sheet';
 import { TrackingLinkEditSheet } from '@/routes/my-tracking-link-edit';
-import { href, navigate } from '@/routes/route-table';
+import { href } from '@/routes/route-table';
 
 /**
  * **LE DÉTAIL D'UN LIEN DE SUIVI** (#6408) — miroir `TrackingLinkDetailView.swift` :
@@ -101,7 +102,9 @@ export default function MyTrackingLinkScreen() {
   const signedIn = useStore(sessionStore, (state) => state.session.status === 'authenticated');
   const enabled = apiDeps.source === 'fixtures' || signedIn;
   const list = useInfiniteQuery({ ...trackingLinksQueryOptions(apiDeps), enabled }, appQueryClient);
-  const link = findTrackingLink(list.data, token);
+  /* Supprimé, le lien quitte le cache avant la réponse : la fiche se peint depuis lui jusqu'à l'issue (#18332). */
+  const [removing, setRemoving] = useState<MyTrackingLink | null>(null);
+  const link = findTrackingLink(list.data, token) ?? removing ?? undefined;
   const owned = link !== undefined;
   const stats = useQuery({ ...trackingLinkStatsQueryOptions(apiDeps, token), enabled: enabled && owned }, appQueryClient);
   const clicks = useQuery({ ...trackingLinkClicksQueryOptions(apiDeps, token), enabled: enabled && owned }, appQueryClient);
@@ -149,13 +152,15 @@ export default function MyTrackingLinkScreen() {
   const remove = useCallback(
     async (current: MyTrackingLink) => {
       setDeleting(true);
+      setRemoving(current);
       const outcome = await performDeleteTrackingLink({ link: current, deps });
       setDeleting(false);
       setConfirming(false);
       if (outcome === 'done') {
-        navigate(href('myTrackingLinks'), true);
+        leaveToOriginOnceClosed(href('myTrackingLinks'));
         return;
       }
+      setRemoving(null);
       announce(outcome === 'offline' ? translate(language, 'links.announce.offline') : translateLinkFamilies(language, 'linkFamilies.announce.deleteFailed'), 'error');
     },
     [announce, deps, language],

@@ -31,6 +31,27 @@ struct FocalGlassBlock: View, Equatable {
     }
 }
 
+// MARK: - L'entrée du fond, passage ouvert (#10843)
+
+/// Le fond de la carte de l'élu déborde de sa rangée, et ses voisines s'écartent pour lui laisser la place. Il attend
+/// que ce passage soit ouvert, puis paraît en fondu : aucune image ne le montre par-dessus le texte d'une autre rangée.
+/// « Réduire les animations » retire le fondu, jamais l'attente : les voisines bougent encore.
+struct FocalCardReveal: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isPassageOpen = false
+
+    static func entrance(reduceMotion: Bool) -> Animation {
+        .easeOut(duration: reduceMotion ? 0 : FocalMetrics.Scene.cardRevealDuration).delay(FocalMetrics.Scene.cardRevealDelay)
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(isPassageOpen ? 1 : 0)
+            .animation(Self.entrance(reduceMotion: reduceMotion), value: isPassageOpen)
+            .onAppear { isPassageOpen = true }
+    }
+}
+
 // MARK: - La loupe de l'élu, sur son seul contenu (#8537)
 
 /// Ce que le contenu grossi de l'élu dit au cadre et à la bande qui

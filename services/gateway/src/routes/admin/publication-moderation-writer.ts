@@ -15,6 +15,7 @@ import { getSharedNotificationService } from '../../services/notifications/notif
 import { NOT_DELETED } from '../../services/posts/softDelete';
 import { retractPostNotifications } from '../../services/posts/retractPostNotifications';
 import { broadcastPostRemoval } from '../../socketio/broadcastPostRemoval';
+import { evictPostRoomReadersWithoutAccess } from '../../socketio/postRoomAccess';
 import { announceCitedPostWithdrawal } from '../../socketio/announceCitedPostWithdrawal';
 import { logWarn } from '../../utils/logger';
 
@@ -246,7 +247,7 @@ export async function writeModerationPlans(
   },
 ): Promise<readonly ModerationPlan[]> {
   if (input.writes.length === 0 && input.extra === undefined) return [];
-  return fastify.prisma
+  const applied = await fastify.prisma
     .$transaction(async (tx) => {
       const done: ModerationPlan[] = [];
       for (const plan of input.writes) {
@@ -275,4 +276,13 @@ export async function writeModerationPlans(
       if (isWriteConflict(error)) return [];
       throw error;
     });
+  // #20576 — l'audience vient de changer sans passer par `PUT /posts/:postId` : les salles se rejugent, détachées.
+  // Une publication PRIVATE n'avait que son auteur dans sa salle : la rouvrir n'en sort personne.
+  const access = {
+    io: fastify.socketIOHandler?.getManager?.()?.getIO(),
+    prisma: fastify.prisma,
+    report: (error: unknown) => logWarn(fastify.log, '[admin publications] post room not re-evaluated', error),
+  };
+  applied.filter((plan) => plan.before.visibility !== 'PRIVATE').forEach((plan) => evictPostRoomReadersWithoutAccess(access, plan.row.id).catch(access.report));
+  return applied;
 }

@@ -1,10 +1,12 @@
 package me.meeshy.app.talkie
 
 import android.content.Context
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.app.calls.ActiveCallSnapshotHolder
+import me.meeshy.sdk.talkie.TalkieOpenMic
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -25,7 +27,7 @@ class TalkieVoicePlayerFocusTest {
 
     @Test
     fun `la voix demande un focus transitoire qui met en pause ce qu'on ecoutait, jamais une simple baisse`() {
-        val player = TalkieVoicePlayer(context, ActiveCallSnapshotHolder())
+        val player = TalkieVoicePlayer(context, ActiveCallSnapshotHolder(), TalkieOpenMic())
 
         player.play("t1", ByteArray(0))
 
@@ -37,11 +39,19 @@ class TalkieVoicePlayerFocusTest {
 
     @Test
     fun `quand la voix se tait, le focus est rendu pour que ce qu'on ecoutait reprenne`() {
-        val player = TalkieVoicePlayer(context, ActiveCallSnapshotHolder())
+        val player = TalkieVoicePlayer(context, ActiveCallSnapshotHolder(), TalkieOpenMic())
         player.play("t1", ByteArray(0))
 
         player.silence("t1")
 
         assertThat(shadowOf(audio).lastAbandonedAudioFocusRequest).isNotNull()
+    }
+
+    @Test
+    fun `mon micro ouvert, la voix se tait sur le telephone et sonne dans des ecouteurs`() {
+        assertThat(TalkieVoicePlayer.outputVolume(micOpen = true, deviceType = AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)).isEqualTo(0f)
+        assertThat(TalkieVoicePlayer.outputVolume(micOpen = true, deviceType = null)).isEqualTo(0f)
+        assertThat(TalkieVoicePlayer.outputVolume(micOpen = true, deviceType = AudioDeviceInfo.TYPE_WIRED_HEADPHONES)).isEqualTo(1f)
+        assertThat(TalkieVoicePlayer.outputVolume(micOpen = false, deviceType = AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)).isEqualTo(1f)
     }
 }

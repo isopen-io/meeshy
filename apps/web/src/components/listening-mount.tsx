@@ -1,4 +1,4 @@
-import { lazy } from 'react';
+import { chunkView } from '@/lib/view/retryable-chunk';
 
 import { OptionalChunk } from './optional-chunk';
 
@@ -7,7 +7,7 @@ import { OptionalChunk } from './optional-chunk';
  * routes d'un compte connecté, en un chunk à lui : la première peinture n'en paie
  * rien.
  */
-const Host = lazy(() => import('./listening-host').then((m) => ({ default: m.ListeningHost })));
+const Host = chunkView(() => import('./listening-host').then((m) => ({ default: m.ListeningHost })));
 
 export function ListeningMount({ signedIn }: { readonly signedIn: boolean }) {
   if (!signedIn) return null;

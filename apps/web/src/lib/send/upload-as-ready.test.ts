@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 
 import type { ApiResult, HttpRequest, HttpTransport } from '@/lib/api/http';
 import type { ImagePreparer } from '@/lib/media/prepare-image-upload';
+import { heldAccount } from '@/test-support/account-hold';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { createSendProgressStore } from './send-progress';
@@ -78,11 +79,11 @@ function heldGateway(): { readonly transport: HttpTransport; readonly requests: 
   return { transport, requests };
 }
 
-function sharing() {
+function sharing(owner = heldAccount()) {
   const { prepare, finish } = handPrepared();
   const { transport, requests } = heldGateway();
   const progress = createSendProgressStore();
-  const ports = createSendSheetPorts({ language: 'fr', deps: { source: 'gateway', transport }, prepare, progress });
+  const ports = createSendSheetPorts({ language: 'fr', deps: { source: 'gateway', transport }, prepare, progress, owner });
   const arrived = (count: number): Promise<void> => until(`${count} requête(s)`, () => requests.length >= count);
   /** Les noms de chaque requête partie, une fois `count` d'entre elles arrivées. */
   const sent = async (count: number): Promise<readonly (readonly string[])[]> => {
@@ -114,6 +115,18 @@ describe('un partage part dès que sa première pièce est prête (#26814)', () 
     expect(await sent(2)).toEqual([['a.jpg'], ['b.jpg', 'c.jpg']]);
     await (await request(1)).answer();
     expect(await upload).toEqual(idsOf('a.jpg', 'b.jpg', 'c.jpg'));
+  });
+
+  test('le compte part pendant une compression : l’envoi finit aussitôt, refusé, et rien de plus ne monte (#8682)', async () => {
+    const owner = heldAccount();
+    const { ports, finish, request, sent } = sharing(owner);
+    const upload = ports.uploadFiles([photo('a.jpg'), photo('b.jpg')]);
+    await finish('a.jpg');
+    await (await request(0)).answer();
+    owner.leave();
+    expect((await upload).ok).toBe(false);
+    await finish('b.jpg');
+    expect(await sent(1)).toEqual([['a.jpg']]);
   });
 
   test('une photo prête avant celle qui la précède attend son rang', async () => {

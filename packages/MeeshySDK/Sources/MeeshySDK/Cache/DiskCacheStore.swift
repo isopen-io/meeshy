@@ -96,6 +96,7 @@ public actor DiskCacheStore: ReadableCacheStore {
         cache.totalCostLimit = memoryBudgetBytes
         self.memoryCache = LockedCache(cache)
         FileManager.default.createDirectoryLogging(at: self.baseDirectory, context: "disk cache root", logger: logger)
+        FileManager.default.excludeFromBackupLogging(self.baseDirectory, context: "disk cache root", logger: logger)
 
         NotificationCenter.default.addObserver(
             forName: UIApplication.didReceiveMemoryWarningNotification,

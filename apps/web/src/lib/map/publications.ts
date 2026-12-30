@@ -161,12 +161,17 @@ export function densityPaint(cell: NearbyDensityCell, peak: number, enabled: Rea
   return { kind: 'typed', shares, intensity: peak > 0 ? Math.min(1, sum / peak) : 1 };
 }
 
+/** Les types allumés d'une zone, le plus fourni d'abord ; aucun pour une cellule servie sans types. */
+export function zoneKinds(cell: NearbyDensityCell, enabled: ReadonlySet<PublicationKind> = ALL_PUBLICATION_KINDS): readonly PublicationKind[] {
+  const counts = litCounts(cell, enabled);
+  return counts === null ? [] : PUBLICATION_KINDS.filter((type) => counts[type] > 0).sort((left, right) => counts[right] - counts[left]);
+}
+
 /** Le type qui nomme la zone (« surtout des réels ») ; `null` à égalité ou sous le seuil : la zone est mêlée. */
 export function dominantKind(cell: NearbyDensityCell, enabled: ReadonlySet<PublicationKind> = ALL_PUBLICATION_KINDS): PublicationKind | null {
   const counts = litCounts(cell, enabled);
-  if (counts === null) return null;
-  const [first, second] = PUBLICATION_KINDS.filter((type) => counts[type] > 0).sort((left, right) => counts[right] - counts[left]);
-  if (first === undefined) return null;
+  const [first, second] = zoneKinds(cell, enabled);
+  if (counts === null || first === undefined) return null;
   return second !== undefined && counts[second] === counts[first] ? null : first;
 }
 

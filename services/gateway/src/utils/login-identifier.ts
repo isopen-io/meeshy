@@ -1,5 +1,5 @@
 import { createHash } from 'crypto';
-import { normalizePhoneNumber } from './normalize';
+import { normalizePhoneNumber, validatePhoneNumber } from './normalize';
 
 /**
  * CE QU'UN IDENTIFIANT DE CONNEXION DÉSIGNE, quelle que soit sa forme d'écriture.
@@ -18,6 +18,12 @@ export const readLoginIdentifier = (raw: string): LoginIdentifier => ({
   text: raw.trim().toLowerCase(),
   phoneNumber: normalizePhoneNumber(raw) || null,
 });
+
+/** La connexion y lirait-elle un vrai numéro, de ceux qu'un compte peut vérifier ? */
+export const readsAsPhoneNumber = (raw: string): boolean => {
+  const { phoneNumber } = readLoginIdentifier(raw);
+  return phoneNumber !== null && validatePhoneNumber(phoneNumber);
+};
 
 /**
  * La clé d'un compteur : l'identifiant ENTIER, haché — ni une adresse ni un

@@ -91,6 +91,21 @@ describe('#20740 — le budget des ajouts, atteint hors d’une route', () => {
     await app.close();
   });
 
+  it('un débit se rend pour une PARTIE des entrants : ceux qui sont entrés restent payés (#20705)', async () => {
+    const app = Fastify({ logger: false });
+    const actor = '507f1f77bcf86cd7994390a3';
+    const [entered, missing] = [CIBLE, '507f1f77bcf86cd7994390b2'];
+    const both: CommunityAdmission = { kind: 'admitted', reactivations: [], creations: [entered, missing].map((userId) => ({ userId, via: 'invited', role: 'member' }) as const) };
+    for (let i = 0; i < COMMUNITY_ADDITION_BUDGET.pairPerDay; i += 1) {
+      await (await spendCommunitySalonAdmissionUndoable(app, actor, both)).rendre([entered.toUpperCase()]);
+    }
+    expect((await spendCommunitySalonAdmissionUndoable(app, actor, entre(entered))).verdict.allowed).toBe(false);
+    const left = COMMUNITY_ADDITION_BUDGET.actorPerHour - COMMUNITY_ADDITION_BUDGET.pairPerDay - 1;
+    expect((await spendCommunityAdditionByActor(app, actor, left)).allowed).toBe(true);
+    expect((await spendCommunityAdditionByActor(app, actor)).allowed).toBe(false);
+    await app.close();
+  });
+
   it('le montage de Socket.IO pose le serveur dont l’appel paie les seaux', () => {
     const source = readFileSync(join(__dirname, '../../../socketio/MeeshySocketIOHandler.ts'), 'utf8');
     expect(source).toMatch(/setCommunityAdmissionBudgetHost\(fastify\)/);

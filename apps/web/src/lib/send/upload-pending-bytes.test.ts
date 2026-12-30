@@ -1,3 +1,4 @@
+import { heldAccount } from '@/test-support/account-hold';
 import { QueryClient } from '@tanstack/react-query';
 import { describe, expect, test } from 'bun:test';
 
@@ -48,7 +49,7 @@ describe('uploadPending — un lot direct publie ses octets, pièce par pièce',
     const { calls, progress, deps } = harness(() => new Promise((resolve) => { release = () => resolve(accepted(['a', 'b'])); }));
     const seen: Array<Record<string, number>> = [];
     progress.subscribe((state) => seen.push(Object.fromEntries(Object.entries(state.pieces).map(([k, v]) => [k, v.sent]))));
-    const done = uploadPending({ deps, pending: [a, b], clientMessageId: 'cm-1' });
+    const done = uploadPending({ owner: heldAccount(), deps, pending: [a, b], clientMessageId: 'cm-1' });
     await new Promise((r) => setTimeout(r, 0));
     const call = calls[0]!;
     expect(typeof call.onUploadProgress).toBe('function');
@@ -65,7 +66,7 @@ describe('uploadPending — un lot direct publie ses octets, pièce par pièce',
     const a = pendingAttachmentOf(file('a.pdf', 2_000));
     let release: () => void = () => undefined;
     const { calls, progress, deps } = harness(() => new Promise((resolve) => { release = () => resolve(accepted(['a'])); }));
-    const done = uploadPending({ deps, pending: [a], clientMessageId: 'cm-1' });
+    const done = uploadPending({ owner: heldAccount(), deps, pending: [a], clientMessageId: 'cm-1' });
     await new Promise((r) => setTimeout(r, 0));
     calls[0]!.onUploadProgress!(500, 2_100);
     release();
@@ -80,8 +81,10 @@ describe('uploadPending — un lot direct publie ses octets, pièce par pièce',
     const a = pendingAttachmentOf(file('a.pdf', 10));
     const controller = new AbortController();
     const { calls, deps } = harness(async () => accepted(['a']));
-    await uploadPending({ deps, pending: [a], clientMessageId: 'cm-1', signal: controller.signal });
-    expect(calls[0]!.signal).toBe(controller.signal);
+    await uploadPending({ owner: heldAccount(), deps, pending: [a], clientMessageId: 'cm-1', signal: controller.signal });
+    expect(calls[0]!.signal?.aborted).toBe(false);
+    controller.abort();
+    expect(calls[0]!.signal?.aborted).toBe(true);
   });
 });
 
@@ -98,8 +101,10 @@ describe('uploadPending — gros fichiers et pièces déjà montées', () => {
       expect(progress.getState().pieces[a.localId]).toMatchObject({ sent: 1_000, total: 4_000 });
       return { ok: true, data: { attachmentId: 'att-tus' } };
     };
-    expect(await uploadPending({ deps, pending: [a], clientMessageId: 'cm-1', signal: controller.signal })).toEqual({ ok: true, ids: ['att-tus'] });
-    expect(signalSeen).toBe(controller.signal);
+    expect(await uploadPending({ owner: heldAccount(), deps, pending: [a], clientMessageId: 'cm-1', signal: controller.signal })).toEqual({ ok: true, ids: ['att-tus'] });
+    expect(signalSeen?.aborted).toBe(false);
+    controller.abort();
+    expect(signalSeen?.aborted).toBe(true);
   });
 
   test('une pièce déjà montée n’est pas renvoyée : son identifiant sert, les autres partent', async () => {
@@ -107,7 +112,7 @@ describe('uploadPending — gros fichiers et pièces déjà montées', () => {
     const b = pendingAttachmentOf(file('b.pdf', 1_000));
     const { calls, progress, mounted, deps } = harness(async () => accepted(['b']));
     mounted.remember(a.localId, 'att-a-deja');
-    const outcome = await uploadPending({ deps, pending: [a, b], clientMessageId: 'cm-1' });
+    const outcome = await uploadPending({ owner: heldAccount(), deps, pending: [a, b], clientMessageId: 'cm-1' });
     expect(outcome).toEqual({ ok: true, ids: ['att-a-deja', 'att-b'] });
     expect(calls).toHaveLength(1);
     const sentNames = (calls[0]!.body as FormData).getAll('files').map((f) => (f as File).name);
@@ -121,7 +126,7 @@ describe('uploadPending — gros fichiers et pièces déjà montées', () => {
     const { mounted, deps } = harness(async () => accepted(['a']));
     (deps.transfer as { limits: unknown }).limits = { maxFiles: 30, maxBytes: 100 };
     (deps.transfer as { resumable: unknown }).resumable = async () => ({ ok: false, status: 0, error: 'annulé', code: 'ABORTED' });
-    const outcome = await uploadPending({ deps, pending: [a, b], clientMessageId: 'cm-1' });
+    const outcome = await uploadPending({ owner: heldAccount(), deps, pending: [a, b], clientMessageId: 'cm-1' });
     expect(outcome.ok).toBe(false);
     expect(mounted.recall(a.localId)).toBe('att-a');
     expect(mounted.recall(b.localId)).toBeUndefined();
@@ -140,10 +145,10 @@ describe('uploadPending — gros fichiers et pièces déjà montées', () => {
     const answers = [partly([{ index: 1, code: 'FILE_TOO_LARGE' }], ['a', 'c']), accepted(['b'])];
     const { calls, deps } = harness(async () => answers.shift());
 
-    const refused = await uploadPending({ deps, pending: pieces, clientMessageId: 'cm-1' });
+    const refused = await uploadPending({ owner: heldAccount(), deps, pending: pieces, clientMessageId: 'cm-1' });
     expect(refused).toMatchObject({ ok: false, failure: { code: 'UPLOAD_PARTIAL', fileName: 'b.pdf' } });
 
-    expect(await uploadPending({ deps, pending: pieces, clientMessageId: 'cm-1' })).toEqual({ ok: true, ids: ['att-a', 'att-b', 'att-c'] });
+    expect(await uploadPending({ owner: heldAccount(), deps, pending: pieces, clientMessageId: 'cm-1' })).toEqual({ ok: true, ids: ['att-a', 'att-b', 'att-c'] });
     expect(calls.map(namesOf)).toEqual([['a.pdf', 'b.pdf', 'c.pdf'], ['b.pdf']]);
   });
 
@@ -152,9 +157,9 @@ describe('uploadPending — gros fichiers et pièces déjà montées', () => {
     for (const failed of [undefined, [{ index: 7, code: 'X' }], [{ index: 0, code: 'X' }, { index: 1, code: 'X' }]]) {
       const answers = [partly(failed, ['b']), accepted(['a', 'b'])];
       const { calls, deps } = harness(async () => answers.shift());
-      const refused = await uploadPending({ deps, pending: pieces, clientMessageId: 'cm-1' });
+      const refused = await uploadPending({ owner: heldAccount(), deps, pending: pieces, clientMessageId: 'cm-1' });
       expect(refused).toMatchObject({ ok: false, failure: { code: 'UPLOAD_PARTIAL' } });
-      expect((await uploadPending({ deps, pending: pieces, clientMessageId: 'cm-1' })).ok).toBe(true);
+      expect((await uploadPending({ owner: heldAccount(), deps, pending: pieces, clientMessageId: 'cm-1' })).ok).toBe(true);
       expect(calls.map(namesOf)).toEqual([['a.pdf', 'b.pdf'], ['a.pdf', 'b.pdf']]);
     }
   });
@@ -162,7 +167,7 @@ describe('uploadPending — gros fichiers et pièces déjà montées', () => {
   test('le nom d’une pièce qui ne laisse rien sur l’appareil ne passe pas dans l’échec', async () => {
     const pieces = ['a', 'secret'].map((name) => ({ ...pendingAttachmentOf(file(`${name}.pdf`, 10)), memoryOnly: true as const }));
     const { deps } = harness(async () => partly([{ index: 1, code: 'X' }], ['a']));
-    const refused = await uploadPending({ deps, pending: pieces, clientMessageId: 'cm-1' });
+    const refused = await uploadPending({ owner: heldAccount(), deps, pending: pieces, clientMessageId: 'cm-1' });
     expect(refused.ok).toBe(false);
     expect(JSON.stringify(refused)).not.toContain('secret');
   });
@@ -170,7 +175,7 @@ describe('uploadPending — gros fichiers et pièces déjà montées', () => {
   test('un envoi réussi oublie ses pièces montées (l’outbox en garde les identifiants)', async () => {
     const a = pendingAttachmentOf(file('a.pdf', 10));
     const { mounted, deps } = harness(async () => accepted(['a']));
-    await uploadPending({ deps, pending: [a], clientMessageId: 'cm-1' });
+    await uploadPending({ owner: heldAccount(), deps, pending: [a], clientMessageId: 'cm-1' });
     expect(mounted.recall(a.localId)).toBeUndefined();
   });
 
@@ -179,7 +184,7 @@ describe('uploadPending — gros fichiers et pièces déjà montées', () => {
     const controller = new AbortController();
     controller.abort();
     const { calls, deps } = harness(async () => accepted(['a']));
-    const outcome = await uploadPending({ deps, pending: [a], clientMessageId: 'cm-1', signal: controller.signal });
+    const outcome = await uploadPending({ owner: heldAccount(), deps, pending: [a], clientMessageId: 'cm-1', signal: controller.signal });
     expect(outcome).toMatchObject({ ok: false, failure: { code: 'ABORTED' } });
     expect(calls).toHaveLength(0);
   });
@@ -216,7 +221,7 @@ describe('uploadPending — un lot partiellement refusé', () => {
     });
     const deps: SendDeps = { source: 'gateway', transport, queryClient: new QueryClient(), outbox, online: true, transfer: { progress: createSendProgressStore(), media, mounted, limits } };
     const names = () => requests.map((request) => request.names);
-    const upload = (pending: readonly PendingAttachment[]) => uploadPending({ deps, pending, clientMessageId: 'cm-1' });
+    const upload = (pending: readonly PendingAttachment[]) => uploadPending({ owner: heldAccount(), deps, pending, clientMessageId: 'cm-1' });
     return { deps, outbox, mounted, requests, posted, names, upload };
   };
   const pieces = (...names: readonly string[]) => names.map((name) => pendingAttachmentOf(file(name, 1_000)));
@@ -296,9 +301,11 @@ test('une pièce sortie du Kernel ne laisse aucun point de reprise ; une autre, 
       : new Response(JSON.stringify({ success: true, data: { attachment: { id: 'att-1', fileUrl: '/f', mimeType: 'application/pdf' } } }), { status: 200, headers: { 'Upload-Offset': '4' } })) as typeof fetch;
   const { deps } = harness(async () => null);
   const resumable = { ...deps, transfer: { ...deps.transfer, checkpoints, limits: { ...DIRECT_UPLOAD_LIMITS, maxBytes: 1 }, media: { source: 'gateway', base: 'https://passerelle.invalid', credential: () => ({ kind: 'registered', token: 'jeton' }), fetchImpl } } } as unknown as SendDeps;
-  const send = (name: string, memoryOnly: boolean) => uploadPending({ deps: resumable, pending: [pendingAttachmentOf(file(name, 4), memoryOnly ? { memoryOnly: true } : undefined)], clientMessageId: name });
+  const send = (name: string, memoryOnly: boolean) => uploadPending({ owner: heldAccount(), deps: resumable, pending: [pendingAttachmentOf(file(name, 4), memoryOnly ? { memoryOnly: true } : undefined)], clientMessageId: name });
   expect(await send('passeport.pdf', true)).toEqual({ ok: true, ids: ['att-1'] });
   expect(written).toEqual([]);
   expect((await send('menu.pdf', false)).ok).toBe(true);
-  expect(written.some((line) => line.includes('menu.pdf'))).toBe(true);
+  expect(written.some((line) => line.startsWith('save '))).toBe(true);
+  /* L'empreinte est un condensé (#8682) : le nom du fichier ne s'écrit plus sur l'appareil. */
+  expect(written.join(' ')).not.toContain('menu.pdf');
 });

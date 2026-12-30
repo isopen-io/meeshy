@@ -45,6 +45,7 @@ export function useStoryRailProps(viewerId: string | undefined, viewerAvatar?: s
       withMoods(
         groupStoriesByAuthor(tray.data ?? [], { viewerId, viewedIds: seenNow }),
         moods.data ?? EMPTY_STATUS_MOODS,
+        viewerId,
       ),
     [tray.data, viewerId, moods.data, seenNow],
   );

@@ -1,6 +1,7 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useRef } from 'react';
 
 import { sharedPlaceOf, type SharedPlace } from '@/lib/send/shared-place';
+import { useMountedState } from '@/lib/view/use-mounted-state';
 
 /**
  * LA DEMANDE DE POSITION, DERRIÈRE UNE INTERFACE BOUCHONNABLE (#7280) —
@@ -87,8 +88,8 @@ export function useLocationRequest(params?: { readonly engine?: LocationEngine }
   /** Rattache un lieu déjà obtenu : celui d'un envoi qui n'est pas parti (#20197). */
   readonly restore: (place: SharedPlace) => void;
 } {
-  const [state, setState] = useState<LocationRequestState>(IDLE);
-  const [place, setPlace] = useState<SharedPlace | null>(null);
+  const [state, setState] = useMountedState<LocationRequestState>(IDLE);
+  const [place, setPlace] = useMountedState<SharedPlace | null>(null);
   /* LE MOTEUR EST FIGÉ AU MONTAGE — `createBrowserLocationEngine()` appelé
      dans le corps en reconstruirait un à chaque rendu, et le composeur en
      rend beaucoup (chaque frappe). Motif `useRecorder`. */

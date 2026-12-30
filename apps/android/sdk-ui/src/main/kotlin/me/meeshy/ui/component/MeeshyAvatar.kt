@@ -223,7 +223,7 @@ public fun meeshyDotToneColor(tone: AvatarDotTone): Color = when (tone) {
  * cadre de l'avatar, donc jamais sur son centre ; le reste de l'avatar garde le geste de son hote. `null` = aucune zone.
  * [isUser] = faux pour une entite (communaute, groupe) : ni humeur ni anneau de story.
  * [ring] = le contour choisi par son porteur (miroir d'`avatarRingWithin`) : il se pose DANS l'empreinte, l'anneau de
- * story reste concentrique dedans, la pastille de presence se pose par-dessus. `null` = rendu historique.
+ * story reste concentrique dedans, les badges se posent hors de lui (#20532). `null` = rendu historique.
  * [decorRing] = la RÉFÉRENCE du contour équipé telle que la passerelle la sert avec la personne (`profileDecor.avatarRing`),
  * résolue par le catalogue ([rememberAvatarRing]) ; [ring] (déjà résolu) prime, une entité n'en porte jamais ([AvatarRingChoice]).
  * Le contour est décoratif : ni toucher, ni TalkBack.
@@ -237,7 +237,8 @@ public fun meeshyDotToneColor(tone: AvatarDotTone): Color = when (tone) {
  * haut côté début…), aux tailles et aux ancres de la loi des ornements.
  *
  * Tout ce que l'avatar porte se dimensionne et se place par la loi des ornements, lue sur l'EMPREINTE `context.size` :
- * identique avec ou sans story, contour, cadre fixe ou animé, et toujours AU-DESSUS de la décoration.
+ * mêmes tailles avec ou sans story, contour, cadre fixe ou animé, et une place HORS du contour, jamais sur lui
+ * (décision porteur, #20532). Ses badges débordent donc l'empreinte : aucun hôte ne la rogne.
  */
 @Composable
 public fun MeeshyAvatar(
@@ -326,8 +327,8 @@ public fun MeeshyAvatar(
 
 /**
  * LA SCÈNE D'UN AVATAR, la même pour ses deux écritures : la décoration ([ring], l'anneau de story peint par
- * [storyRing]) et le visage dans [AvatarRingLayer], puis — AU-DESSUS, mesurée sur l'EMPREINTE `context.size` et jamais
- * sur le visage tel qu'il est peint — la couche de badges ([AvatarBadges]). Le coin bas-fin est résolu par
+ * [storyRing]) et le visage dans [AvatarRingLayer], puis — mesurée sur l'EMPREINTE `context.size`, jamais sur le visage
+ * tel qu'il est peint, et posée hors de ce que [ring] peint — la couche de badges ([AvatarBadges]). Le coin bas-fin est résolu par
  * [AvatarCornerBadge] ; TalkBack lit le nom, le cercle, l'humeur, « dans la conversation » puis ce qui s'écoute, que
  * le badge se dessine ou non.
  */
@@ -422,7 +423,7 @@ private fun AvatarScene(
 private const val GRADIENT_END_ALPHA = 0.6f
 
 /**
- * LA COUCHE DE BADGES D'UN AVATAR (#22623), au-dessus de sa décoration et mesurée sur son EMPREINTE : l'orbite d'écoute
+ * LA COUCHE DE BADGES D'UN AVATAR (#22623), hors de sa décoration et mesurée sur son EMPREINTE : l'orbite d'écoute
  * autour, le point ou l'humeur en bas côté fin, la pastille de cercle en bas côté début, la zone tactile du point, puis
  * ce que l'hôte ajoute ([badges] : batterie ou téléphone injoignable en haut côté début). Chaque taille et chaque ancre
  * vient de la loi des ornements ([AvatarBadgeLayout]).

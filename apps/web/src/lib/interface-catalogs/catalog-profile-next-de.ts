@@ -11,6 +11,15 @@ const deProfileNext = {
   'profileNext.how.question': '{title}: Wie?',
   'profileNext.opens': 'Schaltet frei: {list}',
   'profileNext.BLOOD.opens': 'Schaltet frei: Live-Standort, Verlauf und Nähe',
+  'profileReach.addresses.title': 'Links dieser Person',
+  'profileReach.communities.title': 'Offene Communitys dieser Person',
+  'profileReach.communities.member': 'Du bist Mitglied',
+  'profileReach.communities.join': 'Beitreten',
+  'profileReach.communities.requested': 'Anfrage gesendet',
+  'profileReach.leave.title': 'Du verlässt Meeshy',
+  'profileReach.leave.body': '{host} wird nicht von Meeshy betrieben. Die Seite öffnet sich in deinem Browser.',
+  'profileReach.leave.continue': 'Weiter',
+  'profile.edit.undone': '„{field}“: Änderung abgelehnt, der vorherige Wert ist zurück.',
 } satisfies ProfileNextCatalog;
 
 export default deProfileNext;

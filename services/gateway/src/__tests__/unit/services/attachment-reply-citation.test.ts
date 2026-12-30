@@ -296,7 +296,7 @@ describe('#6164 — la pièce NOMMÉE d’une citation', () => {
       const page = [messagePage({ citee: CINQUIEME })];
       const { prisma } = fauxPrisma([piece(5)]);
 
-      await backfillCitedAttachments(prisma, page);
+      await backfillCitedAttachments(prisma, page, undefined);
 
       expect(rattrapee(page[0], CINQUIEME)?.['thumbnailUrl']).toBe('https://cdn/piece-5-thumb.jpg');
       expect(page[0].replyTo.attachments).toHaveLength(5);
@@ -312,7 +312,7 @@ describe('#6164 — la pièce NOMMÉE d’une citation', () => {
       const page = [messagePage({ citee: CINQUIEME, citeEstProtege: true })];
       const { prisma } = fauxPrisma([piece(5)]);
 
-      await backfillCitedAttachments(prisma, page);
+      await backfillCitedAttachments(prisma, page, undefined);
 
       const elue = rattrapee(page[0], CINQUIEME)!;
       for (const champ of ['fileUrl', 'thumbnailUrl', 'thumbHash', 'fileName', 'originalName', 'fileSize', 'duration', 'transcription']) {
@@ -321,11 +321,24 @@ describe('#6164 — la pièce NOMMÉE d’une citation', () => {
       expect(elue['mimeType']).toBe('image/jpeg');
     });
 
+    it('une pièce rattrapée ne sert que les pistes des langues demandées, comme ses voisines', async () => {
+      const track = (language: string) => ({ type: 'audio', transcription: `texte ${language}`, url: `/api/v1/attachments/file/${language}.mp3` });
+      const vocal = () => piece(5, { mimeType: 'audio/mp4', translations: { fr: track('fr'), es: track('es'), de: track('de') } });
+      const languagesServed = async (languages: readonly string[] | undefined) => {
+        const page = [messagePage({ citee: CINQUIEME })];
+        await backfillCitedAttachments(fauxPrisma([vocal()]).prisma, page, languages);
+        return Object.keys(rattrapee(page[0], CINQUIEME)!['translations'] as object);
+      };
+
+      expect(await languagesServed(['es'])).toEqual(['es']);
+      expect(await languagesServed(undefined)).toEqual(['fr', 'es', 'de']);
+    });
+
     it('et la protection posée sur la PIÈCE SEULE la masque aussi, message ordinaire compris', async () => {
       const page = [messagePage({ citee: CINQUIEME })];
       const { prisma } = fauxPrisma([piece(5, { isViewOnce: true })]);
 
-      await backfillCitedAttachments(prisma, page);
+      await backfillCitedAttachments(prisma, page, undefined);
 
       const elue = rattrapee(page[0], CINQUIEME)!;
       expect(elue['fileUrl']).toBeUndefined();
@@ -342,7 +355,7 @@ describe('#6164 — la pièce NOMMÉE d’une citation', () => {
       const page = [messagePage({ citee: CINQUIEME })];
       const { prisma } = fauxPrisma([piece(5, { messageId: AUTRE_MESSAGE })]);
 
-      await backfillCitedAttachments(prisma, page);
+      await backfillCitedAttachments(prisma, page, undefined);
 
       expect(rattrapee(page[0], CINQUIEME)).toBeUndefined();
       expect(page[0].replyTo.attachments).toHaveLength(4);
@@ -356,7 +369,7 @@ describe('#6164 — la pièce NOMMÉE d’une citation', () => {
       ];
       const { prisma, findMany } = fauxPrisma([piece(5), piece(4)]);
 
-      await backfillCitedAttachments(prisma, page);
+      await backfillCitedAttachments(prisma, page, undefined);
 
       expect(findMany).toHaveBeenCalledTimes(1);
       expect(rattrapee(page[1], CINQUIEME)?.['thumbnailUrl']).toBe('https://cdn/piece-5-thumb.jpg');
@@ -366,10 +379,10 @@ describe('#6164 — la pièce NOMMÉE d’une citation', () => {
     it('aucune requête quand la pièce citée est DÉJÀ dans la fenêtre, ni quand rien n’est cité', async () => {
       const { prisma, findMany } = fauxPrisma([]);
 
-      await backfillCitedAttachments(prisma, [messagePage({ citee: CINQ_PIECES[2].id })]);
+      await backfillCitedAttachments(prisma, [messagePage({ citee: CINQ_PIECES[2].id })], undefined);
       expect(findMany).not.toHaveBeenCalled();
 
-      await backfillCitedAttachments(prisma, [{ id: 'm', replyTo: { id: MESSAGE_CITE, attachments: [] } }]);
+      await backfillCitedAttachments(prisma, [{ id: 'm', replyTo: { id: MESSAGE_CITE, attachments: [] } }], undefined);
       expect(findMany).not.toHaveBeenCalled();
     });
 
@@ -377,7 +390,7 @@ describe('#6164 — la pièce NOMMÉE d’une citation', () => {
       const page = [messagePage({ citee: CINQUIEME })];
       const { prisma } = fauxPrisma([]);
 
-      await backfillCitedAttachments(prisma, page);
+      await backfillCitedAttachments(prisma, page, undefined);
 
       expect(page[0].replyTo.attachments).toHaveLength(4);
       expect(page[0].replyTo.attachmentReplyTo).toEqual({ attachmentId: CINQUIEME, kind: 'image' });

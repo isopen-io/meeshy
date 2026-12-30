@@ -321,6 +321,34 @@ describe('MeeshyStepper — jalons', () => {
   });
 });
 
+describe('MeeshyStepper — jalons : un maillon par paire (#20538)', () => {
+  const css = readFileSync(new URL('../../styles/kit-stepper.css', import.meta.url), 'utf8');
+  const link = /\.kit-stepper__milestone \+ \.kit-stepper__milestone::before \{([^}]*)\}/u.exec(css)?.[1] ?? '';
+  const declared = (property: string): string => new RegExp(`${property}: calc\\((.+)\\);`, 'u').exec(link)?.[1] ?? '';
+  /** Résout « a / 2 - 50% » et « 100% - a » pour une case de `cell` et une pastille de `disc`. */
+  const px = (expression: string, cell: number, disc: number): number =>
+    expression
+      .replaceAll('var(--kit-stepper-milestone)', String(disc))
+      .replace(/(\d+)%/gu, (_, percent: string) => String((Number(percent) * cell) / 100))
+      .split(' - ')
+      .map((term) => term.split(' / ').map(Number).reduce((a, b) => a / b))
+      .reduce((a, b) => a - b);
+
+  test('le maillon part du bord d’une pastille et s’arrête au bord de la suivante', () => {
+    for (const [cell, disc] of [[64, 44], [100, 44], [180, 44]] as const) {
+      const start = px(declared('inset-inline-start'), cell, disc);
+      const end = start + px(declared('inline-size'), cell, disc);
+      expect(start).toBe(-cell / 2 + disc / 2);
+      expect(end).toBe(cell / 2 - disc / 2);
+    }
+  });
+
+  test('aucun trait ne court d’un bout à l’autre de la frise, ni en LTR ni en RTL', () => {
+    expect(css).not.toMatch(/\.kit-stepper__milestones[^ {]*::(?:before|after)/u);
+    expect(link).not.toMatch(/\b(?:left|right|margin-left|margin-right): /u);
+  });
+});
+
 describe('MeeshyStepper — revue : le clavier du contrat', () => {
   const props = { label: 'Nombre d’entrées', range: { min: 1, max: 50 }, decrementLabel: 'Moins d’entrées', incrementLabel: 'Plus d’entrées' } as const;
   const key = (node: Element | null, value: string) =>

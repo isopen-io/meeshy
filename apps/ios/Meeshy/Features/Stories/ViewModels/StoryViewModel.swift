@@ -777,7 +777,7 @@ class StoryViewModel: ObservableObject, StoryPublishExecutor {
     func buildFeedMedia(from post: APIPost, fallback uploadResult: TusUploadResult?) -> [FeedMedia] {
         let apiMedia = (post.media ?? []).map { m in
             FeedMedia(id: m.id, type: m.mediaType, url: m.fileUrl, thumbHash: m.thumbHash,
-                      thumbnailColor: MeeshyColors.brandPrimaryHex, width: m.width, height: m.height, duration: m.duration.map { $0 / 1000 })
+                      thumbnailColor: MeeshyColors.brandPrimaryHex, width: m.width, height: m.height, duration: m.duration.map { $0 / 1000 }, audioKind: m.audioKind)
         }
         if !apiMedia.isEmpty { return apiMedia }
         if let uploaded = uploadResult {

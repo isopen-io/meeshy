@@ -1,5 +1,6 @@
 import type { SafeStorage } from '@/lib/storage';
 
+import { MESSAGE_CARD_FORMAT_KEY, registerDefaultFormatReader } from './default-format-probe';
 import {
   CARD_ASPECTS,
   CARD_AUTHOR_PLACEMENTS,
@@ -111,7 +112,7 @@ export const INITIAL_MESSAGE_CARD_FORMAT: MessageCardFormat = {
   decor: NO_DECOR,
 };
 
-export const MESSAGE_CARD_FORMAT_KEY = 'meeshy.export.message-card.default-format';
+export { MESSAGE_CARD_FORMAT_KEY };
 
 const oneOf = <T extends string>(values: readonly T[], value: unknown, fallback: T): T => values.find((candidate) => candidate === value) ?? fallback;
 
@@ -180,6 +181,8 @@ function decorOf(value: unknown): CardDecor {
 export function readDefaultMessageCardFormat(storage: Pick<SafeStorage, 'getItem'>): MessageCardFormat | null {
   return parseMessageCardFormat(storage.getItem(MESSAGE_CARD_FORMAT_KEY));
 }
+
+registerDefaultFormatReader((storage) => readDefaultMessageCardFormat(storage) !== null);
 
 export function writeDefaultMessageCardFormat(storage: Pick<SafeStorage, 'setItem'>, format: MessageCardFormat): void {
   storage.setItem(MESSAGE_CARD_FORMAT_KEY, JSON.stringify(format));

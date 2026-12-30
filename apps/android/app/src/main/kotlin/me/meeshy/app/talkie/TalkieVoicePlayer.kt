@@ -20,13 +20,17 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import me.meeshy.app.calls.ActiveCallSnapshotHolder
+import me.meeshy.sdk.model.call.CallAudioRouteKind
 import me.meeshy.sdk.model.relation.AdtsFormat
 import me.meeshy.sdk.model.relation.TalkieAdts
+import me.meeshy.sdk.model.relation.TalkieMicSessionLaw
 import me.meeshy.sdk.model.relation.TalkieWaveLaw
 import me.meeshy.sdk.talkie.TalkieLevelMeter
+import me.meeshy.sdk.talkie.TalkieOpenMic
 import timber.log.Timber
 
 /**
@@ -39,11 +43,15 @@ import timber.log.Timber
  * - Ce qu'on écoutait se met en PAUSE pendant la voix, puis reprend (#18821, iso #18820) : focus transitoire SANS
  *   baisse de volume. Les lecteurs Meeshy (ExoPlayer, `AudioFocusCoordinator`) s'interrompent et reprennent au retour du
  *   focus, les autres apps aussi ; une pause de l'utilisateur entre-temps l'emporte sur la reprise.
+ * - Mon micro talkie ouvert, une voix jouée sur le haut-parleur ou l'écouteur se tait, sans quoi il la renverrait à son
+ *   expéditeur ([TalkieMicSessionLaw], #20583) : elle avance muette, son onde continue, et elle se réentend dès que le
+ *   micro se ferme. Avec des écouteurs, on s'entend à deux.
  */
 @Singleton
 class TalkieVoicePlayer @Inject constructor(
     @ApplicationContext context: Context,
     private val calls: ActiveCallSnapshotHolder,
+    private val openMic: TalkieOpenMic,
 ) : TalkieSink {
 
     private val audio: AudioManager = context.getSystemService(AudioManager::class.java)
@@ -61,7 +69,7 @@ class TalkieVoicePlayer @Inject constructor(
         if (!mayPlay()) return
         val voice = voices.getOrPut(talkieId) {
             if (voices.isEmpty()) audio.requestAudioFocus(focus)
-            Voice(attributes).also { it.start(scope) }
+            Voice(attributes, openMic.open).also { it.start(scope) }
         }
         voice.offer(data)
     }
@@ -86,7 +94,7 @@ class TalkieVoicePlayer @Inject constructor(
     }
 
     /** Une prise de parole : sa file de fragments, son décodeur et sa piste, vivants jusqu'à la fin de sa file. */
-    private class Voice(private val attributes: AudioAttributes) {
+    private class Voice(private val attributes: AudioAttributes, private val micOpen: StateFlow<Boolean>) {
         private val chunks = Channel<ByteArray>(capacity = MAX_QUEUED_CHUNKS)
         private var job: Job? = null
 
@@ -97,12 +105,14 @@ class TalkieVoicePlayer @Inject constructor(
 
         fun start(scope: CoroutineScope) {
             job = scope.launch {
+                val following = launch { micOpen.collect { followMic() } }
                 try {
                     for (chunk in chunks) decode(chunk)
                     drain()
                 } catch (@Suppress("TooGenericExceptionCaught") failure: Exception) {
                     Timber.w("Talkie: lecture interrompue (%s)", failure.javaClass.simpleName)
                 } finally {
+                    following.cancel()
                     close()
                 }
             }
@@ -164,7 +174,20 @@ class TalkieVoicePlayer @Inject constructor(
                 .setTransferMode(AudioTrack.MODE_STREAM)
                 .setBufferSizeInBytes(minimum * JITTER_BUFFERS)
                 .build()
-                .also { it.play() }
+                .also {
+                    it.setVolume(outputVolume(micOpen.value, deviceType = null))
+                    it.play()
+                }
+        }
+
+        /**
+         * La piste suit mon micro : à son ouverture, à sa fermeture, et à chaque écriture, car brancher des écouteurs
+         * rend la voix. L'état se lit SOUS le verrou : une écriture en retard ne rend pas muette une voix rendue.
+         */
+        @Synchronized
+        private fun followMic() {
+            val open = micOpen.value
+            track?.runCatching { setVolume(outputVolume(open, if (open) routedDevice?.type else null)) }
         }
 
         private fun queue(decoder: MediaCodec, payload: ByteArray) {
@@ -190,6 +213,7 @@ class TalkieVoicePlayer @Inject constructor(
                     decoder.releaseOutputBuffer(index, false)
                     TalkieLevelMeter.incoming.push(pcmLevel(pcm))
                     track?.let { piste ->
+                        followMic()
                         piste.write(pcm, 0, pcm.size)
                         writtenFrames += pcm.size / (BYTES_PER_SAMPLE * piste.channelCount)
                     }
@@ -223,14 +247,18 @@ class TalkieVoicePlayer @Inject constructor(
         }
     }
 
-    private companion object {
+    internal companion object {
+        /** Le volume d'une voix reçue, selon mon micro et le type de la sortie qui la joue (`AudioDeviceInfo.TYPE_*`). */
+        fun outputVolume(micOpen: Boolean, deviceType: Int?): Float =
+            if (TalkieMicSessionLaw.incomingAudible(micOpen, deviceType?.let(CallAudioRouteKind::fromDeviceType))) 1f else 0f
+
         /** Le plafond servi d'une prise de parole (`TALKIE_MAX_CHUNKS`) : la file ne grossit jamais au-delà. */
-        const val MAX_QUEUED_CHUNKS = 300
-        const val JITTER_BUFFERS = 4
-        const val INPUT_ATTEMPTS = 20
-        const val DEQUEUE_TIMEOUT_US = 10_000L
-        const val BYTES_PER_SAMPLE = 2
-        const val MAX_DRAIN_MS = 2_000L
-        const val DRAIN_POLL_MS = 40L
+        private const val MAX_QUEUED_CHUNKS = 300
+        private const val JITTER_BUFFERS = 4
+        private const val INPUT_ATTEMPTS = 20
+        private const val DEQUEUE_TIMEOUT_US = 10_000L
+        private const val BYTES_PER_SAMPLE = 2
+        private const val MAX_DRAIN_MS = 2_000L
+        private const val DRAIN_POLL_MS = 40L
     }
 }

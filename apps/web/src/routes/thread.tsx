@@ -1,6 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useCallback, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { useVirtualizer } from '@tanstack/react-virtual';
 import { useStore } from 'zustand/react';
 
 import '@/routes/thread-styles';
@@ -41,6 +40,7 @@ import { conversationStore } from '@/lib/conversation-store';
 import { isGroup, titleOf, unreadOf } from '@/lib/view/conversation';
 import { useOptionalRoute } from '@/lib/router';
 import { mergeTimeline } from '@/lib/grouping';
+import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useThreadDisplayLanguages } from '@/lib/view/use-conversation-display-languages';
 import { MessageTranslationContext } from '@/lib/view/message-translation';
@@ -55,6 +55,8 @@ import { useMessageMenu } from '@/lib/view/use-message-menu';
 import { webRepliesToMessage } from '@/lib/view/message-action-scope';
 import { useActionScope } from '@/lib/view/use-action-scope';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
+import { threadLoadSignalOf } from '@/lib/view/thread-load-signal';
+import { useLoadedAnnouncement } from '@/lib/view/use-loaded-announcement';
 import { useOnline } from '@/lib/net/online';
 import { useThreadTyping } from '@/lib/view/use-thread-typing';
 import {
@@ -81,8 +83,9 @@ import { chromeStyleVars, sceneStyleVars } from '@/lib/reading-mode/metrics';
 import { backdropStyleVars } from '@/lib/view/thread-backdrop';
 import { useThreadChromeSignals } from '@/lib/view/use-thread-chrome-signals';
 import { useThreadInsets } from '@/lib/view/use-thread-insets';
-import { threadRowEstimateOf, useHeadAnchor, useOlderMessages } from '@/lib/view/use-older-messages';
-import { threadRowKeyOf } from '@/lib/view/use-arrival-motion';
+import { countIdentity, countRender } from '@/lib/view/render-counts';
+import { useThreadVirtualizer } from '@/lib/view/use-thread-virtualizer';
+import { useOlderMessages } from '@/lib/view/use-older-messages';
 import { useNewerMessages } from '@/lib/view/use-newer-messages';
 import { useReadTracking } from '@/lib/view/use-read-tracking';
 import { AfterReadSeenContext, useAfterReadConsumption } from '@/lib/view/use-after-read-consumption';
@@ -327,6 +330,8 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
      ce même `messages`. La rangée qui brûle reste le temps de l'effet. */
   const isMine = useCallback((message: Message) => isMineOf(message, viewer.id ?? ''), [viewer.id]);
   const messages = useLivingMessages({ messages: timeline, isMine, destroyingIds, expiredIds });
+  countRender('ThreadScreen');
+  countIdentity('messages', messages);
   const conversationEncryptionMode = conversation?.encryptionMode ?? null;
   useDeviceTranslation({ messages: threadData.messages, readerLanguages: displayLanguages, viewerId: viewer.id ?? '', conversationEncryptionMode });
   useSharedTranslations({ conversationId, messages: threadData.messages, readerLanguages, viewerId: viewer.id ?? '', conversationEncryptionMode });
@@ -355,37 +360,8 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
     nothingToSummarize: useMemo(() => hasNothingToSummarize(messages), [messages]),
   });
 
-  /**
-   * LA VIRTUALISATION DU FIL — la seule chose qui tienne un fil de cinq cents
-   * messages sur une WebView Android d'entrée de gamme (#5446).
-   *
-   * Sans elle, cinq cents bulles sont cinq cents sous-arbres montés, mesurés et
-   * repeints à chaque défilement. Le symptôme n'est pas une erreur : c'est un
-   * fil qui met deux secondes à s'ouvrir puis saccade — exactement la lenteur
-   * que la charte du dépôt classe comme un BUG, pas comme une dette.
-   *
-   * `measureElement` plutôt qu'une hauteur fixe : les bulles n'ont PAS de
-   * hauteur commune (un mot contre un paragraphe, une image, un vocal, un
-   * séparateur de jour porté par la cellule). Une estimation fixe ferait sauter
-   * la barre de défilement à chaque mesure réelle — le défaut le plus visible
-   * d'une virtualisation naïve, et celui qu'un banc de bulles identiques ne
-   * révèle jamais.
-   *
-   * Le positionnement est un `translateY`, jamais un `top` : la même discipline
-   * que la Lentille — seuls `transform` et `opacity` bougent.
-   */
   const scroller = useRef<HTMLElement | null>(null);
-  /* L'ANCRE D'UNE PAGE PRÉFIXÉE est tenue par le virtualiseur lui-même, au
-     rendu qui l'insère (#9216, #9219) — doc-comment de `useOlderMessages`. */
-  const anchorTo = useHeadAnchor(placed[0]?.message.id);
-  const virtualizer = useVirtualizer({
-    count: placed.length,
-    getScrollElement: () => scroller.current,
-    estimateSize: (index) => threadRowEstimateOf({ mode: reading.readingDecision.mode, head: placed[index]?.head ?? false }),
-    overscan: 6,
-    getItemKey: (index) => (placed[index] === undefined ? index : threadRowKeyOf(placed[index].message)),
-    anchorTo,
-  });
+  const virtualizer = useThreadVirtualizer({ scroller, placed, mode: reading.readingDecision.mode });
 
   /**
    * LA SCÈNE DU FIL (#5648) — l'ÉLECTION d'une rangée au défilement soutenu
@@ -431,7 +407,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
     conversationId,
   });
   /* Les réserves du défileur s'écrivent sur CET hôte, sans rendu (#22414). */
-  const { bottomEdgeRef } = useThreadInsets(chrome.host);
+  const { bottomEdgeRef } = useThreadInsets(chrome.host, { reserveHeader: reading.readingDecision.mode === 'summary' });
   /* « EST DANS LA CONVERSATION » (#8892) — le fil ouvert s'annonce aux pairs ;
      en aperçu, il ÉPIE et rien n'y est marqué lu avant une réponse (#26258). */
   const peeking = useThreadPresence({ conversationId, preview: preview !== undefined });
@@ -660,7 +636,15 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
     /* #9294 — l'adresse qui nomme un message (`?message=`) ouvre le fil sur lui, par le saut de la citation. */
     anchorMessageId: preview === undefined ? threadAnchorOf(route?.search) : null,
     onAnchor: jump.requestJump,
+    rowsShown: reading.readingDecision.mode !== 'summary', jumpPending: jump.jumpPending,
     followTail: threadData.around.target === null, nearBottom: chrome.nearBottom, viewerId: viewer.id ?? '',
+  });
+
+  useLoadedAnnouncement({
+    loading: threadData.status === 'pending',
+    busy: threadLoadSignalOf(threadData) !== null,
+    message: threadData.status === 'success' && conversation !== undefined ? translate(interfaceLanguage, 'thread.state.loaded') : null,
+    announce: announcer.announce,
   });
 
   /**
@@ -881,7 +865,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
 
       <ThreadReturnToBottom chrome={chrome} windowLoading={threadData.windowLoading} newerState={threadData.newerState} typists={typing.typists} typistAvatarOf={typistAvatarOf} />
 
-      <NoticePill text={announcer.text} />
+      <NoticePill text={announcer.quiet ? '' : announcer.text} />
 
       {/*
         LE COMPOSEUR NE SE MONTE JAMAIS EN RÉSUMÉ (revue-correction #5813,

@@ -22,7 +22,6 @@ import {
   zoneSheetTitle,
   zoneTabs,
   type ZoneCircleTab,
-  type ZoneHeadline,
   type ZonePlacement,
   type ZoneSheetTitle,
   type ZoneTab,
@@ -38,6 +37,7 @@ import { UNIFIED_MAP_GLYPHS } from './glyphs-unified-map';
 import { MeeshyGlassButton } from './kit/meeshy-glass-button';
 import { MeeshyPersonRow } from './kit/meeshy-person-row';
 import { MeeshySegmented } from './kit/meeshy-segmented';
+import { headlineText } from './map-publications-layer';
 import { PublicationRows } from './map-publications-list';
 import { Sheet } from './sheet';
 
@@ -67,13 +67,8 @@ export type ZoneSheetPerson = {
 };
 
 const TAB_KEY = { publications: 'map.zone.tab.publications', friends: 'map.zone.tab.friends', close: 'map.zone.tab.close', blood: 'map.zone.tab.blood' } as const satisfies Readonly<Record<ZoneTab, string>>;
-const HEADLINE_KEY = { POST: 'map.zone.headline.POST', REEL: 'map.zone.headline.REEL', STORY: 'map.zone.headline.STORY', STATUS: 'map.zone.headline.STATUS' } as const satisfies Readonly<Record<PublicationKind, string>>;
 const CIRCLE_TABS: readonly ZoneCircleTab[] = ['friends', 'close', 'blood'];
 const AVATAR = MAP_DENSITY.rowAvatar;
-
-function headlineText(language: InterfaceLanguage, headline: ZoneHeadline): string {
-  return translateCircles(language, headline.kind === 'mixed' ? 'map.zone.headline.mixed' : HEADLINE_KEY[headline.of]);
-}
 
 function titleText(language: InterfaceLanguage, title: ZoneSheetTitle['title']): string {
   if (title.kind === 'place') return title.name;

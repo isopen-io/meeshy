@@ -1,3 +1,4 @@
+import '@/styles/call-button-press.css';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
 
 import { useStore } from 'zustand/react';
@@ -103,14 +104,14 @@ function PillIdentity({ call, text, sharing }: { readonly call: ActiveCall; read
 }
 
 /** Pendant mon partage, « Arrêter » ; sinon le micro, la bulle et raccrocher — la forme que #17731 tranchera, gardée telle quelle. */
-function PillControls({ call, sharing, language }: { readonly call: ActiveCall; readonly sharing: boolean; readonly language: InterfaceLanguage }) {
+function PillControls({ call, sharing, language, onCollapse }: { readonly onCollapse: () => void; readonly call: ActiveCall; readonly sharing: boolean; readonly language: InterfaceLanguage }) {
   if (sharing)
     return (
       <button
         type="button"
         onClick={callActions.toggleScreen}
         aria-label={translate(language, 'call.screen.stop')}
-        className="min-h-11 shrink-0 whitespace-nowrap rounded-full px-4 text-body font-bold"
+        className="call-button-press min-h-11 shrink-0 whitespace-nowrap rounded-full px-4 text-body font-bold"
         style={{ background: 'var(--color-on-media)', color: 'var(--ios-error-dark)' }}
         data-call-pill-stop-share=""
       >
@@ -124,16 +125,16 @@ function PillControls({ call, sharing, language }: { readonly call: ActiveCall; 
         onClick={callActions.toggleMic}
         aria-label={translate(language, call.micMuted ? 'call.mic.unmute' : 'call.mic.mute')}
         aria-pressed={call.micMuted}
-        className="grid size-11 place-items-center rounded-full"
+        className="call-button-press grid size-11 place-items-center rounded-full"
       >
         {call.micMuted ? <GlyphSvg glyph={CALL_SCREEN_GLYPHS.microphoneSlash} size={20} /> : <Glyph name="microphone" size={20} />}
       </button>
       {pillMayCollapse(call) ? (
-        <button type="button" onClick={callActions.collapse} aria-label={translate(language, 'call.bubble.collapse')} className="grid size-11 place-items-center rounded-full" data-call-pill-collapse="">
+        <button type="button" onClick={onCollapse} aria-label={translate(language, 'call.bubble.collapse')} className="call-button-press grid size-11 place-items-center rounded-full" data-call-pill-collapse="">
           <GlyphSvg glyph={CALL_DEVICES_GLYPHS.arrowDownRight} size={20} />
         </button>
       ) : null}
-      <button type="button" onClick={callActions.hangup} aria-label={translate(language, 'call.hangup')} className="grid size-11 place-items-center rounded-full" style={{ background: HANGUP }}>
+      <button type="button" onClick={callActions.hangup} aria-label={translate(language, 'call.hangup')} className="call-button-press grid size-11 place-items-center rounded-full" style={{ background: HANGUP }}>
         <GlyphSvg glyph={CALL_SCREEN_GLYPHS.phoneDisconnect} size={20} />
       </button>
     </>
@@ -148,6 +149,12 @@ function undockedFrame(call: ActiveCall): Frame {
   const placement = readBubblePlacement(browserPreferenceStorage());
   const size = bubbleSize(remoteSource(call) === null ? 'portrait' : 'video', placement.tier);
   return { ...bubbleOrigin({ edge: placement.edge, fraction: UNDOCKED_FRACTION }, viewport, BUBBLE_INSETS, size), ...size };
+}
+
+/** La capsule repliée laisse son cadre à la bulle, qui en part au lieu de paraître ailleurs d'un coup (#18314). */
+function collapseFrom(bar: HTMLElement | null): void {
+  if (bar !== null) leaveForm('bubble', bar.getBoundingClientRect());
+  callActions.collapse();
 }
 
 /** Le bandeau tiré se détache : la vignette se pose juste sous le haut et en part. */
@@ -222,7 +229,7 @@ function usePillGestures(call: ActiveCall, bar: RefObject<HTMLDivElement | null>
       const outcome = pillSwipeOutcome({ travelled: moved.x, mayCollapse });
       if (outcome === 'tap') return;
       gestured.current = true;
-      if (outcome === 'collapse') callActions.collapse();
+      if (outcome === 'collapse') collapseFrom(bar.current);
     },
     onPointerCancel: reset,
     /* L'équivalent clavier du tirage : flèche bas sur le bandeau. */
@@ -322,7 +329,7 @@ export function CallPillBar({ call, away, motion }: { readonly call: ActiveCall;
           {text.clock}
         </span>
       )}
-      <PillControls call={call} sharing={sharing} language={language} />
+      <PillControls onCollapse={() => collapseFrom(bar.current)} call={call} sharing={sharing} language={language} />
     </div>
     </>
   );

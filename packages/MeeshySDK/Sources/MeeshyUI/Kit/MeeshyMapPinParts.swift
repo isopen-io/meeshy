@@ -24,15 +24,15 @@ public struct MeeshyMapPinOwnContent: View {
 
 /// **Le point de présence d'une épingle (K36 `badge`)** : la couleur que l'hôte a déjà résolue (la loi de présence
 /// est la sienne), cerclée pour se détacher de l'avatar. Sa taille, son liseré et sa place sont ceux de tout avatar de
-/// cette EMPREINTE (`footprint`, le diamètre du visage de l'épingle) : à poser dans un `.overlay { }` centré. Sans
-/// couleur, rien n'est dessiné : hors ligne, ou présence non servie, l'épingle ne porte aucun point.
+/// cette EMPREINTE (`footprint`, le diamètre du visage de l'épingle), hors de son contour (`outerRadius`) : à poser
+/// dans un `.overlay { }` centré. Sans couleur, rien n'est dessiné : hors ligne, ou présence non servie, l'épingle ne porte aucun point.
 public struct MeeshyMapPinPresenceDot: View {
     private let color: Color?
     private let layout: AvatarBadgeLayout
 
-    public init(color: Color?, footprint: CGFloat) {
+    public init(color: Color?, footprint: CGFloat, outerRadius: CGFloat? = nil) {
         self.color = color
-        self.layout = AvatarBadgeLayout(footprint: footprint)
+        self.layout = AvatarBadgeLayout(footprint: footprint, outerRadius: outerRadius)
     }
 
     public var body: some View {

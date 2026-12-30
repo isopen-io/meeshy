@@ -19,6 +19,7 @@ import me.meeshy.sdk.model.BubbleStickerSpec
 import me.meeshy.sdk.model.carriesStickerReference
 import me.meeshy.sdk.model.stickerPart
 import me.meeshy.sdk.model.displayContent
+import me.meeshy.sdk.model.media.AudioPresentation
 import me.meeshy.sdk.translation.TranslationDisplay.ContentKind
 
 /**
@@ -46,6 +47,8 @@ data class CommentMediaPreview(
     val kind: CommentPieceKind = if (isVideo) CommentPieceKind.VIDEO else if (isAudio) CommentPieceKind.AUDIO else CommentPieceKind.IMAGE,
     val fileName: String? = null,
     val fileSize: Int? = null,
+    /** Ce qu'est un son (#21810) : il garde sous un commentaire la forme de lecteur qu'il a dans une conversation. */
+    val audioPresentation: AudioPresentation = AudioPresentation.VOICE,
 ) {
     val isFile: Boolean get() = kind == CommentPieceKind.FILE
 }
@@ -197,6 +200,7 @@ object CommentProjection {
                 width = media.width,
                 height = media.height,
                 durationMillis = media.duration,
+                audioPresentation = AudioPresentation.of(media.audioKind),
             )
         }
 }

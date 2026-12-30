@@ -159,6 +159,30 @@ describe('MeeshyFigureBand — un seul élément', () => {
     expect(sizes).toEqual(['compact', 'compact']);
   });
 
+  test('un chiffre emballé par son écran prend la taille de la bande, et son emballage ne la reçoit pas', () => {
+    const container = mount(
+      <MeeshyFigureBand size="compact">
+        <div data-stat="messages" className="contents">
+          <MeeshyFigure value="12 046" unit="Messages" />
+        </div>
+        <MeeshyFigure value="18" unit="Conversations" />
+      </MeeshyFigureBand>,
+    );
+    expect(Array.from(container.querySelectorAll('[data-kit-figure]')).map((node) => node.getAttribute('data-size'))).toEqual(['compact', 'compact']);
+    expect(container.querySelector('[data-stat]')?.hasAttribute('size')).toBe(false);
+  });
+
+  test('un chiffre dit sa longueur au style, qui le rétrécit au lieu de le couper', () => {
+    const container = mount(
+      <MeeshyFigureBand size="compact">
+        <MeeshyFigure value="1 204 560" unit="Messages" />
+        <MeeshyFigure unit="Conversations" />
+      </MeeshyFigureBand>,
+    );
+    const lengths = Array.from(container.querySelectorAll<HTMLElement>('[data-kit-figure-value]')).map((node) => node.style.getPropertyValue('--kit-figure-length'));
+    expect(lengths).toEqual(['9', '']);
+  });
+
   test('moins de deux chiffres : un chiffre seul, sans filet ; plus de quatre : refusé', () => {
     const single = mount(<MeeshyFigureBand><MeeshyFigure value="1" unit="a" /></MeeshyFigureBand>);
     expect(single.querySelectorAll('[data-kit-figure-rule]').length).toBe(0);

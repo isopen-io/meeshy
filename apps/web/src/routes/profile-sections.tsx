@@ -7,13 +7,13 @@ import { DEFAULT_AUTHOR_ACCENT } from '@meeshy/shared/utils/conversation-colors'
 import { getLanguageInfo } from '@meeshy/shared/utils/languages';
 
 import { Avatar, MoodPeekTarget } from '@/components/avatar';
-import { ringBoxSize, ringDecorSpill } from '@/components/avatar-ring';
 import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-action';
 import { Field } from '@/components/field';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import type { GlyphName } from '@/components/glyphs';
 import { PROFILE_GLYPHS, type ProfileGlyphName } from '@/components/glyphs-profile';
 import { SETTINGS_GLYPHS, type SettingsGlyphName } from '@/components/glyphs-settings';
+import { MeeshyGlassButtonFace } from '@/components/kit/meeshy-glass-button';
 import { bannerPaint, ProfileBannerDesign, ProfileBannerFrame, useScheme } from '@/components/profile-banner-design';
 import { ProfileImageButton, useProfileImageViewer } from '@/components/profile-image-viewer';
 import {
@@ -29,10 +29,12 @@ import type { MaskedContact, MyProfile, MyStats, ProfileImageKind } from '@/lib/
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import { translateProfileDecor } from '@/lib/i18n-profile-decor-catalog';
 import { NO_DESIGNS, type DecorDesigns } from '@/lib/profile-decor/use-decor-designs';
+import { ProfileLivingBanner } from '@/components/profile-living-banner';
+import { useHeroRing } from '@/lib/profile-decor/use-hero-ring';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { initialsOf } from '@/lib/view/conversation';
 import { NAME_MIN_LENGTH } from '@/lib/identity-bounds';
-import { draftIssues, type ProfileDraft } from '@/lib/view/profile-draft';
+import { draftIssues, type DraftIssue, type ProfileDraft } from '@/lib/view/profile-draft';
 import { Link } from '@/routes/route-table';
 import { MeeshyFigure, MeeshyFigureBand } from '@/components/kit/meeshy-figures';
 import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
@@ -108,7 +110,10 @@ function Section({
   );
 }
 
-function InfoRow({ icon, label, children }: { readonly icon: IconSpec; readonly label: string; readonly children: ReactNode }) {
+/** Ce qui s'ouvre depuis une rangée en lecture (#6326) : le verbe se voit, la rangée visée s'entend avec lui. */
+type RowChange = { readonly text: string; readonly onOpen: () => void };
+
+function InfoRow({ icon, label, change, children }: { readonly icon: IconSpec; readonly label: string; readonly change?: RowChange | undefined; readonly children: ReactNode }) {
   return (
     <div className="flex items-center gap-3 px-3.5 py-2.5" style={{ minHeight: 52 }}>
       <FieldIcon spec={icon} />
@@ -118,6 +123,18 @@ function InfoRow({ icon, label, children }: { readonly icon: IconSpec; readonly 
         </span>
         {children}
       </div>
+      {change === undefined ? null : (
+        <button
+          type="button"
+          onClick={change.onOpen}
+          aria-label={`${change.text} · ${label}`}
+          aria-haspopup="dialog"
+          className="btn-press grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2"
+          style={{ color: 'var(--color-ios-brand)' }}
+        >
+          <GlyphSvg glyph={PROFILE_GLYPHS.pencilSimple} size={18} />
+        </button>
+      )}
     </div>
   );
 }
@@ -134,7 +151,6 @@ export function ProfileHeaderBar({
   language,
   editing,
   saving,
-  online,
   ready,
   onEdit,
   onCancel,
@@ -144,7 +160,6 @@ export function ProfileHeaderBar({
   readonly language: InterfaceLanguage;
   readonly editing: boolean;
   readonly saving: boolean;
-  readonly online: boolean;
   /** Le profil SERVI est en cache (#6343) — sans lui aucun brouillon ne peut naître. */
   readonly ready: boolean;
   readonly onEdit: () => void;
@@ -182,7 +197,7 @@ export function ProfileHeaderBar({
           onPress={onSave}
           isPending={saving}
           pendingLabel={translate(language, 'profile.saving')}
-          disabled={!online || saveBlocked}
+          disabled={saveBlocked}
           data={{ 'data-profile-save': '' }}
         />
       ) : (
@@ -191,7 +206,7 @@ export function ProfileHeaderBar({
           size={44}
           title={translate(language, 'profile.edit')}
           onPress={onEdit}
-          disabled={!online || !ready}
+          disabled={!ready}
           data={{ 'data-profile-edit': '' }}
         />
       )}
@@ -261,12 +276,13 @@ function PickButton({
       className="btn-press absolute grid place-items-center rounded-chip focus-visible:outline-2"
       style={{ minWidth: 44, minHeight: 44, outlineColor: 'var(--color-ios-brand)', ...style }}
     >
-      <span
-        className="grid place-items-center rounded-chip"
-        style={{ width: 32, height: 32, color: 'var(--color-ios-on-brand)', backgroundColor: 'color-mix(in srgb, var(--ios-indigo-700) 88%, var(--color-media-backdrop))' }}
-      >
-        <GlyphSvg glyph={PROFILE_GLYPHS[glyph]} size={16} />
-      </span>
+      <MeeshyGlassButtonFace
+        glyph={<GlyphSvg glyph={PROFILE_GLYPHS[glyph]} size={16} />}
+        kind="confirm"
+        size={32}
+        fill="color-mix(in srgb, var(--ios-indigo-700) 88%, var(--color-media-backdrop))"
+        glyphTint="var(--color-ios-on-brand)"
+      />
     </button>
   );
 }
@@ -305,9 +321,8 @@ export function ProfileHero({
 }) {
   const name = profile.displayName ?? profile.username;
   const scheme = useScheme();
-  const ringExtra = decor.ring === null ? 0 : (ringBoxSize(90) - 90) / 2;
-  /* Le film d'un cadre illustré déborde au-dessus sur la bannière, et le nom passe dessous (#15157). */
-  const decorSpill = ringDecorSpill(decor.ring, ringBoxSize(90));
+  /* Le film d'un cadre illustré déborde au-dessus sur la bannière, et le nom passe sous lui et sous ses badges. */
+  const hero = useHeroRing(decor.ring, 90, 4);
   const banner = pending.banner ?? profile.banner;
   const paint = bannerPaint({ image: banner, design: decor.banner });
   const avatar = pending.avatar ?? profile.avatar;
@@ -327,7 +342,7 @@ export function ProfileHero({
       name={name}
       {...(avatar === null ? {} : { src: avatar })}
       {...(shownMood === undefined ? {} : { mood: shownMood })}
-      {...(decor.ring === null ? {} : { ring: decor.ring, ringOutset: true, ringRoom: decorSpill })}
+      {...(decor.ring === null ? {} : { ring: decor.ring, ringOutset: true, ringRoom: hero.room })}
     />
   );
   return (
@@ -341,14 +356,7 @@ export function ProfileHero({
         {paint.kind === 'design' ? (
           <ProfileBannerDesign design={paint.design} accent={accent} scheme={scheme} />
         ) : paint.kind === 'plain' ? (
-          <span
-            aria-hidden="true"
-            className="block size-full"
-            style={{
-              background:
-                'linear-gradient(135deg, color-mix(in srgb, var(--color-ios-brand) 30%, transparent), color-mix(in srgb, var(--ios-indigo-300) 20%, transparent))',
-            }}
-          />
+          <ProfileLivingBanner accent={accent} scheme={scheme} />
         ) : (
           /* Une RÉFÉRENCE de média, jamais une adresse (#6388) — et l'aperçu
              local d'un téléversement en cours (`blob:`) traverse intact. */
@@ -373,7 +381,7 @@ export function ProfileHero({
         ) : null}
         {pending.banner === undefined ? null : <UploadVeil language={language} kind="banner" round={false} progress={progress.banner ?? null} onCancel={onCancelUpload} />}
       </div>
-      <div className="relative" style={{ marginTop: -entityBannerAvatarOverlap(90) - ringExtra, marginBottom: decorSpill }} aria-busy={pending.avatar === undefined ? undefined : true}>
+      <div className="relative" style={{ marginTop: -entityBannerAvatarOverlap(90) - hero.extra, marginBottom: hero.below }} aria-busy={pending.avatar === undefined ? undefined : true}>
         <span className="block rounded-chip" style={{ padding: 4, backgroundColor: 'var(--color-ios-surface)' }}>
           {viewable('avatar') ? (
             <ProfileImageButton kind="avatar" onOpen={open} className="rounded-chip">
@@ -386,7 +394,7 @@ export function ProfileHero({
         {/* Sa cible est posée ICI, à côté du bouton de la photo : un bouton dans
             un bouton n'est pas du HTML valide. `inset` = le liseré de 4 px. */}
         {shownMood === undefined || moodAuthorId === undefined ? null : (
-          <MoodPeekTarget authorId={moodAuthorId} emoji={shownMood} name={name} size={90} inset={4 + ringExtra} />
+          <MoodPeekTarget authorId={moodAuthorId} emoji={shownMood} name={name} size={90} outerRadius={hero.outerRadius} inset={4 + hero.extra} />
         )}
         {editing && pending.avatar === undefined ? (
           <PickButton
@@ -421,23 +429,33 @@ const TEXT_FIELDS = [
   { key: 'displayName', label: 'profile.display_name', autoComplete: 'nickname' },
 ] as const satisfies ReadonlyArray<{ readonly key: TextKey; readonly label: InterfaceCatalogKey; readonly autoComplete: string }>;
 
+function issueText(language: InterfaceLanguage, issue: DraftIssue | undefined): string | undefined {
+  if (issue === undefined) return undefined;
+  return issue === 'emoji' ? translate(language, 'profile.name.noEmoji') : translate(language, 'signup.username.tooShort', { min: String(NAME_MIN_LENGTH) });
+}
+
+const rowChange = (language: InterfaceLanguage, onOpen: (() => void) | undefined): RowChange | undefined =>
+  onOpen === undefined ? undefined : { text: translate(language, 'profile.edit'), onOpen };
+
 export function IdentitySection({
   language,
   profile,
   editing,
   draft,
   onDraft,
+  onChangeUsername,
 }: {
   readonly language: InterfaceLanguage;
   readonly profile: MyProfile;
   readonly editing: boolean;
   readonly draft: ProfileDraft | null;
   readonly onDraft: (next: ProfileDraft) => void;
+  readonly onChangeUsername?: (() => void) | undefined;
 }) {
   const [focused, setFocused] = useState<keyof ProfileDraft | null>(null);
   const issues = draft === null ? {} : draftIssues(profile, draft);
   const username = (
-    <InfoRow icon={{ set: 'ecran', name: 'at' }} label={translate(language, 'profile.username')}>
+    <InfoRow icon={{ set: 'ecran', name: 'at' }} label={translate(language, 'profile.username')} change={rowChange(language, onChangeUsername)}>
       <Value text={`@${profile.username}`} />
     </InfoRow>
   );
@@ -454,7 +472,7 @@ export function IdentitySection({
               icon="user"
               tint={FIELD_TINT}
               focused={focused === key}
-              error={issues[key] === undefined ? undefined : translate(language, 'signup.username.tooShort', { min: String(NAME_MIN_LENGTH) })}
+              error={issueText(language, issues[key])}
             >
               {({ id, describedBy }) => (
                 <input
@@ -537,16 +555,18 @@ function ContactRow({
   icon,
   label,
   contact,
+  onChange,
 }: {
   readonly language: InterfaceLanguage;
   readonly icon: IconSpec;
   readonly label: string;
   readonly contact: MaskedContact | null;
+  readonly onChange: (() => void) | undefined;
 }) {
   return (
     <div className="flex items-center gap-3 pe-3.5">
       <div className="min-w-0 flex-1">
-        <InfoRow icon={icon} label={label}>
+        <InfoRow icon={icon} label={label} change={rowChange(language, onChange)}>
           <span dir="ltr" className="truncate text-body font-medium" style={{ color: contact === null ? INK_2 : INK }}>
             {contact?.masked ?? '—'}
           </span>
@@ -561,15 +581,17 @@ export function ContactSection({
   language,
   email,
   phone,
+  onChangeContact,
 }: {
   readonly language: InterfaceLanguage;
   readonly email: MaskedContact | null;
   readonly phone: MaskedContact | null;
+  readonly onChangeContact?: ((channel: 'email' | 'phone') => void) | undefined;
 }) {
   return (
     <Section id="profile-contact" title={translate(language, 'profile.section.contact')} glyph="envelopeSimple">
-      <ContactRow language={language} icon={{ set: 'ecran', name: 'envelopeSimple' }} label={translate(language, 'profile.email')} contact={email} />
-      <ContactRow language={language} icon={{ set: 'socle', name: 'phone' }} label={translate(language, 'profile.phone')} contact={phone} />
+      <ContactRow language={language} icon={{ set: 'ecran', name: 'envelopeSimple' }} label={translate(language, 'profile.email')} contact={email} onChange={onChangeContact && (() => onChangeContact('email'))} />
+      <ContactRow language={language} icon={{ set: 'socle', name: 'phone' }} label={translate(language, 'profile.phone')} contact={phone} onChange={onChangeContact && (() => onChangeContact('phone'))} />
     </Section>
   );
 }
@@ -609,7 +631,7 @@ export function LanguagesSection({
       <p data-profile-languages-intro className="px-3.5 pt-2.5 text-caption" style={{ color: INK_2 }}>
         {translate(language, 'profile.language.intro')}
       </p>
-      <ol className="grid">
+      <ol className="grid grid-cols-[minmax(0,1fr)]">
         {PRISM_RANKS.map(({ rank, title, clear }) => {
           const code = codes[rank];
           const info = code === null ? null : getLanguageInfo(code);
@@ -624,7 +646,7 @@ export function LanguagesSection({
               >
                 <FieldIcon spec={{ set: 'ecran', name: 'globe' }} />
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="text-body font-medium" style={{ color: INK }}>
+                  <span className="break-words hyphens-auto text-body font-medium" style={{ color: INK }}>
                     {translate(language, title)}
                   </span>
                 </span>

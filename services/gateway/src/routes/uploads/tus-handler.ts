@@ -661,6 +661,16 @@ export async function registerTusRoutes(fastify: FastifyInstance, opts: TusRoute
       // pending (postId=null, commentId=null) puis lié au commentaire à sa création.
       const isPostMedia = isPostMediaUploadContext(uploadContext);
 
+      // #21177, #21184 — `origin` et `audiokind` en chaînes ; l'origine
+      // déclarée prime sur l'ancien booléen, une valeur invalide est ignorée.
+      const provenance = declaredProvenanceFields({
+        declaredOrigin: upload.metadata?.origin,
+        legacyCapturedInApp: upload.metadata?.capturedinapp === 'true',
+        declaredAudioKind: upload.metadata?.audiokind,
+        // Une publication ne suit aucun appel : une messagerie y est un vocal.
+        declaredVoicemailCallId: isPostMedia ? undefined : upload.metadata?.voicemailcallid,
+        attachmentType,
+      });
       let recordId: string;
       let rendered: MediaRenditions;
       if (isPostMedia) {
@@ -693,6 +703,8 @@ export async function registerTusRoutes(fastify: FastifyInstance, opts: TusRoute
             ...processingFields,
             ...description,
             ...lensAttribution,
+            // #21810 — de la provenance, une publication ne garde que la nature du son.
+            ...(provenance.audioKind ? { audioKind: provenance.audioKind } : {}),
             width: metadata.width || null,
             height: metadata.height || null,
             duration: metadata.duration || null,
@@ -759,15 +771,6 @@ export async function registerTusRoutes(fastify: FastifyInstance, opts: TusRoute
           ? clientDeclaredTranscription(upload.metadata?.transcription)
           : undefined;
 
-        // #21177, #21184 — `origin` et `audiokind` en chaînes ; l'origine
-        // déclarée prime sur l'ancien booléen, une valeur invalide est ignorée.
-        const provenance = declaredProvenanceFields({
-          declaredOrigin: upload.metadata?.origin,
-          legacyCapturedInApp: upload.metadata?.capturedinapp === 'true',
-          declaredAudioKind: upload.metadata?.audiokind,
-          declaredVoicemailCallId: upload.metadata?.voicemailcallid,
-          attachmentType,
-        });
         const attachment = await deposit.record(prisma.messageAttachment, rendered.storedPath, () => prisma.messageAttachment.create({
           data: {
             // #19801 — LA CLÉ D'ATTENTE SE POSE, elle ne se déduit pas. Prisma

@@ -66,7 +66,7 @@ const AMINA: Participant = {
   isActive: true,
   joinedAt: new Date('2026-01-01T00:00:00.000Z'),
   isOnline: false,
-  user: { id: 'u-amina', username: 'amina.diallo' },
+  user: { id: 'u-amina', username: 'amina_diallo' },
 };
 
 const moment = new Date('2026-09-08T09:00:00.000Z');
@@ -134,7 +134,7 @@ describe('Focal et Script — l’anneau prime, le profil sinon', () => {
     test(`${mode} : sans story, l’avatar ET le nom ouvrent le profil`, () => {
       const html = focal(mode);
 
-      expect(count(html, 'href="/u/amina.diallo"')).toBe(2);
+      expect(count(html, 'href="/u/amina_diallo"')).toBe(2);
       expect(html).not.toContain('href="/story/');
     });
 
@@ -142,7 +142,7 @@ describe('Focal et Script — l’anneau prime, le profil sinon', () => {
       const html = focal(mode, { ring: RING });
 
       expect(count(html, 'href="/story/story-amina-1"')).toBe(2);
-      expect(html).not.toContain('href="/u/amina.diallo"');
+      expect(html).not.toContain('href="/u/amina_diallo"');
       expect(html).toContain('data-story-ring="unseen"');
     });
   }
@@ -151,7 +151,7 @@ describe('Focal et Script — l’anneau prime, le profil sinon', () => {
     const html = focal('focal', { elected: true });
     const puce = html.slice(html.indexOf('focus-identity'));
 
-    expect(count(puce.slice(0, puce.indexOf('</div>')), 'href="/u/amina.diallo"')).toBe(2);
+    expect(count(puce.slice(0, puce.indexOf('</div>')), 'href="/u/amina_diallo"')).toBe(2);
     expect(puce.slice(0, puce.indexOf('</div>'))).toContain('tabindex="-1"');
   });
 
@@ -175,14 +175,14 @@ describe('Focal et Script — l’anneau prime, le profil sinon', () => {
 
 describe('Bulles — l’anneau prime, le profil sinon', () => {
   test('sans story, l’avatar ET le nom ouvrent le profil', () => {
-    expect(count(bubble(), 'href="/u/amina.diallo"')).toBe(2);
+    expect(count(bubble(), 'href="/u/amina_diallo"')).toBe(2);
   });
 
   test('avec une story, l’avatar ET le nom ouvrent la story', () => {
     const html = bubble({ ring: RING });
 
     expect(count(html, 'href="/story/story-amina-1"')).toBe(2);
-    expect(html).not.toContain('href="/u/amina.diallo"');
+    expect(html).not.toContain('href="/u/amina_diallo"');
   });
 });
 
@@ -210,7 +210,7 @@ describe('En direct, le titre déplié de l’en-tête est la porte du pair', ()
     );
 
   test('sans story, il ouvre le profil du pair', () => {
-    expect(header(direct, false)).toContain('href="/u/amina.diallo"');
+    expect(header(direct, false)).toContain('href="/u/amina_diallo"');
   });
 
   test('avec une story, il ouvre sa story', () => {
@@ -219,7 +219,7 @@ describe('En direct, le titre déplié de l’en-tête est la porte du pair', ()
     const html = page.slice(page.indexOf('<h1'), page.indexOf('</h1>'));
 
     expect(html).toContain('href="/story/story-amina-1"');
-    expect(html).not.toContain('href="/u/amina.diallo"');
+    expect(html).not.toContain('href="/u/amina_diallo"');
   });
 
   test('en groupe, le titre nomme la conversation : il reste du texte', () => {

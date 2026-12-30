@@ -54,7 +54,7 @@ async function mountSheet(
     readonly star?: MessageStarEntry | null;
     readonly onClose?: () => void;
     reactions?: readonly (readonly [string, number])[];
-    readonly create?: { readonly onCompose: (() => void) | null; readonly onImage: (() => void) | null };
+    readonly create?: { readonly onCompose: ((stillWanted: () => boolean) => void | Promise<void>) | null; readonly onImage: (() => void) | null };
     readonly act?: {
       readonly onEdit?: (() => void) | null;
       readonly onCopy?: (() => void) | null;
@@ -201,7 +201,7 @@ describe('« Plus… » déplie Composer ET Imager (#8693)', () => {
   test('les deux entrées, dans cet ordre, agissent puis referment la feuille', async () => {
     const journal: string[] = [];
     const host = await mountSheet(null, SERVER_MESSAGE_ID, {
-      create: { onCompose: () => journal.push('compose'), onImage: () => journal.push('image') },
+      create: { onCompose: () => void journal.push('compose'), onImage: () => void journal.push('image') },
       onClose: () => journal.push('close'),
     });
     const entries = [...host.querySelectorAll<HTMLElement>('[data-message-create]')];
@@ -209,6 +209,48 @@ describe('« Plus… » déplie Composer ET Imager (#8693)', () => {
     expect(entries.map((el) => el.textContent)).toEqual(['Post it', 'Imager']);
     await mounter.click(entries[1] ?? null);
     expect(journal).toEqual(['image', 'close']);
+  });
+
+  test('« Post it » télécharge sa pièce feuille ouverte : la rangée montre l’attente, un second toucher n’en lance pas un autre (#18317)', async () => {
+    const journal: string[] = [];
+    let finish = (): void => undefined;
+    const host = await mountSheet(null, SERVER_MESSAGE_ID, {
+      create: {
+        onCompose: () => {
+          journal.push('compose');
+          return new Promise<void>((resolve) => {
+            finish = resolve;
+          });
+        },
+        onImage: null,
+      },
+      onClose: () => journal.push('close'),
+    });
+    const row = host.querySelector<HTMLElement>('[data-message-create="compose"]');
+    await mounter.click(row);
+    expect(row?.getAttribute('aria-busy')).toBe('true');
+    await mounter.click(row);
+    expect(journal).toEqual(['compose']);
+    finish();
+    await mounter.settle();
+    expect(journal).toEqual(['compose', 'close']);
+  });
+
+  test('feuille refermée pendant le téléchargement : le geste sait qu’on n’en veut plus (#18317)', async () => {
+    let wanted = (): boolean => true;
+    const host = await mountSheet(null, SERVER_MESSAGE_ID, {
+      create: {
+        onCompose: (stillWanted) => {
+          wanted = stillWanted;
+          return new Promise<void>(() => undefined);
+        },
+        onImage: null,
+      },
+    });
+    await mounter.click(host.querySelector<HTMLElement>('[data-message-create="compose"]'));
+    expect(wanted()).toBe(true);
+    mounter.unmountAll();
+    expect(wanted()).toBe(false);
   });
 
   test('#16333 — « Composer » porte l’icône de POST (plus la baguette) ; « Imager » garde son icône d’IMAGE', async () => {

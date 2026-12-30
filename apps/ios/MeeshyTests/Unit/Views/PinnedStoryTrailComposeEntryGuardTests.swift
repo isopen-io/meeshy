@@ -143,9 +143,14 @@ final class PinnedStoryTrailComposeEntryGuardTests: XCTestCase {
 
     func test_theFullSizeTrailKeepsThePlusBadgeOnTheBigAvatar() throws {
         let button = try myStoryButtonSource()
-        let badge = try XCTUnwrap(
+        let overlay = try XCTUnwrap(
             block(after: "overlay(alignment: .topLeading)", in: button),
             "Le badge « + » en haut à gauche du grand avatar a disparu de la trail dépliée."
+        )
+        XCTAssertTrue(overlay.contains("composeBadge("), "…et c'est `composeBadge` que cet emplacement monte.")
+        let badge = try XCTUnwrap(
+            block(after: "func composeBadge(placed: AvatarBadgeLayout, isDecorated: Bool) -> some View", in: button),
+            "Le badge « + » monté sur le grand avatar n'a plus de corps."
         )
         XCTAssertGreaterThan(
             occurrences(of: "Image(systemName: \"plus\")", in: badge),

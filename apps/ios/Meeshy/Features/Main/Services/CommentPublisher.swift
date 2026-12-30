@@ -31,6 +31,8 @@ struct CommentPublisher {
         let fileURL: URL
         let mimeType: String
         var thumbHash: String? = nil
+        /// Le nom choisi d'un fichier importé (#21810) : le fichier en file ne le porte plus.
+        var chosenName: String? = nil
     }
 
     /// La montée s'est arrêtée en chemin : ce qui est acquis voyage avec la
@@ -102,7 +104,8 @@ struct CommentPublisher {
     /// Les pièces d'une zone de commentaire, dans leur ordre.
     static func pieces(_ medias: [PendingCommentMedia]) -> [Piece] {
         medias.enumerated().map { index, media in
-            Piece(sourceIndex: index, fileURL: media.fileURL, mimeType: media.mimeType, thumbHash: media.thumbHash)
+            Piece(sourceIndex: index, fileURL: media.fileURL, mimeType: media.mimeType, thumbHash: media.thumbHash,
+                  chosenName: ImportedCopyName.chosenName(in: media.fileURL.lastPathComponent))
         }
     }
 }
@@ -138,7 +141,9 @@ extension CommentPublisher {
                 mimeType: piece.mimeType,
                 credential: .bearer(token),
                 uploadContext: "comment",
-                thumbHash: piece.thumbHash
+                thumbHash: piece.thumbHash,
+                provenance: .published(fileURL: piece.fileURL, mimeType: piece.mimeType, chosenName: piece.chosenName),
+                fileName: piece.chosenName
             ).id
         },
         create: { payload, attachmentIds, token in

@@ -223,12 +223,14 @@ struct ContentLinkCardSound: View {
     let accentColor: String
 
     private var attachment: MeeshyMessageAttachment {
-        FeedMedia(id: sound.attachmentId, type: .audio, url: sound.url, duration: sound.durationSeconds)
+        FeedMedia(id: sound.attachmentId, type: .audio, url: sound.url, duration: sound.durationSeconds,
+                  fileName: sound.fileName, audioKind: sound.audioKind)
             .toMessageAttachment()
     }
 
     var body: some View {
         AudioPlayerView(attachment: attachment, context: .messageBubble, chrome: .flatMinimal,
+                        progressOnly: sound.audioKind == .talkie, animatesWaveWithLevel: sound.audioKind == .talkie,
                         accentColor: accentColor)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityIdentifier("content-link-card-sound")

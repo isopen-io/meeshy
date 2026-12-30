@@ -5,6 +5,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import me.meeshy.sdk.model.relation.RelationLevel
+import me.meeshy.ui.component.avatar.circleBadgeIcon
 import me.meeshy.ui.component.circles.levelTitle
 import me.meeshy.ui.component.circles.tint
 import me.meeshy.ui.component.kit.MeeshyCircleScale
@@ -15,14 +16,13 @@ import me.meeshy.ui.icons.MeeshyIcons
 
 internal const val PROFILE_RELATION_PILL_TAG = "profile-relation-pill"
 
-/** Le glyphe du jeu pour chaque cercle ; l'échelle de K33 le teinte par l'intensité, jamais par une couleur par niveau. */
+/** Le glyphe de chaque cercle : la flamme et la goutte sont celles de l'avatar et de l'audience (#20532) ; K33 le pose à l'encre, sur la teinte du niveau. */
 internal fun RelationLevel.glyph(): ImageVector = when (this) {
     RelationLevel.PUBLIC -> MeeshyIcons.Globe
     RelationLevel.COMMUNITY -> MeeshyIcons.Groups
     RelationLevel.ACQUAINTANCE -> MeeshyIcons.Hand
     RelationLevel.FRIEND -> MeeshyIcons.Heart
-    RelationLevel.CLOSE -> MeeshyIcons.Flame
-    RelationLevel.BLOOD -> MeeshyIcons.Diamond
+    RelationLevel.CLOSE, RelationLevel.BLOOD -> circleBadgeIcon()
 }
 
 /** L'échelle complète des cercles, nommée dans la langue de l'interface, pour les formes de K33. */

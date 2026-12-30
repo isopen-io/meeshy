@@ -1,5 +1,7 @@
 import { createContext, useContext, useLayoutEffect, type RefObject } from 'react';
 
+import { createScrollPositionMemory } from './scroll-position-memory';
+
 /**
  * LA MÉMOIRE DE SCROLLPORT (#5893, § 0 de la spécification) — le routeur
  * (`lib/router.tsx`) ne restaure que `window.scrollY`, qui vaut TOUJOURS 0
@@ -21,9 +23,10 @@ import { createContext, useContext, useLayoutEffect, type RefObject } from 'reac
  * complet du document. GÉNÉRIQUE PAR CONSTRUCTION — `lib/view/`, jamais
  * `lib/lens/` ni `lib/feed/` : tout écran à scrollport propre (la Lentille
  * elle-même y a le même défaut, non corrigé ici pour rester dans le
- * périmètre de ce lot) peut le réutiliser tel quel.
+ * périmètre de ce lot) peut le réutiliser tel quel. BORNÉE par la politique
+ * partagée de `scroll-position-memory.ts` (#6282).
  */
-const positions = new Map<string, number>();
+const positions = createScrollPositionMemory();
 
 /** La clé de mémoire — LUE au moment de l'appel, jamais mise en cache : un
  * paramètre de recherche qui change en place (`useSearch`) doit obtenir sa

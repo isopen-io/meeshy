@@ -3,7 +3,8 @@ import { LINKS_GLYPHS } from '@/components/glyphs-links';
 import { MeeshyCodePlate } from '@/components/kit/meeshy-code-card';
 import { MeeshyLabeledAction } from '@/components/kit/meeshy-labeled-action';
 import { MeeshyTicket } from '@/components/kit/meeshy-ticket';
-import { profileShareUrl } from '@/lib/feed/share-url';
+import { profileShortUrl } from '@/lib/feed/share-url';
+import { translate } from '@/lib/i18n-catalog';
 import { translateLinkFamilies, type PlainLinkFamiliesKey } from '@/lib/i18n-link-families-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { addressHost } from '@/lib/links/hub-face';
@@ -35,15 +36,23 @@ export function LinksProfileTicket({
   onCopy,
   onOpenCode,
   onSend,
+  visits = null,
 }: {
   readonly language: InterfaceLanguage;
   readonly username: string;
   readonly onCopy: () => void;
   readonly onOpenCode: () => void;
   readonly onSend: (() => void) | undefined;
+  /** Les visites servies (#19341) ; `null` tant que rien ne l'est : le billet se tait, il n'invente pas un zéro. Celles du jour sont dans la feuille du QR. */
+  readonly visits?: { readonly month: number } | null;
 }) {
-  const url = profileShareUrl(username);
+  const url = profileShortUrl(username);
   const t = (key: PlainLinkFamiliesKey) => translateLinkFamilies(language, key);
+  const format = new Intl.NumberFormat(language);
+  const counted =
+    visits === null
+      ? {}
+      : { statusLabel: `${format.format(visits.month)} ${t(new Intl.PluralRules(language).select(visits.month) === 'one' ? 'links.face.profile.visits.one' : 'links.face.profile.visits.other')}` };
   return (
     <section data-links-profile="" aria-label={t('links.face.profile.tag')} lang={language}>
       <MeeshyTicket
@@ -51,12 +60,13 @@ export function LinksProfileTicket({
         title={t('links.face.profile.tag')}
         code={addressHost(url)}
         codeTinted
+        {...counted}
         trailing={<MeeshyCodePlate payload={url} label={t('links.face.profile.codeLabel')} side={72} />}
         stub={
           <div style={{ display: 'flex', gap: 4, justifyContent: 'space-around' }}>
-            {action('copy', <MeeshyLabeledAction title={t('links.face.profile.copy')} glyph={<GlyphSvg glyph={LINKS_GLYPHS.copy} size={20} />} onPress={onCopy} />)}
-            {action('code', <MeeshyLabeledAction title={t('links.face.profile.code')} label={t('links.face.profile.codeOpen')} glyph={QR_GLYPH} onPress={onOpenCode} />)}
-            {onSend === undefined ? null : action('send', <MeeshyLabeledAction title={t('links.face.profile.send')} glyph={<GlyphSvg glyph={LINKS_GLYPHS.shareNetwork} size={20} />} onPress={onSend} />)}
+            {action('copy', <MeeshyLabeledAction tone="theme" title={translate(language, 'links.detail.copy')} glyph={<GlyphSvg glyph={LINKS_GLYPHS.copy} size={20} />} onPress={onCopy} />)}
+            {action('code', <MeeshyLabeledAction tone="theme" title={t('links.face.profile.code')} label={t('links.face.profile.codeOpen')} glyph={QR_GLYPH} onPress={onOpenCode} />)}
+            {onSend === undefined ? null : action('send', <MeeshyLabeledAction tone="theme" title={t('links.face.profile.send')} glyph={<GlyphSvg glyph={LINKS_GLYPHS.shareNetwork} size={20} />} onPress={onSend} />)}
           </div>
         }
       />

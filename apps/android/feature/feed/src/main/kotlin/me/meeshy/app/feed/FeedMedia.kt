@@ -16,6 +16,7 @@ import me.meeshy.sdk.model.AttachmentMetadataMapping
 import me.meeshy.sdk.model.MessageTranslatedAudio
 import me.meeshy.sdk.model.PostMediaFraming
 import me.meeshy.sdk.model.media.AttachmentKind
+import me.meeshy.sdk.model.media.AudioPresentation
 import me.meeshy.sdk.model.resolvedCaption
 
 /**
@@ -49,6 +50,8 @@ data class FeedMediaItem(
     val voice: SocialVersion? = null,
     /** Les largeurs réduites servies pour une image, adresses résolues ; la carte en élit une ([FeedCardImage]). */
     val variants: List<MeeshyImageVariant> = emptyList(),
+    /** Ce qu'est un son (#21810) : il garde dans le fil la forme de lecteur qu'il a dans une conversation. */
+    val audioPresentation: AudioPresentation = AudioPresentation.VOICE,
 ) {
     /** Largeur / hauteur, `null` si l'une des deux dimensions manque ou vaut zéro. */
     val aspectRatio: Double?
@@ -123,6 +126,7 @@ internal object FeedMediaMapper {
         transcription = media.transcription?.let { transcription(media.id, it) },
         translatedAudios = translatedAudios(media, mediaBaseUrl),
         variants = media.imageVariants.orEmpty().filter { it.url.isNotBlank() }.map { it.copy(url = resolveFeedMediaUrl(it.url, mediaBaseUrl)) },
+        audioPresentation = AudioPresentation.of(media.audioKind),
     )
 
     /** Un MIME absent retombe sur l'image : le fil est image par défaut (iOS `mediaType`). */

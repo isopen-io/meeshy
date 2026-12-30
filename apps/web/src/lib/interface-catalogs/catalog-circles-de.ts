@@ -224,6 +224,7 @@ const de = {
   'map.publications.kind.STORY': 'Story',
   'map.publications.kind.STATUS': 'Stimmung',
   'map.publications.failed': 'Die Beiträge in der Nähe konnten nicht geladen werden.',
+  'map.zone.list.title': 'Gebiete mit Beiträgen',
   'map.zone.title': 'In diesem Gebiet',
   'map.zone.pin.one': '{count} Beitrag in diesem Bereich',
   'map.zone.pin.other': '{count} Beiträge in diesem Bereich',

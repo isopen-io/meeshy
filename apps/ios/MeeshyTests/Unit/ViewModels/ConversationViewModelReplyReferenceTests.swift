@@ -139,6 +139,14 @@ final class ConversationViewModelReplyReferenceTests: XCTestCase {
         )
     }
 
+    private func makeTrack(of attachmentId: String, in language: String, saying text: String) -> MessageTranslatedAudio {
+        MessageTranslatedAudio(
+            id: "\(attachmentId)-\(language)", attachmentId: attachmentId, targetLanguage: language,
+            url: "https://cdn.meeshy.me/\(attachmentId)-\(language).m4a", transcription: text, durationMs: 42_000,
+            format: "m4a", cloned: false, quality: 1, ttsModel: "mms"
+        )
+    }
+
     private func makeTranslation(of messageId: String, to language: String, text: String) -> MessageTranslation {
         MessageTranslation(
             id: "\(messageId)-\(language)",
@@ -184,6 +192,24 @@ final class ConversationViewModelReplyReferenceTests: XCTestCase {
         XCTAssertEqual(reference.attachmentDurationMs, 42_000)
         XCTAssertEqual(reference.attachmentFileSize, 61_440)
         XCTAssertEqual(reference.previewText, MediaKindLabel.summary(.audio))
+    }
+
+    /// #6122 — le texte cité est celui de la piste que la bulle du vocal joue, élu une seule fois.
+    func test_optimisticReplyReference_voice_saysTheTranscriptOfTheTrackItsBubblePlays() {
+        let sut = makeSUT(systemLanguage: "de", regionalLanguage: "fr")
+        let voice = makeVoice()
+        let quoted = makeQuoted(content: "", originalLanguage: "en", attachments: [voice])
+        sut.messages = [quoted]
+        sut.messageTranscriptionsByAttachment[voice.id] = MessageTranscription(
+            attachmentId: voice.id, text: "Hello world", language: "en")
+        XCTAssertEqual(sut.optimisticReplyReference(quoting: quoted).previewText, "Hello world")
+
+        sut.messageTranslatedAudiosByAttachment[voice.id] = [
+            makeTrack(of: voice.id, in: "es", saying: "Hola mundo"), makeTrack(of: voice.id, in: "fr", saying: "Bonjour le monde"),
+        ]
+
+        XCTAssertEqual(sut.optimisticReplyReference(quoting: quoted).previewText, "Bonjour le monde")
+        XCTAssertEqual(sut.servedAudioTrack(for: voice, message: quoted).language, "fr")
     }
 
     func test_optimisticReplyReference_voice_carriesItsFileUrl() {

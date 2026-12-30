@@ -284,6 +284,7 @@ export type RouteKey =
   | 'trackingLinkExpired'
   | 'accountDeletion'
   | 'revokeSessions'
+  | 'invitationOptOut'
   | 'verifyEmailChange'
   | 'kernelDestroy'
   /* MY KERNEL (#21489) — le coffre d'un compte : sans session, on se connecte d'abord. */

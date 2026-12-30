@@ -96,7 +96,9 @@ describe('forAdministration', () => {
   it('l’ancienne adresse retenue pendant une attente ne se lit pas, le reste de l’événement si', () => {
     const replaced = { ...event('EMAIL_REPLACED'), metadata: { proof: 'seniority', recoveryHeld: true, emailBeforeHold: 'ana@example.org' } };
     expect(forAdministration(replaced)).toMatchObject({ ipAddress: '198.51.100.9', metadata: { proof: 'seniority', recoveryHeld: true } });
-    expect(JSON.stringify(forAdministration(replaced))).not.toContain('ana@example.org');
+    [forAdministration, forAccountHolder, forVaultJournal].forEach((view) => {
+      expect(JSON.stringify(view(replaced))).not.toContain('ana@example.org');
+    });
   });
 });
 

@@ -1,6 +1,7 @@
-import { useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo, type ReactNode } from 'react';
 
 import type { ContentTrackingLink } from '@meeshy/shared/types/post';
+import type { ContentLinkTarget } from '@meeshy/shared/utils/content-link';
 
 import { apiDeps } from '@/lib/api/deps';
 import type { ContentLinkCandidates } from '@/lib/links/content-link';
@@ -20,6 +21,7 @@ export function EmbeddedLinkText({
   served,
   trackingLinks,
   excludePostId,
+  onElected,
   children,
 }: {
   readonly candidates: ContentLinkCandidates;
@@ -27,11 +29,13 @@ export function EmbeddedLinkText({
   readonly served: string;
   readonly trackingLinks?: readonly ContentTrackingLink[] | undefined;
   readonly excludePostId?: string;
+  /** Le lien que la carte remplace, ou `null` quand l'adresse reste au texte. Stable, à la charge de l'hôte. */
+  readonly onElected?: ((target: ContentLinkTarget | null) => void) | undefined;
   readonly children: (text: string) => ReactNode;
 }) {
   if (candidates.length === 0) return <>{children(served)}</>;
   return (
-    <ElectedLinkText candidates={candidates} served={served} trackingLinks={trackingLinks} {...(excludePostId === undefined ? {} : { excludePostId })}>
+    <ElectedLinkText onElected={onElected} candidates={candidates} served={served} trackingLinks={trackingLinks} {...(excludePostId === undefined ? {} : { excludePostId })}>
       {children}
     </ElectedLinkText>
   );
@@ -42,15 +46,18 @@ function ElectedLinkText({
   served,
   trackingLinks,
   excludePostId,
+  onElected,
   children,
 }: {
   readonly candidates: ContentLinkCandidates;
   readonly served: string;
   readonly trackingLinks: readonly ContentTrackingLink[] | undefined;
   readonly excludePostId?: string;
+  readonly onElected: ((target: ContentLinkTarget | null) => void) | undefined;
   readonly children: (text: string) => ReactNode;
 }) {
   const target = useEmbeddedLink({ candidates, deps: apiDeps, ...(excludePostId === undefined ? {} : { excludePostId }) });
   const text = useMemo(() => (target === null ? served : withoutEmbeddedLink(served, { target, trackingLinks })), [target, served, trackingLinks]);
+  useEffect(() => onElected?.(target), [onElected, target]);
   return text === '' ? null : <>{children(text)}</>;
 }

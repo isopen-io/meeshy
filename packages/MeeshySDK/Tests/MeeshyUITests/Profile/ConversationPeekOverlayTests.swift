@@ -70,7 +70,7 @@ final class ConversationPeekOverlayTests: XCTestCase {
             for isMirrored in [false, true] {
                 let glyph = CGPoint(x: isMirrored ? footprint - layout.peekCenter.x : layout.peekCenter.x, y: layout.peekCenter.y)
                 let zone = CGRect(x: glyph.x - side / 2, y: glyph.y - side / 2, width: side, height: side)
-                let shape = ConversationPeekTouchShape(footprint: footprint, isMirrored: isMirrored).path(in: zone)
+                let shape = ConversationPeekTouchShape(reach: layout.peekReach, isMirrored: isMirrored).path(in: zone)
                 let half = layout.peekDiameter / 2 - 1
 
                 XCTAssertTrue(shape.contains(glyph))

@@ -22,6 +22,7 @@ import { ThreadUnwellLine } from './thread-unwell-line';
 import { ThreadCallAvailabilityLine } from './thread-call-availability-line';
 import { ThreadStepsLine } from './thread-steps-line';
 import { UnreadBadge } from './unread-badge';
+import { framedSpill } from '@/components/avatar-ring';
 import { useListeningBand } from '@/lib/now-playing/listening-band';
 import { usePersonAvatarSignals } from '@/lib/view/use-person-avatar-signals';
 import type { ListConversation } from '@/lib/api/list-preview';
@@ -42,6 +43,7 @@ import { Link } from '@/routes/route-table';
 import { useAuthorMood, useAuthorMoodPostId } from '@/lib/view/use-author-moods';
 import { useIsHere, useIsHereActive, useIsHereFocused } from '@/lib/view/use-conversation-viewing';
 import { useConversationEngagement } from '@/lib/view/use-conversation-engagement';
+import { returnToOrigin } from '@/lib/view/header-back';
 import { headerFlameShown } from '@/lib/view/header-memory';
 import { isWide, subscribeWide } from '@/lib/view/split-query';
 import { useGuestFocus, useSpeaksAsGuest } from '@/lib/view/guest-focus';
@@ -178,7 +180,10 @@ export function ThreadHeader({
   /* LE PAIR A LA CONVERSATION OUVERTE (#8892) — sa pastille passe à la couleur primaire. */
   const peerKey = peer?.userId ?? peer?.user?.id ?? undefined;
   /* SON CONTOUR ÉQUIPÉ (#10713, #10946) — servi avec le participant. */
-  const peerContour = useRingDesign(servedRingOf(peer));
+  const peerRingRef = servedRingOf(peer);
+  const peerContour = useRingDesign(peerRingRef);
+  /* L'écran rogne à son bord haut : les badges posés hors du cadre du pair y gardent leur place (#20532). */
+  const badgeRoom = framedSpill(44, peerRingRef !== null);
   const peerHere = useIsHere(conversation.id, peerKey);
   /* … et pulse tant qu'il y regarde, écoute ou agit (#9061). */
   const peerActive = useIsHereActive(conversation.id, peerKey);
@@ -328,7 +333,7 @@ export function ThreadHeader({
     <header
       className="thread-header glass absolute inset-x-0 top-0 z-30 pt-safe"
     >
-      <div className="thread-column relative flex items-center gap-2 px-4 py-2" {...(talkieSpans ? { 'data-talkie-spans': '' } : {})}>
+      <div className="thread-column relative flex items-center gap-2 px-4 py-2" {...(badgeRoom === 0 ? {} : { style: { paddingTop: `max(8px, calc(${badgeRoom}px - var(--safe-top)))` } })} {...(talkieSpans ? { 'data-talkie-spans': '' } : {})}>
         {talkieSpans ? (
           <Suspense fallback={null}>
             <TalkieHeaderBand
@@ -380,6 +385,8 @@ export function ThreadHeader({
         {preview || focus ? null : (
           <Link
             to="list"
+            replace
+            onClick={wide ? undefined : returnToOrigin}
             data-thread-back=""
             className="flex h-11 min-w-11 shrink-0 items-center gap-1 rounded-chip pe-1"
             style={{ color: 'var(--accent)' }}
@@ -644,7 +651,7 @@ export function ThreadHeader({
           )}
         </AvatarMenuTrigger>
         )}
-        <AvatarPeekTarget conversation={conversation} viewerId={viewerId} size={44} language={interfaceLanguage} nameOf={peekerName} />
+        <AvatarPeekTarget conversation={conversation} viewerId={viewerId} size={44} ring={peerContour} language={interfaceLanguage} nameOf={peekerName} />
         {showsFlame && onDismissFlame !== undefined ? (
           <HeaderFlame snapshot={engagement} replay={flameReplay} onDismiss={onDismissFlame} />
         ) : null}

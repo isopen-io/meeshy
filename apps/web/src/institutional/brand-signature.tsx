@@ -12,8 +12,8 @@ import type { InterfaceLanguage } from '../lib/interface-language';
  * QUATRE ÉCARTS ASSUMÉS avec iOS, chacun avec sa raison — un écart sans raison
  * écrite redevient une dérive au cycle suivant :
  *
- * 1. PAS DE NUMÉRO DE BUILD. Le web n'a pas de `CFBundleVersion` ; la ligne se
- *    réduit à `Meeshy {version}` (`src/lib/brand.ts`).
+ * 1. LE NUMÉRO DE BUILD N'EST MONTRÉ QU'EN COQUE (#6263). Le web n'a pas de
+ *    `CFBundleVersion` ; sa ligne se réduit à `Meeshy {version}`.
  *
  * 2. `renderingMode(.template)` DEVIENT UN MASQUE CSS. `AppIconFooter` est une
  *    image gabarit côté iOS — seul son alpha compte, le consommateur la teinte.
@@ -54,10 +54,10 @@ import type { InterfaceLanguage } from '../lib/interface-language';
  * mène — le pendant de l'`accessibilityHint` d'iOS. Seul le glyphe, décoratif,
  * est masqué.
  */
-export function BrandSignature({ version, language }: { version: string; language: InterfaceLanguage }) {
+export function BrandSignature({ version, language, buildNumber }: { version: string; language: InterfaceLanguage; buildNumber?: number | null | undefined }) {
   return (
     <div className="mt-6 flex flex-col items-center gap-1 text-center text-sm">
-      <p style={{ color: 'var(--color-ios-ink-2)' }}>{brandVersionLine(version)}</p>
+      <p style={{ color: 'var(--color-ios-ink-2)' }}>{brandVersionLine(version, buildNumber)}</p>
       {/* Le crédit est un LIEN (#10096) : 44 px de cible par `min-h`, rendus au
           flux par une marge négative de 12 px de chaque côté — la ligne occupe
           toujours ses 20 px (`text-sm`), rien du pied ne bouge. `relative`

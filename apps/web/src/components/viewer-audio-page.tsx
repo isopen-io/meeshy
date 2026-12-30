@@ -29,7 +29,7 @@ import { takeVideoHandoff } from '@/lib/view/video-handoff';
 
 import { nextPlaybackSpeed } from './audio-speed-pill';
 import { AudioRemainingCounter, MeeshyAudioCapsule } from './kit/meeshy-audio-capsule';
-import { AudioWaveCounter, MEESHY_AUDIO_PLAY_RING, MeeshyAudioPlayRing } from './kit/meeshy-audio-play-ring';
+import { AudioWaveCounter, MEESHY_AUDIO_PLAY_RING, MeeshyAudioPlayRing, meeshyAudioPlayRingPhaseOf } from './kit/meeshy-audio-play-ring';
 import { MeeshyTalkieSpectrum } from './kit/meeshy-talkie-spectrum';
 import { VoiceKindHeading, VoiceOriginLine } from './voice-bubble-parts';
 import { MeeshyGlassButton } from './kit/meeshy-glass-button';
@@ -424,8 +424,9 @@ export default function ViewerAudioPage({
             isPlaying={isPlaying}
             progress={fraction}
             fallbackDuration={totalSeconds}
-            phase={status === 'error' ? 'failed' : waiting && isPlaying ? 'buffering' : 'ready'}
+            phase={meeshyAudioPlayRingPhaseOf({ failed: status === 'error', waiting, isPlaying })}
             size="large"
+            inFullscreen
             surface="frosted"
             toggleLabel={translate(language, status === 'error' ? 'media.playback.failed' : isPlaying ? 'media.audio.pause' : 'media.audio.play')}
             progressLabel={translate(language, 'media.audio.position')}

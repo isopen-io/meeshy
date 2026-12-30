@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
-import { SendSheetFrame } from '@/components/send-sheet-frame';
+import { SendSheetFrame, type SendSheetFrameHandle } from '@/components/send-sheet-frame';
 import type { ConversationsDeps } from '@/lib/api/conversations';
 import type { Conversation } from '@/lib/api/types';
 import { loadSendSheetCatalog, translateSendSheet } from '@/lib/i18n-send-sheet-catalog';
@@ -83,6 +83,7 @@ export type ShareLinkSheetProps = {
 
 export function ShareLinkSheet({ conversations, viewerId, deps, origin, onClose, portail, onFeedback }: ShareLinkSheetProps) {
   const [busyId, setBusyId] = useState<string | null>(null);
+  const frame = useRef<SendSheetFrameHandle>(null);
   const say = useSendSheetCatalog(currentInterfaceLanguage());
   const eligibles = eligibleForShareLink(conversations);
 
@@ -99,14 +100,14 @@ export function ShareLinkSheet({ conversations, viewerId, deps, origin, onClose,
       const issue = await partagerInvitation(url, portail);
       if (issue === 'copie') onFeedback?.(say('shareLinkSheet.copied'), 'neutral');
       if (issue === 'indisponible') onFeedback?.(say('shareLinkSheet.unavailable'), 'error');
-      onClose();
+      frame.current?.dismiss();
     } finally {
       setBusyId(null);
     }
   };
 
   return (
-    <SendSheetFrame title={say('shareLinkSheet.title')} cancelLabel={say('sendSheet.cancel')} onClose={onClose}>
+    <SendSheetFrame handleRef={frame} title={say('shareLinkSheet.title')} cancelLabel={say('sendSheet.cancel')} onClose={onClose}>
       {eligibles.length === 0 ? (
         <p className="px-4 py-6 text-center text-body" style={{ color: 'var(--color-ios-ink-2)' }}>
           {say('shareLinkSheet.empty')}
@@ -119,7 +120,7 @@ export function ShareLinkSheet({ conversations, viewerId, deps, origin, onClose,
                 type="button"
                 disabled={busyId !== null}
                 onClick={() => void onSelect(c.id)}
-                className="flex min-h-11 w-full items-center gap-3 px-4 py-3 text-start disabled:opacity-50"
+                className="btn-press flex min-h-11 w-full items-center gap-3 px-4 py-3 text-start disabled:opacity-50"
               >
                 <span className="flex-1 truncate text-body font-medium" style={{ color: 'var(--color-ios-ink)' }}>
                   {titleOf(c, viewerId)}

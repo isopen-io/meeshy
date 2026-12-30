@@ -740,8 +740,19 @@ struct AudioPostComposerView: View {
                 return
             }
             let dureeRognee = intervalle.upperBound - intervalle.lowerBound
-            onPublish(decoupee, "audio/mp4", Int(dureeRognee * 1000), payload)
+            onPublish(Self.keepingChosenName(decoupee, of: url), "audio/mp4", Int(dureeRognee * 1000), payload)
         }
+    }
+
+    /// Un fichier importé puis ROGNÉ reste le fichier choisi : la découpe reprend son nom (#21810). Sans lui, la
+    /// publication le prendrait pour une prise du micro. Une prise garde le nom de sa découpe.
+    static func keepingChosenName(_ trimmed: URL, of source: URL) -> URL {
+        guard let chosen = ImportedCopyName.chosenName(in: source.lastPathComponent) else { return trimmed }
+        let stem = (chosen as NSString).deletingPathExtension
+        let named = trimmed.deletingLastPathComponent()
+            .appendingPathComponent(ImportedCopyName.copyName(of: "\(stem).\(trimmed.pathExtension)", through: .composerSound))
+        guard (try? FileManager.default.moveItem(at: trimmed, to: named)) != nil else { return trimmed }
+        return named
     }
 
     func buildPayload(_ t: OnDeviceTranscription) -> MobileTranscriptionPayload {

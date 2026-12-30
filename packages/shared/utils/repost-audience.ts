@@ -114,7 +114,8 @@ export function isRepostable(original: PostVisibility): boolean {
  * d'utilisateurs qui les accompagne. Accepter la liste du republieur
  * rouvrirait l'élargissement par la porte de service — « même audience » avec
  * une liste `ONLY` plus longue est plus LARGE. Pour ces deux audiences, la
- * liste se lit sur l'original, jamais sur la requête.
+ * liste de l'original est la BORNE : la requête peut la resserrer, jamais y
+ * ajouter une personne (`repostAudienceList`, passerelle).
  */
 export function repostVisibilityInheritsAudienceList(visibility: PostVisibility): boolean {
   return visibility === 'EXCEPT' || visibility === 'ONLY';

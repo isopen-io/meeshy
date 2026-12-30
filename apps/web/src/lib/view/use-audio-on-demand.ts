@@ -15,6 +15,7 @@ import {
 import type { Attachment } from '@/lib/api/types';
 
 import { withSupplied, type SuppliedTranscription } from './audio-on-demand';
+import { useMountedState } from '@/lib/view/use-mounted-state';
 
 /**
  * TRANSCRIRE DEPUIS LE LECTEUR (#9256) — l'état de la demande, miroir de
@@ -75,15 +76,15 @@ export function useAudioOnDemand({
   /** Les pannes DITES par le temps réel (#18537) — injectable, le défaut est le magasin du processus. */
   readonly failures?: MediaProcessingFailuresApi;
 }): AudioOnDemand {
-  const [supplied, setSupplied] = useState<SuppliedTranscription>(null);
+  const [supplied, setSupplied] = useMountedState<SuppliedTranscription>(null);
   /**
    * LA TRANSCRIPTION QU'ON A DEMANDÉ DE REMPLACER (#21749) — `undefined` tant que
    * rien n'est demandé, `null` pour une première transcription, la transcription
    * servie pour une retranscription. L'attente dure tant que la pièce sert
    * encore celle-là.
    */
-  const [transcribeAskedOver, setTranscribeAskedOver] = useState<NonNullable<Attachment['transcription']> | null | undefined>(undefined);
-  const [notice, setNotice] = useState<AudioOnDemandNotice | null>(null);
+  const [transcribeAskedOver, setTranscribeAskedOver] = useMountedState<NonNullable<Attachment['transcription']> | null | undefined>(undefined);
+  const [notice, setNotice] = useMountedState<AudioOnDemandNotice | null>(null);
   const [stalled, setStalled] = useState<readonly string[]>([]);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   useEffect(() => () => timers.current.forEach(clearTimeout), []);

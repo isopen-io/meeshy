@@ -1,11 +1,15 @@
 import * as z from 'zod/mini';
 
+import { containsEmoji } from '@meeshy/shared/utils/emoji-detection';
 import { isSupportedLanguage } from '@meeshy/shared/utils/languages';
 import { isProfileImageReference } from '@meeshy/shared/utils/profile-image-reference';
 import * as meEndpoints from '@meeshy/shared/api/endpoints/me';
 import * as usersEndpoints from '@meeshy/shared/api/endpoints/users';
 
 import type { ServedProfileDecor } from '@meeshy/shared/types/profile-decor';
+import type { RelationLevel } from '@meeshy/shared/types/relation';
+
+import { ownVitrineFieldsOf } from '@/lib/profile/served-vitrine';
 
 import { decodeActivation, type Activation } from './activation';
 import { unwrap } from './client';
@@ -14,6 +18,7 @@ import type { DataSource } from './config';
 import type { ApiResult, HttpTransport } from './http';
 import { MY_PROFILE_QUERY_KEY } from './me-keys';
 import { readProfileDecor } from './profile-decor';
+import { boundProfileEdits, withPendingEdits } from './profile-edit-queue';
 
 /**
  * **LE PORT DU PROFIL** (#6289) — miroir `UserService` (iOS,
@@ -53,6 +58,8 @@ export type ProfileImageKind = 'avatar' | 'banner';
 
 export type MaskedContact = { readonly masked: string; readonly verified: boolean };
 
+/** Ma ville et ma voix (#19342) y sont telles que `GET /me` les sert ; absentes = ancien serveur, ou rien à dire.
+ * Écrits À PLAT : ce profil est rangé sur l'appareil, et `persisted-shapes` compare un objet champ à champ, pas une intersection. */
 export type MyProfile = {
   readonly id: string;
   readonly username: string;
@@ -75,6 +82,11 @@ export type MyProfile = {
   readonly activation?: Activation;
   /** Le contour et la bannière de design équipés (#10632) ; absent = ancien serveur, les sélecteurs ne s'ouvrent pas. */
   readonly profileDecor?: ServedProfileDecor;
+  readonly city?: string;
+  readonly cityCircle?: RelationLevel;
+  readonly voicePublic?: boolean;
+  readonly voiceSampleUrl?: string;
+  readonly voiceSampleDurationMs?: number;
 };
 
 export type MyStats = {
@@ -162,6 +174,7 @@ export function decodeMyProfile(raw: unknown): MyProfile | null {
     ...(typeof user.updatedAt === 'string' ? { updatedAt: user.updatedAt } : {}),
     ...activationOf(user.activation),
     ...decorOf(raw),
+    ...ownVitrineFieldsOf(raw),
   };
 }
 
@@ -205,10 +218,14 @@ const customCode = z.string().check(z.minLength(2), z.maxLength(6));
  * n'envoie jamais un champ vide (`ProfileView.swift:850-852`). */
 const filledText = z.string().check(z.refine((value) => value.trim().length > 0));
 
+/** `noEmoji` (`packages/shared/utils/validation-user.ts`) : la passerelle refuse un
+ * emoji dans le prénom et le nom, jamais dans le nom affiché. */
+const properName = filledText.check(z.refine((value) => !containsEmoji(value)));
+
 const ProfilePatchSchema = z.strictObject({
   displayName: z.optional(filledText),
-  firstName: z.optional(filledText),
-  lastName: z.optional(filledText),
+  firstName: z.optional(properName),
+  lastName: z.optional(properName),
   bio: z.optional(z.string().check(z.maxLength(500))),
   systemLanguage: z.optional(supportedCode),
   regionalLanguage: z.optional(z.union([z.literal(''), supportedCode])),
@@ -331,7 +348,9 @@ export function myProfileQueryOptions(deps: ProfileDeps) {
   return {
     queryKey: MY_PROFILE_QUERY_KEY,
     staleTime: MY_PROFILE_STALE_TIME,
-    queryFn: async ({ signal }: { readonly signal?: AbortSignal }) => unwrap(await loadMyProfile({ ...deps, ...withSignal(signal) })),
+    /* Une édition encore en file (#6325) recouvre ce que la passerelle sert : elle ne la connaît pas. */
+    queryFn: async ({ signal, client }: { readonly signal?: AbortSignal; readonly client?: object }) =>
+      withPendingEdits(unwrap(await loadMyProfile({ ...deps, ...withSignal(signal) })), boundProfileEdits(client)),
   };
 }
 

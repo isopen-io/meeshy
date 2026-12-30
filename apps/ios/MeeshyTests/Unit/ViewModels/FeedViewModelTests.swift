@@ -971,6 +971,17 @@ final class FeedViewModelTests: XCTestCase {
             "optimistic post must be keyed by the cmid for ST2 reconcile")
     }
 
+    /// #21810 — la publication qui part montre déjà son fichier son comme un fichier, avec son nom ; une prise, son onde.
+    func test_publishMedia_optimisticPost_keepsWhatASoundIs() async {
+        let (sut, _, _, _) = makeSUT(offlineQueue: MockOfflineQueue())
+        let song = URL(fileURLWithPath: "/tmp/" + ImportedCopyName.copyName(of: "Podcast.mp3", through: .composerSound))
+
+        await sut.publish(mediaIntent([song, URL(fileURLWithPath: "/tmp/voice_1.m4a")], content: "Écoutez", originalLanguage: "fr"))
+
+        XCTAssertEqual(sut.posts.first?.media.map(\.audioKind), [.file, nil])
+        XCTAssertEqual(sut.posts.first?.media.map(\.fileName), ["Podcast.mp3", nil])
+    }
+
     func test_publishMedia_reelType_enqueuesReelAndInsertsReelOptimisticPost() async {
         let queue = MockOfflineQueue()
         let (sut, _, _, _) = makeSUT(offlineQueue: queue)
@@ -1024,7 +1035,7 @@ final class FeedViewModelTests: XCTestCase {
     ) -> PublishIntent {
         PublishIntent.document(
             localMedia: urls.map {
-                ComposerDocumentMedia(url: $0, mimeType: $0.pathExtension == "mp4" ? "video/mp4" : "image/jpeg",
+                ComposerDocumentMedia(url: $0, mimeType: MimeTypeResolver.mimeType(forExtension: $0.pathExtension),
                                       durationMs: $0.pathExtension == "mp4" ? 8000 : nil)
             },
             declaredType: type, forcePlainPost: false, content: content, visibility: "PUBLIC",

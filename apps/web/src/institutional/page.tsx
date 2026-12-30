@@ -255,7 +255,7 @@ function HelpCard({ run }: { run: ContentPage['run'] }) {
   );
 }
 
-export function InstitutionalPage({ page, route, version }: { page: ContentPage; route: SitePage; version: string }) {
+export function InstitutionalPage({ page, route, version, buildNumber }: { page: ContentPage; route: SitePage; version: string; buildNumber?: number | null | undefined }) {
   const themed = isQuestionPage(page);
   const tocSections = themed ? page.sections.filter(isQuestionSection) : page.sections;
   const toc = tocSections.length >= TOC_MIN_SECTIONS;
@@ -328,7 +328,7 @@ export function InstitutionalPage({ page, route, version }: { page: ContentPage;
 
       <SiteFooter language="fr" copy={COPY} onLanding={false} languageLinks={false}>
         <div className="ld-wrap ld-footer-signature">
-          <BrandSignature version={version} language="fr" />
+          <BrandSignature version={version} buildNumber={buildNumber} language="fr" />
         </div>
       </SiteFooter>
     </div>

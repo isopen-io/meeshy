@@ -84,6 +84,22 @@ describe('CompactAudioPlayer — le lecteur des sons hors conversation (#21529)'
     expect(wave.getAttribute('aria-valuenow')).toBe(String(Math.round(audio.currentTime)));
   });
 
+  test('un fichier son au repos s’ouvre par son titre ; en lecture, par son pourcentage — une seule porte (#25404)', async () => {
+    const opened: number[] = [];
+    const { container } = await player({ onExpand: () => opened.push(1), presentation: audioPresentationOf({ audioKind: 'file', originalName: 'cours.mp3' }) });
+    const percent = () => container.querySelector('[data-kit-play-ring-percent]')?.tagName;
+    const title = container.querySelector<HTMLButtonElement>('button[data-voice-kind="file"]')!;
+    expect(percent()).toBe('SPAN');
+    act(() => title.click());
+    expect(opened).toEqual([1]);
+    await act(async () => {
+      (container.querySelector('[data-kit-play-ring-toggle]') as HTMLButtonElement).click();
+      await Promise.resolve();
+    });
+    expect(percent()).toBe('BUTTON');
+    expect(container.querySelector('button[data-voice-kind="file"]')).toBeNull();
+  });
+
   test('avec un plein écran, le pourcentage est le bouton qui l’ouvre ; la vitesse avance d’un palier', async () => {
     const opened: number[] = [];
     const { container, audio } = await player({ onExpand: () => opened.push(1) });

@@ -45,7 +45,8 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+
+import { ANDROID_VERSION_CODE_MAX, declaredShellBuildNumber } from '../src/lib/shell-build-number.js';
 
 import {
   androidReleaseArtifacts,
@@ -54,6 +55,7 @@ import {
 } from './lib/android-release.mjs';
 import { allFiles } from './lib/files.mjs';
 import { FIXTURE_MARKERS } from './lib/fixture-markers.mjs';
+import { isEntryPoint } from './lib/entry-point.mjs';
 
 const APP = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 
@@ -363,26 +365,9 @@ export function auditIosInfoPlistVersionForm(plistXml) {
  * explicite — un clone `fetch-depth: 1` ne doit jamais fabriquer un build
  * "1" en silence — et sur le plafond `versionCode` d'Android (2 100 000 000).
  */
-const ANDROID_VERSION_CODE_MAX = 2_100_000_000;
-
 export function resolveShellBuildNumber({ env, commitCount, shallow }) {
-  const override = env.MEESHY_SHELL_BUILD_NUMBER;
-  if (override !== undefined) {
-    if (!/^[1-9]\d*$/.test(override)) {
-      throw new Error(
-        `MEESHY_SHELL_BUILD_NUMBER="${override}" n'est pas un entier positif — un numéro de build est un ` +
-          'compteur, jamais zéro, jamais négatif, jamais décimal.',
-      );
-    }
-    const value = Number(override);
-    if (value > ANDROID_VERSION_CODE_MAX) {
-      throw new Error(
-        `MEESHY_SHELL_BUILD_NUMBER="${override}" dépasse le plafond ${ANDROID_VERSION_CODE_MAX} qu'Android ` +
-          'impose à versionCode.',
-      );
-    }
-    return value;
-  }
+  const declared = declaredShellBuildNumber(env);
+  if (declared !== null) return declared;
 
   if (shallow) {
     throw new Error(
@@ -402,6 +387,22 @@ export function resolveShellBuildNumber({ env, commitCount, shallow }) {
     );
   }
   return commitCount;
+}
+
+/**
+ * L'environnement de `vite build` (#6263) : la signature de la coque montre le
+ * MÊME numéro que gradle et xcodebuild reçoivent. Sans numéro résoluble
+ * (`--no-native` sur un clone superficiel), rien n'est posé et la signature
+ * reste la version seule.
+ */
+export function shellBundleEnv({ env, apiBase, buildNumber }) {
+  return {
+    ...env,
+    MEESHY_TARGET: 'capacitor',
+    VITE_API_BASE: apiBase,
+    VITE_DATA_SOURCE: 'gateway',
+    ...(buildNumber === null ? {} : { MEESHY_SHELL_BUILD_NUMBER: String(buildNumber) }),
+  };
 }
 
 /**
@@ -672,6 +673,23 @@ async function main() {
   console.log(`  cible : ${target}${noNative ? ' (--no-native : pas de gradle/xcodebuild)' : ''}`);
   console.log(`  base d'API : ${apiBase}`);
 
+  // 0. Numéro de BUILD (D-45) — un fait de CONSTRUCTION, distinct de la
+  //    VERSION (un fait de PRODUIT) : UNE source, jamais commise. Résolu avant
+  //    le bundle, dont la signature le montre (#6263).
+  const shallow = spawnSync('git', ['rev-parse', '--is-shallow-repository'], { cwd: APP })
+    .stdout.toString()
+    .trim() === 'true';
+  const commitCount = Number(
+    spawnSync('git', ['rev-list', '--count', 'HEAD'], { cwd: APP }).stdout.toString().trim(),
+  );
+  const declared = process.env.MEESHY_SHELL_BUILD_NUMBER !== undefined;
+  const buildNumber = noNative && shallow && !declared ? null : resolveShellBuildNumber({ env: process.env, commitCount, shallow });
+  console.log(
+    buildNumber === null
+      ? '  numéro de build : aucun (clone superficiel, --no-native)'
+      : `  numéro de build : ${buildNumber} (${declared ? 'MEESHY_SHELL_BUILD_NUMBER' : 'compte de commits de HEAD'})`,
+  );
+
   // 1. Construction de la variante B DANS dist/ — jamais dist-capacitor/ :
   //    capacitor.config.ts:167 (webDir: 'dist') est le contrat que `cap sync`
   //    lit, et c'est exactement le piège documenté au README § coques que ce
@@ -682,12 +700,7 @@ async function main() {
     ['vite', 'build'],
     {
       cwd: APP,
-      env: {
-        ...process.env,
-        MEESHY_TARGET: 'capacitor',
-        VITE_API_BASE: apiBase,
-        VITE_DATA_SOURCE: 'gateway',
-      },
+      env: shellBundleEnv({ env: process.env, apiBase, buildNumber }),
     },
     'construction de la variante B (dist/)',
   );
@@ -744,21 +757,6 @@ async function main() {
     console.log('\n  --no-native : construction native sautée.\n');
     return;
   }
-
-  // 4.6. Numéro de BUILD (D-45) — un fait de CONSTRUCTION, distinct de la
-  //      VERSION ci-dessus (un fait de PRODUIT) : UNE source, jamais commise.
-  const shallow = spawnSync('git', ['rev-parse', '--is-shallow-repository'], { cwd: APP })
-    .stdout.toString()
-    .trim() === 'true';
-  const commitCount = Number(
-    spawnSync('git', ['rev-list', '--count', 'HEAD'], { cwd: APP }).stdout.toString().trim(),
-  );
-  const buildNumber = resolveShellBuildNumber({ env: process.env, commitCount, shallow });
-  console.log(
-    `  numéro de build : ${buildNumber} (${
-      process.env.MEESHY_SHELL_BUILD_NUMBER !== undefined ? 'MEESHY_SHELL_BUILD_NUMBER' : 'compte de commits de HEAD'
-    })`,
-  );
 
   // 5. Construction native — le numéro de build VOYAGE en argument, jamais
   //    commis dans un fichier suivi (D-45).
@@ -865,7 +863,7 @@ async function main() {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isEntryPoint({ moduleUrl: import.meta.url, invokedPath: process.argv[1] })) {
   main().catch((err) => {
     console.error('\n  build-shells.mjs a échoué :', err instanceof Error ? err.message : err);
     process.exit(1);

@@ -5,8 +5,8 @@ import type { KnownPersonEntry } from './known-people-store';
 /**
  * **LE CACHE DE PERSONNES SUR L'APPAREIL** (#23240) — une base IndexedDB,
  * une ligne par COMPTE (la table de ses personnes) : un compte ne relit jamais
- * ce qu'un autre a vu. La base part à la déconnexion
- * (`account-caches.ts#forgetAccountCaches`, qui recopie son nom).
+ * ce qu'un autre a vu. Sa ligne part à sa
+ * déconnexion (`account-caches.ts#forgetAccountCaches`), les autres restent.
  *
  * La lecture est TOLÉRANTE : une entrée illisible se saute, une base
  * indisponible (navigation privée, quota) rend une table vide — le cache n'est
@@ -109,3 +109,7 @@ export function idbKnownPeopleRecords(factory: IDBFactory | undefined = typeof i
       withStore(factory, 'readwrite', (store) => store.put(storedPeople(entries), account), () => undefined).catch(() => undefined),
   };
 }
+
+/** Le compte finit sur l'appareil : sa ligne part, celles des autres restent ; rejette si la base refuse (#8682). */
+export const forgetKnownPeopleOf = (account: string, factory: IDBFactory): Promise<void> =>
+  withStore(factory, 'readwrite', (store) => store.delete(account), () => undefined);

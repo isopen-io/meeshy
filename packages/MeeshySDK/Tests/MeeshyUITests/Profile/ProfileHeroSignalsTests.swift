@@ -32,8 +32,8 @@ final class ProfileHeroSignalsTests: XCTestCase {
 
         let signals = try source("Profile/ProfileHeroSignals.swift")
         let corner = try XCTUnwrap(signals.components(separatedBy: "struct ProfileHeroBatteryBadge").dropFirst().first)
-        XCTAssertTrue(corner.contains(".avatarBadge(in: .topLeading, of: layout)"),
-                      "le coin haut, côté début, de l'empreinte : la place que la loi des badges donne à la batterie")
+        XCTAssertTrue(corner.contains(".avatarBadge(in: .topLeading, of: layout, holding: .battery)"),
+                      "le coin haut, côté début : la place que la loi des badges donne à la batterie")
         let besideAvatar = try XCTUnwrap(signals.components(separatedBy: "struct ProfileHeroSignals: View").dropFirst().first?
             .components(separatedBy: "struct ProfileHeroBatteryBadge").first)
         XCTAssertFalse(besideAvatar.contains("ProfileBatteryLive("), "la batterie a quitté la ligne des signes")

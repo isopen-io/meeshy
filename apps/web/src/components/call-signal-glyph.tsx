@@ -23,7 +23,7 @@ export function CallSignalGlyph({ signal, height = 18 }: { readonly signal: Pill
       {[0, 1, 2, 3].map((index) => {
         const lit = index < bars;
         const barHeight = 5 + index * 4;
-        return <rect key={index} x={index * 6} y={18 - barHeight} width="4" height={barHeight} rx="1" fill={lit ? color : 'var(--color-media-hairline)'} data-bar={lit ? 'on' : 'off'} />;
+        return <rect key={index} x={index * 6} y={18 - barHeight} width="4" height={barHeight} rx="1" style={{ fill: lit ? color : 'var(--color-media-hairline)' }} data-bar={lit ? 'on' : 'off'} />;
       })}
     </svg>
   );

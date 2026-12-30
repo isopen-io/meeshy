@@ -64,6 +64,33 @@ describe('le menu d’appel de l’en-tête entre et sort comme le chip de lectu
   });
 });
 
+describe('le retour matériel referme le menu du fil, sans quitter le fil (#18314)', () => {
+  test('popstate ⇒ le menu sort en fondu avant de quitter le document', async () => {
+    const el = mount();
+    toggle(el);
+    expect(el.querySelector('[role="menu"]')).not.toBeNull();
+    expect(typeof (window.history.state as { backDismiss?: unknown } | null)?.backDismiss).toBe('string');
+    act(() => {
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(el.querySelector('[role="menu"]')?.hasAttribute('data-leaving')).toBe(true);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 260));
+    });
+    expect(el.querySelector('[role="menu"]')).toBeNull();
+    expect(el.querySelector('[data-thread-call="menu"]')).not.toBeNull();
+  });
+
+  test('Échap referme le menu seulement quand il est la couche du dessus', () => {
+    const el = mount();
+    toggle(el);
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    });
+    expect(el.querySelector('[role="menu"]')?.hasAttribute('data-leaving')).toBe(true);
+  });
+});
+
 describe('une ligne de menu pressée se voile', () => {
   const css = readFileSync(new URL('../styles/thread-menu.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 

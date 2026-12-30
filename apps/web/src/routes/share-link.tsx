@@ -30,11 +30,12 @@ import { takeCreatedAndCopied } from '@/lib/links/created-notice';
 import { useOnline } from '@/lib/net/online';
 import { useParams } from '@/lib/router';
 import { impact, success, warning } from '@/lib/view/haptics';
+import { leaveToOriginOnceClosed } from '@/lib/view/header-back';
 import { useTapGate } from '@/lib/view/tap-gate';
 import { LinksGlyph, LinksHeader, LinksLoadError, LinksMoreButton, LinksOfflineNotice, SHARE_TINT, ShareLinkDetailSkeleton, ShareLinkRefused } from '@/routes/links-parts';
 import { LinkActiveRow } from '@/routes/links-active-row';
 import { LinksCodeSheet } from '@/routes/links-code-sheet';
-import { href, navigate } from '@/routes/route-table';
+import { href } from '@/routes/route-table';
 import { LinkConfiguration, useShareLinkEditing } from '@/routes/share-link-configuration';
 import { InviteLinkCard, LinkBreadcrumb, ShareLinkEntries, ShareLinkResetUses } from '@/routes/share-link-detail-parts';
 import { ShareLinkMeasures } from '@/routes/share-link-measures';
@@ -83,7 +84,9 @@ export default function ShareLinkScreen() {
   const stats = useQuery({ ...shareLinkStatsQueryOptions(apiDeps, linkId), enabled }, appQueryClient);
   const sharing = useLinkSharing(language, { confirmation: 'inline' });
   const { announce } = sharing.announcer;
-  const link = findShareLink(list.data, linkId);
+  /* Supprimé, le lien quitte le cache avant la réponse : la fiche se peint depuis lui jusqu'à l'issue (#18332). */
+  const [removing, setRemoving] = useState<MyShareLink | null>(null);
+  const link = findShareLink(list.data, linkId) ?? removing ?? undefined;
   const state = shareLinkDetailState({
     found: link !== undefined,
     loaded: list.data !== undefined,
@@ -140,13 +143,15 @@ export default function ShareLinkScreen() {
   const remove = useCallback(
     async (current: MyShareLink) => {
       setDeleting(true);
+      setRemoving(current);
       const outcome = await performDeleteShareLink({ link: current, deps });
       setDeleting(false);
       setConfirming(false);
       if (outcome === 'done') {
-        navigate(href('shareLinks'), true);
+        leaveToOriginOnceClosed(href('shareLinks'));
         return;
       }
+      setRemoving(null);
       announce(translateInvite(language, outcome === 'offline' ? 'linkDetail.announce.offline' : 'linkDetail.announce.deleteFailed'), 'error');
     },
     [announce, deps, language],

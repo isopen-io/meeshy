@@ -70,12 +70,14 @@ struct PhoneReachabilityLiveGlyph: View {
 struct AvatarPhoneReachabilityOverlay: ViewModifier {
     let userId: String?
     let avatarSize: CGFloat
+    /// Ce que le contour de l'avatar peint : le badge se pose au-delà (#20532).
+    var outerRadius: CGFloat? = nil
 
     func body(content: Content) -> some View {
         content.overlay {
             if userId != nil {
                 PhoneReachabilityLiveGlyph(userId: userId, avatarSize: avatarSize)
-                    .avatarBadge(in: .bottomLeading, of: AvatarBadgeLayout(footprint: avatarSize))
+                    .avatarBadge(in: .bottomLeading, of: AvatarBadgeLayout(footprint: avatarSize, outerRadius: outerRadius))
                     .allowsHitTesting(false)
             }
         }

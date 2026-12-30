@@ -354,7 +354,7 @@ struct APIMessageReplyToPrismTests {
     @Test("une carte de visite citée sans texte se dit « 👤 nom », jamais par son fichier")
     func quotedContactCardSaysTheContactName() throws {
         let card = """
-        {"id":"a2","mimeType":"text/vcard","fileSize":255,
+        {"id":"a2","mimeType":"text/vcard","fileSize":255,"isViewOnce":false,"isBlurred":false,
          "originalName":"contact_80140BD0-3D81-42CA-B339-E67D81528456_Zoé Sanscompte.vcf"}
         """
         let reference = try Self.decodeReplyTo(Self.quoted(content: "", attachments: "[\(card)]"))
@@ -370,5 +370,220 @@ struct APIMessageReplyToPrismTests {
         let reference = try Self.decodeReplyTo(Self.quoted(content: "Voici Zoé", attachments: "[\(card)]"))
             .toReplyReference(currentUserId: "u-me", preferredLanguages: ["en"])
         #expect(reference.previewText == "Voici Zoé")
+    }
+
+    // MARK: - #6122 — sans texte, la citation dit ce que la pièce porte
+
+    private static func voice(
+        kind: String? = "voice", protection: String = "\"isViewOnce\":false,\"isBlurred\":false,\"effectFlags\":0,",
+        transcription: String? = "Hello world", spoken: String = "en", tracks: String = """
+        "fr":{"type":"audio","transcription":"Bonjour le monde","url":"https://cdn.meeshy.me/fr.m4a"},
+        "es":{"type":"audio","transcription":"Hola mundo","url":"https://cdn.meeshy.me/es.m4a"}
+        """
+    ) -> String {
+        let nature = kind.map { "\"audioKind\":\"\($0)\"," } ?? ""
+        let text = transcription.map { "\"transcription\":{\"text\":\"\($0)\",\"language\":\"\(spoken)\"}," } ?? ""
+        return """
+        [{"id":"a-voice","mimeType":"audio/mp4","fileName":"note.m4a","originalName":"note.m4a","duration":12000,
+          "fileUrl":"https://cdn.meeshy.me/note.m4a",\(nature)\(protection)\(text)"translations":{\(tracks)}}]
+        """
+    }
+
+    private static func file(_ name: String, protection: String = "\"isViewOnce\":false,\"isBlurred\":false,") -> String {
+        """
+        [{"id":"a-doc","mimeType":"application/pdf","fileName":"u-1.pdf",\(protection)"originalName":"\(name)"}]
+        """
+    }
+
+    private static let contactCard = """
+    [{"id":"a-card","mimeType":"text/vcard","isViewOnce":false,"isBlurred":false,"originalName":"Zoé.vcf"}]
+    """
+
+    private static func preview(
+        _ attachments: String, languages: [String], content: String = "", original: String? = "en", protection: String = ""
+    ) throws -> String {
+        try decodeReplyTo(quoted(content: content, originalLanguage: original, protection: protection, attachments: attachments))
+            .toReplyReference(currentUserId: "u-me", preferredLanguages: languages).previewText
+    }
+
+    @Test("un vocal cité montre sa transcription dans la langue du lecteur, au rang qui est servi")
+    func quotedVoiceSaysItsTranscriptInTheReadersLanguage() throws {
+        #expect(try Self.preview(Self.voice(), languages: ["de", "fr"]) == "Bonjour le monde")
+        #expect(try Self.preview(Self.voice(), languages: ["en", "fr"]) == "Hello world")
+    }
+
+    @Test("sans traduction voulue ou servie, c'est la transcription d'origine")
+    func quotedVoiceWithoutServedTranslationSaysTheOriginal() throws {
+        #expect(try Self.preview(Self.voice(), languages: []) == "Hello world")
+        #expect(try Self.preview(Self.voice(), languages: ["it"]) == "Hello world")
+    }
+
+    @Test("la langue d'origine est celle de la transcription, et la piste jouée part du même point")
+    func quotedVoiceElectsTextAndTrackFromItsOwnLanguage() throws {
+        let reply = try Self.decodeReplyTo(Self.quoted(content: "", originalLanguage: "fr", attachments: Self.voice()))
+        let reference = reply.toReplyReference(currentUserId: "u-me", preferredLanguages: ["fr"])
+        #expect(reference.previewText == "Bonjour le monde")
+        #expect(reference.quotedAudioTracks?.originalLanguage == "en")
+    }
+
+    @Test("un vocal sans transcription garde son libellé, jamais le nom de son fichier")
+    func quotedVoiceWithoutTranscriptStaysSilent() throws {
+        #expect(try Self.preview(Self.voice(transcription: nil, tracks: ""), languages: ["fr"]) == "")
+        #expect(try Self.preview(Self.voice(kind: nil, transcription: "  ", tracks: ""), languages: ["fr"]) == "")
+    }
+
+    @Test("un talkie ne se lit pas ; un son envoyé comme fichier dit son nom quand rien n'est transcrit")
+    func quotedAudioFollowsItsKind() throws {
+        #expect(try Self.preview(Self.voice(kind: "talkie"), languages: ["fr"]) == "")
+        #expect(try Self.preview(Self.voice(kind: "file", transcription: nil, tracks: ""), languages: ["fr"]) == "note.m4a")
+    }
+
+    @Test("un fichier cité dit le nom que son auteur lui a donné, une photo ne dit pas le sien")
+    func quotedFileSaysItsName() throws {
+        #expect(try Self.preview(Self.file("contrat.pdf"), languages: ["fr"]) == "contrat.pdf")
+        #expect(try Self.preview(Self.file(""), languages: ["fr"]) == "u-1.pdf")
+        #expect(try Self.preview("[\(Self.photo)]", languages: ["fr"]) == "")
+    }
+
+    @Test("le texte du message cité gagne sur ce que dit sa pièce")
+    func quotedTextWinsOverItsPiece() throws {
+        #expect(try Self.preview(Self.voice(), languages: ["fr"], content: "Écoute") == "Écoute")
+    }
+
+    @Test("une pièce protégée, ou qui tait sa protection, ne livre ni transcription ni nom", arguments: [
+        "\"isViewOnce\":true,\"isBlurred\":false,", "\"isViewOnce\":false,\"isBlurred\":true,",
+        "\"isViewOnce\":false,\"isBlurred\":false,\"effectFlags\":4,", "",
+    ])
+    func protectedPieceSaysNothing(protection: String) throws {
+        #expect(try Self.preview(Self.voice(protection: protection), languages: ["fr"]) == "")
+        #expect(try Self.preview(Self.file("secret.pdf", protection: protection), languages: ["fr"]) == "")
+    }
+
+    /// Un contenu qui disparaît le DIT de plusieurs façons, et son échéance est absente tant que le décompte du
+    /// lecteur n'a pas démarré : c'est la loi de sortie qui tranche, jamais la seule date.
+    @Test("un message éphémère cité ne livre ni transcription ni nom, avec ou sans échéance", arguments: [
+        "\"expiresAt\":\"2026-09-03T10:00:00Z\",\"effectFlags\":1,",
+        "\"effectFlags\":1,", "\"effectFlags\":8,", "\"effectFlags\":0,\"ephemeralDuration\":30,",
+        "\"ephemeralDuration\":30,", "\"effectFlags\":0,\"expiresAt\":\"bientôt\",", "\"expiresAt\":\"bientôt\",",
+        "\"effectFlags\":0,\"ephemeralDuration\":\"trente\",",
+    ])
+    func ephemeralMessageSaysNothingOfItsPiece(protection: String) throws {
+        #expect(try Self.preview(Self.voice(), languages: ["fr"], protection: protection) == "")
+        #expect(try Self.preview(Self.file("secret.pdf"), languages: ["fr"], protection: protection) == "")
+        #expect(try Self.preview(Self.contactCard, languages: ["fr"], protection: protection) == Self.sharedContact)
+    }
+
+    @Test("les bits éphémères de la seule pièce suffisent à la faire taire", arguments: [1, 8, 9])
+    func ephemeralPieceSaysNothing(flags: Int) throws {
+        let own = "\"isViewOnce\":false,\"isBlurred\":false,\"effectFlags\":\(flags),"
+        let ordinary = "\"effectFlags\":0,"
+        #expect(try Self.preview(Self.voice(protection: own), languages: ["fr"], protection: ordinary) == "")
+        #expect(try Self.preview(Self.file("secret.pdf", protection: own), languages: ["fr"], protection: ordinary) == "")
+    }
+
+    // MARK: - #6122 — une carte de visite retenue ne nomme pas son contact
+
+    private static let open = "\"isViewOnce\":false,\"isBlurred\":false,\"effectFlags\":0,"
+    /// Le genre d'une carte, sans son contact, dans la langue du poste.
+    private static let sharedContact = ContactCardFile.mediaLabel(mimeType: "text/vcard", fileName: "") ?? "absent"
+
+    /// Le nom du contact est le contenu de sa carte, et l'adresse du fichier le porte aussi.
+    private static func namedCard(_ protection: String) -> String {
+        """
+        [{"id":"a-card","mimeType":"text/vcard","fileSize":255,\(protection)"originalName":"Zoé Sanscompte.vcf",
+          "fileUrl":"https://cdn.meeshy.me/2026/12/u-bob/Zo__Sanscompte_1f0c.vcf"}]
+        """
+    }
+
+    /// Le texte affiché, puis le blob que la base garde.
+    private static func citedCard(message: String, piece: String) throws -> (preview: String, blob: String) {
+        let json = """
+        {"id":"m1","conversationId":"c1","senderId":"p-me","content":"ma réponse","createdAt":"2026-09-03T10:00:00Z","replyToId":"q1",
+         "replyTo":\(quoted(content: "", protection: message, attachments: namedCard(piece)))}
+        """
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let api = try decoder.decode(APIMessage.self, from: Data(json.utf8))
+        let blob = try #require(MessagePersistenceActor.replyToJson(
+            for: api, currentUserId: "u-me", preferredLanguages: ["fr"], encoder: JSONEncoder()))
+        let reference = try #require(api.toMessage(currentUserId: "u-me", preferredLanguages: ["fr"]).replyTo)
+        return (reference.previewText, String(decoding: blob, as: UTF8.self))
+    }
+
+    @Test("une carte retenue par sa seule pièce ne nomme le contact ni à l'écran ni dans la base", arguments: [
+        "\"isViewOnce\":true,\"isBlurred\":false,", "\"isViewOnce\":false,\"isBlurred\":true,",
+        "\"isViewOnce\":false,\"isBlurred\":false,\"effectFlags\":4,", "\"isViewOnce\":false,\"isBlurred\":false,\"effectFlags\":2,",
+        "\"effectFlags\":4,", "\"effectFlags\":2,",
+        "\"isViewOnce\":false,\"isBlurred\":false,\"effectFlags\":1,", "\"isViewOnce\":false,\"isBlurred\":false,\"effectFlags\":8,",
+    ])
+    func cardRetainedByItsPieceNamesNobody(piece: String) throws {
+        let cited = try Self.citedCard(message: "\"effectFlags\":0,", piece: piece)
+        #expect(cited.preview == Self.sharedContact)
+        #expect(!cited.blob.contains("Sanscompte"))
+    }
+
+    @Test("une carte retenue par son message ne nomme le contact ni à l'écran ni dans la base", arguments: [
+        ["\"effectFlags\":1,", nil], ["\"effectFlags\":8,", nil], ["\"effectFlags\":0,\"ephemeralDuration\":30,", nil],
+        ["\"isViewOnce\":true,", "👁️ 📎"], ["\"effectFlags\":4,", "👁️ 📎"],
+        ["\"isBlurred\":true,", "🌫️ 📎"], ["\"effectFlags\":2,", "🌫️ 📎"],
+    ])
+    func cardRetainedByItsMessageNamesNobody(retention: [String?]) throws {
+        let cited = try Self.citedCard(message: #require(retention[0]), piece: Self.open)
+        #expect(cited.preview == retention[1] ?? Self.sharedContact)
+        #expect(!cited.blob.contains("Sanscompte"))
+    }
+
+    @Test("une pièce qui tait sa protection ne nomme pas son contact ; déclarée ouverte, elle le nomme")
+    func cardNamesItsContactOnlyWhenDeclaredOpen() throws {
+        #expect(try Self.citedCard(message: "\"effectFlags\":0,", piece: "").preview == Self.sharedContact)
+        let ordinary = try Self.citedCard(message: "\"effectFlags\":0,", piece: Self.open)
+        #expect(ordinary.preview == "👤 Zoé Sanscompte")
+        #expect(ordinary.blob.contains("Sanscompte"))
+    }
+
+    @Test("un éphémère garde l'adresse du son et de la vidéo que la citation joue, jamais celle d'un document")
+    func ephemeralQuoteKeepsOnlyPlayableAddresses() throws {
+        func address(_ mimeType: String, _ protection: String) throws -> String? {
+            let piece = "[{\"id\":\"a1\",\"mimeType\":\"\(mimeType)\",\(Self.open)\"fileUrl\":\"https://cdn.meeshy.me/a1\"}]"
+            return try Self.decodeReplyTo(Self.quoted(content: "", protection: protection, attachments: piece))
+                .toReplyReference(currentUserId: "u-me", preferredLanguages: ["fr"]).attachmentFileUrl
+        }
+        for mimeType in ["audio/mp4", "video/mp4", "image/jpeg"] {
+            #expect(try address(mimeType, "\"effectFlags\":1,") == "https://cdn.meeshy.me/a1", "\(mimeType)")
+        }
+        #expect(try address("application/pdf", "\"effectFlags\":1,") == nil)
+        #expect(try address("application/pdf", "\"effectFlags\":0,") == "https://cdn.meeshy.me/a1")
+    }
+
+    @Test("un message ordinaire dit sa transcription et son nom, champs éphémères servis à vide compris", arguments: [
+        "\"effectFlags\":0,", "\"effectFlags\":0,\"ephemeralDuration\":null,\"expiresAt\":null,", "",
+    ])
+    func ordinaryMessageStillSaysItsPiece(protection: String) throws {
+        #expect(try Self.preview(Self.voice(), languages: ["fr"], protection: protection) == "Bonjour le monde")
+        #expect(try Self.preview(Self.file("contrat.pdf"), languages: ["fr"], protection: protection) == "contrat.pdf")
+        #expect(try Self.preview(Self.contactCard, languages: ["fr"], protection: protection) == "👤 Zoé")
+    }
+
+    @Test("la nature gravée lit la durée servie, et une échéance illisible n'est pas une absence")
+    func servedLifetimeDecidesTheRecordedNature() throws {
+        func nature(_ protection: String) throws -> ContentExitLaw.Nature? {
+            try Self.decodeReplyTo(Self.quoted(protection: protection))
+                .toReplyReference(currentUserId: "u-me", preferredLanguages: ["fr"]).quotedExitNature
+        }
+        #expect(try nature("\"effectFlags\":1,\"ephemeralDuration\":30,") == .timedFlame)
+        #expect(try nature("\"effectFlags\":0,\"expiresAt\":\"bientôt\",") == .afterReadFlame)
+    }
+
+    /// Le chemin LOCAL cite un message déjà lu : une échéance illisible n'y arrive jamais, le message n'étant pas lu du tout.
+    @Test("un message dont l'échéance est illisible ne se lit pas : il n'y a rien à citer")
+    func messageWithAnUnreadableDeadlineIsNeverRead() {
+        let json = """
+        {"id":"m1","conversationId":"c1","senderId":"p1","content":"","createdAt":"2026-09-03T10:00:00Z","expiresAt":"bientôt"}
+        """
+        #expect(throws: DecodingError.self) {
+            try MeeshyCoders.decoder(.api).decode(APIMessage.self, from: Data(json.utf8))
+        }
+        let readable = json.replacingOccurrences(of: "bientôt", with: "2026-09-03T11:00:00Z")
+        #expect((try? MeeshyCoders.decoder(.api).decode(APIMessage.self, from: Data(readable.utf8)))?.expiresAt != nil)
     }
 }

@@ -17,13 +17,21 @@ export class StepFailed extends Error {
 /** Le réseau est tombé pendant l'étape : la cible retourne en file, sans motif. */
 export class WentOffline extends Error {}
 
+/** L'onglet s'est figé plus longtemps que son bail : un autre a repris l'envoi (#8682). */
+export class TakenOver extends Error {}
+
+/** Une requête jumelle, à la même clé, publie en ce moment : elle finira, on redemandera. */
+const MUTATION_IN_FLIGHT = 'MUTATION_IN_FLIGHT';
+/** Déjà publiée sous cette clé, puis supprimée : il n'y a rien à refaire. */
+export const MUTATION_RESULT_GONE = 'MUTATION_RESULT_GONE';
+
 const isTransportFailure = (failure: ApiFailure): boolean => failure.status === 0 || failure.code === 'TIMEOUT' || failure.code === 'ABORTED';
 
 /** 401 : le jeton se rafraîchit ou la session revient ; 408, 429, 5xx : le serveur dira oui plus tard. */
 const isPassing = (status: number): boolean => status === 401 || status === 408 || status === 429 || status >= 500;
 
 export function refusalOf(status: number, message: string, code: string | undefined): SendFailure {
-  if (isPassing(status)) return { kind: 'unavailable', status };
+  if (isPassing(status) || code === MUTATION_IN_FLIGHT) return { kind: 'unavailable', status };
   return { kind: 'refused', status, message, ...(code === undefined ? {} : { code }) };
 }
 

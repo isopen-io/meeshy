@@ -140,6 +140,28 @@ final class RiverConversationMappingTests: XCTestCase {
         XCTAssertNil(preview?.media, "un média protégé n'a ni aperçu ni ouverture, dans la Rivière comme ailleurs")
     }
 
+    /// #6122 — « Bob · » n'est jamais suivi de rien : sans texte, la citation dit le genre de la pièce, comme en mode classique.
+    func test_contents_quoteWithoutText_saysTheKindOfItsPiece() {
+        for type in ["image/jpeg", "video/mp4", "audio/m4a", "application/pdf", "other"] {
+            let reference = ReplyReference(messageId: "m1", authorName: "Alice", previewText: "",
+                                           attachmentType: type, attachmentIsProtected: true)
+            XCTAssertEqual(quoteContent(reference)?.replyPreview?.text, AttachmentKind(quotedType: type)?.shortLabel, type)
+        }
+    }
+
+    func test_contents_quotedMoodWithoutText_saysItsEmoji() {
+        var reference = ReplyReference(messageId: "m1", authorName: "Alice", previewText: "")
+        reference.moodEmoji = "🎉"
+        XCTAssertEqual(quoteContent(reference)?.replyPreview?.text, "🎉")
+    }
+
+    func test_contents_quoteUnderAContentCard_repeatsNoKind() throws {
+        let reference = ReplyReference(messageId: "m1", authorName: "Alice", previewText: "https://meeshy.me/reel/0123456789abcdef01234567")
+        let preview = try XCTUnwrap(quoteContent(reference)?.replyPreview)
+        XCTAssertNotNil(preview.contentCard)
+        XCTAssertEqual(preview.text, "", "la carte dit déjà le contenu")
+    }
+
     // MARK: - #8389 — toucher un message flouté le révèle sur place en Rivière
 
     private func contents(of messages: [MeeshyMessage]) -> [RiverBubbleContent] {

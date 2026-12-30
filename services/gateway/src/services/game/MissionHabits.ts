@@ -18,6 +18,7 @@ import type { EngagementOperationKey } from '@meeshy/shared/types/engagement-ope
 import type { MissionCapability, MissionProfile } from '@meeshy/shared/utils/game/missions';
 import { activeHoursHistogram } from '@meeshy/shared/utils/game/personal-mission';
 import { minuteOfDayInTimezone } from './gameClock';
+import { activeMembers } from '../community-activity-reads';
 
 const PARTICIPANT_LIMIT = 300;
 const MESSAGE_SAMPLE = 150;
@@ -100,7 +101,7 @@ export async function missionProfileOf(params: {
     prisma.friendRequest.findFirst({ where: { status: 'accepted', OR: [{ senderId: userId }, { receiverId: userId }] }, select: { id: true } }),
     prisma.conversationEngagement.findFirst({ where: { userId }, select: { id: true } }),
     prisma.conversationEngagement.count({ where: { userId, day: { gte: new Date(now.getTime() - ACTIVE_WINDOW_MS) } } }),
-    prisma.communityMember.findFirst({ where: { userId, isActive: true }, select: { id: true } }),
+    prisma.communityMember.findFirst({ where: { userId, ...activeMembers }, select: { id: true } }),
   ]);
   const ageDays = user?.createdAt ? (now.getTime() - user.createdAt.getTime()) / DAY_MS : HABIT_MIN_DAYS;
   const days = Math.min(HABIT_MAX_DAYS, Math.max(HABIT_MIN_DAYS, ageDays));

@@ -873,7 +873,7 @@ describe('Attachments — ouvrir un document REÇU rapporte, jamais le sien (#73
     expect(link?.getAttribute('target')).toBe('_blank');
   });
 
-  test('cliquer un document REÇU (isMine=false) rapporte "viewed" sur le port serveur', () => {
+  test('cliquer un document REÇU (isMine=false) rapporte "viewed" sur le port serveur', async () => {
     const { calls, deps } = scriptedGateway({ 'POST /api/v1/attachments/att-doc-1/status': { ok: true, data: {} } });
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -885,7 +885,7 @@ describe('Attachments — ouvrir un document REÇU rapporte, jamais le sien (#73
     });
 
     const link = container.querySelector('[data-attachment-file="att-doc-1"]') as HTMLAnchorElement;
-    act(() => {
+    await act(async () => {
       link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
     });
 
@@ -894,7 +894,7 @@ describe('Attachments — ouvrir un document REÇU rapporte, jamais le sien (#73
     expect(calls()[0]?.body).toEqual({ action: 'viewed', playPositionMs: 0, durationMs: 0, complete: true });
   });
 
-  test('cliquer SON PROPRE document (isMine=true) n’émet AUCUN rapport', () => {
+  test('cliquer SON PROPRE document (isMine=true) n’émet AUCUN rapport', async () => {
     const { calls, deps } = scriptedGateway({ 'POST /api/v1/attachments/att-doc-1/status': { ok: true, data: {} } });
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -906,10 +906,214 @@ describe('Attachments — ouvrir un document REÇU rapporte, jamais le sien (#73
     });
 
     const link = container.querySelector('[data-attachment-file="att-doc-1"]') as HTMLAnchorElement;
-    act(() => {
+    await act(async () => {
       link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
     });
 
     expect(calls()).toHaveLength(0);
+  });
+
+  test('cliquer un document REÇU annonce le nouvel onglet dans une région aria-live="polite", rapport inchangé (#7483)', async () => {
+    const { calls, deps } = scriptedGateway({ 'POST /api/v1/attachments/att-doc-1/status': { ok: true, data: {} } });
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    act(() => {
+      root.render(
+        <Attachments attachments={[document_]} languages={['fr']} fallbackLanguage="fr" mediaFrame="box" isMine={false} deps={deps} />,
+      );
+    });
+
+    const link = container.querySelector('[data-attachment-file="att-doc-1"]') as HTMLAnchorElement;
+    await act(async () => {
+      link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    });
+
+    const region = container.querySelector('[data-attachment-open-announce]') as HTMLElement | null;
+    expect(region).not.toBeNull();
+    expect(region?.getAttribute('role')).toBe('status');
+    expect(region?.getAttribute('aria-live')).toBe('polite');
+    expect(region?.className).toContain('sr-only');
+    expect(region?.textContent).toContain('contrat.pdf');
+    expect(region?.textContent).toMatch(/onglet/i);
+    expect(calls()).toHaveLength(1);
+  });
+
+  test('au montage, la région d’annonce du document est vide — aucune annonce spontanée (#7483)', () => {
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    act(() => {
+      root.render(<Attachments attachments={[document_]} languages={['fr']} fallbackLanguage="fr" mediaFrame="box" />);
+    });
+
+    const region = container.querySelector('[data-attachment-open-announce]') as HTMLElement | null;
+    expect(region).not.toBeNull();
+    expect(region?.getAttribute('role')).toBe('status');
+    expect(region?.getAttribute('aria-live')).toBe('polite');
+    expect(region?.textContent).toBe('');
+  });
+
+  test('dans la coque, un document blob: cliqué n’annonce pas de nouvel onglet (#7483)', async () => {
+    const globalHost = globalThis as { Capacitor?: unknown };
+    globalHost.Capacitor = { getPlatform: () => 'android' };
+    try {
+      container = document.createElement('div');
+      document.body.appendChild(container);
+      root = createRoot(container);
+      act(() => {
+        root.render(
+          <Attachments attachments={[{ ...document_, fileUrl: 'blob:https://localhost/9f1c' }]} languages={['fr']} fallbackLanguage="fr" mediaFrame="box" />,
+        );
+      });
+
+      const link = container.querySelector('[data-attachment-file="att-doc-1"]') as HTMLAnchorElement;
+      await act(async () => {
+        link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      });
+
+      const region = container.querySelector('[data-attachment-open-announce]') as HTMLElement | null;
+      expect(region).not.toBeNull();
+      expect(region?.textContent).toBe('');
+    } finally {
+      delete globalHost.Capacitor;
+    }
+  });
+
+  test('cliquer SON PROPRE document (isMine=true) annonce quand même le nouvel onglet, sans rapport (#7483)', async () => {
+    const { calls, deps } = scriptedGateway({ 'POST /api/v1/attachments/att-doc-1/status': { ok: true, data: {} } });
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    act(() => {
+      root.render(
+        <Attachments attachments={[document_]} languages={['fr']} fallbackLanguage="fr" mediaFrame="box" isMine={true} deps={deps} />,
+      );
+    });
+
+    const link = container.querySelector('[data-attachment-file="att-doc-1"]') as HTMLAnchorElement;
+    await act(async () => {
+      link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    });
+
+    const region = container.querySelector('[data-attachment-open-announce]') as HTMLElement | null;
+    expect(region).not.toBeNull();
+    expect(region?.textContent).toContain('contrat.pdf');
+    expect(region?.textContent).toMatch(/onglet/i);
+    expect(calls()).toHaveLength(0);
+  });
+
+  test('interface en anglais : l’annonce du nouvel onglet est en anglais (#7483)', async () => {
+    await loadInterfaceCatalog('en');
+    const previous = document.documentElement.lang;
+    document.documentElement.lang = 'en';
+    try {
+      container = document.createElement('div');
+      document.body.appendChild(container);
+      root = createRoot(container);
+      act(() => {
+        root.render(<Attachments attachments={[document_]} languages={['en']} fallbackLanguage="en" mediaFrame="box" />);
+      });
+
+      const link = container.querySelector('[data-attachment-file="att-doc-1"]') as HTMLAnchorElement;
+      await act(async () => {
+        link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      });
+
+      const region = container.querySelector('[data-attachment-open-announce]') as HTMLElement | null;
+      expect(region).not.toBeNull();
+      expect(region?.textContent).toContain('contrat.pdf');
+      expect(region?.textContent).toMatch(/new tab/i);
+      expect(region?.textContent).not.toMatch(/onglet/i);
+    } finally {
+      document.documentElement.lang = previous;
+    }
+  });
+});
+
+/** Un fichier son nu : ni transcription ni piste traduite, pour isoler la porte. */
+const fileAttachment = (patch: Partial<Attachment>): Attachment => {
+  const base = attachmentOf(MEDIA_VOICE_EN_WITNESS_ID);
+  const { transcription: _transcription, translations: _translations, ...bare } = base;
+  return { ...bare, audioKind: 'file', originalName: 'cours.mp3', duration: 75_000, currentUserConsumption: null, ...patch };
+};
+
+describe('Attachments — une seule porte vers le plein écran (#25404)', () => {
+  test('au repos, le titre du fichier est la porte et le pourcentage reste un texte', () => {
+    const html = renderOne(fileAttachment({}), { languages: ['fr'] });
+    expect(html).toContain('data-kit-play-ring');
+    expect(html).toMatch(/<button[^>]*data-voice-kind="file"[^>]*aria-label="Ouvrir en plein écran — cours.mp3"[^>]*>/);
+    expect(html).toMatch(/<span[^>]*data-kit-play-ring-percent[^>]*aria-hidden="true"/);
+    expect(html).not.toMatch(/<button[^>]*data-kit-play-ring-percent/);
+    expect(html.split('aria-label="Ouvrir en plein écran').length - 1).toBe(1);
+  });
+
+  test('un fichier son garde sa capsule, son compte à rebours −m:ss et l’anneau', () => {
+    const html = renderOne(
+      fileAttachment({ currentUserConsumption: { lastPlayPositionMs: 30_000, listenedComplete: false, lastWatchPositionMs: null, watchedComplete: false } }),
+      { languages: ['fr'] },
+    );
+    expect(html).toContain('data-audio-capsule');
+    expect(html).toMatch(/data-audio-remaining[^>]*>−0:45</);
+    expect(html).toContain('data-kit-play-ring');
+    expect(html).toContain('data-kit-play-ring-arc');
+  });
+});
+
+describe('Attachments — en lecture, le pourcentage devient la porte (#25404)', () => {
+  const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+
+  beforeAll(() => {
+    ensureHappyDomRegistered();
+    globals.IS_REACT_ACT_ENVIRONMENT = true;
+  });
+
+  afterAll(async () => {
+    await act(async () => {});
+    delete globals.IS_REACT_ACT_ENVIRONMENT;
+    await releaseHappyDomIfRegistered();
+  });
+
+  let container: HTMLDivElement;
+  let root: Root;
+
+  afterEach(() => {
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+  });
+
+  test('la porte bascule du titre vers le pourcentage, capsule et −m:ss intacts', async () => {
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    act(() => {
+      root.render(<Attachments attachments={[fileAttachment({})]} languages={['fr']} fallbackLanguage="fr" mediaFrame="box" />);
+    });
+    const audio = container.querySelector('audio')!;
+    audio.play = () => {
+      audio.dispatchEvent(new Event('play'));
+      return Promise.resolve();
+    };
+    audio.pause = () => {
+      audio.dispatchEvent(new Event('pause'));
+    };
+    Object.defineProperty(audio, 'duration', { value: 75, configurable: true });
+
+    expect(container.querySelector('[data-voice-kind="file"]')?.tagName).toBe('BUTTON');
+    expect(container.querySelector('[data-kit-play-ring-percent]')?.tagName).toBe('SPAN');
+
+    await act(async () => {
+      (container.querySelector('[data-voice-play]') as HTMLButtonElement).click();
+      await Promise.resolve();
+    });
+
+    expect(container.querySelector('[data-voice-kind="file"]')?.tagName).not.toBe('BUTTON');
+    const percent = container.querySelector('[data-kit-play-ring-percent]') as HTMLElement;
+    expect(percent.tagName).toBe('BUTTON');
+    expect(percent.getAttribute('aria-label')).toBe('Ouvrir en plein écran');
+    expect(container.querySelector('[data-audio-capsule]')).not.toBeNull();
+    expect(container.querySelector('[data-audio-remaining]')?.textContent).toBe('−1:15');
   });
 });

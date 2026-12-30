@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 
 import { focusSettingWhenReady, type SettingFocusTarget } from './setting-focus';
-import { forgetRequest, SETTING_HIGHLIGHT_ATTRIBUTE } from './use-setting-focus';
+import { forgetRequest, highlightRow } from './use-setting-focus';
 
 export const SECTION_FOCUS_PARAM = 'section';
 
@@ -17,7 +17,7 @@ function sectionTarget(headingId: string): SettingFocusTarget | null {
       heading.setAttribute('tabindex', '-1');
       heading.focus({ preventScroll: true });
     },
-    highlight: (on) => (on ? section.setAttribute(SETTING_HIGHLIGHT_ATTRIBUTE, '') : section.removeAttribute(SETTING_HIGHLIGHT_ATTRIBUTE)),
+    highlight: highlightRow(section),
   };
 }
 

@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
-import { memo, useEffect } from 'react';
+import { lazy, memo, Suspense, useEffect, useState } from 'react';
 import { useStore } from 'zustand/react';
+import type { RelationLevel } from '@meeshy/shared/types/relation';
 import type { UserPresenceStatus } from '@meeshy/shared/utils/user-presence';
 
 import { MeeshyAvatarMorph, useMeeshyAvatarMorph } from '@/components/kit/meeshy-avatar-morph';
@@ -52,7 +53,12 @@ import { useMinute } from '@/lib/view/use-minute';
  * carte y est déjà — elle n'est pas redoublée, elle dit en plus comment la personne se déplace, quand c'est servi
  * (`whereMotionOf` : le mode d'un Sang, lu dans le cache sans requête, sinon le déplacement du partage exact). Le
  * lecteur d'écran l'entend entre le nom et l'heure : « Voir Léo sur la carte, À pied, Dernière position · il y a 3 min ».
+ *
+ * UN SANG GARDE SON BLOC (#20533) : sans position de lui, la carte des cercles prend la place, dès que le monde servi est
+ * rattrapé (jamais avant : elle céderait aussitôt la place à la sienne).
  */
+const ProfileCirclesMap = lazy(() => import('@/components/profile-circles-map').then((m) => ({ default: m.ProfileCirclesMap })));
+
 export { MAP_PERSON_PARAM, mapHrefOf } from '@/lib/shared-locations/map-person';
 
 const warmMap = (): void => void preload('sharedLocations').catch(() => undefined);
@@ -64,6 +70,7 @@ export const ProfileSeeOnMapRow = memo(function ProfileSeeOnMapRow({
   avatar,
   accent,
   presence,
+  circle,
   store = sharedLocationsStore,
   deps = apiDeps,
   watch = watchRealtime,
@@ -77,6 +84,8 @@ export const ProfileSeeOnMapRow = memo(function ProfileSeeOnMapRow({
   readonly accent: string;
   /** Servie par la fiche ou absente : jamais déduite d'ici. */
   readonly presence?: UserPresenceStatus | undefined;
+  /** Le cercle que le serveur a jugé pour ce lien ; absent, aucune carte de remplacement. */
+  readonly circle?: RelationLevel | undefined;
   readonly store?: SharedLocationsStoreApi;
   readonly deps?: SharedLocationDeps;
   readonly watch?: WatchRealtime;
@@ -88,9 +97,11 @@ export const ProfileSeeOnMapRow = memo(function ProfileSeeOnMapRow({
   const headline = useMotionHeadline(personId, language);
   useSharedLocationsUpkeep({ store, watch });
   const caught = useQuery({ ...sharedLocationsQueryOptions(deps, SHARED_LOCATIONS_WORLD), staleTime: 15_000 }, appQueryClient);
+  const [caughtUp, setCaughtUp] = useState(false);
   useEffect(() => {
     if (caught.data === undefined) return;
     store.getState().merge(caught.data.items, { bbox: caught.data.bbox, requestedAt: caught.data.requestedAt });
+    setCaughtUp(true);
   }, [caught.data, store]);
   useMinute();
   const location = useStore(store, (state) => state.byUser[personId]);
@@ -100,7 +111,14 @@ export const ProfileSeeOnMapRow = memo(function ProfileSeeOnMapRow({
   useEffect(() => {
     if (shown) warm();
   }, [shown, warm]);
-  if (!ready || card === null || location === undefined) return null;
+  if (!ready) return null;
+  if (card === null || location === undefined) {
+    return circle === 'BLOOD' && caughtUp ? (
+      <Suspense fallback={null}>
+        <ProfileCirclesMap language={language} store={store} now={now} />
+      </Suspense>
+    ) : null;
+  }
   const at = now();
   const precision = translateCircles(language, `positions.card.${card.precision}`);
   const remaining = translateCircles(language, 'positions.card.remaining', { time: remainingWords(language, card.remainingMinutes) });

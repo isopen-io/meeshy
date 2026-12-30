@@ -6,6 +6,7 @@ import { feedbackCooldown } from '@/lib/calls/call-feedback-cooldown';
 import { callStore } from '@/lib/calls/call-store';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { safeLocalStorage } from '@/lib/storage';
+import { useLayerPresence } from '@/lib/view/dialog-exit';
 
 import { CallFeedbackCard } from './call-feedback-card';
 
@@ -23,6 +24,7 @@ export default function CallFeedbackLayer() {
   useEffect(() => {
     if (prompt !== null && !allowed) callActions.skipRating();
   }, [prompt, allowed]);
-  if (prompt === null || !allowed) return null;
-  return <CallFeedbackCard key={prompt.callId} prompt={prompt} language={currentInterfaceLanguage()} onRate={callActions.rate} onSkip={callActions.skipRating} />;
+  const { value: shown, leaving } = useLayerPresence(allowed ? prompt : null);
+  if (shown === null) return null;
+  return <CallFeedbackCard key={shown.callId} prompt={shown} leaving={leaving} language={currentInterfaceLanguage()} onRate={callActions.rate} onSkip={callActions.skipRating} />;
 }

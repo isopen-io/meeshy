@@ -3,7 +3,7 @@ import type { PostVisibility } from '@meeshy/shared/types/post';
 
 import { publicationOrigin, type OriginResolver } from '@/lib/location/publication-origin';
 
-import { newClientMessageId } from './client-message-id';
+import { newClientMessageId, newClientMutationId } from './client-message-id';
 import type { ConversationsDeps } from './conversations';
 import type { ApiResult } from './http';
 
@@ -20,6 +20,15 @@ import type { ApiResult } from './http';
 export type PublishFormat = 'POST' | 'STORY' | 'REEL';
 
 export type PublishedPost = { readonly id: string };
+
+/**
+ * LA CLÉ D'UNE CRÉATION (`X-Client-Mutation-Id`) — l'appelant qui REPREND un
+ * envoi passe la même à chaque fois : un accusé perdu ne publie pas deux fois (#8682).
+ */
+type Keyed = { readonly mutationId?: string };
+
+const keyHeader = (mutationId: string | undefined): { readonly headers?: Readonly<Record<string, string>> } =>
+  mutationId === undefined ? {} : { headers: { 'X-Client-Mutation-Id': mutationId } };
 
 const captionOf = (content: string | undefined): { readonly content?: string } => {
   const trimmed = content?.trim() ?? '';
@@ -45,7 +54,7 @@ const publishedOf = (result: ApiResult<unknown>): ApiResult<PublishedPost> => {
  * `PROTECTED_MEDIA`.
  */
 export async function publishFromAttachment(
-  params: ConversationsDeps & {
+  params: ConversationsDeps & Keyed & {
     readonly attachmentId: string;
     readonly target: PublishFormat;
     readonly content?: string;
@@ -62,6 +71,7 @@ export async function publishFromAttachment(
       ...captionOf(params.content),
       ...(params.visibility === undefined ? {} : { visibility: params.visibility }),
     },
+    ...keyHeader(params.mutationId),
   });
   return publishedOf(result);
 }
@@ -75,7 +85,7 @@ export async function publishFromAttachment(
  * citation, pas un repost muet.
  */
 export async function repostWithCaption(
-  params: ConversationsDeps & {
+  params: ConversationsDeps & Keyed & {
     readonly postId: string;
     readonly targetType?: PublishFormat;
     readonly content?: string;
@@ -93,14 +103,14 @@ export async function repostWithCaption(
       isQuote: params.isQuote,
       ...(params.visibility === undefined ? {} : { visibility: params.visibility }),
     },
-    headers: { 'X-Client-Mutation-Id': newClientMessageId().replace(/^cid_/, 'cmid_') },
+    ...keyHeader(params.mutationId ?? newClientMutationId()),
   });
   return publishedOf(result);
 }
 
 /** `POST posts.root` pour un post SANS média — le texte partagé (lien, extrait). */
 export async function createTextPost(
-  params: ConversationsDeps & {
+  params: ConversationsDeps & Keyed & {
     readonly type: PublishFormat;
     readonly content: string;
     readonly visibility?: PostVisibility;
@@ -119,6 +129,7 @@ export async function createTextPost(
       ...(params.visibility === undefined ? {} : { visibility: params.visibility }),
       ...origin,
     },
+    ...keyHeader(params.mutationId),
   });
   return publishedOf(result);
 }

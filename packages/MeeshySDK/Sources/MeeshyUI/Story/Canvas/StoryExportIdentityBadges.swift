@@ -43,11 +43,15 @@ enum StoryExportIdentityBadges {
 
     /// L'export reproduit, à l'échelle de son image, la carte d'identité de l'écran : le point et son liseré sont
     /// ceux que la loi des badges donne à l'avatar de cette carte (`AvatarContext.storyTray`), ramenés à la boîte.
-    static var screenLayout: AvatarBadgeLayout { AvatarContext.storyTray.badgeLayout }
+    /// Un contour se peint jusqu'au bord de la boîte (`isDecorated`) : le point se pose alors hors d'elle (#20532).
+    static func screenLayout(isDecorated: Bool = false) -> AvatarBadgeLayout {
+        let footprint = AvatarContext.storyTray.size
+        return AvatarBadgeLayout(footprint: footprint, outerRadius: isDecorated ? footprint / 2 : nil)
+    }
 
-    /// Le point est centré sur le bord bas-droit (45°) du disque d'avatar inscrit dans `avatarBox`.
-    static func presenceDotRect(avatarBox: CGRect) -> CGRect {
-        let layout = screenLayout
+    /// Le point est à 45° du disque d'avatar inscrit dans `avatarBox` : sur son bord, ou juste hors du contour.
+    static func presenceDotRect(avatarBox: CGRect, isDecorated: Bool = false) -> CGRect {
+        let layout = screenLayout(isDecorated: isDecorated)
         let unit = avatarBox.width / layout.footprint
         let diameter = layout.presenceDiameter() * unit
         return CGRect(x: avatarBox.minX + layout.presenceCenter.x * unit - diameter / 2,
@@ -58,12 +62,14 @@ enum StoryExportIdentityBadges {
 
     /// L'épaisseur du liseré sombre, à l'échelle de la boîte.
     static func presenceRim(avatarBox: CGRect) -> CGFloat {
-        screenLayout.rim * avatarBox.width / screenLayout.footprint
+        let layout = screenLayout()
+        return layout.rim * avatarBox.width / layout.footprint
     }
 
     /// Un liseré sombre, puis le point : lisible sur n'importe quel avatar.
-    static func drawPresenceDot(_ presence: StoryExportPresence, avatarBox: CGRect, in cg: CGContext) {
-        let dot = presenceDotRect(avatarBox: avatarBox)
+    static func drawPresenceDot(_ presence: StoryExportPresence, avatarBox: CGRect, isDecorated: Bool = false,
+                                in cg: CGContext) {
+        let dot = presenceDotRect(avatarBox: avatarBox, isDecorated: isDecorated)
         let rim = presenceRim(avatarBox: avatarBox)
         cg.saveGState()
         cg.setFillColor(UIColor.black.withAlphaComponent(0.6).cgColor)

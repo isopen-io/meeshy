@@ -1,8 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import type { CallCaption } from './call-captions';
 import { DEFAULT_SELF_TILE, selfTileSize } from './call-self-tile';
-import { speakingPeers } from './call-speaking';
 import { companionCapacity, companionCorner, companionLayout, companionRestingLeft, companionTileSize, COMPANION_TILE, LOCAL_COMPANION_ID, otherCorner, type CompanionTile } from './call-effects-companions';
 
 /**
@@ -129,14 +127,5 @@ describe('companionCorner — le coin le plus proche de la dépose', () => {
     expect(companionRestingLeft({ ...at, corner: 'top-leading', rtl: false })).toBe(16);
     expect(companionRestingLeft({ ...at, corner: 'top-trailing', rtl: false })).toBe(274);
     expect(companionRestingLeft({ ...at, corner: 'top-leading', rtl: true })).toBe(274);
-  });
-});
-
-describe('speakingPeers — qui parle, lu dans les sous-titres', () => {
-  const caption = (speakerId: string, isFinal: boolean, at: number, mine = false): CallCaption => ({ id: `${speakerId}-${at}`, speakerId, speakerName: speakerId, original: '…', translated: null, pair: null, isFinal, at, mine });
-
-  test('le dernier segment d’un pair encore en cours : il parle ; fini, il s’est tu ; le mien ne compte pas', () => {
-    const speaking = speakingPeers([caption('a', true, 1), caption('a', false, 2), caption('b', false, 1), caption('b', true, 3), caption('me', false, 4, true)]);
-    expect([...speaking]).toEqual(['a']);
   });
 });

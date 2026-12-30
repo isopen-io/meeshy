@@ -6,6 +6,9 @@
  * @jest-environment node
  */
 import { createHash } from 'crypto';
+import { activateContactChange } from '../../../../services/auth/contact-change-activation';
+import { CONTACT_HOLDER_SELECT } from '../../../../services/auth/contact-replacement';
+import { inContactTurn } from '../../../../services/auth/contact-turns';
 import { proveEmailClaim } from '../../../../services/auth/email-claim';
 import { hashEmailCode } from '../../../../services/auth/email-code';
 import { verifyPhoneCode } from '../../../../services/auth/phone-verification';
@@ -50,6 +53,30 @@ describeWithMongod('un numéro vérifié n’a qu’un titulaire, sur un MongoDB
     expect(await world.row('preuve-nouveau')).toBeNull();
     expect(await world.holders('+33611000002')).toEqual(['preuve-a']);
     expect(await world.holders('+33611000003')).toEqual(['preuve-b']);
+  });
+
+  it('un verrou perdu en attendant son tour ne donne pas un second titulaire', async () => {
+    const value = '+33611000020';
+    const change = async (username: string) => {
+      const { id } = await world.account(username, null);
+      await world.prisma.user.update({ where: { id }, data: { pendingPhoneNumber: value, pendingPhoneVerificationCode: 'secret' } });
+      const holder = await world.prisma.user.findUniqueOrThrow({ where: { id }, select: CONTACT_HOLDER_SELECT });
+      return { id, activate: () => activateContactChange({ prisma: world.prisma }, { channel: 'phone', holder, value, storedSecret: 'secret', proof: 'none', language: 'fr' }) };
+    };
+    const slow = await change('tour-lent');
+    const quick = await change('tour-rapide');
+    let endTurn = (): void => undefined;
+    const busy = inContactTurn(slow.id, () => new Promise<void>((resolve) => { endTurn = resolve; }));
+
+    const waiting = slow.activate();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await getCacheStore().del(phoneNumberLockKey(value));
+    expect((await quick.activate()).kind).toBe('activated');
+    endTurn();
+    await busy;
+
+    expect((await waiting).kind).toBe('value-taken');
+    expect(await world.holders(value)).toEqual(['tour-rapide']);
   });
 
   it('une preuve refusée pour son numéro sert encore au bon', async () => {
@@ -290,28 +317,40 @@ describeWithMongod('un numéro vérifié n’a qu’un titulaire, sur un MongoDB
     expect(await world.holders(phoneNumber)).toEqual([`preuve-reprise-${rank}`]);
   });
 
-  it('le code de reprise part dans la langue de la personne qui s’inscrit, au renvoi aussi', async () => {
-    await world.account('langue-ancien', '+33611009961', { systemLanguage: 'de' });
-
-    const opened = await world.post(
-      '/phone-transfer/initiate-registration',
-      { phoneNumber: '+33611009961', pendingUsername: 'langue-nouveau', pendingEmail: 'langue-nouveau@example.com' },
-      undefined,
-      { headers: { 'x-device-locale': 'en-GB' } },
+  describe('la langue du SMS de reprise', () => {
+    const FROM_ENGLISH_DEVICE = { headers: { 'x-device-locale': 'en-GB' } };
+    const signup = (phoneNumber: string) => world.post(
+      '/phone-transfer/initiate-registration', { phoneNumber, pendingUsername: 'langue-nouveau', pendingEmail: 'langue-nouveau@example.com' }, undefined, FROM_ENGLISH_DEVICE,
     );
-    const resent = await world.post('/phone-transfer/resend', { transferId: opened.json().data.transferId });
 
-    expect([opened.statusCode, resent.statusCode]).toEqual([200, 200]);
-    expect(world.codes.slice(-2)).toEqual(Array.from({ length: 2 }, () => ({ to: '+33611009961', code: expect.any(String), language: 'en' })));
-  });
+    it('est celle du titulaire du numéro, au renvoi aussi', async () => {
+      await world.account('langue-1', '+33611009961', { systemLanguage: 'de' });
 
-  it('il part dans la langue du compte qui le demande quand ce compte existe', async () => {
-    await world.account('langue-compte-1', '+33611009962', { systemLanguage: 'de' });
-    const receiver = await world.signedIn((await world.account('langue-compte-2', null, { systemLanguage: 'es' })).id, 48);
+      const opened = await signup('+33611009961');
+      const resent = await world.post('/phone-transfer/resend', { transferId: opened.json().data.transferId });
 
-    await world.post('/phone-transfer/initiate', { phoneNumber: '+33611009962', newUserId: receiver.userId }, receiver, { headers: { 'x-device-locale': 'en-GB' } });
+      expect([opened.statusCode, resent.statusCode]).toEqual([200, 200]);
+      expect(world.codes.slice(-2)).toEqual(Array.from({ length: 2 }, () => ({ to: '+33611009961', code: expect.any(String), language: 'de' })));
+    });
 
-    expect(world.codes.at(-1)).toMatchObject({ to: '+33611009962', language: 'es' });
+    it('l’est aussi quand un compte existant demande le numéro', async () => {
+      await world.account('langue-2', '+33611009962', { systemLanguage: 'it' });
+      const receiver = await world.signedIn((await world.account('langue-3', null, { systemLanguage: 'es' })).id, 48);
+
+      await world.post('/phone-transfer/initiate', { phoneNumber: '+33611009962', newUserId: receiver.userId }, receiver);
+
+      expect(world.codes.at(-1)).toMatchObject({ to: '+33611009962', language: 'it' });
+    });
+
+    it('suit les langues du titulaire dans son ordre, puis celle de la personne qui demande', async () => {
+      await world.account('langue-4', '+33611009963', { systemLanguage: 'ja', regionalLanguage: 'pt' });
+      await world.account('langue-5', '+33611009964', { systemLanguage: 'ja' });
+
+      await signup('+33611009963');
+      await signup('+33611009964');
+
+      expect(world.codes.slice(-2).map(({ language }) => language)).toEqual(['pt', 'en']);
+    });
   });
 
   describe('un numéro saisi sans pays, depuis la Belgique', () => {
@@ -364,6 +403,52 @@ describeWithMongod('un numéro vérifié n’a qu’un titulaire, sur un MongoDB
       );
 
       expect(conflict.json().data.phoneOwnerInfo).toMatchObject({ phoneNumber: '+33470123453', phoneCountryCode: 'FR' });
+      expect(opened.statusCode).toBe(200);
+    });
+
+    it('se lit aussi quand ce pays est déclaré en minuscules', async () => {
+      const response = await world.register('pays-minuscule', { phoneNumber: `${typed}4`, phoneCountryCode: 'be' });
+
+      expect(response.statusCode).toBe(200);
+      expect(await world.row('pays-minuscule')).toMatchObject({ phoneNumber: '+32470123454', phoneCountryCode: 'BE' });
+    });
+  });
+
+  describe('un numéro saisi depuis un pays sans numérotation propre', () => {
+    const FROM_ANTARCTICA = { remoteAddress: '203.0.113.33' };
+    beforeAll(() => {
+      rememberGeo(FROM_ANTARCTICA.remoteAddress, {
+        ip: FROM_ANTARCTICA.remoteAddress, country: 'AQ', countryName: 'Antarctica', city: null, region: null, timezone: null, location: 'Antarctica',
+      });
+    });
+
+    it.each([
+      ['pole-1', '+33611009965', '+33611009965', 'FR'],
+      ['pole-2', '+32470123455', '+32470123455', 'BE'],
+      ['pole-3', '0611009966', '+33611009966', 'FR'],
+    ])('« %s » s’inscrit avec %s', async (username, phoneNumber, expected, country) => {
+      const response = await world.register(username, { phoneNumber, phoneCountryCode: undefined }, FROM_ANTARCTICA);
+
+      expect(response.statusCode).toBe(200);
+      expect(await world.row(username)).toMatchObject({ phoneNumber: expected, phoneCountryCode: country });
+    });
+
+    it('un pays déclaré ne se remplace pas : seul un numéro international se lit alors', async () => {
+      const national = await world.register('pole-4', { phoneNumber: '0611009968', phoneCountryCode: 'AQ' });
+      const international = await world.register('pole-5', { phoneNumber: '+33611009968', phoneCountryCode: 'AQ' });
+
+      expect([national.statusCode, national.json().code]).toEqual([400, 'PHONE_INVALID']);
+      expect(international.statusCode).toBe(200);
+      expect(await world.row('pole-5')).toMatchObject({ phoneNumber: '+33611009968', phoneCountryCode: 'FR' });
+    });
+
+    it('reprend son numéro international', async () => {
+      await world.account('pole-ancien', '+33611009967');
+
+      const opened = await world.post(
+        '/phone-transfer/initiate-registration', { phoneNumber: '+33611009967', pendingUsername: 'pole-nouveau', pendingEmail: 'pole-nouveau@example.com' }, undefined, FROM_ANTARCTICA,
+      );
+
       expect(opened.statusCode).toBe(200);
     });
   });

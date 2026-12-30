@@ -59,6 +59,19 @@ describe('la feuille d’audience', () => {
   test('une audience servie inconnue ne coche aucune rangée', () => {
     expect(sheet({ value: 'RESTRICTED' })).not.toContain('aria-current="true"');
   });
+
+  test('la feuille est basse : la scène reste visible derrière elle (#18335)', () => {
+    expect(sheet()).toContain('data-sheet-presentation="bottom"');
+  });
+
+  test('chaque rangée d’audience répond à l’appui', () => {
+    const html = sheet();
+    const rows = [...html.matchAll(/<button[^>]*data-audience-choice="(\w+)"[^>]*>/g)];
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) {
+      expect(row[0]).toMatch(/class="[^"]*(btn-press|active:scale-95)/);
+    }
+  });
 });
 
 describe('la pastille', () => {

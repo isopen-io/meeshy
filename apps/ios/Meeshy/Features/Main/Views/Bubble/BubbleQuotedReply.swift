@@ -536,14 +536,8 @@ struct BubbleQuotedReply: View, Equatable {
     /// caractère qui déborde ; c'est `wordTruncated` qui tient la promesse de
     /// couper entre deux mots.
     private func quotedFlow(previewColor: Color, nameColor: Color) -> Text {
-        // Aperçu VIDE + pièce jointe → le libellé court du genre (« Photo »,
-        // « Vidéo »), jamais le « Media » en dur d'avant le câblage d'AttachmentKind.
-        let fallback = attachmentKind?.shortLabel
-            ?? String(localized: "bubble.reply.media", defaultValue: "Médias", bundle: .main)
-        let shown = QuotedReplyPresentation.displayedPreviewText(for: reply)
-        let brut = shown.isEmpty && quotedContentCard == nil ? fallback : shown
         let coupe = QuotedReplyPresentation.wordTruncated(
-            brut,
+            QuotedReplyPresentation.previewLine(for: reply),
             maxCharacters: QuotedReplyPresentation.previewCharacterBudget(
                 for: skin, dynamicTypeSize: dynamicTypeSize))
 

@@ -274,3 +274,30 @@ describe('le TYPE servi décide — un `200` qui n’est pas de l’audio n’es
     expect(result).toEqual({ kind: 'ready', url: 'blob:meeshy/1' });
   });
 });
+
+/**
+ * #8682 — l’identité voyage avec les dépendances : sans identité, la piste
+ * ne part pas, même si un crédential traîne encore ; avec une autre
+ * identité, la résolution repart sur le jeton de celle-ci.
+ */
+describe('#8682 — la piste protégée se lit sous l’identité du moment', () => {
+  test('identité perdue ⇒ `no-identity` et AUCUNE requête, crédential présent ou non', async () => {
+    const appels: Appel[] = [];
+    const sansIdentite = { ...deps({ appels, credential: CREDENTIAL }), identity: () => null };
+
+    const result = await fetchProtectedObjectUrl(SON, sansIdentite);
+
+    expect(result).toEqual({ kind: 'unavailable', reason: 'no-identity' });
+    expect(appels).toHaveLength(0);
+  });
+
+  test('A puis B ⇒ chaque résolution porte le jeton de son identité', async () => {
+    const appels: Appel[] = [];
+    const sousA = { ...deps({ appels, credential: { kind: 'registered', token: 'jwt-a' } }), identity: () => 'u:a' };
+    const sousB = { ...deps({ appels, credential: { kind: 'registered', token: 'jwt-b' } }), identity: () => 'u:b' };
+
+    expect(await fetchProtectedObjectUrl(SON, sousA)).toEqual({ kind: 'ready', url: 'blob:meeshy/1' });
+    expect(await fetchProtectedObjectUrl(SON, sousB)).toEqual({ kind: 'ready', url: 'blob:meeshy/1' });
+    expect(appels.map((appel) => appel.headers['authorization'])).toEqual(['Bearer jwt-a', 'Bearer jwt-b']);
+  });
+});

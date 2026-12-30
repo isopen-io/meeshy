@@ -7,6 +7,7 @@ import { maskedAttachment } from '@meeshy/shared/utils/attachment-protection';
 import { requestAttachmentTranscription } from './attachment-processing';
 import type { ConversationsDeps } from './conversations';
 import type { HttpTransport } from './http';
+import { patchMediaHubMessages } from './media-hub-cache';
 import { findCachedThreadMessage, patchThreadMessages } from './messages';
 import type { Attachment, Message } from './types';
 
@@ -60,8 +61,7 @@ export function graftTranscription(
   queryClient: QueryClient,
   data: { readonly conversationId: string; readonly messageId: string; readonly attachmentId: string; readonly transcription: AudioTranscription },
 ): void {
-  const target = findCachedThreadMessage(queryClient, data.conversationId, data.messageId)?.attachments?.find((a) => a.id === data.attachmentId);
-  if (target === undefined || !accepts(target)) return;
+  const welcomes = (message: Message | undefined): boolean => message?.attachments?.some((a) => a.id === data.attachmentId && accepts(a)) === true;
   /* Greffée SUR la rangée reçue, jamais sur un instantané : une relecture en
      vol rejoue cette écriture sur sa réponse (#18914) — et ses refus se jugent
      sur la pièce REÇUE, voilée ou déjà transcrite entre-temps (#19082). */
@@ -69,7 +69,13 @@ export function graftTranscription(
     message.attachments === undefined
       ? message
       : { ...message, attachments: message.attachments.map((a): Attachment => (a.id === data.attachmentId && accepts(a) ? { ...a, transcription: data.transcription } : a)) };
-  patchThreadMessages(queryClient, data.conversationId, (messages) => messages.map((m) => (m.id === data.messageId ? grafted(m) : m)));
+  if (welcomes(findCachedThreadMessage(queryClient, data.conversationId, data.messageId))) {
+    patchThreadMessages(queryClient, data.conversationId, (messages) => messages.map((m) => (m.id === data.messageId ? grafted(m) : m)));
+  }
+  /* L'index des médias sert les pages de la visionneuse, avec ses propres refus (#9280). */
+  patchMediaHubMessages(queryClient, data.conversationId, (messages) =>
+    messages.some((m) => m.id === data.messageId && welcomes(m)) ? messages.map((m) => (m.id === data.messageId ? grafted(m) : m)) : messages,
+  );
 }
 
 export type OnDemandTranscription = 'grafted' | 'queued' | 'failed';

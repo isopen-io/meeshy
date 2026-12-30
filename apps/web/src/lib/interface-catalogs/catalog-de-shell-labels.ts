@@ -22,6 +22,7 @@ const deShellLabels = {
   'thread.state.backToList': 'Zurück zu den Unterhaltungen',
   'thread.state.error.title': 'Die Unterhaltung konnte nicht geladen werden',
   'thread.state.loading': 'Unterhaltung wird geladen',
+  'thread.state.loaded': 'Unterhaltung geladen',
   'thread.empty.title': 'Noch keine Nachrichten',
   'thread.empty.body': 'Schreib die erste – sie wird in die Sprache aller übersetzt.',
   'thread.select.message': 'Diese Nachricht auswählen',

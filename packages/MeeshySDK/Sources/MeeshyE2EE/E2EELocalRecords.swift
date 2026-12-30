@@ -126,7 +126,11 @@ public enum E2EEPlaintextVaultError: Error, Equatable {
 
 enum E2EEPlaintextRecords {
     static func load(_ messageId: String, in transaction: any E2EERecordTransaction) throws -> E2EEPlaintextEntry? {
-        try transaction.load(.plaintext, messageId).map { try JSONDecoder().decode(E2EEPlaintextEntry.self, from: $0).rereadIfPossible() }
+        try transaction.load(.plaintext, messageId).map(decoded)
+    }
+
+    static func decoded(_ data: Data) throws -> E2EEPlaintextEntry {
+        try JSONDecoder().decode(E2EEPlaintextEntry.self, from: data).rereadIfPossible()
     }
 
     static func save(_ entry: E2EEPlaintextEntry, for messageId: String, in transaction: any E2EERecordTransaction) throws {
@@ -160,9 +164,21 @@ public final class E2EEPlaintextVault: E2EEPlaintextStoring {
         try vault.read { transaction in
             guard try serves(in: transaction) else { return [:] }
             return try messageIds.reduce(into: [String: E2EEPlaintextEntry]()) { found, id in
-                if let entry = try E2EEPlaintextRecords.load(id, in: transaction) { found[id] = entry }
+                if let entry = try Self.loaded(id, in: transaction) { found[id] = entry }
             }
         }
+    }
+
+    /// Une ligne qui ne se relit pas (scellée sous une autre clé, altérée) ne
+    /// masque que son message ; une base illisible, elle, se dit.
+    private static func loaded(_ messageId: String, in transaction: any E2EERecordTransaction) throws -> E2EEPlaintextEntry? {
+        let line: Data?
+        do {
+            line = try transaction.load(.plaintext, messageId)
+        } catch E2EERecordVaultError.unsealable {
+            return nil
+        }
+        return line.flatMap { try? E2EEPlaintextRecords.decoded($0) }
     }
 
     public func save(_ entry: E2EEPlaintextEntry, for messageId: String) throws {

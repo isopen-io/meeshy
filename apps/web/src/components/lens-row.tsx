@@ -620,7 +620,7 @@ function LensRowImpl({
             {...(peerMoodAuthor === undefined ? {} : { moodAuthorId: peerMoodAuthor })}
           />
         )}
-        <AvatarPeekTarget conversation={conversation} viewerId={viewerId} size={44} language={labelLanguage} outOfTabOrder />
+        <AvatarPeekTarget conversation={conversation} viewerId={viewerId} size={44} ring={peerRing} language={labelLanguage} outOfTabOrder />
         </span>
 
         <div className="flex min-w-0 flex-1 flex-col justify-center">

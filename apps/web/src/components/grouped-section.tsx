@@ -43,7 +43,7 @@ export function GroupedSection({
   readonly children: ReactNode;
 }) {
   return (
-    <section {...(untitled ? { id, 'aria-label': title } : { 'aria-labelledby': id })} className="grid gap-2">
+    <section {...(untitled ? { id, 'aria-label': title } : { 'aria-labelledby': id })} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
       {untitled ? null : (
         <InfoNoted note={note}>
           <h2 id={id} className={`flex items-center gap-1.5 ps-1 text-check font-bold tracking-wide ${SECTION_BRAND_INK}`}>
@@ -54,7 +54,7 @@ export function GroupedSection({
         </InfoNoted>
       )}
       {card ? (
-        <div className="grid overflow-hidden rounded-card" style={SECTION_CARD_STYLE}>
+        <div className="grid grid-cols-[minmax(0,1fr)] overflow-hidden rounded-card" style={SECTION_CARD_STYLE}>
           {children}
         </div>
       ) : (

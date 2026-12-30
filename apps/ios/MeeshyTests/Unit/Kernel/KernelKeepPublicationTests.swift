@@ -87,6 +87,20 @@ final class KernelKeepPublicationTests: XCTestCase {
         XCTAssertNil(action(for: threeMediaPost, gate: .sealed))
     }
 
+    /// La règle est la même pour une story : sa carte de « Mes stories » l'offre comme son lecteur.
+    func test_action_onAStory_followsTheSameRule_andIsAbsentUntilItIsSent() {
+        func offered(_ story: StoryItem, isRegistered: Bool = true, kernelAvailable: Bool = true, keepsLinks: Bool = true) -> Bool {
+            PostSaveAction.keepInKernelAction(for: KernelPublicationMark(story, in: nil),
+                                              coordinator: MediaSaveCoordinator(exitGate: .open, resolver: FilesByURLResolver()),
+                                              isRegistered: isRegistered, kernelAvailable: kernelAvailable, keepsLinks: keepsLinks) != nil
+        }
+        XCTAssertTrue(offered(story()))
+        XCTAssertFalse(offered(story(id: "")), "pas encore envoyée, elle n'a pas d'adresse")
+        XCTAssertFalse(offered(story(), isRegistered: false))
+        XCTAssertFalse(offered(story(), kernelAvailable: false))
+        XCTAssertFalse(offered(story(), keepsLinks: false))
+    }
+
     // MARK: - Ce qui se garde
 
     func test_mark_ofAPublication_isItsLink_whateverTheMedia() throws {

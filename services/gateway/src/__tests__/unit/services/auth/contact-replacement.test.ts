@@ -14,7 +14,7 @@ import { getAlertTypeLabel, type SupportedLanguage } from '../../../../services/
 
 const LANGUAGES: readonly SupportedLanguage[] = ['fr', 'en', 'es', 'pt', 'it', 'de'];
 const CHANNELS = ['email', 'phone'] as const;
-const KINDS = ['replaced', 'added'] as const;
+const KINDS = ['replaced', 'added', 'team'] as const;
 
 type Reading = Parameters<typeof isContactRecoveryHeld>[0];
 const reading = (findFirst: () => Promise<unknown>) => ({ securityEvent: { findFirst } }) as unknown as Reading;
@@ -65,7 +65,10 @@ describe('ce que la personne lit', () => {
       });
     });
     const titles = CHANNELS.flatMap((channel) => KINDS.map((kind) => contactReplacementText(language, channel)[kind].title));
-    expect(new Set(titles).size).toBe(4);
+    expect(new Set(titles).size).toBe(6);
+    const { teamRemoved, checkUnavailable } = contactReplacementText(language, 'phone');
+    expect(teamRemoved).toContain('security@meeshy.me');
+    expect(checkUnavailable).not.toBe('');
   });
 
   it('une langue sans texte lit le français, comme les e-mails', () => {

@@ -27,8 +27,10 @@
 	<!-- #5668 — sans elle, getUserMedia() de la WKWebView échoue AVANT toute
 	     demande à l'utilisateur : le composeur n'atteint jamais l'état
 	     "requesting" (recette simulateur, socle du prompt). -->
+	<key>NSCameraUsageDescription</key>
+	<string>Meeshy a besoin de la caméra pour vous montrer pendant un appel vidéo et pour prendre une photo ou une vidéo à envoyer.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Meeshy a besoin du micro pour enregistrer un message vocal dans une conversation.</string>
+	<string>Meeshy a besoin du micro pour vos appels et pour enregistrer un message vocal dans une conversation.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

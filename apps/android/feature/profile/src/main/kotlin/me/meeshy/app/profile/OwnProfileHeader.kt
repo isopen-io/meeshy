@@ -37,6 +37,7 @@ import me.meeshy.ui.component.kit.MeeshyProgressRing
 import me.meeshy.ui.profile.LocalProfileGameSlot
 import me.meeshy.ui.profile.ProfileGamePieces
 import me.meeshy.ui.profile.ProfileFullscreenImage
+import me.meeshy.ui.profile.profileAvatarRoomBelow
 import me.meeshy.ui.theme.MeeshyMediaChromeColors
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyRadius
@@ -117,7 +118,7 @@ internal fun OwnProfileHeader(
         }
         if (!isEditing) {
             Column(
-                modifier = Modifier.padding(top = MeeshySpacing.sm),
+                modifier = Modifier.padding(top = profileAvatarRoomBelow(ring, OwnProfileHeaderMetrics.AvatarSize, gap = MeeshySpacing.sm)),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
             ) {

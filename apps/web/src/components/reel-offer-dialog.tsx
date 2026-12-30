@@ -1,8 +1,11 @@
 import { useEffect, useId, useRef } from 'react';
 
+import '@/styles/sheet-motion.css';
+
 import { BUTTON } from '@/components/ui-chrome';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { DIALOG_MOTION_STYLE, useDialogExit } from '@/lib/view/dialog-exit';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 
 /**
@@ -34,6 +37,7 @@ export function ReelOfferDialog({
   const titleId = useId();
   const bodyId = useId();
   useBackDismiss(onCancel);
+  const { leave } = useDialogExit(ref, { kind: 'confirm' });
 
   useEffect(() => {
     const dialog = ref.current;
@@ -49,11 +53,12 @@ export function ReelOfferDialog({
     <dialog
       ref={ref}
       data-reel-offer
+      data-dialog-fade
       aria-labelledby={titleId}
       aria-describedby={bodyId}
       onClose={onCancel}
       className="m-auto w-[min(26rem,calc(100%-2rem))] rounded-card p-0 backdrop:bg-veil"
-      style={{ backgroundColor: 'var(--color-ios-card)', color: 'var(--color-ios-ink)', border: 0 }}
+      style={{ ...DIALOG_MOTION_STYLE, backgroundColor: 'var(--color-ios-card)', color: 'var(--color-ios-ink)', border: 0 }}
     >
       <div className="grid gap-3 p-5">
         <h2 id={titleId} className="text-thread font-extrabold">
@@ -83,7 +88,7 @@ export function ReelOfferDialog({
           <button
             type="button"
             data-reel-offer-choice="cancel"
-            onClick={onCancel}
+            onClick={leave}
             className={`${BUTTON.icon} px-3 text-body`}
             style={{ color: 'var(--color-ios-ink-2)' }}
           >

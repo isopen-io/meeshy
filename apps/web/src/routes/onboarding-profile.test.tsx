@@ -244,6 +244,48 @@ describe('« Montre-toi » — le téléversement optimiste', () => {
     expect(host.querySelector('[role="alert"]')).toBeNull();
   });
 
+  test('deux appuis rapides sur « Réessayer » ne lancent qu’un seul téléversement, et le bouton se désactive pendant l’envoi', async () => {
+    const resolvers: Array<(url: string | null) => void> = [];
+    let deferPreview = false;
+    const preview = (): Promise<string | null> =>
+      deferPreview
+        ? new Promise<string | null>((resolve) => {
+            resolvers.push(resolve);
+          })
+        : Promise.resolve('blob:local');
+    const { element, calls } = bench({ preview });
+    const host = await mount(element);
+    await choose(host, 'avatar');
+    const file = calls[0]?.file;
+    await act(async () => calls[0]?.resolve({ status: 'failed' }));
+    await settle();
+    const retry = action(host, 'profile.retry');
+    if (retry === null) throw new Error('« Réessayer » absent');
+    expect(retry.disabled).toBe(false);
+    /* Deux appuis dans le même geste, pendant que l’aperçu n’a pas encore
+       répondu : le second ne doit pas ouvrir un second envoi. */
+    deferPreview = true;
+    act(() => {
+      retry.click();
+      retry.click();
+    });
+    expect(calls).toHaveLength(1);
+    await act(async () => {
+      resolvers.forEach((resolve) => resolve('blob:local'));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await settle();
+    expect(calls).toHaveLength(2);
+    expect(calls.map((call) => call.file)).toEqual([file, file]);
+    /* Pendant l’envoi, « Réessayer » est désactivé, ou déjà parti. */
+    expect(action(host, 'profile.retry')?.disabled ?? true).toBe(true);
+    expect(host.querySelector('[data-onb-profile-status]')?.textContent).toBe('Envoi…');
+    await act(async () => calls[1]?.resolve({ status: 'saved', url: 'https://cdn/retry.jpg' }));
+    await settle();
+    expect(shown(host, 'avatar')).toBe('https://cdn/retry.jpg');
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+  });
+
   test('pendant l’envoi, une région polie annonce « Envoi… », et l’annonce se tait à la fin (#17240)', async () => {
     const { element, calls } = bench();
     const host = await mount(element);

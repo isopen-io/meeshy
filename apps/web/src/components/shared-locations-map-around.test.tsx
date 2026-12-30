@@ -28,7 +28,7 @@ import { SharedLocationsMap } from './shared-locations-map';
  */
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-const { mount, unmountAll, settle } = createActMounter();
+const { mount, unmountAll, settle, type } = createActMounter();
 
 beforeAll(async () => {
   ensureHappyDomRegistered();
@@ -220,6 +220,89 @@ describe('les publications sur la carte (#21566)', () => {
     await cycleTo(node, 'list');
     expect(requests.some((request) => request.path.includes('scope=nearby'))).toBe(true);
     expect([...node.querySelectorAll('[data-map-publication-row]')].map((row) => row.getAttribute('data-map-publication-row'))).toEqual(['pres', 'loin']);
+  });
+});
+
+describe('les zones peintes en liste, pour un lecteur d’écran et le clavier (#21626)', () => {
+  const zoneRows = (node: Element) => [...node.querySelectorAll<HTMLElement>('[data-map-zone-row]')];
+
+  test('en Liste, les zones précèdent les publications : la plus fournie d’abord, celle sans compte en dernier, chacune un bouton de 44 px', async () => {
+    const { deps } = aroundDeps({
+      cells: [
+        { cellLat: 48.87, cellLng: 2.37, count: 1 },
+        { cellLat: 48.86, cellLng: 2.36, count: 4, byType: { POST: 2, REEL: 2, STORY: 0 } },
+        { cellLat: 48.85, cellLng: 2.35, count: 8, byType: { POST: 1, REEL: 6, STORY: 1 } },
+      ],
+      posts: [publication('pres', 'POST', 2.3501, 8)],
+    });
+    const node = await mount(map({ around: deps }));
+    await settle();
+    await cycleTo(node, 'list');
+    expect(zoneRows(node).map((row) => row.textContent)).toEqual([
+      '8 publications dans cette zonesurtout des réels',
+      '4 publications dans cette zonePosts et Réels',
+      'Des publications dans cette zone',
+    ]);
+    expect(zoneRows(node).every((row) => row.tagName === 'BUTTON' && row.className.includes('min-h-[44px]') && row.className.includes('focus-visible:outline-2'))).toBe(true);
+    const list = node.querySelector('[data-map-zone-list]');
+    expect(document.getElementById(list?.getAttribute('aria-labelledby') ?? '')?.textContent).toBe('Zones de publications');
+    const next = node.querySelector('[data-map-publications-list]');
+    expect(next !== null && Boolean((list?.compareDocumentPosition(next) ?? 0) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
+  });
+
+  test('une ligne ouvre la feuille que le halo ouvre au doigt', async () => {
+    const { deps } = aroundDeps({ cells: [{ cellLat: 48.85, cellLng: 2.35, count: 4, byType: { POST: 4, REEL: 0, STORY: 0 } }] });
+    const node = await mount(map({ around: deps }));
+    await settle();
+    await cycleTo(node, 'list');
+    expect(node.querySelector('[data-map-publications-list]')).toBeNull();
+    await click(zoneRows(node)[0] ?? null);
+    await settle();
+    expect(document.querySelector('[data-map-zone-sheet]')).not.toBeNull();
+  });
+
+  test('ma position connue : la zone dit à quelle distance de moi elle se trouve, comme sur iPhone', async () => {
+    const { deps } = aroundDeps({ cells: [{ cellLat: 48.86, cellLng: 2.35, count: 4, byType: { POST: 4, REEL: 0, STORY: 0 } }] });
+    const node = await mount(map({ around: deps, locate: here }));
+    await settle();
+    await click(node.querySelector('[data-unified-map-button="locate"]'));
+    await settle();
+    await cycleTo(node, 'list');
+    expect(zoneRows(node)[0]?.textContent?.replace(/\s/gu, ' ')).toContain('surtout des posts · 1,1 km de moi');
+  });
+
+  test('un type éteint quitte la liste comme il quitte la carte', async () => {
+    const { deps } = aroundDeps({
+      cells: [
+        { cellLat: 48.86, cellLng: 2.36, count: 9, byType: { POST: 1, REEL: 8, STORY: 0 } },
+        { cellLat: 48.87, cellLng: 2.37, count: 3, byType: { POST: 0, REEL: 3, STORY: 0 } },
+      ],
+    });
+    const node = await mount(map({ around: deps }));
+    await settle();
+    await cycleTo(node, 'list');
+    await click(node.querySelector('[data-unified-map-chip="REEL"]'));
+    await settle();
+    expect(zoneRows(node).map((row) => row.textContent)).toEqual(['1 publication dans cette zonesurtout des posts']);
+  });
+
+  test('sans cellule peinte ou sous une recherche : aucune liste de zones', async () => {
+    const bare = await mount(map({ around: aroundDeps({ posts: [publication('pres', 'POST', 2.3501, 8)] }).deps }));
+    await settle();
+    await cycleTo(bare, 'list');
+    expect(bare.querySelector('[data-map-zone-list]')).toBeNull();
+    expect(bare.querySelector('[data-map-publications-list]')).not.toBeNull();
+    await unmountAll();
+    appQueryClient.clear();
+
+    const node = await mount(map({ around: aroundDeps({ cells: [{ cellLat: 48.85, cellLng: 2.35, count: 4, byType: { POST: 4, REEL: 0, STORY: 0 } }] }).deps }));
+    await settle();
+    await cycleTo(node, 'list');
+    expect(node.querySelector('[data-map-zone-list]')).not.toBeNull();
+    await click(node.querySelector('[data-unified-map-search-open]'));
+    type(node, '[data-unified-map-search-input]', 'marché');
+    await settle();
+    expect(node.querySelector('[data-map-zone-list]')).toBeNull();
   });
 });
 

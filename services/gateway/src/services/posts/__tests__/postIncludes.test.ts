@@ -110,8 +110,15 @@ describe('posts/postIncludes — canonical shared selects', () => {
         'variantOf',
         'transcription',
         'translations',
+        // #21810 — la nature d'un son voyage avec le média de publication,
+        // de commentaire, de réel et de repartage.
+        'audioKind',
       ];
       expect(Object.keys(mediaSelect).sort()).toEqual(expectedKeys.sort());
+    });
+
+    it('exposes audioKind (#21810) — un fichier son posté garde sa forme, comme en conversation', () => {
+      expect(mediaSelect).toEqual(expect.objectContaining({ audioKind: true }));
     });
 
     it('exposes lensSlug (#11327) — le crédit « Lens par X » voyage avec le média de story/post', () => {

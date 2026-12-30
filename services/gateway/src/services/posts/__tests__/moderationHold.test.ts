@@ -87,6 +87,14 @@ describe("audienceChangeVerdict — l'édition d'audience par l'auteur", () => {
     expect((await audienceChangeVerdict(prisma, { postId: POST, userId: AUTHOR, requestedVisibility: 'FRIENDS' })).refusal).toBe('repost-broader');
   });
 
+  it("source introuvable ou balayée : l'audience actuelle reste le plafond (#7422)", async () => {
+    for (const lost of [{ repostOfId: SOURCE }, { repostOfId: null, snapshotAuthorId: OTHER }]) {
+      const { prisma } = prismaWith({ [POST]: hold({ visibility: 'FRIENDS', ...lost }) });
+      expect((await audienceChangeVerdict(prisma, { postId: POST, userId: AUTHOR, requestedVisibility: 'PUBLIC' })).refusal).toBe('repost-broader');
+      expect((await audienceChangeVerdict(prisma, { postId: POST, userId: AUTHOR, requestedVisibility: 'FRIENDS' })).refusal).toBeNull();
+    }
+  });
+
   it("périme l'audience retenue par une mise en privé dès que l'auteur choisit la sienne", async () => {
     const { prisma } = prismaWith({ [POST]: hold({ visibility: 'PRIVATE', moderationPriorVisibility: 'PUBLIC' }) });
     expect(await audienceChangeVerdict(prisma, { postId: POST, userId: AUTHOR, requestedVisibility: 'FRIENDS' })).toEqual({ refusal: null, clearsPriorVisibility: true });

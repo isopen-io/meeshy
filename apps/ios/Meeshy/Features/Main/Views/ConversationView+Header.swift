@@ -524,7 +524,8 @@ struct ConversationHeaderAvatarView: View {
         HeaderPeerListening(
             door: doorAccessibility(menu: direct ? directAccessibilityMenu : []),
             userId: direct ? conversation?.participantUserId : nil,
-            avatarSize: context.size
+            avatarSize: context.size,
+            ring: direct ? conversation?.participantRing : nil
         )
     }
 

@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type RefObject } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 
 import { impact, success } from './haptics';
 import { nextPullPhase, releasePull, type PullPhase } from './pull-to-refresh';
+import { useMounted, useMountedState } from '@/lib/view/use-mounted-state';
 
 export type UsePullToRefreshParams = {
   /** Le scrollport touché — le geste ne DÉMARRE que si `root.scrollTop === 0`
@@ -52,7 +53,10 @@ function prefersReducedMotion(): boolean {
  * « jamais un bouton de plus ».
  */
 export function usePullToRefresh({ root, onRefresh, threshold }: UsePullToRefreshParams): PullToRefresh {
-  const [phase, setPhase] = useState<PullPhase>({ kind: 'idle' });
+  const [phase, setPhase] = useMountedState<PullPhase>({ kind: 'idle' });
+  const mounted = useMounted();
+  const settle = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => clearTimeout(settle.current ?? undefined), []);
   const startYRef = useRef<number | null>(null);
   const onRefreshRef = useRef(onRefresh);
   onRefreshRef.current = onRefresh;
@@ -119,6 +123,7 @@ export function usePullToRefresh({ root, onRefresh, threshold }: UsePullToRefres
       onRefreshRef
         .current()
         .then(() => {
+          if (!mounted()) return;
           success();
           setPhase({ kind: 'completing', outcome: 'ok' });
         })
@@ -126,7 +131,7 @@ export function usePullToRefresh({ root, onRefresh, threshold }: UsePullToRefres
           setPhase({ kind: 'completing', outcome: 'failed' });
         })
         .finally(() => {
-          setTimeout(() => setPhase({ kind: 'idle' }), COMPLETING_MS);
+          if (mounted()) settle.current = setTimeout(() => setPhase({ kind: 'idle' }), COMPLETING_MS);
         });
     };
 
@@ -140,7 +145,7 @@ export function usePullToRefresh({ root, onRefresh, threshold }: UsePullToRefres
       node.removeEventListener('touchend', onTouchEnd);
       node.removeEventListener('touchcancel', onTouchEnd);
     };
-  }, [root, threshold]);
+  }, [mounted, root, setPhase, threshold]);
 
   const reducedMotion = prefersReducedMotion();
   const offsetPx =

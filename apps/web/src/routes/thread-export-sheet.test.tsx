@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
+import { act } from 'react';
 
 import { INITIAL_MESSAGE_CARD_FORMAT, MESSAGE_CARD_FORMAT_KEY } from '@/lib/export/message-card-format';
 import { ALL_TEMPLATE_IDS, CARD_TYPEFACE_IDS } from '@/lib/export/message-card-templates';
@@ -163,6 +164,23 @@ describe('la barre : au hasard, et le menu « ⋯ »', () => {
     await tap(host, '[data-export-gallery-template="peche.plume.fleche"]');
     expect(host.querySelector('[data-export-gallery-sheet]')).toBeNull();
     expect(harness.painted.at(-1)?.template).toBe('peche.plume.fleche');
+  });
+
+  test('le retour et Échap referment la galerie seule : la feuille et ses réglages restent', async () => {
+    const { host, harness } = await mountSheet();
+    const opened = () => host.querySelector('[data-export-gallery-sheet]') !== null;
+    const leave = [
+      () => window.dispatchEvent(new PopStateEvent('popstate')),
+      () => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })),
+    ];
+    for (const gesture of leave) {
+      await tap(host, '[data-export-gallery]');
+      expect(opened()).toBe(true);
+      act(() => void gesture());
+      await mounter.settle();
+      expect(opened()).toBe(false);
+      expect(harness.closed.count).toBe(0);
+    }
   });
 
   test('une recherche qui ne nomme rien le dit', async () => {

@@ -1,6 +1,7 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { isMemberCreator } from '@meeshy/shared/types/role-types';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
+import { closedCommunities } from '../community-activity-reads';
 
 const logger = enhancedLogger.child({ module: 'OrphanedSalonLinks' });
 
@@ -98,7 +99,7 @@ async function findOrphanedSalons(prisma: PrismaClient): Promise<readonly string
   if (communityIds.length === 0) return [];
 
   const guarding = await prisma.community.findMany({
-    where: { id: { in: communityIds }, OR: [{ isPrivate: true }, { isActive: false }] },
+    where: { id: { in: communityIds }, OR: [{ isPrivate: true }, closedCommunities] },
     select: { id: true },
   });
   const guardingIds = new Set(guarding.map((community) => community.id));

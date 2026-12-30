@@ -24,6 +24,12 @@ final class KernelPhone {
         /// Les originaux que chaque toast propose de supprimer de Photos.
         private(set) var originals: [[String]] = []
         func kept(_ toast: FeedbackToast) { kept.append(toast) }
+        /// Où mène « Ouvrir » de chaque toast.
+        private(set) var chips: [KernelHomeChip] = []
+        func kept(_ toast: FeedbackToast, opening chip: KernelHomeChip) {
+            kept.append(toast)
+            chips.append(chip)
+        }
         func kept(_ toast: FeedbackToast, originals: [String]) {
             kept.append(toast)
             self.originals.append(originals)
@@ -67,7 +73,7 @@ final class KernelPhone {
     let depositor: KernelDepositor
     let keeper: KernelBackgroundKeep
 
-    init(_ gateway: KernelGatewayDouble, released: @escaping @MainActor (KernelIncoming) -> Void = { _ in }) {
+    init(_ gateway: KernelGatewayDouble, queue: KernelKeepQueue? = nil, released: @escaping @MainActor (KernelIncoming) -> Void = { _ in }) {
         self.gateway = gateway
         revocations = KernelRevocations(losses: losses.eraseToAnyPublisher(), closeScreens: { [around] in around.screensClosed += 1 })
         service = gateway.service()
@@ -79,7 +85,7 @@ final class KernelPhone {
             owner: { [around] in around.account }, accounts: Empty<String?, Never>().eraseToAnyPublisher(), sessionEnding: nil, revocations: revocations,
             retryMessage: { [around] in around.again = KernelKeepBatch(items: [], message: $0, isRetry: true, owner: around.account) }, depositor: depositor,
             askCode: { [around] in around.asked.append($0); return true }, backgroundTasks: tasks, isAway: { [around] in around.isAway },
-            released: released, onTheirWay: { [around] in around.onTheirWay() })
+            released: released, onTheirWay: { [around] in around.onTheirWay() }, queue: queue)
     }
 
     var hasRetried: Bool { around.again != nil }

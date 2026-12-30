@@ -202,6 +202,13 @@ public final class ProgressiveMediaDownload: @unchecked Sendable {
         state.mutateUnchecked { $0.validator }
     }
 
+    /// Ce qu'on sait de la version déjà écrite : une suite ne la contredit pas.
+    var heldVersion: ProgressiveResumeLaw.Version {
+        state.mutateUnchecked { state in
+            ProgressiveResumeLaw.Version(validator: state.validator, totalBytes: state.unconfirmed?.totalBytes ?? state.expected)
+        }
+    }
+
     func keepWhenInterrupted(by keeper: @escaping Keeper) {
         state.mutateUnchecked { $0.keeper = keeper }
     }

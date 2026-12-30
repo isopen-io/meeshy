@@ -2,7 +2,10 @@ import { QueryClient } from '@tanstack/react-query';
 import { MAX_REACTIONS_PER_OBJECT, REACTION_LIMIT_REACHED_MESSAGE } from '@meeshy/shared/utils/reaction-limit';
 import { beforeEach, describe, expect, test } from 'bun:test';
 
+import { createOfflineQueue, type OfflineQueue } from '@/lib/offline-queue';
+
 import { resetFixtureReactionsForTests } from './fixtures-reactions';
+import type { PendingReaction } from './reaction-replay';
 import { reactionStore } from './reaction-store';
 import { messagesQueryKey } from './messages';
 import {
@@ -297,5 +300,193 @@ describe('REACTION_PENDING_MESSAGE — ne promet plus un rejeu que le code ne fa
   test('le libellé ne mentionne aucune reconnexion ni renvoi', () => {
     expect(REACTION_PENDING_MESSAGE).not.toMatch(/reconnexion|renvoy/i);
     expect(REACTION_PENDING_MESSAGE).toBe('Réaction non confirmée — hors ligne');
+  });
+});
+
+/**
+ * LA FILE DE REPRISE (#5868) — `kept` (rejet réseau, 5xx, 408/425/429) met
+ * l'entrée en file avec le plan FIGÉ, sans second delta ; les issues
+ * terminales ne mettent rien et retirent l'entrée périmée de la même clé
+ * (`messageId:emoji`). Sans file (`replay` absent ou `null`, parité invité),
+ * l'annonce de #5814 reste inchangée.
+ */
+describe('performReaction — kept met en file, issues terminales ne laissent rien (#5868)', () => {
+  const depsWithReplay = (
+    queryClient: QueryClient,
+    transport: HttpTransport,
+    replay: OfflineQueue<PendingReaction> | null,
+  ): PerformReactionDeps =>
+    ({ source: 'gateway', transport, queryClient, replay }) as unknown as PerformReactionDeps;
+
+  const rejectingTransport = () => ({ request: () => Promise.reject(new Error('offline')) }) as unknown as HttpTransport;
+  const replyingTransport = (result: ApiResult<unknown>) => ({ request: () => Promise.resolve(result) }) as unknown as HttpTransport;
+
+  test('panne réseau ⇒ entrée `add` en file avec le plan figé, annonce inchangée, optimiste conservé', async () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(messagesQueryKey('c1'), threadPages([message()]));
+    const queue = createOfflineQueue<PendingReaction>();
+
+    const result = await performReaction({
+      conversationId: 'c1',
+      messageId: 'm1',
+      emoji: '👍',
+      deps: depsWithReplay(queryClient, rejectingTransport(), queue),
+    });
+
+    expect(result).toEqual({ ok: true, notice: REACTION_PENDING_MESSAGE });
+    expect(queue.pending()).toEqual([{ conversationId: 'c1', messageId: 'm1', emoji: '👍', plan: 'add' }]);
+    expect(threadOf(queryClient, 'c1')?.messages[0]?.reactionSummary).toEqual({ '👍': 1 });
+  });
+
+  test('503 ⇒ entrée `add` en file, même annonce que la panne réseau', async () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(messagesQueryKey('c1'), threadPages([message()]));
+    const queue = createOfflineQueue<PendingReaction>();
+
+    const result = await performReaction({
+      conversationId: 'c1',
+      messageId: 'm1',
+      emoji: '👍',
+      deps: depsWithReplay(queryClient, replyingTransport({ ok: false, status: 503, error: 'indisponible' }), queue),
+    });
+
+    expect(result).toEqual({ ok: true, notice: REACTION_PENDING_MESSAGE });
+    expect(queue.pending()).toEqual([{ conversationId: 'c1', messageId: 'm1', emoji: '👍', plan: 'add' }]);
+  });
+
+  test('429 (retryable, D-26 F4) ⇒ entrée en file, pas un rollback', async () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(messagesQueryKey('c1'), threadPages([message()]));
+    const queue = createOfflineQueue<PendingReaction>();
+
+    const result = await performReaction({
+      conversationId: 'c1',
+      messageId: 'm1',
+      emoji: '👍',
+      deps: depsWithReplay(queryClient, replyingTransport({ ok: false, status: 429, error: 'rate limit' }), queue),
+    });
+
+    expect(result).toEqual({ ok: true, notice: REACTION_PENDING_MESSAGE });
+    expect(queue.size()).toBe(1);
+    expect(threadOf(queryClient, 'c1')?.messages[0]?.reactionSummary).toEqual({ '👍': 1 });
+  });
+
+  test('retrait hors ligne ⇒ entrée `remove` en file, plan figé', async () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(messagesQueryKey('c1'), threadPages([message({ reactionSummary: { '👍': 1 } })]));
+    reactionStore.setState({ mine: { m1: ['👍'] } });
+    const queue = createOfflineQueue<PendingReaction>();
+
+    const result = await performReaction({
+      conversationId: 'c1',
+      messageId: 'm1',
+      emoji: '👍',
+      deps: depsWithReplay(queryClient, rejectingTransport(), queue),
+    });
+
+    expect(result).toEqual({ ok: true, notice: REACTION_PENDING_MESSAGE });
+    expect(queue.pending()).toEqual([{ conversationId: 'c1', messageId: 'm1', emoji: '👍', plan: 'remove' }]);
+  });
+
+  test('confirmé (201) ⇒ aucune entrée, et l’entrée périmée de la même clé est retirée', async () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(messagesQueryKey('c1'), threadPages([message()]));
+    const queue = createOfflineQueue<PendingReaction>();
+    queue.enqueue('m1:👍', { conversationId: 'c1', messageId: 'm1', emoji: '👍', plan: 'add' });
+
+    const result = await performReaction({
+      conversationId: 'c1',
+      messageId: 'm1',
+      emoji: '👍',
+      deps: depsWithReplay(queryClient, replyingTransport({ ok: true, data: {}, status: 201 }), queue),
+    });
+
+    expect(result).toEqual({ ok: true });
+    expect(queue.size()).toBe(0);
+  });
+
+  test('inchangé (200, déjà posée) ⇒ aucune entrée, entrée périmée retirée', async () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(messagesQueryKey('c1'), threadPages([message()]));
+    const queue = createOfflineQueue<PendingReaction>();
+    queue.enqueue('m1:👍', { conversationId: 'c1', messageId: 'm1', emoji: '👍', plan: 'add' });
+
+    const result = await performReaction({
+      conversationId: 'c1',
+      messageId: 'm1',
+      emoji: '👍',
+      deps: depsWithReplay(queryClient, replyingTransport({ ok: true, data: {}, status: 200 }), queue),
+    });
+
+    expect(result).toEqual({ ok: true });
+    expect(queue.size()).toBe(0);
+  });
+
+  test('rolledBack (409) ⇒ aucune entrée, entrée périmée retirée, rollback appliqué', async () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(messagesQueryKey('c1'), threadPages([message()]));
+    const queue = createOfflineQueue<PendingReaction>();
+    queue.enqueue('m1:👍', { conversationId: 'c1', messageId: 'm1', emoji: '👍', plan: 'add' });
+
+    const result = await performReaction({
+      conversationId: 'c1',
+      messageId: 'm1',
+      emoji: '👍',
+      deps: depsWithReplay(queryClient, replyingTransport({ ok: false, status: 409, error: 'conflit' }), queue),
+    });
+
+    expect(result).toEqual({ ok: false, message: 'Réaction impossible' });
+    expect(queue.size()).toBe(0);
+    expect(threadOf(queryClient, 'c1')?.messages[0]?.reactionSummary).toEqual({});
+  });
+
+  test('retrait réconcilié en 404 ⇒ entrée périmée retirée, retrait conservé', async () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(messagesQueryKey('c1'), threadPages([message({ reactionSummary: {} })]));
+    reactionStore.setState({ mine: { m1: ['👍'] } });
+    const queue = createOfflineQueue<PendingReaction>();
+    queue.enqueue('m1:👍', { conversationId: 'c1', messageId: 'm1', emoji: '👍', plan: 'remove' });
+
+    const result = await performReaction({
+      conversationId: 'c1',
+      messageId: 'm1',
+      emoji: '👍',
+      deps: depsWithReplay(queryClient, replyingTransport({ ok: false, status: 404, error: 'introuvable' }), queue),
+    });
+
+    expect(result).toEqual({ ok: true });
+    expect(queue.size()).toBe(0);
+    expect(reactionStore.getState().mine.m1 ?? []).toEqual([]);
+  });
+
+  test('refusé au plafond ⇒ aucune entrée', async () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(messagesQueryKey('c1'), threadPages([message()]));
+    reactionStore.setState({ mine: { m1: Array.from({ length: MAX_REACTIONS_PER_OBJECT }, (_, i) => `e${i}`) } });
+    const queue = createOfflineQueue<PendingReaction>();
+
+    const result = await performReaction({
+      conversationId: 'c1',
+      messageId: 'm1',
+      emoji: 'over',
+      deps: depsWithReplay(queryClient, rejectingTransport(), queue),
+    });
+
+    expect(result).toEqual({ ok: false, message: REACTION_LIMIT_REACHED_MESSAGE });
+    expect(queue.size()).toBe(0);
+  });
+
+  test('`replay: null` (aucune file) ⇒ kept annoncé comme avant, sans planter', async () => {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(messagesQueryKey('c1'), threadPages([message()]));
+
+    const result = await performReaction({
+      conversationId: 'c1',
+      messageId: 'm1',
+      emoji: '👍',
+      deps: depsWithReplay(queryClient, rejectingTransport(), null),
+    });
+
+    expect(result).toEqual({ ok: true, notice: REACTION_PENDING_MESSAGE });
   });
 });

@@ -31,6 +31,7 @@ const EXEMPTIONS: readonly Exemption[] = [
   { fichier: 'components/account-replacement-prompt.tsx', combien: 1, pourquoi: AVANT_SESSION },
   { fichier: 'components/email-taken-actions.tsx', combien: 1, pourquoi: AVANT_SESSION },
   { fichier: 'components/link-sign-in-confirmation.tsx', combien: 1, pourquoi: AVANT_SESSION },
+  { fichier: 'components/phone-transfer-dialog.tsx', combien: 1, pourquoi: AVANT_SESSION },
   { fichier: 'components/signup-inviter-hero.tsx', combien: 1, pourquoi: AVANT_SESSION },
   { fichier: 'components/visitor-invitation.tsx', combien: 1, pourquoi: AVANT_SESSION },
   { fichier: 'routes/chat-join-parts.tsx', combien: 1, pourquoi: AVANT_SESSION },
@@ -57,6 +58,7 @@ const EXEMPTIONS: readonly Exemption[] = [
   { fichier: 'routes/community-join-requests-parts.tsx', combien: 1, pourquoi: 'un DEMANDEUR d’entrée dans une communauté : la passerelle ne sert pas sa présence et la demande n’en ouvre aucune (#19871)' },
   { fichier: 'routes/user-profile-in-common.tsx', combien: 2, pourquoi: 'une communauté en commun et nos amis en commun sur la fiche d’un AUTRE : la fiche d’un tiers ne dit pas qui, parmi nos amis, est en ligne — miroir de `ProfileInCommonFriends` iOS, « aucune présence » (#19343)' },
   { fichier: 'routes/communities-parts.tsx', combien: 2, pourquoi: 'une communauté et ses conversations — pas des personnes' },
+  { fichier: 'routes/user-profile-reach.tsx', combien: 1, pourquoi: 'une communauté ouverte sur la fiche d’un autre — pas une personne (#19340)' },
   { fichier: 'routes/community-add-conversation.tsx', combien: 1, pourquoi: 'une conversation que le lecteur ajoute à une communauté — pas une personne (#21932)' },
   { fichier: 'routes/share-link-form.tsx', combien: 2, pourquoi: 'les conversations à partager par lien — jamais un direct (`canCreateShareLink`)' },
   {

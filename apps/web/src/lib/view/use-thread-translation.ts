@@ -30,6 +30,7 @@ import { useConversationTranslationOffer } from './use-conversation-translation-
 import { useConversationTranslationDisplay } from './use-conversation-display-languages';
 import { useTranslationSettings } from './use-display-languages';
 import { isOfferedByVoiceFlags } from './voice-version';
+import { useMounted } from '@/lib/view/use-mounted-state';
 
 /** Demander une traduction ne sert qu'au geste : chargé hors du fil, au repos, pour que le premier geste réponde aussitôt. */
 const loadRequest = () => import('./message-translation-request');
@@ -58,6 +59,7 @@ export function useThreadTranslation(params: {
   const { conversationId, conversation, messages, viewerId, hasAccount, probe } = params;
   const settings = useTranslationSettings(useConversationTranslationDisplay(conversation));
   const capability = useDeviceTranslationCapability(probe);
+  const mounted = useMounted();
   const [isSupportLoaded, setSupportLoaded] = useState(hasDeviceTranslationSupport);
   const canUseDevice = capability === 'available' && isSupportLoaded;
   const isOnline = useOnline();
@@ -109,9 +111,9 @@ export function useThreadTranslation(params: {
     () =>
       browserIdle(() => {
         void loadRequest();
-        void loadDeviceTranslationSupport().then(() => setSupportLoaded(hasDeviceTranslationSupport()));
+        void loadDeviceTranslationSupport().then(() => (mounted() ? setSupportLoaded(hasDeviceTranslationSupport()) : undefined));
       }),
-    [],
+    [mounted],
   );
   const show = useCallback(
     (message: Message, language: string, members?: readonly string[]): void => {

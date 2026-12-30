@@ -18,6 +18,19 @@ describe('BrandSignature — pied de marque des pages institutionnelles', () => 
     expect(html).toContain('Meeshy 3.1.0');
   });
 
+  test('sans buildNumber, la ligne web ne porte AUCUNE parenthèse (#6263)', () => {
+    expect(html).not.toContain('Meeshy 3.1.0 (');
+    expect(html).not.toContain('(20220)');
+    const sansNumero = render(<BrandSignature version="2.0.0" language="fr" buildNumber={undefined} />);
+    expect(sansNumero).toContain('Meeshy 2.0.0');
+    expect(sansNumero).not.toContain('Meeshy 2.0.0 (');
+  });
+
+  test('avec buildNumber, la signature de coque affiche « Meeshy {version} ({build}) » (#6263)', () => {
+    const shellHtml = render(<BrandSignature version="2.0.0" language="fr" buildNumber={20220} />);
+    expect(shellHtml).toContain('Meeshy 2.0.0 (20220)');
+  });
+
   test('porte le crédit « by services.ceo », en poids medium comme BrandSignature.swift', () => {
     expect(html).toContain('>by services.ceo<');
     expect(html).not.toContain('Services CEO');

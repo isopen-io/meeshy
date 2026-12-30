@@ -78,9 +78,10 @@
 import { createReadStream, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { dirname, extname, join, normalize } from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 import { resolveDistDir } from './lib/resolve-dist-dir.mjs';
+import { isEntryPoint } from './lib/entry-point.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -981,6 +982,6 @@ async function main() {
   }
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isEntryPoint({ moduleUrl: import.meta.url, invokedPath: process.argv[1] })) {
   await main();
 }

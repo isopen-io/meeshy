@@ -132,6 +132,26 @@ final class OfflineQueueCommentMediaTests: XCTestCase {
         await cleanup(cmid)
     }
 
+    /// En file, le fichier s'appelle `0.mp3` : sans son nom, un fichier son partait comme une prise du micro (#21810).
+    func test_enqueueCommentMedia_keepsTheChosenName_evenOnceAPieceIsUploaded() async throws {
+        let cmid = "cmid_comment_media_name"
+        let song = try source(ImportedCopyName.copyName(of: "Podcast.mp3", through: .commentFile), "son")
+        let result = try await queue.enqueueCommentMedia(
+            comment(cmid), sourceMediaURLs: [song, try source("prise.m4a", "voix")],
+            sourceMediaMimeTypes: ["audio/mpeg", "audio/mp4"], acquired: [], ownerId: alice)
+
+        XCTAssertEqual(try payload(result.outboxId).localMediaOriginalNames, ["Podcast.mp3", nil])
+
+        await queue.recordUploadedCommentMedia(
+            outboxId: result.outboxId,
+            UploadedCommentMedia(sourceIndex: 1, id: "media1", uploadedAt: Date().timeIntervalSince1970))
+        let kept = try payload(result.outboxId)
+        XCTAssertEqual(kept.originalMediaName(at: 0), "Podcast.mp3")
+        XCTAssertNil(kept.originalMediaName(at: 1))
+        XCTAssertNil(kept.originalMediaName(at: 7))
+        await cleanup(cmid)
+    }
+
     // MARK: - Ce qui est monté reste monté
 
     func test_recordUploadedCommentMedia_accumulates_andIsIdempotentByIndex() async throws {
@@ -864,5 +884,6 @@ final class OfflineQueueCommentMediaTests: XCTestCase {
         XCTAssertNil(decoded.localMediaPaths)
         XCTAssertNil(decoded.uploadedMedia)
         XCTAssertNil(decoded.authorId)
+        XCTAssertNil(decoded.originalMediaName(at: 0))
     }
 }

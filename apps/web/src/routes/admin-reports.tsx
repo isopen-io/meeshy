@@ -45,6 +45,7 @@ import { ReportPerson, ReportReasonBadge, ReportStatusBadge, ReportedElement } f
 import { AdminReportsStats, REPORT_STATUS_COUNTS, useAdminReportStats } from './admin-reports-stats';
 
 const LensModerationBlock = lazy(() => import('@/routes/admin-lens-moderation-block'));
+const CommunityPacksModerationBlock = lazy(() => import('@/routes/admin-community-packs-moderation-block'));
 
 /**
  * **LES SIGNALEMENTS** (#8876, #6726) — la file de modération : ce que la
@@ -65,21 +66,26 @@ const defaultNow = (): Date => new Date();
 
 const option = (value: string, label: string): AdminOption => ({ value, label });
 
+type InjectedPanel = (onAnnounce: (message: string, tone?: AnnouncementTone) => void) => ReactNode;
+
 type ReportsPanelProps = {
   readonly language: AdminLanguage;
   readonly deps?: AdminDeps;
   readonly now?: () => Date;
-  readonly lens?: (onAnnounce: (message: string, tone?: AnnouncementTone) => void) => ReactNode;
+  readonly lens?: InjectedPanel;
+  readonly packs?: InjectedPanel;
 };
 
-const REPORT_TABS = ['reports', 'lens'] as const;
+const REPORT_TABS = ['reports', 'lens', 'packs'] as const;
 type ReportTab = (typeof REPORT_TABS)[number];
 
-export function AdminReportsPanel({ language, deps = apiDeps, now = defaultNow, lens }: ReportsPanelProps) {
+export function AdminReportsPanel({ language, deps = apiDeps, now = defaultNow, lens, packs }: ReportsPanelProps) {
   const announcer = useLiveAnnouncer();
   const tabsBase = useId();
   const [tab, setTab] = useAdminTab<ReportTab>(REPORT_TABS, 'reports');
-  const onLens = lens !== undefined && tab === 'lens';
+  const panels = { lens, packs };
+  const tabs = REPORT_TABS.filter((id) => id === 'reports' || panels[id] !== undefined);
+  const injected = tab === 'reports' ? undefined : panels[tab];
   const list = useAdminList<AdminReport, ReportSortKey, ReportFilterKey, ReportIdFilterKey>({
     spec: REPORT_LIST_SPEC,
     queryKey: adminReportsListKey,
@@ -166,7 +172,7 @@ export function AdminReportsPanel({ language, deps = apiDeps, now = defaultNow, 
         title={translateAdmin(language, 'admin.nav.reports')}
         place={{ section: 'reports' }}
         actions={
-          onLens ? undefined : (
+          injected !== undefined ? undefined : (
             <AdminButton popup="dialog" data={{ 'data-admin-reports-stats-open': '' }} onClick={() => setStatsOpen(true)}>
               <AdminGlyph name="chartBar" size={16} />
               {translateAdmin(language, 'admin.moderation.stats.open')}
@@ -174,22 +180,22 @@ export function AdminReportsPanel({ language, deps = apiDeps, now = defaultNow, 
           )
         }
       />
-      {lens === undefined ? null : (
+      {tabs.length === 1 ? null : (
         <AdminTabs
           idBase={tabsBase}
           label={translateAdmin(language, 'admin.nav.reports')}
-          tabs={REPORT_TABS.map((id) => ({ id, label: translateAdmin(language, `admin.moderation.tab.${id}`) }))}
+          tabs={tabs.map((id) => ({ id, label: translateAdmin(language, `admin.moderation.tab.${id}`) }))}
           active={tab}
           onChange={setTab}
         />
       )}
       <AdminOfflineNotice language={language} />
-      {onLens ? (
-        <AdminTabPanel idBase={tabsBase} tab="lens">
-          {lens(announcer.announce)}
+      {injected !== undefined ? (
+        <AdminTabPanel idBase={tabsBase} tab={tab}>
+          {injected(announcer.announce)}
         </AdminTabPanel>
       ) : null}
-      {!onLens && scopedToEntity ? (
+      {injected === undefined && scopedToEntity ? (
         <AdminInlineNotice
           tone="info"
           text={translateAdmin(language, 'admin.moderation.list.onEntity')}
@@ -206,7 +212,7 @@ export function AdminReportsPanel({ language, deps = apiDeps, now = defaultNow, 
           }
         />
       ) : null}
-      {onLens ? null : (
+      {injected !== undefined ? null : (
         <AdminEntityList
           language={language}
           section="reports"
@@ -248,15 +254,20 @@ export default function AdminReportsScreen() {
       {(reach) => (
         <AdminReportsPanel
           language={language}
-          {...(reach.can('canModerateContent')
+          {...((reach.can('canModerateContent')
             ? {
-                lens: (onAnnounce: (message: string, tone?: AnnouncementTone) => void) => (
+                lens: (onAnnounce) => (
                   <Suspense fallback={<AdminSkeleton rows={3} />}>
                     <LensModerationBlock language={language} onAnnounce={onAnnounce} />
                   </Suspense>
                 ),
+                packs: (onAnnounce) => (
+                  <Suspense fallback={<AdminSkeleton rows={3} />}>
+                    <CommunityPacksModerationBlock language={language} onAnnounce={onAnnounce} />
+                  </Suspense>
+                ),
               }
-            : {})}
+            : {}) satisfies Pick<ReportsPanelProps, 'lens' | 'packs'>)}
         />
       )}
     </AdminSectionScreen>

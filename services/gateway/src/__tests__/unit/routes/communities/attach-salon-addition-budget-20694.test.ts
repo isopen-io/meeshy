@@ -81,6 +81,7 @@ function prismaDouble(monde: Monde) {
         membres.map((userId, i) => ({ id: `row${i}`, userId, isActive: true })),
       ),
       createMany: jest.fn<any>(async (args: any) => ({ count: args.data.length })),
+      create: jest.fn<any>(async (args: any) => args.data),
       updateMany: jest.fn<any>(async () => ({ count: 0 })),
     },
     communityJoinRequest: { updateMany: jest.fn<any>(async () => ({ count: 0 })) },
@@ -191,6 +192,48 @@ describe('POST /communities/:id/conversations/:conversationId — le rattachemen
       ],
     });
     expect((await attach(app)).statusCode).toBe(429);
+  });
+
+  it('#20705 — une écriture qui échoue REND le débit : la rejouer ne ferme pas la porte aux mêmes entrants', async () => {
+    const entrants = [personne(600), personne(601)];
+    const prisma = prismaDouble({ isPrivate: true, participants: entrants });
+    const app = await build(prisma);
+
+    for (let i = 0; i < COMMUNITY_ADDITION_BUDGET.pairPerDay; i += 1) {
+      prisma.communityMember.createMany.mockRejectedValueOnce(new Error('panne'));
+      expect((await attach(app)).statusCode).toBe(500);
+      expect(prisma.conversation.update).not.toHaveBeenCalled();
+    }
+
+    expect((await attach(app)).statusCode).toBe(200);
+    expect(prisma.conversation.update).toHaveBeenCalledTimes(1);
+  });
+
+  it('#20705 — une écriture interrompue à MOITIÉ ne rend que ceux qui ne sont pas entrés', async () => {
+    const [entre, reste] = [personne(700), personne(701)];
+    const prisma = prismaDouble({ isPrivate: true, participants: [entre, reste] });
+    const app = await build(prisma);
+    prisma.communityMember.create.mockImplementation(async (args: any) => {
+      if (args.data.userId === reste) throw new Error('panne');
+      return args.data;
+    });
+
+    for (let i = 0; i < COMMUNITY_ADDITION_BUDGET.pairPerDay; i += 1) {
+      prisma.communityMember.createMany.mockRejectedValueOnce(Object.assign(new Error('doublon'), { code: 'P2002' }));
+      expect((await attach(app)).statusCode).toBe(500);
+    }
+
+    const seul = (userId: string) => prisma.conversation.findFirst.mockResolvedValueOnce({
+      id: CONVERSATION, type: 'group', encryptionMode: null, communityId: null,
+      participants: [
+        { userId: CREATEUR, role: 'admin', isActive: true, bannedAt: null },
+        { userId, role: 'member', isActive: true, bannedAt: null },
+      ],
+    });
+    seul(entre);
+    expect((await attach(app)).statusCode).toBe(429);
+    seul(reste);
+    expect((await attach(app)).statusCode).toBe(200);
   });
 
   it('une communauté PUBLIQUE ne fait entrer personne : rien n’est débité', async () => {

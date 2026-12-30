@@ -53,8 +53,8 @@ export const isMsRangeStrictlyOrdered = (range: {
  * Paramètres de `.refine()` associés à {@link isMsRangeOrdered} — le message et
  * le `path` que TOUS les sites partagent, pour qu'une erreur d'intervalle
  * inversé se lise à l'identique partout (`endMs`, pointé sur la borne haute).
- * Zod copie `path` dans l'issue produite, il ne mute jamais cet objet : le
- * partager entre plusieurs schémas est sûr.
+ * Zod RETIRE `message` de l'objet reçu (`normalizeParams`, zod 4) : chaque site
+ * passe une copie, `{ ...MS_RANGE_REFINEMENT }` (#23617).
  */
 export const MS_RANGE_REFINEMENT: {
   message: string;

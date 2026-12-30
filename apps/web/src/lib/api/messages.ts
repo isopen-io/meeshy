@@ -629,9 +629,9 @@ export type SendMessageBody = {
  * lit de `data` (§ 3.1 de la spécification #5813). Tout autre champ de
  * `data` (forme Prisma brute, `translations` objet, `sender`) est IGNORÉ
  * délibérément — la prochaine page `GET …/messages` sert la projection
- * complète (`decodeMessagesPage`).
+ * complète (`flattenMessagePages`).
  *
- * `createdAt` reste une CHAÎNE : c'est `decodeMessagesPage` (`:69-71`), pas
+ * `createdAt` reste une CHAÎNE : c'est `flattenMessagePages` (`messages-pages.ts`), pas
  * ce port, qui la revit en `Date` — D-26, « cache = forme du fil ».
  */
 export type SentMessageAck = {

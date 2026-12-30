@@ -2,7 +2,7 @@ import type { ApiResult } from '@/lib/api/http';
 import type { SendMessageBody, SentMessageAck } from '@/lib/api/messages';
 
 import type { SendPayload, SendStep } from './send-sheet-plan';
-import type { SendRunSnapshot, SendSheetPorts } from './send-sheet-run';
+import type { ReadyMedia, SendRunSnapshot, SendSheetPorts } from './send-sheet-run';
 import { StepFailed } from './send-step-failure';
 
 type FilesStep = Extract<SendStep, { kind: 'send-files' }>;
@@ -23,6 +23,12 @@ export function stepWithout(steps: readonly SendStep[], at: number, isGone: (ind
   return { ...step, ...contentProp(before.find((earlier) => earlier.content !== undefined)?.content) };
 }
 
+/** Les rangs des fichiers qu'un instantané dit déjà montés : ceux-là partiront, ils ne s'annulent plus. */
+export const arrivedIn = ({ uploads, media }: Pick<SendRunSnapshot, 'uploads' | 'media'>): readonly number[] => [
+  ...Object.entries(uploads).flatMap(([key, upload]) => (upload.attachmentIds === null ? [] : key.split(',').map(Number))),
+  ...Object.keys(media).map(Number),
+];
+
 /**
  * LES FICHIERS D'UN ENVOI — ce qui est monté, ce qui est annulé (#26814). Un
  * téléversement sert à toutes les destinations : la première l'envoie, les
@@ -41,19 +47,28 @@ export function createRunFiles(params: {
 }) {
   const { payload, ports, resume, need, onArrived } = params;
   const files = payload.kind === 'files' ? payload.files : [];
-  const uploads = new Map(Object.entries(resume?.uploads ?? {}));
-  const media = new Map(Object.entries(resume?.media ?? {}));
+  const uploads = new Map<string, SendRunSnapshot['uploads'][string]>();
+  const media = new Map<string, ReadyMedia>();
   const exits = files.map(() => new AbortController());
-  resume?.withdrawn?.forEach((index) => exits[index]?.abort());
   let downloaded: Promise<readonly File[] | null> | null = null;
 
   const isGone = (index: number): boolean => exits[index]?.signal.aborted === true;
   const indexesWhere = (keep: (index: number) => boolean): readonly number[] => files.flatMap((_, index) => (keep(index) ? [index] : []));
   const arrived = (): readonly number[] => {
-    const inMessages = [...uploads].flatMap(([key, upload]) => (upload.attachmentIds === null ? [] : key.split(',').map(Number)));
-    const known = new Set([...inMessages, ...[...media.keys()].map(Number)]);
+    const known = new Set(arrivedIn({ uploads: Object.fromEntries(uploads), media: Object.fromEntries(media) }));
     return indexesWhere((index) => known.has(index) && !isGone(index));
   };
+
+  /** Ce qu'un instantané sait de plus. Un fichier annulé ici mais déjà monté ailleurs est parti : il redevient des nôtres (#8682). */
+  const learn = (from: SendRunSnapshot): void => {
+    Object.entries(from.uploads).forEach(([key, upload]) => uploads.set(key, upload));
+    Object.entries(from.media).forEach(([key, ready]) => media.set(key, ready));
+    from.withdrawn?.forEach((index) => exits[index]?.abort());
+    arrivedIn(from).forEach((index) => {
+      if (isGone(index) && from.withdrawn?.includes(index) !== true) exits[index] = new AbortController();
+    });
+  };
+  if (resume !== undefined) learn(resume);
 
   const download = (from: Extract<SendPayload, { kind: 'media' }>): Promise<readonly File[] | null> => {
     downloaded ??= ports
@@ -72,13 +87,15 @@ export function createRunFiles(params: {
   };
 
   return {
+    learn,
     isGone,
     arrived,
     withdrawn: (): readonly number[] => indexesWhere(isGone),
     isEmptied: (): boolean => files.length > 0 && files.every((_, index) => isGone(index)),
     withdraw: (index: number): boolean => {
-      if (exits[index] === undefined || isGone(index) || arrived().includes(index)) return false;
-      exits[index].abort();
+      const exit = exits[index];
+      if (exit === undefined || isGone(index) || arrived().includes(index)) return false;
+      exit.abort();
       return true;
     },
     snapshot: (): Pick<SendRunSnapshot, 'uploads' | 'media' | 'withdrawn'> => {
@@ -103,7 +120,7 @@ export function createRunFiles(params: {
       const sent = await send({ attachmentIds, ...contentProp(step.content) });
       uploads.set(uploadKey, { attachmentIds, firstMessageId: sent.id });
     },
-    publish: async (step: PublishStep): Promise<void> => {
+    publish: async (step: PublishStep, publish: (media: ReadyMedia) => Promise<void>): Promise<void> => {
       const file = (await ensure())[step.fileIndex];
       if (file === undefined) throw new StepFailed({ kind: 'download' });
       const mediaKey = String(step.fileIndex);
@@ -113,7 +130,7 @@ export function createRunFiles(params: {
       const ready = 'postMediaId' in uploaded ? uploaded : await need(Promise.resolve(uploaded));
       media.set(mediaKey, ready);
       if (known === undefined) onArrived();
-      await need(ports.publishMedia({ format: step.format, media: ready, ...(step.caption === undefined ? {} : { caption: step.caption }) }));
+      await publish(ready);
     },
   };
 }

@@ -184,34 +184,6 @@
     list-style: none;
   }
 
-  .kit-stepper__milestones::before,
-  .kit-stepper__milestones::after {
-    content: '';
-    position: absolute;
-    inset-block-start: calc(var(--kit-stepper-milestone) / 2 - var(--kit-stepper-trace) / 2);
-    inset-inline: calc(var(--kit-stepper-milestone) / 2);
-    block-size: var(--kit-stepper-trace);
-    border-radius: 2px;
-  }
-
-  .kit-stepper__milestones::before {
-    background-color: var(--color-ios-hairline);
-  }
-
-  .kit-stepper__milestones::after {
-    background-color: var(--kit-stepper-tint, var(--accent, var(--color-ios-brand)));
-    transform: scaleX(var(--kit-stepper-fill));
-    transform-origin: left center;
-  }
-
-  .kit-stepper__milestones:dir(rtl)::after {
-    transform-origin: right center;
-  }
-
-  .kit-stepper__milestones[data-enters]::after {
-    animation: kit-stepper-trace var(--motion-rise-duration) var(--motion-rise) both;
-  }
-
   .kit-stepper__milestone {
     position: relative;
     display: flex;
@@ -221,6 +193,31 @@
     gap: 6px;
     min-inline-size: 0;
     text-align: center;
+  }
+
+  /* UN MAILLON PAR PAIRE (#20538) : du bord d'une pastille au bord de la suivante, jamais dessous ni dessus. */
+  .kit-stepper__milestone + .kit-stepper__milestone::before {
+    content: '';
+    position: absolute;
+    inset-block-start: calc(var(--kit-stepper-milestone) / 2 - var(--kit-stepper-trace) / 2);
+    inset-inline-start: calc(var(--kit-stepper-milestone) / 2 - 50%);
+    inline-size: calc(100% - var(--kit-stepper-milestone));
+    block-size: var(--kit-stepper-trace);
+    background-color: var(--kit-stepper-tint, var(--accent, var(--color-ios-brand)));
+    transform-origin: left center;
+  }
+
+  .kit-stepper__milestone + .kit-stepper__milestone:dir(rtl)::before {
+    transform-origin: right center;
+  }
+
+  .kit-stepper__milestone[data-state='todo']::before {
+    background-color: var(--color-ios-hairline);
+  }
+
+  .kit-stepper__milestones[data-enters] .kit-stepper__milestone::before {
+    animation: kit-stepper-trace var(--motion-rise-duration) var(--motion-rise) both;
+    animation-delay: calc((var(--kit-stepper-index) - 1) * var(--kit-stepper-stagger));
   }
 
   .kit-stepper__disc {
@@ -270,10 +267,6 @@
   from {
     transform: scaleX(0);
   }
-
-  to {
-    transform: scaleX(var(--kit-stepper-fill));
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -283,7 +276,7 @@
     transition: none;
   }
 
-  .kit-stepper__milestones[data-enters]::after {
+  .kit-stepper__milestones[data-enters] .kit-stepper__milestone::before {
     animation: none;
   }
 }

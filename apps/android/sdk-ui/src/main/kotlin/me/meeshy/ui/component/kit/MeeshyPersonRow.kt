@@ -39,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import me.meeshy.ui.component.avatar.avatarFade
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyTheme
@@ -106,7 +107,7 @@ public fun MeeshyPersonRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(values.avatarGap.dp),
             ) {
-                Box(Modifier.size(values.avatarSize.dp).alpha(values.avatarOpacity.toFloat()), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(values.avatarSize.dp).avatarFade(values.avatarOpacity.toFloat()), contentAlignment = Alignment.Center) {
                     if (values.isAvatarGhost) {
                         Box(
                             Modifier.size(values.avatarSize.dp).drawBehind {

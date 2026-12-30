@@ -11,8 +11,9 @@ import { sessionStore } from '@/lib/api/session';
 import { FloatingMenus } from './floating-menus';
 import { loadInterfaceCatalog, translate } from '@/lib/i18n-catalog';
 import { PINNED_BAND_INSET } from '@/lib/lens/pinned-rail';
-import { MENU_LADDER, floatingLadderExitMs } from '@/lib/view/floating-menu';
+import { FLOATING_RUNG_DRAG_STEP_MS, MENU_LADDER, floatingLadderExitMs } from '@/lib/view/floating-menu';
 import { isolateInterfaceLanguage } from '@/test-support/interface-language-isolation';
+import { stubReducedMotion } from '@/test-support/match-media';
 
 isolateInterfaceLanguage();
 
@@ -267,6 +268,28 @@ describe('le disque du Flux (#6456)', () => {
     expect(disque().getAttribute('data-disc-face')).toBe('conversations');
     expect(disque().querySelectorAll('svg line')).toHaveLength(3);
     expect(indice()).toBe(translate('fr', 'a11y.floating.feed.hint'));
+  });
+
+  test('sous « Réduire les animations », le disque suit le doigt sans grossir', () => {
+    const original = window.matchMedia;
+    const reducing = (reduced: boolean) => {
+      window.matchMedia = ((query: string) => ({ matches: reduced && query.includes('reduce'), media: query, addEventListener: () => {}, removeEventListener: () => {} })) as unknown as typeof window.matchMedia;
+    };
+    const dragged = (reduced: boolean): string => {
+      reducing(reduced);
+      monter('list');
+      pointeur('pointerdown', 100, 200);
+      pointeur('pointermove', 140, 200);
+      const { transform } = disque().style;
+      pointeur('pointerup', 140, 200);
+      return transform;
+    };
+    try {
+      expect(dragged(true)).toBe('translate(40px, 0px) scale(1)');
+      expect(dragged(false)).toBe('translate(40px, 0px) scale(1.15)');
+    } finally {
+      window.matchMedia = original;
+    }
   });
 
   test('un tap tremblé de 2 px ouvre le Flux', async () => {
@@ -688,4 +711,127 @@ describe('la sortie de l’échelle', () => {
       }
     }),
   );
+});
+
+/**
+ * **L'ACCORDÉON DU GLISSER (#18202)** — jumelle web de #18201. Le transform
+ * vivait sur UN wrapper positionné, qui grossissait tout le bloc de 15 % :
+ * l'échelle suivait, rigidement. Désormais le disque porte son propre
+ * `scale(1.15)` et chaque barreau suit avec une échelle décroissante ; sous
+ * Reduce Motion, le suivi (l'information) reste et la chaîne, comme
+ * l'échelle, tombent.
+ */
+describe('l’accordéon du glisser (#18202)', () => {
+  const pointeur = (type: string, x: number, y: number) =>
+    act(() => {
+      boutonMenu().dispatchEvent(
+        new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, pointerId: 7, clientX: x, clientY: y }),
+      );
+    });
+
+  const ouvrir = () => {
+    monter();
+    act(() => {
+      boutonMenu().click();
+    });
+  };
+
+  const glisser40 = () => {
+    pointeur('pointerdown', 100, 200);
+    pointeur('pointermove', 140, 200);
+  };
+
+  /** Ce qui se tient sous le doigt : le bouton, son anneau d'actes et sa pastille, d'un bloc. */
+  const disque = () => boutonMenu().closest('[data-floating-disc]') as HTMLElement;
+  const wrapper = () => disque().parentElement as HTMLElement;
+
+  const echelleDe = (transform: string): number => Number(/scale\((-?[\d.]+)\)/.exec(transform)?.[1] ?? Number.NaN);
+
+  test('l’échelle ne joue la chaîne que pendant le geste', () => {
+    ouvrir();
+    const echelle = () => container.querySelector<HTMLElement>('[role="menu"]');
+    expect(echelle()?.style.getPropertyValue('--floating-rung-drag-step')).toBe(`${FLOATING_RUNG_DRAG_STEP_MS}ms`);
+    expect(echelle()?.hasAttribute('data-dragging')).toBe(false);
+    glisser40();
+    expect(echelle()?.hasAttribute('data-dragging')).toBe(true);
+    pointeur('pointerup', 140, 200);
+    expect(echelle()?.hasAttribute('data-dragging') ?? false).toBe(false);
+  });
+
+  test('l’anneau et la pastille partent avec le bouton', () => {
+    monter();
+    glisser40();
+    expect(disque().contains(boutonMenu())).toBe(true);
+    expect([...container.querySelectorAll('[data-acts-ring], [data-badge-pose="corner"]')].every((part) => disque().contains(part))).toBe(true);
+  });
+
+  test('glisser de 40 px : le disque grossit, le wrapper non, les barreaux suivent en échelle décroissante', () => {
+    ouvrir();
+    glisser40();
+
+    expect(wrapper().style.transform).toBe('');
+    expect(disque().style.transform).toContain('translate(40px, 0px)');
+    expect(echelleDe(disque().style.transform)).toBeCloseTo(1.15, 10);
+
+    const rendus = barreaux();
+    expect(rendus).toHaveLength(MENU_LADDER.length);
+    for (const [index, rung] of rendus.entries()) {
+      expect(rung.style.transform).toContain('translate(-50%, -50%)');
+      expect(rung.style.transform).toContain('translate(40px, 0px)');
+      expect(echelleDe(rung.style.transform)).toBeCloseTo(Math.max(1, 1.15 - index * 0.03), 10);
+    }
+    expect(echelleDe(rendus.at(-1)?.style.transform ?? '')).toBe(1);
+  });
+
+  test('sous Reduce Motion, le suivi reste et l’échelle tombe à 1, disque et barreaux', () => {
+    const rendre = stubReducedMotion(true);
+    try {
+      ouvrir();
+      glisser40();
+
+      expect(wrapper().style.transform).toBe('');
+      expect(disque().style.transform).toContain('translate(40px, 0px)');
+      expect(echelleDe(disque().style.transform)).toBe(1);
+      for (const rung of barreaux()) {
+        expect(rung.style.transform).toContain('translate(40px, 0px)');
+        expect(echelleDe(rung.style.transform)).toBe(1);
+      }
+    } finally {
+      rendre();
+    }
+  });
+
+  test('pointerup retire les transforms inline du disque et des barreaux', () => {
+    ouvrir();
+    glisser40();
+    expect(echelleDe(disque().style.transform)).toBeCloseTo(1.15, 10);
+
+    pointeur('pointerup', 140, 200);
+
+    expect(disque().style.transform).toBe('');
+    expect(barreaux().every((rung) => rung.style.transform === '')).toBe(true);
+    expect(wrapper().style.transform).toBe('');
+  });
+
+  test('pointercancel retire les transforms inline du disque et des barreaux', () => {
+    ouvrir();
+    glisser40();
+    expect(echelleDe(disque().style.transform)).toBeCloseTo(1.15, 10);
+
+    pointeur('pointercancel', 140, 200);
+
+    expect(disque().style.transform).toBe('');
+    expect(barreaux().every((rung) => rung.style.transform === '')).toBe(true);
+    expect(wrapper().style.transform).toBe('');
+  });
+
+  test('menu fermé : le disque porte le glisser, aucune échelle n’est montée', () => {
+    monter();
+    glisser40();
+
+    expect(wrapper().style.transform).toBe('');
+    expect(disque().style.transform).toContain('translate(40px, 0px)');
+    expect(echelleDe(disque().style.transform)).toBeCloseTo(1.15, 10);
+    expect(barreauxPeints()).toHaveLength(0);
+  });
 });

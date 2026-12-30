@@ -3,6 +3,7 @@ import Foundation
 import GRDB
 @_spi(Testing) import MeeshyE2EE
 import MeeshySDK
+import os
 @testable import Meeshy
 
 /// Une passerelle en mémoire pour des installations libsignal RÉELLES de l'app
@@ -242,8 +243,10 @@ extension LibsignalDeviceProvisioning {
     /// Un SEUL appareil (une base scellée, un trousseau) sur lequel plusieurs
     /// comptes se connectent tour à tour : une installation par compte, qui
     /// partagent leur stockage comme dans l'app (#13000).
-    static func sharedDevice(on gateway: LibsignalTestGateway, userIds: [String]) throws -> [String: LibsignalDeviceProvisioning] {
-        let vault = try E2EEGRDBRecordVault(writer: try DatabaseQueue(), sealingKey: SymmetricKey(size: .bits256))
+    static func sharedDevice(
+        on gateway: LibsignalTestGateway, userIds: [String], vault given: (any E2EERecordVaultProviding)? = nil
+    ) throws -> [String: LibsignalDeviceProvisioning] {
+        let vault: any E2EERecordVaultProviding = try given ?? E2EEGRDBRecordVault(writer: DatabaseQueue(), sealingKey: SymmetricKey(size: .bits256))
         let lock = E2EEProcessLock(path: NSTemporaryDirectory() + "e2ee-\(UUID().uuidString).lock")
         let secrets = E2EEInMemorySecretStore()
         let knownPeers = E2EEInMemoryKnownPeers()
@@ -252,5 +255,39 @@ extension LibsignalDeviceProvisioning {
                 directory: gateway.directory(userId: userId), secrets: secrets, knownPeers: knownPeers, storage: { _ in (vault, lock) }
             ))
         })
+    }
+}
+
+/// Un coffre dont SEULE la lecture des clairs peut échouer, comme une base
+/// abîmée : l'enrôlement et les clés, eux, se lisent.
+nonisolated final class PlaintextReadFailureVault: E2EERecordVaultProviding {
+    private struct Transaction: E2EERecordTransaction {
+        let base: any E2EERecordTransaction
+        let fails: Bool
+
+        func load(_ kind: E2EERecordKind, _ key: String) throws -> Data? {
+            if fails, kind == .plaintext { throw DatabaseError(resultCode: .SQLITE_IOERR) }
+            return try base.load(kind, key)
+        }
+        func save(_ data: Data, as kind: E2EERecordKind, _ key: String) throws { try base.save(data, as: kind, key) }
+        func remove(_ kind: E2EERecordKind, _ key: String) throws { try base.remove(kind, key) }
+        func keys(of kind: E2EERecordKind) throws -> [String] { try base.keys(of: kind) }
+        func removeAll() throws { try base.removeAll() }
+    }
+
+    private let base: E2EEGRDBRecordVault
+    private let failing = OSAllocatedUnfairLock(initialState: false)
+
+    init() throws {
+        base = try E2EEGRDBRecordVault(writer: DatabaseQueue(), sealingKey: SymmetricKey(size: .bits256))
+    }
+
+    func failPlaintextReads() { failing.withLock { $0 = true } }
+
+    func write<T>(_ body: (any E2EERecordTransaction) throws -> T) throws -> T { try base.write(body) }
+
+    func read<T>(_ body: (any E2EERecordTransaction) throws -> T) throws -> T {
+        let fails = failing.withLock { $0 }
+        return try base.read { try body(Transaction(base: $0, fails: fails)) }
     }
 }

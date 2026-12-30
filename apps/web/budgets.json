@@ -159,11 +159,11 @@
       }
     },
     "background_track_audio": {
-      "pattern": "^assets/background-track-audio-[A-Za-z0-9_-]+\\.js$",
+      "pattern": "^assets/(background-track-audio|use-library-sound)-[A-Za-z0-9_-]+\\.js$",
       "kb": {
         "value": 2,
         "status": "CIBLE -- MESUREE PAR #6903, NON ARBITREE",
-        "source": "NOUVEAU le 2026-09-18 par #6903 : 0,61 Ko gzip -9 -- `src/components/background-track-audio.tsx` -- LE SON DE FOND D'UNE SCENE, SITE UNIQUE extrait de `routes/story-scene-layer.tsx` (qui le consommait seul jusqu'ici) pour etre PARTAGE avec le lecteur des Reels (`reel-scene-stage.tsx`, chunk ci-dessus) : deux hotes qui rejouent une piste de fond alignee sur l'horloge de la scene, jamais deux implementations. Les DEUX hotes l'importent STATIQUEMENT (un import ordinaire, pas `import()`) -- PAS de `dynamic_only` ici, a la difference des chunks voisins : ce n'est pas SON import qui doit rester paresseux, ce sont ceux de `reel-scene-stage.tsx` et `story-scene-layer.tsx` (deja gardes chacun de son cote) qui le sont, et Rollup le sort de lui-meme en chunk PARTAGE parce que deux entrees asynchrones distinctes le referencent. Arrondi au Ko SUPERIEUR (1) + 1 Ko de marge, meme discipline que les chunks voisins."
+        "source": "Releve du 2026-12-30 (#6924, `bun run build` puis `node scripts/measure-weight.mjs`) : 1,62 Ko, plafond 2 INCHANGE. Le reel compose lit desormais le son de bibliotheque comme la story : `use-library-sound.ts` a les deux memes hotes que la piste, le constructeur les range dans un seul morceau et le nomme d apres lui ; le motif accepte les deux noms. AVANT -- NOUVEAU le 2026-09-18 par #6903 : 0,61 Ko gzip -9 -- `src/components/background-track-audio.tsx` -- LE SON DE FOND D'UNE SCENE, SITE UNIQUE extrait de `routes/story-scene-layer.tsx` (qui le consommait seul jusqu'ici) pour etre PARTAGE avec le lecteur des Reels (`reel-scene-stage.tsx`, chunk ci-dessus) : deux hotes qui rejouent une piste de fond alignee sur l'horloge de la scene, jamais deux implementations. Les DEUX hotes l'importent STATIQUEMENT (un import ordinaire, pas `import()`) -- PAS de `dynamic_only` ici, a la difference des chunks voisins : ce n'est pas SON import qui doit rester paresseux, ce sont ceux de `reel-scene-stage.tsx` et `story-scene-layer.tsx` (deja gardes chacun de son cote) qui le sont, et Rollup le sort de lui-meme en chunk PARTAGE parce que deux entrees asynchrones distinctes le referencent. Arrondi au Ko SUPERIEUR (1) + 1 Ko de marge, meme discipline que les chunks voisins."
       }
     },
     "story_studio": {
@@ -1437,6 +1437,15 @@
         "source": "Mesure du 2026-10-17 (`bun run build` puis `node scripts/measure-weight.mjs`) : 2,17 Ko pour les SEPT catalogues de la confirmation d un lien de connexion (cinq cles `signInLink.confirm.*` de 8da83d255f : titre, deux chapeaux, Se connecter, Annuler), charges avec le lien magique et la verification d adresse (`routes/route-table.tsx`) et jamais au demarrage. Sorties du coeur parce que, laissees dans `catalog-<l>-verify-email.ts`, elles portaient les catalogues d interface a 211,48 Ko pour un plafond de 211 (Quality rouge) ; apres le deplacement : 210,75 Ko. Arrondi au Ko SUPERIEUR (3). -- Remesure du 2026-10-17 : 5,58 Ko apres l arrivee des dix-neuf cles `verifyEmail.*` propres a l ecran `/auth/verify-email` (barre, adresse absente, titre et sous-titres, renvoi du code, lien invalide, passage a l app, celebration d arrivee), sorties du coeur des catalogues d interface (206,97 Ko, plafond 211 inchange) ; ce que ces ecrans partagent avec la connexion, le mot de passe oublie ou le lien magique (`verifyEmail.verified`, `.backToLogin`, `.code.*`, `.submit*`, `.error.*`, `.link.checking`, `.proven`, `emailSent.*`, `signInLink.switchAccount.*`) y reste. Arrondi au Ko SUPERIEUR (6)."
       }
     },
+    "interface_catalogs_invitation_opt_out": {
+      "pattern": "^assets/catalog-invitation-opt-out-(fr|en|es|pt|de|it|ar)-[A-Za-z0-9_-]+\\.js$",
+      "dynamic_only": true,
+      "kb": {
+        "value": 3,
+        "status": "CIBLE -- MESUREE LE 2026-12-30, NON ARBITREE",
+        "source": "Mesure du 2026-12-30 (chaque catalogue minifie par bun puis gzip -9, hors build vite) : 2,06 Ko. Les sept cles `invitationOptOut.*` du lien « ne plus recevoir d invitation » (/invitations/opt-out, #19321) pour les SEPT langues, chargees avec leur page (`routes/route-table.tsx`), jamais au demarrage."
+      }
+    },
     "interface_catalogs_revoke_sessions": {
       "pattern": "^assets/catalog-revoke-sessions-(fr|en|es|pt|de|it|ar)-[A-Za-z0-9_-]+\\.js$",
       "dynamic_only": true,
@@ -1444,6 +1453,24 @@
         "value": 3,
         "status": "CIBLE -- MESUREE LE 2026-10-17, NON ARBITREE",
         "source": "Mesure du 2026-10-17 (`bun run build` puis `node scripts/measure-weight.mjs`) : 2,41 Ko. Les huit cles `revokeSessions.*` du lien « ce n etait pas moi » (/auth/revoke-sessions, #10859) pour les SEPT langues, sorties du coeur (209,45 Ko pour un plafond de 211) des catalogues d interface (plafonds `interface_catalogs` et `first_paint` inchanges) et chargees avec leur page (`routes/route-table.tsx`), jamais au demarrage."
+      }
+    },
+    "interface_catalogs_identity": {
+      "pattern": "^assets/catalog-identity-(fr|en|es|pt|de|it|ar)-[A-Za-z0-9_-]+\\.js$",
+      "dynamic_only": true,
+      "kb": {
+        "value": 6,
+        "status": "CIBLE -- MESUREE LE 2026-12-30, NON ARBITREE",
+        "source": "Mesure du 2026-12-30 (`bun run build` puis `node scripts/measure-weight.mjs`) : 5,33 Ko pour les SEPT langues ; quatre phrases ajoutees depuis (attente, message non parti, duree, demande remplacee), estimees a 5,91 Ko. Les trente-six cles `identity.*` des feuilles « changer de pseudo, d adresse, de numero » (#6326), hors du catalogue d interface (plafonds `interface_catalogs` et `first_paint` inchanges) et chargees au premier toucher de ces feuilles, jamais au demarrage."
+      }
+    },
+    "interface_catalogs_phone_recovery": {
+      "pattern": "^assets/catalog-phone-recovery-(fr|en|es|pt|de|it|ar)-[A-Za-z0-9_-]+\\.js$",
+      "dynamic_only": true,
+      "kb": {
+        "value": 6,
+        "status": "CIBLE -- ESTIMEE LE 2026-12-30, NON ARBITREE",
+        "source": "Estimation du 2026-12-30 sur les sources compressees : 5,93 Ko pour les SEPT langues avant decoupage par le build, a remplacer par la mesure du prochain build. Les trente cles `phoneRecovery.*` du mot de passe oublie par SMS et du numero repris a l inscription (#6650), hors du catalogue du mot de passe oublie (5,30 Ko pour un plafond de 7) et du catalogue d interface : chargees au geste, jamais au demarrage."
       }
     },
     "interface_catalogs_profile_decor": {
@@ -1461,7 +1488,7 @@
       "kb": {
         "value": 4,
         "status": "CIBLE -- MESUREE PAR #21806, NON ARBITREE",
-        "source": "Mesure du 2026-12-05 (`bun run build` puis `node scripts/measure-weight.mjs`) : 2,33 Ko pour les SEPT catalogues de la carte « Pour aller plus loin » de la face Actions d'une fiche (titre, les trois cercles a gagner, ce qu'il faut pour chacun, ce qu'ils ouvrent), charges avec la fiche et jamais au demarrage : le catalogue d'interface est a son plafond (231,63 Ko apres ce lot). Arrondi au Ko SUPERIEUR (3) + 1 Ko de marge."
+        "source": "Mesure du 2026-12-05 (`bun run build` puis `node scripts/measure-weight.mjs`) : 2,33 Ko pour les SEPT catalogues de la carte « Pour aller plus loin » de la face Actions d'une fiche (titre, les trois cercles a gagner, ce qu'il faut pour chacun, ce qu'ils ouvrent), charges avec la fiche et jamais au demarrage : le catalogue d'interface est a son plafond (231,63 Ko apres ce lot). Arrondi au Ko SUPERIEUR (3) + 1 Ko de marge. Remesure du 2026-12-30 (minifie par bun puis gzip -9, hors build vite) : 3,67 Ko avec les huit cles `profileReach.*` (ses adresses, ses communautes ouvertes, la feuille « Tu quittes Meeshy », #19177 et #19340)."
       }
     },
     "interface_catalogs_my_friends": {

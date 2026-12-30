@@ -11,6 +11,7 @@ import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import CallBackPromptLayer, { CallBackPromptPanel } from './call-back-prompt-layer';
+import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
 
 /**
  * « APPELER » QUAND LE NAVIGATEUR ATTEND UN GESTE (#8199) — le rappel d'un
@@ -118,5 +119,50 @@ describe('l’invite d’une adresse attend que le fil se soit nommé (#18907)',
       host.remove();
       callBackPromptStore.setState({ request: null });
     }
+  });
+});
+
+describe('le bandeau « Appeler ? » est une couche du dessus (#18314)', () => {
+  const mountLayer = async (conversationId: string) => {
+    await act(async () => rememberCallIdentity(conversationId, { title: 'Awa', avatar: null, isGroup: false }));
+    callBackPromptStore.setState({ request: request({ conversationId }) });
+    const host = document.createElement('div');
+    document.body.append(host);
+    const root = createRoot(host);
+    await act(async () => root.render(<CallBackPromptLayer />));
+    return {
+      host,
+      done: async () => {
+        await act(async () => root.unmount());
+        host.remove();
+        callBackPromptStore.setState({ request: null });
+      },
+    };
+  };
+
+  test('il entre en mouvement, et le retour matériel le fait repartir de même', async () => {
+    const { host, done } = await mountLayer('conv-back-entry');
+    const prompt = () => host.querySelector('[data-call-back-prompt]');
+    expect(prompt()?.hasAttribute('data-layer-motion')).toBe(true);
+    act(() => {
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(callBackPromptStore.getState().request).toBeNull();
+    expect(prompt()?.hasAttribute('data-leaving')).toBe(true);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, LAYER_MOTION_MS + 40));
+    });
+    expect(prompt() === null).toBe(true);
+    await done();
+  });
+
+  test('Échap l’oublie aussi', async () => {
+    const { host, done } = await mountLayer('conv-back-escape');
+    expect(host.querySelector('[data-call-back-prompt]')).not.toBeNull();
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    });
+    expect(callBackPromptStore.getState().request).toBeNull();
+    await done();
   });
 });

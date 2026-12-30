@@ -4,7 +4,9 @@ import type { CallRecordingKind, CallRecordingLinkResult as LinkedRecording } fr
 
 import { appQueryClient } from '@/lib/api/query-client';
 import { uploadAttachments } from '@/lib/api/attachments';
+import { holdAccount, type AccountHold } from '@/lib/api/account-hold';
 import { apiDeps, postMediaUploadDeps } from '@/lib/api/deps';
+import type { HttpTransport } from '@/lib/api/http';
 import { speechRecorderOptionsOf } from '@/lib/media/recording-codec';
 import { quickReplyAllowed } from '@/lib/send/served-regime';
 
@@ -199,38 +201,46 @@ export const createRecordingUpload =
   (file, durationMs) =>
     (file.size > SMALL_FILE_THRESHOLD ? paths.resumable : paths.direct)(file, durationMs);
 
-const uploadRecording = createRecordingUpload({
+/** L'enregistrement est au compte qui l'a LANCÉ (#8682) : il s'arrête à la fin de l'appel, parfois sous un autre. */
+const uploadRecordingOf = (owner: AccountHold): RecordingUpload => createRecordingUpload({
   direct: async (file, durationMs) => {
-    const result = await uploadAttachments({ ...apiDeps, pending: [{ file, durationMs }] });
+    if (!owner.held()) return null;
+    const result = await uploadAttachments({ ...apiDeps, pending: [{ file, durationMs }], signal: owner.signal });
     return result.ok ? (result.data.attachments[0]?.id ?? null) : null;
   },
   // Sans point de reprise : le fichier ne vit qu'en mémoire, rien ne pourrait le relire.
   resumable: async (file, durationMs) => {
     const { uploadMessageAttachment } = await import('@/lib/api/post-media-upload');
-    const result = await uploadMessageAttachment({ ...postMediaUploadDeps, file, durationMs, checkpoints: null });
+    const result = await uploadMessageAttachment({ ...postMediaUploadDeps, owner, file, durationMs, checkpoints: null });
     return result.ok ? result.data.attachmentId : null;
   },
 });
 
-async function linkRecording(target: CallRecorderTarget, attachmentId: string): Promise<CallRecordingLinkResult> {
-  const result = await apiDeps.transport.request<LinkedRecording>({
-    method: 'POST',
-    path: callsEndpoints.byCallIdRecordingsByRecordingIdAttachment(target.callId, target.recordingId),
-    body: { attachmentId },
-  });
-  if (result.ok) return 'linked';
-  return result.code === 'CALL_BUBBLE_MISSING' ? 'bubble-missing' : 'failed';
-}
+/** Le rattachement attend parfois la bulle : reparti sous un autre compte, il ne part pas. */
+export const createRecordingLink =
+  ({ owner, transport }: { readonly owner: Pick<AccountHold, 'held'>; readonly transport: HttpTransport }) =>
+  async (target: CallRecorderTarget, attachmentId: string): Promise<CallRecordingLinkResult> => {
+    if (!owner.held()) return 'failed';
+    const result = await transport.request<LinkedRecording>({
+      method: 'POST',
+      path: callsEndpoints.byCallIdRecordingsByRecordingIdAttachment(target.callId, target.recordingId),
+      body: { attachmentId },
+    });
+    if (result.ok) return 'linked';
+    return result.code === 'CALL_BUBBLE_MISSING' ? 'bubble-missing' : 'failed';
+  };
 
-export const startBrowserCallRecorder: CallRecorderStart = createCallRecorder({
+const recorderOf = (owner: AccountHold): CallRecorderStart => createCallRecorder({
   calls: callStore,
   createMixer: createBrowserMixer,
   createCompositor: createBrowserCompositor,
   combine: (audio, video) => new MediaStream([...audio.getAudioTracks(), video]),
   createCapture: createBrowserCapture,
-  upload: uploadRecording,
-  link: linkRecording,
+  upload: uploadRecordingOf(owner),
+  link: createRecordingLink({ owner, transport: apiDeps.transport }),
   serverMayRecord: (conversationId) => quickReplyAllowed(conversationId, appQueryClient),
   now: () => Date.now(),
   wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 });
+
+export const startBrowserCallRecorder: CallRecorderStart = (target) => recorderOf(holdAccount())(target);

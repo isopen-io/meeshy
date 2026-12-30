@@ -296,7 +296,7 @@ export function PackShop<P extends ShopPack>({
           type="button"
           data-pack-shop-retry
           onClick={() => void catalogue.refetch()}
-          className="min-h-11 self-start rounded-full px-4 text-body font-semibold focus-visible:outline-2"
+          className="btn-press min-h-11 self-start rounded-full px-4 text-body font-semibold focus-visible:outline-2"
           style={{ outlineColor: 'var(--color-ios-brand)', backgroundColor: 'var(--color-ios-fill)', color: 'var(--color-ios-ink)' }}
         >
           {translateStickerPacks(language, 'packs.retry')}
@@ -342,7 +342,7 @@ export function PackShop<P extends ShopPack>({
                       data-shop-preview={pack.slug}
                       aria-label={translateStickerPacks(language, 'packs.preview.open', { name: title })}
                       onClick={() => setInspected({ sheet: null, preview: { slug: pack.slug, index: 0 } })}
-                      className="relative z-[1] shrink-0 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2"
+                      className="btn-press relative z-[1] shrink-0 rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2"
                       style={{ outlineColor: 'var(--color-ios-brand)' }}
                     >
                       {adapter.cover(pack)}
@@ -358,7 +358,7 @@ export function PackShop<P extends ShopPack>({
                         data-shop-open={pack.slug}
                         aria-label={translateStickerPacks(language, 'packs.sheet.open', { name: title })}
                         onClick={() => setInspected({ sheet: pack.slug, preview: null })}
-                        className="text-start after:absolute after:inset-0 after:rounded-2xl after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2"
+                        className="btn-press-fade text-start after:absolute after:inset-0 after:rounded-2xl after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2"
                         style={{ outlineColor: 'var(--color-ios-brand)' }}
                       >
                         {title}
@@ -384,7 +384,7 @@ export function PackShop<P extends ShopPack>({
                       data-shop-swap={pack.slug}
                       aria-label={`${action.label} — ${title}`}
                       onClick={action.run}
-                      className="relative z-[1] min-h-11 shrink-0 rounded-full px-4 text-body font-semibold"
+                      className="btn-press relative z-[1] min-h-11 shrink-0 rounded-full px-4 text-body font-semibold"
                       style={{ backgroundColor: 'var(--color-ios-fill)', color: 'var(--color-ios-ink)' }}
                     >
                       {action.label}
@@ -402,7 +402,7 @@ export function PackShop<P extends ShopPack>({
                       aria-busy={flying.has(pack.slug)}
                       aria-label={`${action.label} ${title}`}
                       onClick={() => void toggle(pack)}
-                      className="relative z-[1] min-h-11 shrink-0 rounded-full px-4 text-body font-semibold"
+                      className="btn-press relative z-[1] min-h-11 shrink-0 rounded-full px-4 text-body font-semibold"
                       style={
                         pack.installed && !toBuy
                           ? { backgroundColor: 'var(--color-ios-fill)', color: 'var(--color-ios-ink)' }

@@ -70,17 +70,19 @@ struct BatteryAskSheet: View {
     /// La présence du demandeur est celle que la passerelle sert déjà au lecteur (#10944), lue comme la carte des
     /// demandes de relevé la lit (`BatteryPullRequestsCard`) : sans présence servie, aucun point.
     private var avatar: some View {
-        LivePresence {
+        let ring = KnownPeopleCache.shared.ring(for: ask.asker.id, served: ask.asker.avatarRing)
+        let badges = AvatarBadgeLayout.wearing(ring, footprint: Self.portrait.size)
+        return LivePresence {
             MeeshyAvatar(name: ask.asker.name, context: Self.portrait, avatarURL: ask.asker.avatar,
                          presenceState: PresenceManager.shared.knownPresenceState(for: ask.asker.id),
-                         ring: KnownPeopleCache.shared.ring(for: ask.asker.id, served: ask.asker.avatarRing),
+                         ring: ring,
                          isDark: colorScheme == .dark)
         }
         .overlay {
             if let battery = ask.askerBattery {
-                BatteryGlyph(state: battery.readerState(of: ask.asker.id), layout: Self.portrait.badgeLayout)
+                BatteryGlyph(state: battery.readerState(of: ask.asker.id), layout: badges)
                     .equatable()
-                    .avatarBadge(in: .topLeading, of: Self.portrait.badgeLayout)
+                    .avatarBadge(in: .topLeading, of: badges, holding: .battery)
             }
         }
         .accessibilityElement(children: .combine)

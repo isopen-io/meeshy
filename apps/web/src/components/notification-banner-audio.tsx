@@ -10,7 +10,7 @@ import { useMediaPlayback } from '@/lib/view/use-media-playback';
 import { waveformOf } from '@/lib/view/voice-wave';
 
 import { AudioSpeedSlot, audioSpeedShown } from './audio-speed-slot';
-import { AudioWaveCounter, MEESHY_AUDIO_PLAY_RING, MeeshyAudioPlayRing } from './kit/meeshy-audio-play-ring';
+import { AudioWaveCounter, MEESHY_AUDIO_PLAY_RING, MeeshyAudioPlayRing, meeshyAudioPlayRingPhaseOf } from './kit/meeshy-audio-play-ring';
 
 /**
  * **LE VOCAL S'ÉCOUTE DEPUIS LA BANNIÈRE** (#8860, jumeau web de la
@@ -118,7 +118,7 @@ export function BannerAudioPlayer({
         isPlaying={playing}
         progress={fraction}
         fallbackDuration={duration}
-        phase={failed ? 'failed' : playback.buffering && playing ? 'buffering' : 'ready'}
+        phase={meeshyAudioPlayRingPhaseOf({ failed, waiting: playback.buffering, isPlaying: playing })}
         size="compact"
         tint={accent}
         toggleLabel={failed ? translate(language, 'media.playback.failed') : playing ? words.pause : words.play}

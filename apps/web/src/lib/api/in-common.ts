@@ -1,4 +1,5 @@
 import * as usersEndpoints from '@meeshy/shared/api/endpoints/users';
+import { parseRequestLevel, type RelationRequestLevel } from '@meeshy/shared/types/relation';
 
 import { unwrap } from './client';
 import type { DataSource } from './config';
@@ -50,10 +51,20 @@ export type InCommonLocked = { readonly state: 'locked'; readonly circle: string
 export type InCommonOpen<T> = { readonly state: 'open'; readonly total: number; readonly items: readonly T[] };
 export type InCommonPart<T> = InCommonOpen<T> | InCommonLocked | null;
 
+/** Une étape de « Notre histoire » (#19378), `at` en millisecondes. */
+export type InCommonHistoryStep =
+  | { readonly kind: 'first-message'; readonly at: number }
+  | { readonly kind: 'level'; readonly level: RelationRequestLevel; readonly at: number }
+  | { readonly kind: 'messages-milestone'; readonly count: number; readonly at: number };
+
 export type InCommon = {
   readonly communities: InCommonPart<InCommonCommunity>;
   readonly friends: InCommonPart<InCommonFriend>;
   readonly media: InCommonPart<InCommonMedia>;
+  /** La suite des médias partagés (#20539), quand le serveur en annonce une. */
+  readonly mediaCursor?: string;
+  /** Absente d'un serveur ou d'un cache qui ne la connaît pas, comme d'une histoire fermée : on ne dit pas qu'elle existe. */
+  readonly history?: readonly InCommonHistoryStep[];
 };
 
 const NOTHING_SERVED: InCommon = { communities: null, friends: null, media: null };
@@ -93,6 +104,18 @@ const decodeMedia = (row: Raw): InCommonMedia | null => {
   return null;
 };
 
+const decodeHistoryStep = (row: Raw): InCommonHistoryStep | null => {
+  const at = typeof row.at === 'string' ? Date.parse(row.at) : Number.NaN;
+  if (Number.isNaN(at)) return null;
+  if (row.kind === 'first-message') return { kind: 'first-message', at };
+  if (row.kind === 'level') {
+    const level = parseRequestLevel(row.level);
+    return level === null ? null : { kind: 'level', level, at };
+  }
+  if (row.kind !== 'messages-milestone' || count(row.count) === 0) return null;
+  return { kind: 'messages-milestone', count: count(row.count), at };
+};
+
 const rowsOf = <T>(items: unknown, decode: (row: Raw) => T | null): readonly T[] =>
   Array.isArray(items) ? items.filter(isRecord).map(decode).filter((row): row is T => row !== null) : [];
 
@@ -103,16 +126,22 @@ const decodePart = <T>(raw: unknown, decode: (row: Raw) => T | null, totalOf: (p
   return { state: 'open', total: totalOf(raw), items: rowsOf(raw.items, decode) };
 };
 
+const nextCursorOf = (raw: unknown): string | null => (isRecord(raw) && raw.state === 'open' && isRecord(raw.pagination) && raw.pagination.hasMore === true ? text(raw.pagination.nextCursor) : null);
+
 const listTotal = (part: Raw): number => count(part.total);
 const mediaTotal = (part: Raw): number => (isRecord(part.counts) ? Object.values(part.counts).reduce<number>((sum, value) => sum + count(value), 0) : 0);
 
 export function decodeInCommon(raw: unknown): InCommon {
   if (!isRecord(raw) || !isRecord(raw.parts)) return NOTHING_SERVED;
   const { parts } = raw;
+  const history = isRecord(parts.history) && parts.history.state === 'open' ? rowsOf(parts.history.items, decodeHistoryStep) : [];
+  const mediaCursor = nextCursorOf(parts.media);
   return {
     communities: decodePart(parts.communities, decodeCommunity, listTotal),
     friends: decodePart(parts.friends, decodeFriend, listTotal),
     media: decodePart(parts.media, decodeMedia, mediaTotal),
+    ...(mediaCursor === null ? {} : { mediaCursor }),
+    ...(history.length === 0 ? {} : { history }),
   };
 }
 
@@ -121,7 +150,7 @@ export const inCommonQueryKey = (userId: string) => ['profile', 'in-common', use
 export async function loadInCommon(params: InCommonDeps & { readonly userId: string; readonly signal?: AbortSignal }): Promise<ApiResult<InCommon>> {
   if (__FIXTURES__ && params.source === 'fixtures') return { ok: true, data: NOTHING_SERVED };
   const query = new URLSearchParams({
-    parts: 'communities,friends,media',
+    parts: 'communities,friends,media,history',
     listLimit: String(IN_COMMON_LIST_LIMIT),
     limit: String(IN_COMMON_MEDIA_LIMIT),
   });

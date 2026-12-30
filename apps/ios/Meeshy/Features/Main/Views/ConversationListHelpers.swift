@@ -238,7 +238,10 @@ struct ConversationPreviewView: View {
                 presenceState: presenceState,
                 ring: isDirect ? conversation.participantRing : nil
             )
-            .overlay { ConversationPeekOverlay(conversationId: conversation.id, avatarSize: AvatarContext.conversationList.size) }
+            .overlay {
+                ConversationPeekOverlay(conversationId: conversation.id, avatarSize: AvatarContext.conversationList.size,
+                                        ring: isDirect ? conversation.participantRing : nil)
+            }
 
             VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
                 // Titre pleine largeur — peut aller à la ligne (2 lignes).

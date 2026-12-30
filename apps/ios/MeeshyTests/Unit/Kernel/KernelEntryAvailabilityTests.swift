@@ -187,7 +187,11 @@ final class KernelOpenFromToastTests: XCTestCase {
         nonisolated deinit {}
         var isOnScreen = true
         private(set) var opened = 0
-        func openKernel() { opened += 1 }
+        private(set) var chips: [KernelHomeChip] = []
+        func openKernel(on chip: KernelHomeChip) {
+            opened += 1
+            chips.append(chip)
+        }
     }
 
     @MainActor private final class SheetCount {
@@ -207,6 +211,29 @@ final class KernelOpenFromToastTests: XCTestCase {
         presenter.open()
         XCTAssertEqual(panel.opened, 1)
         XCTAssertEqual(sheets.value, 0)
+    }
+
+    /// « Gardé dans Vidéos · Ouvrir » montre les Vidéos, pas l'accueil, dans l'onglet du panneau aussi.
+    func test_open_showsTheFolderOfWhatWasKept() {
+        let panel = InlineHost()
+        let (presenter, sheets) = presenter()
+        presenter.register(panel)
+        presenter.open(on: .videos)
+
+        XCTAssertEqual(panel.chips, [.videos])
+        XCTAssertEqual(sheets.value, 0)
+    }
+
+    func test_theChipOfWhatWasKept_isItsFolder_orTheHomeWhenThereAreSeveral() {
+        XCTAssertEqual(KernelHomeChip.holding([.video, .video]), .videos)
+        XCTAssertEqual(KernelHomeChip.holding([.video, .image]), .home)
+        XCTAssertEqual(KernelHomeChip.holding([]), .home)
+        for folder in KernelCategory.allCases where KernelHomeChip.scrolling.contains(where: { $0.folder == folder }) {
+            XCTAssertEqual(KernelHomeChip.holding([folder]).folder, folder)
+        }
+        XCTAssertEqual(KernelHomeChip.holding(.message), .messages)
+        XCTAssertEqual(KernelHomeChip.holding(.publication), .publications)
+        XCTAssertEqual(KernelHomeChip.holding(.community), .communities)
     }
 
     func test_open_withThePanelCoveredOrFolded_presentsTheSheet() {

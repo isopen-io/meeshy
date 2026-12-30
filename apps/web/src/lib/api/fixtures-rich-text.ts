@@ -3,6 +3,7 @@ import { usernamePatternSource } from '@meeshy/shared/types/api-schemas';
 import { AUTHOR_POSTS_PAGE_SIZE } from './author-posts';
 import type { FeedAuthor, FeedPage, FeedPost } from './feed-pages';
 import { amina, conversationDefaults, kwame, message, portraitStandIn, threadMoment, translation, VIEWER_ID, viewer } from './fixtures-base';
+import { FIXTURE_SUGGESTED_PEOPLE } from './fixtures-friend-suggestions';
 import { FIXTURE_PEOPLE, fixtureBlockedUsers, fixtureFriendRequests } from './fixtures-friends';
 import type { HashtagPage } from './hashtag-posts';
 import type { PublicProfile, PublicProfileStats, PublicProfileView, ServedRelation } from './public-profile';
@@ -17,13 +18,13 @@ import type { Conversation, Message, Participant } from './types';
  *     française) : le lecteur du gate a pour prisme `['fr', 'en']`, donc c'est
  *     le rang 2 qui sert. Un rendu qui n'enrichirait que l'ORIGINAL montrerait
  *     le texte espagnol ; un rendu qui enrichirait le rang 1 ne montrerait
- *     rien. Seule la bonne implémentation rend `@kwame.mensah` cliquable DANS
+ *     rien. Seule la bonne implémentation rend `@kwame-mensah` cliquable DANS
  *     la phrase anglaise.
  *  2. **Le hashtag de conversation est un CONTRE-témoin.** `rt-hashtag` en
  *     porte un ; aucune surface de conversation ne doit le rendre cliquable —
  *     les hashtags n'existent que pour les publications.
  *  3. **Le pseudo NON validé est un contre-témoin lui aussi.** `rt-mention`
- *     nomme `@kwame.mensah` (dans `validatedMentions`) ET `@fantome` (absent) :
+ *     nomme `@kwame-mensah` (dans `validatedMentions`) ET `@fantome` (absent) :
  *     un rendu qui linkifierait tout handle rendrait deux liens, dont un vers
  *     un profil inexistant.
  */
@@ -34,24 +35,11 @@ const richMessage = (partial: Parameters<typeof message>[0]): Message =>
   message({ ...partial, conversationId: RICH_TEXT_CONVERSATION_ID });
 
 /**
- * **LE PSEUDO DU TÉMOIN NE PEUT PAS ÊTRE CELUI DU CORPUS DES PERSONNES** — et
- * c'est une mesure, pas une préférence.
- *
- * `FIXTURE_PEOPLE` sert des pseudos à POINT (`kwame.mensah`) ; la validation
- * réelle d'un nom d'utilisateur est `usernamePatternSource` — `^[a-zA-Z0-9_-]+$`,
- * SANS point (`packages/shared/types/api-schemas/auth.ts`, la même source que
- * l'inscription, le changement de pseudo et le schéma Ajv). Un tel pseudo ne
- * peut donc pas exister en production, et `MENTION_HANDLE_CHARS` — dérivé de
- * cette même validation — s'arrête au point : `@kwame.mensah` capture
- * `kwame`. Bâtir un témoin dessus mesurerait un cas impossible, et le ferait
- * échouer pour la mauvaise raison.
- *
- * Le tiret, lui, EST valide et c'est le caractère que `\w` seul manquait
- * (doc-comment de `MENTION_HANDLE_CHARS`) : ce corpus le choisit donc
- * exprès — `@kwame-mensah` doit rester UN handle entier.
- *
- * L'assertion ci-dessous n'est pas décorative : elle fait tomber le corpus à
- * l'import si quelqu'un y écrit un pseudo que le serveur refuserait.
+ * Le tiret est valide dans un pseudo (`usernamePatternSource`) et c'est le
+ * caractère que `\w` seul manquait (`MENTION_HANDLE_CHARS`) : ce corpus le
+ * choisit exprès, `@kwame-mensah` doit rester UN handle entier. L'assertion
+ * fait tomber le corpus à l'import si quelqu'un y écrit un pseudo que le
+ * serveur refuserait.
  */
 const richHandle = (handle: string): string => {
   if (!new RegExp(usernamePatternSource).test(handle)) {
@@ -491,7 +479,8 @@ export function fixturePublicProfile(handle: string): PublicProfileView | null {
   const needle = handle.trim().toLowerCase();
   if (RICH_PERSON.username.toLowerCase() === needle || RICH_PERSON.id.toLowerCase() === needle) return viewOf(RICH_PERSON);
   if (VIEWER_PROFILE.username === needle || VIEWER_PROFILE.id.toLowerCase() === needle) return viewOf(VIEWER_PROFILE);
-  const found = Object.values(FIXTURE_PEOPLE).find(
+  const people = [...Object.values(FIXTURE_PEOPLE), ...FIXTURE_SUGGESTED_PEOPLE];
+  const found = people.find(
     (person) => person.username.toLowerCase() === needle || person.id.toLowerCase() === needle,
   );
   return found === undefined

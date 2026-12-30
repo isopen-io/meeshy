@@ -16,6 +16,7 @@ import { depreciee, type AdresseDepreciee } from '../../utils/deprecation';
 import { apiPath } from '@meeshy/shared/api/prefix';
 import { optionalPasswordConfirmGuard } from '../../utils/password-confirm-guard';
 import { currentSessionOf } from '../../services/auth/current-session';
+import { phoneCheckUnavailableSchema } from '../../services/auth/phone-check-unavailable';
 import { activateContactChange, renewContactRequest, sendContactRequestRefusal } from '../../services/auth/contact-change-activation';
 import {
   CONTACT_HOLDER_SELECT,
@@ -867,7 +868,8 @@ export async function verifyPhoneChange(fastify: FastifyInstance) {
         },
         401: errorResponseSchema,
         403: contactReplacementRefusedSchema,
-        500: errorResponseSchema
+        500: errorResponseSchema,
+        503: phoneCheckUnavailableSchema
       }
     }
   }, async (request: FastifyRequest, reply: FastifyReply) => {
@@ -956,7 +958,7 @@ export async function verifyPhoneChange(fastify: FastifyInstance) {
         { prisma: fastify.prisma, notifications: fastify.notificationService },
         { channel: 'phone', holder: user, value: user.pendingPhoneNumber, storedSecret: user.pendingPhoneVerificationCode, proof: verdict.proof, language: recipientLanguage(user, 'fr') }
       );
-      if (activation.kind !== 'activated') return sendContactRequestRefusal(reply, 'phone', activation.kind);
+      if (activation.kind !== 'activated') return sendContactRequestRefusal(reply, 'phone', activation.kind, recipientLanguage(user, 'fr'));
 
       await oublierEssais(userId);
 

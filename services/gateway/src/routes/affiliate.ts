@@ -4,6 +4,7 @@
 
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
+import { CAMPAIGN_TOKENS_ONLY } from '../services/ReferralCodeService';
 import { AffiliateTrackingService } from '../services/AffiliateTrackingService';
 import { SecuritySanitizer } from '../utils/sanitize';
 import { validatePagination } from '../utils/pagination';
@@ -343,7 +344,7 @@ export default async function affiliateRoutes(fastify: FastifyInstance) {
 
       const pagination = validatePagination(offset, limit);
 
-      const whereClause = { createdBy: userId };
+      const whereClause = { createdBy: userId, ...CAMPAIGN_TOKENS_ONLY };
 
       const [tokens, totalCount] = await Promise.all([
         fastify.prisma.affiliateToken.findMany({

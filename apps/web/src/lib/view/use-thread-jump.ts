@@ -32,6 +32,8 @@ export type ThreadJump = {
    * quand `<ol>` n'est pas encore monté (`usesFlatRow`) ; `null` désarme une
    * demande en cours sans en poser de nouvelle. */
   readonly requestJump: (messageId: string | null) => void;
+  /** Un saut différé attend encore ses rangées — l'ouverture du fil lui cède la place (#26856). */
+  readonly jumpPending: boolean;
 };
 
 /**
@@ -153,5 +155,5 @@ export function useThreadJump(params: {
     setPendingJump(null);
   }, [pendingJump, mode, jumpToMessage]);
 
-  return { highlightedId, highlightedPieceId, jumpToMessage, requestJump: setPendingJump };
+  return { highlightedId, highlightedPieceId, jumpToMessage, requestJump: setPendingJump, jumpPending: pendingJump !== null };
 }

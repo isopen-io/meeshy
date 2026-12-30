@@ -33,7 +33,7 @@ import { ProfileRelationSection, ProfileSafetySection } from './user-profile-sec
 import { ProfileTabs } from '@/components/profile-tabs';
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-const { mount, unmountAll } = createActMounter();
+const { mount, rerender, unmountAll } = createActMounter();
 
 beforeAll(async () => {
   ensureHappyDomRegistered({ url: 'http://localhost/notifications' });
@@ -371,5 +371,36 @@ describe('/me et /u : les repères restent, le reste se range', () => {
 
   test('sans geste rare, aucun ⋯', () => {
     expect(renderToStaticMarkup(relation(['add', 'write']))).not.toContain('data-profile-more');
+  });
+});
+
+describe('le filet des onglets du profil glisse d’un onglet à l’autre (#18331)', () => {
+  const renderTabs = (active: 'details' | 'conversations' | 'posts') => (
+    <ProfileTabs language="fr" tabs={['details', 'conversations', 'posts']} active={active} onChange={() => undefined} idBase="glissant" />
+  );
+
+  const indicator = (host: ParentNode): HTMLElement => {
+    const node = host.querySelector<HTMLElement>('[data-profile-tab-indicator]');
+    if (node === null) throw new Error('indicateur de l’onglet actif absent');
+    return node;
+  };
+
+  test('un seul indicateur, positionné par translateX selon l’onglet actif ; aria-selected inchangé', async () => {
+    const host = await mount(renderTabs('details'));
+    expect(host.querySelectorAll('[data-profile-tab-indicator]')).toHaveLength(1);
+    expect(indicator(host).closest('[role="tab"]')).toBeNull();
+    expect(indicator(host).style.transform).toBe('translateX(0%)');
+    expect(indicator(host).style.transition.includes('transform') || indicator(host).classList.contains('transition-transform')).toBe(true);
+    expect(host.querySelector('[role="tab"][aria-selected="true"]')?.getAttribute('data-profile-tab')).toBe('details');
+
+    await rerender(host, renderTabs('posts'));
+    expect(host.querySelectorAll('[data-profile-tab-indicator]')).toHaveLength(1);
+    expect(indicator(host).style.transform).toBe('translateX(200%)');
+    expect(host.querySelector('[role="tab"][aria-selected="true"]')?.getAttribute('data-profile-tab')).toBe('posts');
+
+    await rerender(host, renderTabs('conversations'));
+    expect(host.querySelectorAll('[data-profile-tab-indicator]')).toHaveLength(1);
+    expect(indicator(host).style.transform).toBe('translateX(100%)');
+    expect([...host.querySelectorAll('[role="tab"]')].map((node) => node.getAttribute('aria-selected'))).toEqual(['false', 'true', 'false']);
   });
 });

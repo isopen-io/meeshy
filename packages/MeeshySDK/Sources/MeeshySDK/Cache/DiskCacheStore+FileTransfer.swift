@@ -108,9 +108,15 @@ extension DiskCacheStore {
         profile: MediaTransferProfile,
         progress: MediaFileDownloader.ProgressHandler?
     ) async throws -> Data {
-        let download = try await fileDownloader.download(request, profile: profile, progress: progress)
-        defer { discardStagedFile(download.fileURL) }
-        guard let http = download.response as? HTTPURLResponse else {
+        let (stagedFile, response) = try await MediaAddressRenewal(session: urlSession).answer(to: request) { request in
+            let download = try await fileDownloader.download(request, profile: profile, progress: progress)
+            if let http = download.response as? HTTPURLResponse, MediaCacheDirective.meansGone(statusCode: http.statusCode) {
+                discardStagedFile(download.fileURL)
+            }
+            return (download.fileURL, download.response)
+        }
+        defer { discardStagedFile(stagedFile) }
+        guard let http = response as? HTTPURLResponse else {
             throw DiskCacheError.notCached(urlString)
         }
         if MediaCacheDirective.meansGone(statusCode: http.statusCode) {
@@ -123,8 +129,8 @@ extension DiskCacheStore {
         // Une purge a pu annuler ce transfert après l'arrivée des octets :
         // l'adopter ressusciterait le fichier qu'elle vient de détruire.
         try Task.checkCancellation()
-        guard let cached = await adopt(downloadedFile: download.fileURL, for: urlString, honoring: http) else {
-            return try Data(contentsOf: download.fileURL)
+        guard let cached = await adopt(downloadedFile: stagedFile, for: urlString, honoring: http) else {
+            return try Data(contentsOf: stagedFile)
         }
         return try Data(contentsOf: cached, options: .mappedIfSafe)
     }

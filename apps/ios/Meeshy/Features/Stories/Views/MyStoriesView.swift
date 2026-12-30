@@ -110,17 +110,24 @@ struct MyStoriesView: View {
     @State private var tab: MyStoriesTab = .published
     @State private var hasSeededTab = false
     @StateObject var draftsViewModel = StoryDraftsViewModel()
+    /// « Ajouter au Kernel » d'une story depuis son ⋯ : la feuille s'ouvre sur cette liste.
+    @StateObject private var kernelKeep = MediaSaveCoordinator(exitGate: .open)
 
     var isDark: Bool { colorScheme == .dark }
     var accentColor: Color {
-        Color(hex: DynamicColorGenerator.colorForName(AuthManager.shared.currentUser?.username ?? ""))
+        Color(hex: accentHex)
     }
+    private var accentHex: String {
+        DynamicColorGenerator.colorForName(AuthManager.shared.currentUser?.username ?? "")
+    }
+
+    private var storyGroup: StoryGroup? { viewModel.storyGroupForUser(userId: userId) }
 
     /// Stories de l'utilisateur, plus récentes d'abord — actives ET
     /// expirées confondues (l'archive drainée par `loadMyStoriesArchive`
     /// rejoint le même groupe, cf. `StoryViewModel.loadMyStoriesArchive`).
     private var stories: [StoryItem] {
-        MyStoriesTabResolver.sentStories(viewModel.storyGroupForUser(userId: userId)?.stories ?? [])
+        MyStoriesTabResolver.sentStories(storyGroup?.stories ?? [])
             .sorted { $0.createdAt > $1.createdAt }
     }
 
@@ -200,18 +207,7 @@ struct MyStoriesView: View {
                 }
                 if !stories.isEmpty {
                     ToolbarItem(placement: .navigationBarTrailing) {
-                        MeeshyButton(isSelecting
-                                     ? String(localized: "common.cancel", defaultValue: "Annuler")
-                                     : String(localized: "story.mine.select", defaultValue: "Sélectionner"),
-                                     kind: .glass, size: .s36) {
-                            meeshyWithMotion(.morph, reduceMotion: reduceMotion) {
-                                isSelecting.toggle()
-                                if !isSelecting { selectedIDs.removeAll() }
-                            }
-                        }
-                        .accessibilityLabel(isSelecting
-                            ? String(localized: "story.mine.select.cancel", defaultValue: "Annuler la sélection")
-                            : String(localized: "story.mine.select", defaultValue: "Sélectionner"))
+                        selectionButton
                     }
                 }
                 ToolbarItem(placement: .confirmationAction) {
@@ -283,6 +279,7 @@ struct MyStoriesView: View {
             onConfirmDeleteFailed: { item in discardFailedItem(item) },
             onConfirmBulkDelete: { bulkDelete() }
         )
+        .mediaSaveFlow(kernelKeep, accentColor: accentHex)
     }
 
     /// Deux onglets COMPLÈTEMENT distincts. Un
@@ -293,6 +290,21 @@ struct MyStoriesView: View {
         MeeshyGlassButton(systemImage: "plus",
                           label: String(localized: "story.mine.create", defaultValue: "Créer une story"),
                           kind: .active, size: .s32, tint: accentColor, action: onCreateStory)
+    }
+
+    private var selectionButton: some View {
+        MeeshyButton(isSelecting
+                     ? String(localized: "common.cancel", defaultValue: "Annuler")
+                     : String(localized: "story.mine.select", defaultValue: "Sélectionner"),
+                     kind: .glass, size: .s36) {
+            meeshyWithMotion(.morph, reduceMotion: reduceMotion) {
+                isSelecting.toggle()
+                if !isSelecting { selectedIDs.removeAll() }
+            }
+        }
+        .accessibilityLabel(isSelecting
+            ? String(localized: "story.mine.select.cancel", defaultValue: "Annuler la sélection")
+            : String(localized: "story.mine.select", defaultValue: "Sélectionner"))
     }
 
     private var tabPicker: some View {
@@ -348,6 +360,7 @@ struct MyStoriesView: View {
                 onEdit: { onEditStory(story) },
                 onSelectVisibility: { mode in selectVisibility(mode, for: story) },
                 onExport: { exportStory = story },
+                keepInKernel: PostSaveAction.keepInKernelAction(for: KernelPublicationMark(story, in: storyGroup), coordinator: kernelKeep),
                 onForward: { forwardStory = story },
                 onRepost: { repost(story) },
                 onDelete: { deleteCandidate = story }))

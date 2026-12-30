@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { BUILTIN_RING_PACKS } from '@/lib/profile-decor/catalog';
 import { closeMoodPeek, registerMoodPeekHost } from '@/lib/view/mood-peek';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -96,6 +97,22 @@ describe('toucher l’humeur ouvre l’humeur', () => {
     expect(html).toContain('aria-label="Humeur de Nour"');
     expect(html).toContain('aria-haspopup="dialog"');
     expect(html).toMatch(/data-mood-peek="u-nour"[^>]*style="[^"]*width:44px;height:44px/);
+  });
+
+  test('sous un cadre, la pastille s’en écarte et le bouton reste centré sur elle (#20532)', () => {
+    withHost();
+    const ring = BUILTIN_RING_PACKS[0]!.items[0]!;
+    const centersOf = (html: string) =>
+      ['data-mood=', 'data-mood-peek='].map((marker) => {
+        const style = new RegExp(`<[^>]*${marker}[^>]*>`).exec(html)?.[0] ?? '';
+        const px = (key: string) => Number.parseFloat(new RegExp(`[";]${key}:(-?[\\d.]+)px`).exec(style)?.[1] ?? 'NaN');
+        return px('right') + px('width') / 2;
+      });
+    const [bareMood = NaN, bareTarget = NaN] = centersOf(avatar({ mood: '🎉', moodAuthorId: 'u-nour' }));
+    const [mood = NaN, target = NaN] = centersOf(avatar({ mood: '🎉', moodAuthorId: 'u-nour', ring }));
+    expect(bareTarget).toBeCloseTo(bareMood, 3);
+    expect(target).toBeCloseTo(mood, 3);
+    expect(mood).toBeLessThan(bareMood - 3);
   });
 
   test('le bouton est le FRÈRE du lien de profil, jamais son enfant', () => {

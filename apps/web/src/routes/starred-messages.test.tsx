@@ -14,6 +14,8 @@ import {
   type StarredListData,
   type StarredMembership,
 } from '@/lib/api/starred-messages-cache';
+import { AUTHOR_INK_SURFACES, accentInkStyle } from '@/lib/view/author-ink';
+import { contrastRatio } from '@meeshy/shared/utils/author-ink';
 import { loadInterfaceCatalog, translate } from '@/lib/i18n-catalog';
 import { withAutomaticTranslation } from '@/test-support/automatic-translation';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
@@ -180,12 +182,15 @@ describe('une ligne', () => {
     expect(barre('m1')).not.toBe(barre('m-amina'));
   });
 
-  test('l’auteur et le nom de la conversation portent l’accent de leur rangée, comme iOS', async () => {
+  test('l’auteur et le nom de la conversation portent l’accent de leur rangée, comme iOS, rapproché de l’encre ce qu’il faut', async () => {
     const el = mountNow();
     await settle();
     const accent = row(el, 'm1')?.querySelector<HTMLElement>('[data-starred-accent]')?.style.backgroundColor ?? '';
-    expect(row(el, 'm1')?.querySelector<HTMLElement>('[data-starred-author]')?.style.color).toBe(accent);
-    expect(row(el, 'm1')?.querySelector<HTMLElement>('[data-starred-conversation-line]')?.style.color).toBe(accent);
+    const inks = accentInkStyle(accent) as Record<string, string>;
+    for (const part of ['[data-starred-author]', '[data-starred-conversation-line]']) {
+      const name = row(el, 'm1')?.querySelector<HTMLElement>(part);
+      for (const ink of ['--author-ink-light', '--author-ink-dark']) expect(name?.style.getPropertyValue(ink)).toBe(inks[ink] ?? 'absente');
+    }
   });
 
   /** #10664 — l'accent PERSONNEL de la conversation (cache), « Automatique » = l'accent calculé. */
@@ -280,5 +285,21 @@ describe('« Tout retirer » derrière le ⋯ de l’en-tête, comme iOS', () =>
     await settle();
     expect(el.querySelector('[data-starred-empty]')).not.toBeNull();
     expect(fixtureStarredRows()).toEqual([]);
+  });
+});
+
+describe('le nom de l’auteur et celui de la conversation se lisent sur la carte', () => {
+  test('à 4,5:1 au moins, en clair et en sombre, sans transparence qui les éteigne', async () => {
+    const container = mountNow();
+    await settle();
+    const names = [...container.querySelectorAll<HTMLElement>('[data-starred-author], [data-starred-conversation-line]')];
+    expect(names.length).toBeGreaterThanOrEqual(6);
+    for (const name of names) {
+      expect(name.classList.contains('author-ink')).toBe(true);
+      expect([name.style.color, name.style.opacity]).toEqual(['', '']);
+      for (const scheme of ['light', 'dark'] as const) {
+        expect(contrastRatio(name.style.getPropertyValue(`--author-ink-${scheme}`), AUTHOR_INK_SURFACES[scheme].card)).toBeGreaterThanOrEqual(4.5);
+      }
+    }
   });
 });

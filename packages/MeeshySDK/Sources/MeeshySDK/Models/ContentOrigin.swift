@@ -47,6 +47,40 @@ public enum AudioKind: String, Codable, Sendable, CaseIterable {
     }
 }
 
+/// **La nature d'un son, lue sans jamais jeter son porteur** (#21810) : une valeur inconnue (un serveur plus récent)
+/// ou mal formée se lit comme absente, au lieu de faire disparaître la publication ou le commentaire entier.
+/// Même contrat que `LossyImageVariants`, clé absente et clé omise comprises.
+@propertyWrapper
+public struct LossyAudioKind: Codable, Sendable, Hashable {
+    public var wrappedValue: AudioKind?
+
+    public init(wrappedValue: AudioKind?) {
+        self.wrappedValue = wrappedValue
+    }
+
+    public init(from decoder: Decoder) throws {
+        wrappedValue = AudioKind(wire: try? decoder.singleValueContainer().decode(String.self))
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(wrappedValue)
+    }
+}
+
+public extension KeyedDecodingContainer {
+    func decode(_ type: LossyAudioKind.Type, forKey key: Key) throws -> LossyAudioKind {
+        try decodeIfPresent(type, forKey: key) ?? LossyAudioKind(wrappedValue: nil)
+    }
+}
+
+public extension KeyedEncodingContainer {
+    mutating func encode(_ value: LossyAudioKind, forKey key: Key) throws {
+        guard let kind = value.wrappedValue else { return }
+        try encode(kind, forKey: key)
+    }
+}
+
 public struct UploadProvenance: Sendable, Hashable {
     public let origin: ContentOrigin?
     public let audioKind: AudioKind?
@@ -76,6 +110,14 @@ public struct UploadProvenance: Sendable, Hashable {
 
     public static func imported(mimeType: String) -> UploadProvenance {
         UploadProvenance(origin: .imported, audioKind: AudioKind.declared(forPickedMimeType: mimeType))
+    }
+
+    /// **La nature d'un son PUBLIÉ** (#21810) : un fichier choisi garde son nom — dans sa copie temporaire
+    /// (`ImportedCopyName`) ou à côté de son chemin en file (`chosenName`) — et se déclare `file`. Un son sans nom
+    /// choisi, une prise du micro par exemple, ne déclare rien : le lecteur garde son onde.
+    public static func published(fileURL: URL, mimeType: String, chosenName: String? = nil) -> UploadProvenance {
+        guard (chosenName ?? ImportedCopyName.chosenName(in: fileURL.lastPathComponent)) != nil else { return .none }
+        return UploadProvenance(audioKind: AudioKind.declared(forPickedMimeType: mimeType))
     }
 
     public static let talkieCopy = UploadProvenance(origin: .captured, audioKind: .talkie)

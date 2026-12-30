@@ -38,4 +38,14 @@ nonisolated extension QuotedReplyPresentation {
         guard let card = contentCard(for: reference) else { return reference.previewText }
         return ContentLinkDisplayText.hiding(card.url, in: reference.previewText)
     }
+
+    /// La ligne que TOUTE peau écrit après « Alice : » : le texte cité ; sans texte, l'emoji d'une humeur, sinon le genre
+    /// de la pièce (« Photo », « PDF »), jamais rien (#6122). Vide sous une carte, qui dit déjà le contenu.
+    static func previewLine(for reference: ReplyReference) -> String {
+        let shown = displayedPreviewText(for: reference)
+        guard shown.isEmpty, contentCard(for: reference) == nil else { return shown }
+        return reference.moodEmoji
+            ?? BubbleQuotedReply.resolveAttachmentKind(reference.attachmentType)?.shortLabel
+            ?? String(localized: "bubble.reply.media", defaultValue: "Médias", bundle: .main)
+    }
 }

@@ -10,6 +10,7 @@ import { bannerShown, callStore, incomingFormOf, type ActiveCall, type CallStore
 import { useCallPresentation } from '@/lib/calls/use-call-presentation';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
+import { LAYER_MOTION_MS, useLayerPresence } from '@/lib/view/dialog-exit';
 import { createCarrier } from '@/lib/view/top-modal-host';
 
 import { CallOverlayRescue, RetriedChunk, retryableView, type RetryableView } from './call-layer';
@@ -155,7 +156,7 @@ export default function CallStageLayer({ screen = callOverlay, incomingBanner = 
   const held = useStore(bubbleHandoffStore, (state) => state.held !== null);
   const banner = useStore(callStore, (state) => ringingBanner(state) !== null);
   const handing = useStore(bannerHandoffStore, (state) => state.held !== null);
-  const rating = useStore(callStore, (state) => state.feedback !== null && state.call === null);
+  const rating = useLayerPresence(useStore(callStore, (state) => state.feedback !== null && state.call === null) ? true : null, LAYER_MOTION_MS * 2).value !== null;
   const recording = useStore(callRecordingStore, (state) => state.view.kind !== 'idle' || state.notice !== null);
   return (
     <CallStage>

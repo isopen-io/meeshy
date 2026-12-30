@@ -63,6 +63,15 @@ describe('InstitutionalPage — l’en-tête et le pied de meeshy.me (#10071)', 
     expect(html).toContain('>by services.ceo<');
     expect(html).toContain('href="https://services.ceo"');
   });
+
+  test('sans buildNumber, le pied web reste « Meeshy {version} » seul, sans parenthèse (#6263)', () => {
+    expect(html).not.toContain('Meeshy 3.1.0 (');
+  });
+
+  test('avec buildNumber, le pied pré-rendu de coque affiche « Meeshy {version} ({build}) » (#6263)', () => {
+    const shellHtml = render(<InstitutionalPage page={PAGE_ABOUT} route="about" version="2.0.0" buildNumber={20220} />);
+    expect(shellHtml).toContain('Meeshy 2.0.0 (20220)');
+  });
 });
 
 /**

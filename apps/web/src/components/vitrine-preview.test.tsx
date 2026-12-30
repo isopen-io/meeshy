@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 
+import type { ServedProfileDecor } from '@meeshy/shared/types/profile-decor';
 import { RELATION_LEVELS, type RelationLevel } from '@meeshy/shared/types/relation';
 
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
@@ -19,9 +20,15 @@ const viewAt = (level: RelationLevel) => localVitrineView({ level, targetId: 'ow
 const lockedRows = (root: HTMLElement) => [...root.querySelectorAll('[data-kit-locked-row]')];
 const text = (node: Element | null | undefined) => (node?.textContent ?? '').replace(/\s+/gu, ' ').trim();
 
-const preview = (level: RelationLevel, onLevel: (next: RelationLevel) => void = () => undefined) => (
-  <VitrinePreview language="fr" profile={PROFILE} level={level} onLevel={onLevel} view={viewAt(level)} />
+const preview = (level: RelationLevel, onLevel: (next: RelationLevel) => void = () => undefined, decor?: ServedProfileDecor) => (
+  <VitrinePreview language="fr" profile={PROFILE} level={level} onLevel={onLevel} view={viewAt(level)} {...(decor === undefined ? {} : { decor })} />
 );
+
+const EQUIPPED: ServedProfileDecor = {
+  avatarRing: { pack: 'contours-essentiels', item: 'filet', origin: 'builtin', contract: null },
+  banner: null,
+};
+const UNRINGED: ServedProfileDecor = { avatarRing: null, banner: null };
 
 describe('VitrinePreview — ma Vitrine telle que la voit un cercle', () => {
   test('six onglets, Public en tête et sélectionné, dans l’ordre de la loi', () => {
@@ -82,7 +89,7 @@ describe('VitrinePreview — ma Vitrine telle que la voit un cercle', () => {
   test('dans la feuille, rien ne passe au-dessus de son titre (h2) : ni h1, et le nom et les sections sont des h3', () => {
     const root = mount(preview('FRIEND'));
     expect(root.querySelector('h1, h2')).toBeNull();
-    expect([...root.querySelectorAll('h3')].map((node) => text(node))).toEqual(['Aïssa Ndiaye', 'Ouvert à ce niveau', 'Masqué à ce niveau']);
+    expect([...root.querySelectorAll('h3')].map((node) => text(node))).toEqual(['Aïssa Ndiaye', 'Ouvert à ce niveau', 'Masqué à ce niveau', 'Ma vitrine telle que la voit chaque cercle']);
   });
 
   test('ce que l’onglet montre est son panneau, nommé par le cercle choisi', () => {
@@ -115,23 +122,28 @@ describe('VitrinePreview — ma Vitrine telle que la voit un cercle', () => {
   });
 });
 
-describe('VisitorVitrine — la page publique est exactement le niveau Public', () => {
-  test('dit que le profil est public, puis ne montre QUE ce qui est réservé aux cercles', () => {
-    const root = mount(<VisitorVitrine language="fr" targetId="owner-1" />);
-    expect(text(root.querySelector('[data-vitrine-visitor]'))).toContain('Profil public');
-    expect(root.querySelector('[data-vitrine-opened]')).toBeNull();
-    expect(text(root.querySelector('[data-vitrine-locked] h2'))).toBe('Réservé à ses cercles');
+describe('le contour équipé se rejoue dans l’aperçu (#19169)', () => {
+  test('avec un décor équipé, l’avatar porte le ring du décor', () => {
+    const root = mount(preview('PUBLIC', () => undefined, EQUIPPED));
+    expect(root.querySelector('[data-avatar-ring="filet"]')).not.toBeNull();
   });
 
-  test('les rangées sont celles de la vue Public de « Voir comme », rangée pour rangée', () => {
-    const visitor = lockedRows(mount(<VisitorVitrine language="fr" targetId="owner-1" />)).map((row) => text(row));
-    const owner = lockedRows(mount(preview('PUBLIC'))).map((row) => text(row));
-    expect(visitor).toEqual(owner);
-    expect(visitor.length).toBeGreaterThan(0);
+  test('sans décor transmis, aucun ring : l’aperçu local ne l’invente pas', () => {
+    const root = mount(preview('PUBLIC'));
+    expect(root.querySelector('[data-avatar-ring]')).toBeNull();
   });
 
-  test('aucune action d’écriture pour un visiteur : ni geste, ni lien, ni bouton dans les rangées fermées', () => {
-    const root = mount(<VisitorVitrine language="fr" targetId="owner-1" />);
-    expect(root.querySelectorAll('[data-vitrine-locked] button, [data-vitrine-locked] a')).toHaveLength(0);
+  test('décor transmis sans contour équipé : aucun ring non plus', () => {
+    const root = mount(preview('PUBLIC', () => undefined, UNRINGED));
+    expect(root.querySelector('[data-avatar-ring]')).toBeNull();
+  });
+});
+
+describe('VisitorVitrine — la page publique dit qu’elle est publique, et tait ce qui est fermé (#19169)', () => {
+  test('ni rangée réservée, ni cadenas, ni geste : le badge seul', () => {
+    const root = mount(<VisitorVitrine language="fr" />);
+    expect(text(root)).toBe('Profil public');
+    expect(lockedRows(root)).toHaveLength(0);
+    expect(root.querySelector('[data-vitrine-locked], button, a')).toBeNull();
   });
 });

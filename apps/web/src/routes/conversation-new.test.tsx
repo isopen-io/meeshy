@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { notifyManager, QueryClientProvider } from '@tanstack/react-query';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
+import { directConversationWith } from '@/lib/api/fixtures';
 import { appQueryClient } from '@/lib/api/query-client';
 import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { typeInto } from '@/test-support/act-mount';
@@ -411,6 +412,20 @@ describe('cocher une personne confirme le geste (#21704)', () => {
 });
 
 describe('en direct, la rangée qui s’ouvre le dit (#21704)', () => {
+  test('la conversation ouverte prend la place de la feuille : « ‹ » ne ramène pas au formulaire déjà servi (#18317)', async () => {
+    window.history.replaceState(null, '', '/new');
+    const el = await mount();
+    typeInto(el.querySelector<HTMLInputElement>('input[aria-label="Rechercher un contact"]'), 'Amina');
+    const reachable = () => people(el).find((row) => directConversationWith(row.dataset.person ?? '') !== undefined);
+    const limit = Date.now() + 3000;
+    while (reachable() === undefined && Date.now() < limit) await settle();
+    const before = window.history.length;
+    await click(reachable());
+    expect(window.location.pathname).toMatch(/^\/c\//);
+    expect(window.history.length).toBe(before);
+    window.history.replaceState(null, '', '/new');
+  });
+
   test('la rangée touchée porte l’attente ; les autres seules s’estompent', async () => {
     const el = await mount();
     const row = firstPerson(el) as HTMLButtonElement;

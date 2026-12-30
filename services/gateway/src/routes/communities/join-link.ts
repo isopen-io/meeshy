@@ -20,6 +20,7 @@ import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import { sendSuccess, sendBadRequest, sendUnauthorized, sendNotFound, sendInternalError } from '../../utils/response.js';
 import { isCommunitySteward } from '../../services/community-entries';
 import { AUTH_ERROR_CODES } from '../../utils/auth-error-codes';
+import { activeMembers, openCommunities } from '../../services/community-activity-reads';
 
 const logger = enhancedLogger.child({ module: 'CommunityJoinLinkRoutes' });
 
@@ -82,12 +83,12 @@ export async function registerJoinLinkRoutes(fastify: FastifyInstance) {
 
     try {
       const community = await fastify.prisma.community.findFirst({
-        where: { id, isActive: true },
+        where: { id, ...openCommunities },
         select: {
           id: true,
           createdBy: true,
           joinLinkPausedAt: true,
-          members: { where: { userId: viewerId, isActive: true }, select: { userId: true, role: true } }
+          members: { where: { userId: viewerId, ...activeMembers }, select: { userId: true, role: true } }
         }
       });
       if (!community || !isCommunitySteward(community, viewerId)) return sendNotFound(reply, 'Community not found');

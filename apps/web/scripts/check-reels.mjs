@@ -55,6 +55,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { readTranslated } from './lib/automatic-translation.mjs';
+import { awaitCondition, FACT_CEILING_MS } from './lib/await-fact.mjs';
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
 
@@ -108,7 +109,7 @@ const settle = async (page, expected) => {
   /* Une boucle côté Node, jamais `waitForFunction` : un prédicat qui rend une
      PROMESSE y est jugé sur l'objet promesse — toujours vrai — et l'attente
      rendait la main en plein défilement (mesuré : 634 px sur 844). */
-  const deadline = Date.now() + 5000;
+  const deadline = Date.now() + FACT_CEILING_MS;
   while (Date.now() < deadline) {
     const landed = await page.evaluate(
       (target) =>
@@ -159,9 +160,14 @@ const waitPlaying = (page, index) =>
         return m !== null && !m.paused && m.currentTime > 0;
       },
       index,
-      { timeout: 6000 },
+      { timeout: FACT_CEILING_MS },
     )
     .then(() => true, () => false);
+
+/** Une ABSENCE ne s'attend pas : on la guette pendant une durée. Une machine lente peut y rater un rouge, jamais en inventer un. */
+const ARROW_WATCH_MS = 800;
+/** Ce qu'on laisse au défilement d'un geste synthétique pour partir, avant de rejouer le geste en événements tactiles. */
+const SWIPE_START_MS = 2000;
 
 /**
  * Un balayage TACTILE réel, LANCÉ comme un pouce le lance (`preventFling:
@@ -265,6 +271,8 @@ const swipe = async (cdp, page, { width, height }, direction) => {
   const distance = Math.round(height * 0.6);
 
   await gestureSynthetise(cdp, { width, height }, distance, direction);
+  /* Sous charge le défilement part après la fin du geste : relire aussitôt le croyait perdu, et le second geste sautait un réel. */
+  await awaitCondition(page, (top) => (document.querySelector('[data-reels-pager]')?.scrollTop ?? top) !== top, avant, { timeoutMs: SWIPE_START_MS });
   let apres = await pagerTop(page);
   let voie = 'geste';
 
@@ -353,6 +361,11 @@ try {
       // ------------------------------------------------ 1. le Flux
       await page.goto(`${BASE}/feed`, { waitUntil: 'load' });
       await page.waitForSelector(`[data-feed-card="reel"]`);
+      await awaitCondition(page, () => {
+        const el = document.querySelector('[data-feed-reels]');
+        const r = el?.getBoundingClientRect();
+        return r !== undefined && el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+      });
       const header = await reach(page, '[data-feed-reels]');
       check(
         header.length === 1 && header[0].ok && header[0].h >= TAP_FLOOR && header[0].w >= TAP_FLOOR,
@@ -436,7 +449,7 @@ try {
           const media = [...document.querySelectorAll('video, audio')];
           const playing = media.filter((m) => !m.paused);
           return playing.length <= 1 && playing.every((m) => m.closest('[data-reel-index]')?.getAttribute('data-reel-index') !== '0');
-        }, null, { timeout: 3000 })
+        }, null, { timeout: FACT_CEILING_MS })
         .then(() => true, () => false);
       check(afterSwipe, `${label} : le réel quitté ne joue plus, jamais deux à la fois`);
       await swipe(cdp, page, { width, height }, 'previous');
@@ -467,7 +480,7 @@ try {
       const before = (await countOf(page, likeSel));
       await page.click(likeSel);
       const liked = await page
-        .waitForFunction((sel) => document.querySelector(sel)?.getAttribute('aria-pressed') === 'true', likeSel, { timeout: 500 })
+        .waitForFunction((sel) => document.querySelector(sel)?.getAttribute('aria-pressed') === 'true', likeSel, { timeout: FACT_CEILING_MS })
         .then(() => true, () => false);
       check(liked && (await countOf(page, likeSel)) === before + 1, `${label} : « J'aime » bascule au geste, compte +1`);
 
@@ -501,17 +514,17 @@ try {
       const repostCancelSel = '[data-confirm-dialog="post-repost"] [data-confirm="cancel"]';
       const tapRepost = async () => {
         await page.click(repostSel);
-        await page.waitForSelector(repostConfirmSel, { timeout: 1500 });
+        await page.waitForSelector(repostConfirmSel, { timeout: FACT_CEILING_MS });
         await page.click(repostConfirmSel);
       };
 
       const beforeAnyTap = (await countOf(page, repostSel));
       await page.click(repostSel);
-      const dialogOpened = await page.waitForSelector(repostConfirmSel, { timeout: 1500 }).then(() => true, () => false);
+      const dialogOpened = await page.waitForSelector(repostConfirmSel, { timeout: FACT_CEILING_MS }).then(() => true, () => false);
       const pressedBeforeConfirm = await page.evaluate((sel) => document.querySelector(sel)?.getAttribute('aria-pressed'), repostSel);
       await page.click(repostCancelSel);
       const dialogClosedAfterCancel = await page
-        .waitForSelector(repostConfirmSel, { state: 'detached', timeout: 1500 })
+        .waitForSelector(repostConfirmSel, { state: 'detached', timeout: FACT_CEILING_MS })
         .then(() => true, () => false);
       const countAfterCancel = (await countOf(page, repostSel));
       check(
@@ -527,7 +540,7 @@ try {
       // garde la dernière annonce, et un témoin qui n'attend qu'une chaîne
       // non vide passe sur celle d'un geste précédent (revue-correction #6484).
       const announcedOffline = await page
-        .waitForFunction(() => document.querySelector('[data-feed-announce]')?.textContent === 'Hors ligne — le repartage n’a pas pu partir.', undefined, { timeout: 1500 })
+        .waitForFunction(() => document.querySelector('[data-feed-announce]')?.textContent === 'Hors ligne — le repartage n’a pas pu partir.', undefined, { timeout: FACT_CEILING_MS })
         .then(() => true, () => false);
       const offlineRepostState = await page.evaluate((sel) => document.querySelector(sel)?.getAttribute('aria-pressed'), repostSel);
       const offlineAnnouncement = await page.textContent('[data-feed-announce]').catch(() => '');
@@ -540,11 +553,11 @@ try {
       // COMMENTER ouvre la MÊME feuille que le lecteur de stories (D-89),
       // sur CE réel — jamais une navigation.
       await page.click(commentSel);
-      const sheetOpened = await page.waitForSelector(`[data-story-comments-sheet="${SEED}"]`, { timeout: 3000 }).then(() => true, () => false);
+      const sheetOpened = await page.waitForSelector(`[data-story-comments-sheet="${SEED}"]`, { timeout: FACT_CEILING_MS }).then(() => true, () => false);
       check(sheetOpened, `${label} : « Commenter » ouvre la feuille de commentaires PARTAGÉE, sur ce réel (#6484, D-89)`);
       check((await page.$('[data-comment-thread]')) !== null, `${label} : la feuille monte le MÊME fil que /post/$post (CommentThread)`);
       await page
-        .waitForSelector('[data-comment-list] [data-comment-row]', { timeout: 3000 })
+        .waitForSelector('[data-comment-list] [data-comment-row]', { timeout: FACT_CEILING_MS })
         .catch(() => undefined);
       const seededComments = await page.$$eval('[data-comment-list] [data-comment-row]', (els) => els.length).catch(() => 0);
       check(seededComments > 0, `${label} : le fil du réel montre les commentaires déjà semés (${seededComments})`);
@@ -552,7 +565,7 @@ try {
       // #8601 — FEUILLE OUVERTE, LE CHROME DU RÉEL CÈDE : « Retour »,
       // identité, légende et rail s'effacent, inertes (`chromeYields`).
       await page
-        .waitForFunction(() => getComputedStyle(document.querySelector('[data-viewer-top-bar]')).opacity === '0', null, { timeout: 1500 })
+        .waitForFunction(() => getComputedStyle(document.querySelector('[data-viewer-top-bar]')).opacity === '0', null, { timeout: FACT_CEILING_MS })
         .catch(() => undefined);
       const chromeCede = await page.evaluate(() => {
         const back = document.querySelector('[data-viewer-top-bar]');
@@ -597,7 +610,7 @@ try {
               return pager?.getAttribute('data-scene-yields') === want && pager.getAnimations().length === 0;
             },
             state,
-            { timeout: 1500 },
+            { timeout: FACT_CEILING_MS },
           )
           .catch(() => undefined);
       await pagerSettled('reading');
@@ -681,7 +694,7 @@ try {
         .waitForFunction(
           () => document.querySelector('[data-story-comments-sheet]') === null || (document.querySelector('[data-reels-pager]')?.scrollTop ?? 0) > 0,
           undefined,
-          { timeout: 800 },
+          { timeout: ARROW_WATCH_MS },
         )
         .then(() => true, () => false);
       const afterArrow = await page.evaluate(() => ({
@@ -706,7 +719,7 @@ try {
         .waitForFunction(
           ([sel, expected]) => Number(document.querySelector(`${sel} .tabular-nums`)?.textContent ?? 0) === expected,
           [commentSel, commentBefore + 1],
-          { timeout: 1500 },
+          { timeout: FACT_CEILING_MS },
         )
         .then(() => true, () => false);
       check(countFollowed, `${label} : envoyer un commentaire depuis la feuille fait monter le compteur du rail (${commentBefore} → ${commentBefore + 1})`);
@@ -715,12 +728,12 @@ try {
       // revient au bouton qui l'a ouverte.
       const urlBefore = new URL(page.url());
       await page.keyboard.press('Escape');
-      await page.waitForSelector('[data-story-comments-sheet]', { state: 'detached', timeout: 3000 }).catch(() => undefined);
+      await page.waitForSelector('[data-story-comments-sheet]', { state: 'detached', timeout: FACT_CEILING_MS }).catch(() => undefined);
       /* Le focus revient dans un EFFET (après la peinture, sous Preact) : lu
          à l'instant du démontage, il est encore sur `<body>`. On attend donc
          l'état, jamais un délai fixe — et un retour qui n'arrive pas rougit. */
       await page
-        .waitForFunction(() => document.activeElement?.getAttribute('data-reel-gesture') === 'comment', undefined, { timeout: 1500 })
+        .waitForFunction(() => document.activeElement?.getAttribute('data-reel-gesture') === 'comment', undefined, { timeout: FACT_CEILING_MS })
         .catch(() => undefined);
       const afterEscape = await page.evaluate(() => ({
         sheet: document.querySelector('[data-story-comments-sheet]') !== null,
@@ -741,11 +754,11 @@ try {
       const repostBefore = (await countOf(page, repostSel));
       await tapRepost();
       const reposted = await page
-        .waitForFunction((sel) => document.querySelector(sel)?.getAttribute('aria-pressed') === 'true', repostSel, { timeout: 1500 })
+        .waitForFunction((sel) => document.querySelector(sel)?.getAttribute('aria-pressed') === 'true', repostSel, { timeout: FACT_CEILING_MS })
         .then(() => true, () => false);
       const repostColor = await page.evaluate((sel) => document.querySelector(`${sel} [data-viewer-disc]`)?.getAttribute('style') ?? '', repostSel);
       const announcedSuccess = await page
-        .waitForFunction(() => document.querySelector('[data-feed-announce]')?.textContent === 'Repartage', undefined, { timeout: 1500 })
+        .waitForFunction(() => document.querySelector('[data-feed-announce]')?.textContent === 'Repartage', undefined, { timeout: FACT_CEILING_MS })
         .then(() => true, () => false);
       check(
         reposted && announcedSuccess && (await countOf(page, repostSel)) === repostBefore + 1 && repostColor.includes('--color-ok'),
@@ -758,7 +771,7 @@ try {
       // que le second appel a bien été traité (pas seulement que le premier
       // l'a été).
       const announcedAlready = await page
-        .waitForFunction(() => document.querySelector('[data-feed-announce]')?.textContent === 'Déjà repartagé', undefined, { timeout: 1500 })
+        .waitForFunction(() => document.querySelector('[data-feed-announce]')?.textContent === 'Déjà repartagé', undefined, { timeout: FACT_CEILING_MS })
         .then(() => true, () => false);
       check(
         announcedAlready && (await countOf(page, repostSel)) === repostBefore + 1,
@@ -769,11 +782,11 @@ try {
       // conservé, `comments.offline`), jamais un silence.
       await context.setOffline(true);
       await page.click(commentSel);
-      await page.waitForSelector('[data-story-comments-sheet]', { timeout: 3000 }).catch(() => undefined);
-      const offlineComments = await page.waitForSelector('[data-comment-state="offline"]', { timeout: 3000 }).then(() => true, () => false);
+      await page.waitForSelector('[data-story-comments-sheet]', { timeout: FACT_CEILING_MS }).catch(() => undefined);
+      const offlineComments = await page.waitForSelector('[data-comment-state="offline"]', { timeout: FACT_CEILING_MS }).then(() => true, () => false);
       check(offlineComments, `${label} : hors ligne, la feuille garde le cache et le DIT (data-comment-state="offline")`);
       await page.click('[data-story-comments-close]');
-      await page.waitForSelector('[data-story-comments-sheet]', { state: 'detached', timeout: 3000 }).catch(() => undefined);
+      await page.waitForSelector('[data-story-comments-sheet]', { state: 'detached', timeout: FACT_CEILING_MS }).catch(() => undefined);
       await context.setOffline(false);
 
       // ------------------------------------------------ 8. hors ligne, avec des réels
@@ -781,7 +794,7 @@ try {
          signal de toute l'application — jamais par une seconde annonce propre à
          l'écran, qui s'y superposait (mesuré à 320 × 568). */
       await context.setOffline(true);
-      const warm = await page.waitForSelector('[data-sync-pill]', { timeout: 3000 }).then(() => true, () => false);
+      const warm = await page.waitForSelector('[data-sync-pill]', { timeout: FACT_CEILING_MS }).then(() => true, () => false);
       check(
         warm && (await page.$('[data-reel-index="0"]')) !== null && (await page.$$('[data-reels-offline], [data-reels-failure]')).length === 0,
         `${label} : hors ligne, les réels restent et la pastille de la coquille le dit, seule`,
@@ -821,6 +834,14 @@ try {
       deepPage.on('pageerror', (error) => deepErrors.push(error.message));
       await deepPage.goto(`${BASE}/reels?seed=${DEEP_SEED}`, { waitUntil: 'load' });
       await deepPage.waitForSelector('[data-reel-index="0"]');
+      /* Le premier rendu peint la graine, puis le cache du Flux et la traduction arrivent : on juge l'état, pas sa première image. */
+      await awaitCondition(
+        deepPage,
+        (seed) =>
+          document.querySelector('[data-reel]')?.getAttribute('data-reel') === seed &&
+          document.querySelector('[data-reel-index="0"] [data-reel-caption]')?.textContent.includes('L’heure dorée sur le port') === true,
+        DEEP_SEED,
+      );
       const deepIds = await deepPage.$$eval('[data-reel]', (els) => els.map((el) => el.getAttribute('data-reel')));
       check(deepIds[0] === DEEP_SEED && deepIds.filter((id) => id === DEEP_SEED).length === 1, `${label} : un lien profond démarre sur SA graine, une seule fois (${JSON.stringify(deepIds)})`);
       check(
@@ -847,7 +868,7 @@ try {
       await foreign.goto(`${BASE}/reels?seed=${DEEP_SEED}`, { waitUntil: 'load' });
       await foreign.waitForSelector('[data-reel-index="0"]');
       await foreign.click('[data-reels-back]');
-      const stayed = await foreign.waitForURL(`${BASE}/feed`, { timeout: 5000 }).then(() => true, () => false);
+      const stayed = await foreign.waitForURL(`${BASE}/feed`, { timeout: FACT_CEILING_MS }).then(() => true, () => false);
       check(stayed, `${label} : un lien profond ouvert après une page tierce revient au Flux, jamais hors de Meeshy (${foreign.url()})`);
       await foreign.close();
       await deep.close();
@@ -869,11 +890,11 @@ try {
         history.pushState(null, '', '/reels');
         dispatchEvent(new PopStateEvent('popstate'));
       });
-      const saysOffline = await coldPage.waitForSelector('[data-reels-failure="offline"]', { timeout: 4000 }).then(() => true, () => false);
+      const saysOffline = await coldPage.waitForSelector('[data-reels-failure="offline"]', { timeout: FACT_CEILING_MS }).then(() => true, () => false);
       check(saysOffline && (await coldPage.$('[data-reels-skeleton]')) === null, `${label} : à cache froid hors ligne, la coupure est dite — ni squelette`);
       await capture(coldPage, `reels-hors-ligne-froid-${slug}`);
       await setNetwork(true);
-      const resumed = await coldPage.waitForSelector('[data-reel-index="0"]', { timeout: 5000 }).then(() => true, () => false);
+      const resumed = await coldPage.waitForSelector('[data-reel-index="0"]', { timeout: FACT_CEILING_MS }).then(() => true, () => false);
       check(resumed, `${label} : au retour du réseau, les réels se chargent seuls`);
       check(coldErrors.length === 0, `${label} : aucune erreur de page à cache froid — ${JSON.stringify(coldErrors)}`);
       await cold.close();
@@ -909,7 +930,7 @@ try {
          lieu de parier sur la course — mesuré : rouge une fois sur la première
          passe du gate complet, vert seul. */
       const scenePlayerPresent = await scenePage
-        .waitForSelector('[data-reel-index="0"] [data-scene-player]', { timeout: 5_000 })
+        .waitForSelector('[data-reel-index="0"] [data-scene-player]', { timeout: FACT_CEILING_MS })
         .then(() => true, () => false);
       const rawVideoAbsent = (await scenePage.$('[data-reel-index="0"] [data-reel-media="video"]')) === null;
       check(scenePlayerPresent && rawVideoAbsent, `${label} : un réel composé monte [data-scene-player], jamais un <video data-reel-media> brut`);
@@ -989,7 +1010,7 @@ try {
             return el !== null && el.getBoundingClientRect().width >= 20;
           },
           undefined,
-          { timeout: 5000 },
+          { timeout: FACT_CEILING_MS },
         )
         .catch(() => undefined);
       const barPixels = await scenePage.evaluate(() => {
@@ -1024,7 +1045,13 @@ try {
       const sceneTime = (sel) => scenePage.evaluate((s) => document.querySelector(s)?.currentTime ?? -1, sel);
       const t0Video = await sceneTime('[data-reel-index="0"] [data-scene-player] video');
       const t0Track = await sceneTime('[data-reel-index="0"] [data-scene-sound-track]');
-      await scenePage.waitForTimeout(700);
+      await awaitCondition(
+        scenePage,
+        ([video, track]) =>
+          (document.querySelector('[data-reel-index="0"] [data-scene-player] video')?.currentTime ?? -1) > video &&
+          (document.querySelector('[data-reel-index="0"] [data-scene-sound-track]')?.currentTime ?? -1) > track,
+        [t0Video, t0Track],
+      );
       const t1Video = await sceneTime('[data-reel-index="0"] [data-scene-player] video');
       const t1Track = await sceneTime('[data-reel-index="0"] [data-scene-sound-track]');
       check(
@@ -1045,7 +1072,7 @@ try {
         .waitForFunction(
           () => document.querySelector('[data-reel-index="0"] [data-scene-sound-track]')?.muted === false,
           undefined,
-          { timeout: 3000 },
+          { timeout: FACT_CEILING_MS },
         )
         .then(() => true)
         .catch(() => false);
@@ -1072,16 +1099,15 @@ try {
   const calmPage = await calm.newPage();
   await calmPage.goto(`${BASE}/reels`, { waitUntil: 'load' });
   await calmPage.waitForSelector('[data-reel-index="1"]');
+  /* La PREMIÈRE position que le pager prend après la touche est déjà la page suivante : une animation passerait par des
+     positions intermédiaires. Lire « l'image d'après » jugeait la vitesse de la machine. */
+  await calmPage.evaluate(() => {
+    const el = document.querySelector('[data-reels-pager]');
+    el.addEventListener('scroll', () => (window.__firstLanding ??= Math.round(el.scrollTop) === el.clientHeight));
+  });
   await calmPage.keyboard.press('ArrowDown');
-  const instant = await calmPage.evaluate(
-    () =>
-      new Promise((resolve) =>
-        requestAnimationFrame(() => {
-          const el = document.querySelector('[data-reels-pager]');
-          resolve(Math.round(el.scrollTop) === el.clientHeight);
-        }),
-      ),
-  );
+  await awaitCondition(calmPage, () => window.__firstLanding !== undefined);
+  const instant = await calmPage.evaluate(() => window.__firstLanding === true);
   check(instant, 'mouvement réduit : la flèche déplace d’un réel sans animation');
   await calm.close();
 } finally {

@@ -157,7 +157,7 @@ export function fixtureActiveCall(): CallSession | null {
 export const FIXTURE_PHONE = '+221770000001';
 
 export function fixturePhoneLookup(phone: string): { readonly id: string; readonly username: string; readonly displayName: string; readonly avatar: null } | null {
-  return phone.replace(/\D/g, '') === FIXTURE_PHONE.replace(/\D/g, '') ? { id: 'u-amina', username: 'amina.diallo', displayName: 'Amina Diallo', avatar: null } : null;
+  return phone.replace(/\D/g, '') === FIXTURE_PHONE.replace(/\D/g, '') ? { id: 'u-amina', username: 'amina_diallo', displayName: 'Amina Diallo', avatar: null } : null;
 }
 
 /**

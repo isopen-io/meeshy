@@ -83,6 +83,10 @@ public struct APIPostMedia: Codable, Sendable {
     /// partielle ne fait pas DISPARAÎTRE le post porteur.
     @LossyImageVariants public var imageVariants: [MeeshyImageVariant]?
 
+    /// Ce que le son EST (`PostMedia.audioKind`, #21810) : vocal, fichier, talkie. `nil` d'un serveur ou d'un
+    /// client antérieur : le lecteur garde sa forme de vocal.
+    @LossyAudioKind public var audioKind: AudioKind?
+
     public var mediaType: FeedMediaType {
         // Single source of truth for the mime → family dispatch.
         // See `AttachmentKind` in MeeshySDK/Models.

@@ -66,9 +66,10 @@ const FAMILLE: Readonly<Record<'failed' | 'offline' | 'syncing', SyncPillCategor
   syncing: 'outbox',
 };
 
-const TEINTE = {
-  failed: { fond: 'var(--color-error)', encre: 'var(--color-ios-on-brand)', glyphe: 'warningCircle' },
-  offline: { fond: 'var(--color-warn)', encre: 'var(--color-ios-ink)', glyphe: 'warningCircle' },
+/** L'encre d'un fond de statut est un jeton PAR SCHÉMA : aucune encre fixe ne tient AA sur les deux rouges ni sur les deux ambres. */
+export const SYNC_PILL_TINTS = {
+  failed: { fond: 'var(--color-error)', encre: 'var(--color-on-status)', glyphe: 'warningCircle' },
+  offline: { fond: 'var(--color-warn)', encre: 'var(--color-on-status)', glyphe: 'warningCircle' },
   syncing: { fond: 'var(--color-ios-card)', encre: 'var(--color-ios-ink-2)', glyphe: 'clock' },
 } as const;
 
@@ -134,7 +135,7 @@ export function SyncPill() {
 
   if (!dit) return null;
 
-  const teinte = TEINTE[state.kind];
+  const teinte = SYNC_PILL_TINTS[state.kind];
 
   return (
     <div

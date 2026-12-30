@@ -626,7 +626,7 @@ struct ConversationListView: View {
                 focusCandidateRegistry: focusCandidateRegistry,
                 focusElection: focusElection,
                 sceneActivity: sceneActivity
-            ))
+            )).modifier(ConversationSearchTapAway(isSearching: isSearching) { isSearching = false })
 
             // Layer 2: Bottom overlay — Search bar + Communities & Filters
             ConversationListBottomBar(
@@ -667,7 +667,7 @@ struct ConversationListView: View {
                         )
                     )
                 }
-            )
+            ).modifier(ConversationSearchTapAway(isSearching: isSearching) { isSearching = false })
         }
         // Layer 4 : pilule de section (drapeau Lentille). Posée APRÈS le header
         // pour passer au-dessus de lui — son ancrage `top 64` la place juste

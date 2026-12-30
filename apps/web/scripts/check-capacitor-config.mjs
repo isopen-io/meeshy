@@ -28,9 +28,9 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pathToFileURL } from 'node:url';
 
 import { IOS_NATIVE_WEB_DIR } from './shell-start-path-hook.mjs';
+import { isEntryPoint } from './lib/entry-point.mjs';
 
 const ROOT = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 const RECIPE_START_PATH = '/c/c-deploiement';
@@ -455,6 +455,6 @@ function run() {
   console.log('✓ MEESHY_SHELL_START_PATH est correctement rejoué pour android ET ios (bunx cap config --json).');
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (isEntryPoint({ moduleUrl: import.meta.url, invokedPath: process.argv[1] })) {
   run();
 }
