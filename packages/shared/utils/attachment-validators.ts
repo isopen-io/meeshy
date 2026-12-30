@@ -112,7 +112,7 @@ export const transcriptionSegmentSchema = z
   // segment) stay valid — same numeric-sanity class as the `nonnegative` bounds.
   // Invariant partagé par tous les couples `startMs/endMs` (cf.
   // `utils/time-range.ts`, itération 238) : déclaré une seule fois, appliqué ici.
-  .refine(isMsRangeOrdered, MS_RANGE_REFINEMENT);
+  .refine(isMsRangeOrdered, { ...MS_RANGE_REFINEMENT });
 
 // ============================================================================
 // AttachmentTranscription — single flat schema with optional discriminator
