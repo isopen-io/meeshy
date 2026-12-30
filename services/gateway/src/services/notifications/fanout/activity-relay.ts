@@ -64,6 +64,8 @@ export const RELAY_ONCE_WINDOW_SECONDS = 7 * 24 * 3600;
 export type RelayThrottle = {
   get(key: string): Promise<string | null>;
   setnx(key: string, value: string, ttlSeconds?: number): Promise<boolean>;
+  /** Rend la clé « une fois » quand rien n'est parti (#14275) ; absent, l'ancien comportement subsiste. */
+  del?(key: string): Promise<void>;
 };
 
 export type ActivityRelayDependencies = Pick<FanoutDependencies, 'prisma' | 'createNotification'> & {
@@ -240,42 +242,71 @@ async function deliver(deps: ActivityRelayDependencies, throttle: RelayThrottle,
   if (!(await claimBurstSlot(throttle, { activity: delivery.activity, actorId: delivery.actorId }))) return;
   if (!(await throttle.setnx(delivery.onceKey, '1', RELAY_ONCE_WINDOW_SECONDS))) return;
 
-  const [actor, author] = await Promise.all([
-    deps.prisma.user.findUnique({ where: { id: delivery.actorId }, select: { username: true, displayName: true, avatar: true } }),
-    deps.prisma.user.findUnique({ where: { id: delivery.content.authorId }, select: { username: true, displayName: true } }),
-  ]);
-  if (!actor) return;
-  const ownContent = delivery.content.authorId === delivery.actorId;
-  const authorName = author?.displayName?.trim() || author?.username?.trim() || '';
-  const keys = RELAYS[delivery.activity];
-
-  for (const batch of chunks(recipients, RELAY_BATCH_SIZE)) {
-    if (!(await stillRelayable(deps, delivery.announcedPostIds)) || !(await reactionStillPresent(deps, delivery))) return;
-    const settled = await Promise.allSettled(
-      batch.map((userId) =>
-        deps.createNotification({
-          userId,
-          type: keys.type,
-          priority: 'low',
-          content: delivery.emoji ?? '',
-          actor: { id: delivery.actorId, username: actor.username, displayName: actor.displayName, avatar: actor.avatar },
-          context: { postId: delivery.targetPostId },
-          metadata: {
-            action: 'view_post',
-            activity: delivery.activity,
-            postId: delivery.targetPostId,
-            postType: delivery.content.type ?? 'POST',
-            ...(delivery.emoji ? { emoji: delivery.emoji } : {}),
-            ...(authorName && !ownContent ? { contentAuthorName: authorName } : {}),
-            ...(delivery.metadata ?? {}),
-          },
-        })
-      )
-    );
-    if (!(await stillRelayable(deps, delivery.announcedPostIds)) || !(await reactionStillPresent(deps, delivery))) {
-      await withdrawBatch(deps, settled.flatMap((result) => (result.status === 'fulfilled' && result.value ? [result.value] : [])));
+  // La clé « une fois » ne se garde que si ≥ 1 ligne est partie (#14275) : elle
+  // est rendue, best-effort, sur tout chemin où rien n'est parti. Un lot dont la
+  // relecture d'après-lot a jeté avec des lignes les laisse partir : il compte.
+  let departed = false;
+  const releaseOnceKey = async (): Promise<void> => {
+    if (!departed) await throttle.del?.(delivery.onceKey).catch(() => undefined);
+  };
+  try {
+    const [actor, author] = await Promise.all([
+      deps.prisma.user.findUnique({ where: { id: delivery.actorId }, select: { username: true, displayName: true, avatar: true } }),
+      deps.prisma.user.findUnique({ where: { id: delivery.content.authorId }, select: { username: true, displayName: true } }),
+    ]);
+    if (!actor) {
+      await releaseOnceKey();
       return;
     }
+    const ownContent = delivery.content.authorId === delivery.actorId;
+    const authorName = author?.displayName?.trim() || author?.username?.trim() || '';
+    const keys = RELAYS[delivery.activity];
+
+    for (const batch of chunks(recipients, RELAY_BATCH_SIZE)) {
+      if (!(await stillRelayable(deps, delivery.announcedPostIds)) || !(await reactionStillPresent(deps, delivery))) {
+        await releaseOnceKey();
+        return;
+      }
+      const settled = await Promise.allSettled(
+        batch.map((userId) =>
+          deps.createNotification({
+            userId,
+            type: keys.type,
+            priority: 'low',
+            content: delivery.emoji ?? '',
+            actor: { id: delivery.actorId, username: actor.username, displayName: actor.displayName, avatar: actor.avatar },
+            context: { postId: delivery.targetPostId },
+            metadata: {
+              action: 'view_post',
+              activity: delivery.activity,
+              postId: delivery.targetPostId,
+              postType: delivery.content.type ?? 'POST',
+              ...(delivery.emoji ? { emoji: delivery.emoji } : {}),
+              ...(authorName && !ownContent ? { contentAuthorName: authorName } : {}),
+              ...(delivery.metadata ?? {}),
+            },
+          })
+        )
+      );
+      const created = settled.flatMap((result) => (result.status === 'fulfilled' && result.value ? [result.value] : []));
+      let stillRelayed: boolean;
+      try {
+        stillRelayed = (await stillRelayable(deps, delivery.announcedPostIds)) && (await reactionStillPresent(deps, delivery));
+      } catch (error) {
+        if (created.length > 0) departed = true;
+        throw error;
+      }
+      if (!stillRelayed) {
+        await withdrawBatch(deps, created);
+        await releaseOnceKey();
+        return;
+      }
+      if (created.length > 0) departed = true;
+    }
+    await releaseOnceKey();
+  } catch (error) {
+    await releaseOnceKey();
+    throw error;
   }
 }
 
