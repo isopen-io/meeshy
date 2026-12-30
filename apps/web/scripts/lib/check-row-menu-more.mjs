@@ -209,7 +209,8 @@ export async function checkRowMenuMore({ browser, base, check }) {
   const peekClosed = await page.evaluate((button) => ({ peek: document.querySelector('[data-conversation-peek-cluster]:not([data-leaving])') !== null, focus: document.activeElement?.matches(button) === true }), BUTTON);
   check(!peekClosed.peek && peekClosed.focus, `Échap referme l'aperçu et rend le focus au bouton ⋮ (${JSON.stringify(peekClosed)})`);
 
-  // g. le voile qu'on voit autour de la carte se touche pour fermer (#17274)
+  // g. le voile qu'on voit autour de la carte se touche pour fermer (#17274) — l'aperçu d'avant a fini de sortir
+  await awaitCondition(page, () => document.querySelector('[data-conversation-peek]') === null);
   await page.mouse.move(rowBox.x, rowBox.y);
   await page.mouse.down();
   await page.waitForSelector('[data-conversation-peek] [data-peek-card]', { timeout: 4000 });
