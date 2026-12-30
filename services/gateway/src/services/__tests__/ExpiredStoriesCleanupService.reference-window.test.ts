@@ -29,7 +29,7 @@ function makeSocket(userId: string): Socket {
   return { rooms, leave };
 }
 
-function buildWorld(mention: { expiredViewAt: Date | null } | null, postExpiresAt: Date) {
+function buildWorld(mention: { expiredViewAt: Date | null } | null, postExpiresAt: Date, visibility = 'FRIENDS') {
   const reader = makeSocket(READER);
   const author = makeSocket(AUTHOR);
   const sockets = [reader, author];
@@ -42,7 +42,7 @@ function buildWorld(mention: { expiredViewAt: Date | null } | null, postExpiresA
   const aclPrisma = {
     post: {
       findFirst: async () => ({
-        id: POST, authorId: AUTHOR, visibility: 'FRIENDS', visibilityUserIds: [],
+        id: POST, authorId: AUTHOR, visibility, visibilityUserIds: visibility === 'ONLY' ? [READER] : [],
         expiresAt: postExpiresAt, communityId: null, type: 'STORY',
         isQuote: false, repostOfId: null, originalRepostOfId: null, commentsDisabled: false,
       }),
@@ -144,6 +144,28 @@ describe('ExpiredStoriesCleanupService — échéance de la fenêtre de référe
 
     expect(world.reader.leave).toHaveBeenCalledWith(ROOMS.post(POST));
     expect(world.author.leave).not.toHaveBeenCalled();
+  });
+
+  // L'audience ne survit pas à l'échéance : sans elle, qui a DROIT à la story vivante y restait pour toujours.
+  it.each(['PUBLIC', 'ONLY'])('story %s expirée, lecteur DANS l’audience mais jamais nommé : il sort, l’auteur reste', async (visibility) => {
+    const world = buildWorld(null, new Date(Date.now() - HOUR), visibility);
+    setPostRoomAccessProvider(() => ({ io: world.io as never, prisma: world.aclPrisma as never }));
+
+    await new ExpiredStoriesCleanupService(world.cleanupPrisma as never).cleanup();
+    await settle();
+
+    expect(world.reader.leave).toHaveBeenCalledWith(ROOMS.post(POST));
+    expect(world.author.leave).not.toHaveBeenCalled();
+  });
+
+  it('story PUBLIC expirée, lecteur nommé dans sa fenêtre : il reste', async () => {
+    const world = buildWorld({ expiredViewAt: null }, new Date(Date.now() - HOUR), 'PUBLIC');
+    setPostRoomAccessProvider(() => ({ io: world.io as never, prisma: world.aclPrisma as never }));
+
+    await new ExpiredStoriesCleanupService(world.cleanupPrisma as never).cleanup();
+    await settle();
+
+    expect(world.reader.leave).not.toHaveBeenCalled();
   });
 
   it('post pas encore expiré : personne ne sort', async () => {

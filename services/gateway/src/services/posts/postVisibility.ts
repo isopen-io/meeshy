@@ -791,3 +791,21 @@ export function resolveConsumptionTarget(
 ): Promise<PostRedirectRecord | null> {
   return resolveRedirectTarget(prisma, postId, userId, canUserConsumePost);
 }
+
+/**
+ * Le droit d'être DANS la salle temps réel `post:<id>` : lire, et que
+ * l'échéance ne soit pas passée. Après elle, l'audience ne dit plus rien
+ * (#20576) : restent l'auteur et qui est nommé, tant que sa fenêtre est ouverte.
+ */
+export function resolveRoomTarget(
+  prisma: PostAclPrisma,
+  postId: string,
+  userId: string,
+  now: Date = new Date(),
+): Promise<PostRedirectRecord | null> {
+  return resolveRedirectTarget(prisma, postId, userId, async (db, post) => {
+    if (!(await canUserConsumePost(db, post, userId))) return false;
+    const expired = post.expiresAt != null && post.expiresAt.getTime() <= now.getTime();
+    return !expired || post.authorId === userId || isReferenceStillOpen(db, post, userId, now);
+  });
+}

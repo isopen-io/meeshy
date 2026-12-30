@@ -32,7 +32,7 @@ import {
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import { SocketRateLimiter } from '../../utils/socket-rate-limiter.js';
 import { spendReactionBudget } from '../utils/reaction-budget.js';
-import { resolveInteractionTarget, resolveConsumptionTarget } from '../../services/posts/postVisibility.js';
+import { resolveInteractionTarget, resolveConsumptionTarget, resolveRoomTarget } from '../../services/posts/postVisibility.js';
 import { DailyGestureLimitReached } from '../../services/engagement/DailyGestureGate.js';
 import { dailyGestureAck } from '../../utils/daily-gesture-refusal.js';
 import { SocialEventsHandler } from './SocialEventsHandler';
@@ -612,8 +612,9 @@ export class PostReactionHandler {
       // repost qui les source garde sa PROPRE room, comme sa propre vie
       // sociale. Refus indistinct (`null`) pour post absent/supprimé/
       // invisible — jamais de distinction 404/403 qui divulguerait
-      // l'existence d'un post restreint.
-      const target = await resolveConsumptionTarget(this.prisma, validated.postId, userId);
+      // l'existence d'un post restreint. `resolveRoomTarget` y ajoute l'échéance :
+      // une story expirée n'admet plus que son auteur et ses nommés (#20576).
+      const target = await resolveRoomTarget(this.prisma, validated.postId, userId);
       if (!target) {
         this.logger.warn('[PostReactionHandler] post:join denied (visibility)', { userId, postId: validated.postId });
         return callback?.({ success: false, error: 'Post not found' });
@@ -626,7 +627,7 @@ export class PostReactionHandler {
       await Promise.all(rooms.map((room) => socket.join(room)));
       // #7416 — rejugé APRÈS l'entrée : un accès fermé entre le premier verdict et
       // le `join` a manqué le scan d'éviction, qui ne voyait pas encore ce socket.
-      if (!(await resolveConsumptionTarget(this.prisma, validated.postId, userId))) {
+      if (!(await resolveRoomTarget(this.prisma, validated.postId, userId))) {
         await Promise.all(rooms.map((room) => socket.leave(room)));
         return callback?.({ success: false, error: 'Post not found' });
       }

@@ -84,3 +84,40 @@ describe('post:join — rejugement après le join (#7416)', () => {
     expect(callback).toHaveBeenCalledWith({ success: false, error: 'Post not found' });
   });
 });
+
+describe('post:join — l’échéance ferme la salle (#20576)', () => {
+  const HOUR = 3_600_000;
+  const join = async (post: Record<string, unknown>, mention: { expiredViewAt: Date | null } | null = null) => {
+    (validateSocketEvent as jest.Mock).mockReturnValue({ success: true, data: { postId: POST_ID } });
+    const record = { id: POST_ID, authorId: ANOTHER_USER_ID, type: 'STORY', visibility: 'PUBLIC', visibilityUserIds: [], isQuote: false, repostOfId: null, originalRepostOfId: null, ...post };
+    const handler = new PostReactionHandler({
+      io: { to: jest.fn().mockReturnValue({ emit: jest.fn() }) } as any,
+      prisma: { post: { findFirst: async () => record }, postMention: { findUnique: async () => mention }, user: noBlockUserDelegate() } as any,
+      notificationService: {} as any,
+      postReactionService: {} as any,
+      connectedUsers: new Map([[USER_ID, { id: USER_ID, socketId: SOCKET_ID, isAnonymous: false, language: 'fr', userId: USER_ID }]]) as any,
+      socketToUser: new Map([[SOCKET_ID, USER_ID]]),
+      socialEvents: {} as any,
+    });
+    const socket = { id: SOCKET_ID, emit: jest.fn(), join: jest.fn(), leave: jest.fn() };
+    const callback = jest.fn();
+    await handler.handleJoinPost(socket as any, { postId: POST_ID }, callback);
+    return { socket, callback };
+  };
+
+  it('une story PUBLIC expirée n’admet plus un lecteur', async () => {
+    const { socket, callback } = await join({ expiresAt: new Date(Date.now() - HOUR) });
+    expect(socket.join).not.toHaveBeenCalled();
+    expect(callback).toHaveBeenCalledWith({ success: false, error: 'Post not found' });
+  });
+
+  it.each([
+    ['vivante', { expiresAt: new Date(Date.now() + HOUR) }, null],
+    ['expirée, à son auteur', { expiresAt: new Date(Date.now() - HOUR), authorId: USER_ID }, null],
+    ['expirée, à un nommé dans sa fenêtre', { expiresAt: new Date(Date.now() - HOUR) }, { expiredViewAt: null }],
+  ])('une story %s reste ouverte', async (_cas, post, mention) => {
+    const { socket, callback } = await join(post, mention);
+    expect(socket.join).toHaveBeenCalledWith(ROOMS.post(POST_ID));
+    expect(callback).toHaveBeenCalledWith({ success: true });
+  });
+});

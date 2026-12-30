@@ -1,7 +1,7 @@
 /**
  * #7416 — la salle d'une publication se réévalue quand l'accès change.
  *
- * `post:join` juge l'audience à l'ENTRÉE (`resolveConsumptionTarget`). Sans
+ * `post:join` juge l'audience à l'ENTRÉE (`resolveRoomTarget`). Sans
  * ce module, un lecteur admis restait dans `post:<id>` après que la
  * publication est passée en `PRIVATE` ou en `ONLY` sans lui, ou que son lien
  * avec l'auteur s'est rompu : commentaires, aimés et `post:updated` lui
@@ -16,7 +16,7 @@
 import { ROOMS } from '@meeshy/shared/types/socketio-events';
 import { isValidObjectId } from '@meeshy/shared/utils/object-id';
 
-import { resolveConsumptionTarget, type PostAclPrisma } from '../services/posts/postVisibility.js';
+import { resolveRoomTarget, type PostAclPrisma } from '../services/posts/postVisibility.js';
 import { NOT_DELETED } from '../services/posts/softDelete.js';
 import { enhancedLogger } from '../utils/logger-enhanced.js';
 
@@ -65,7 +65,7 @@ const postIdsOf = (socket: RoomSocket): string[] =>
   [...socket.rooms].filter((room) => room.startsWith(POST_ROOM_PREFIX)).map((room) => room.slice(POST_ROOM_PREFIX.length));
 
 const mayStay = async (prisma: PostAclPrisma, postId: string, readerId: string | null): Promise<boolean> =>
-  readerId !== null && (await resolveConsumptionTarget(prisma, postId, readerId)) !== null;
+  readerId !== null && (await resolveRoomTarget(prisma, postId, readerId)) !== null;
 
 const guarded = async (deps: PostRoomAccessDeps, run: (io: PostRoomIo) => Promise<void>): Promise<void> => {
   if (!deps.io) return;
@@ -79,7 +79,7 @@ const guarded = async (deps: PostRoomAccessDeps, run: (io: PostRoomIo) => Promis
 /**
  * Les salles que l'audience de `postId` gouverne : la sienne, et celles des
  * republications SIMPLES qui l'ont pour racine (#9584), où son lecteur est
- * entré en même temps — `resolveConsumptionTarget(R)` rejuge la racine. Seules
+ * entré en même temps — `resolveRoomTarget(R)` rejuge la racine. Seules
  * les salles qu'un socket de la salle de l'original a rejointes sont lues.
  */
 async function roomsGovernedBy(deps: PostRoomAccessDeps, postId: string, sockets: readonly RoomSocket[]): Promise<string[]> {
