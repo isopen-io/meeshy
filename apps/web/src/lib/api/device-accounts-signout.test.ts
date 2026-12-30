@@ -88,6 +88,8 @@ describe('se déconnecter de cet appareil', () => {
 
     expect(sessionStore.getState().session.status).toBe('anonymous');
     expect(globalThis.localStorage.getItem('meeshy.reaction-replay.u_u-ada')).toBeNull();
-    expect(JSON.stringify(asked[0])).toContain('sess-ada');
+    /* La requête part après l'examen du jeton, un tour plus tard. */
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(asked.map((req) => req.headers?.['X-Session-Token'] ?? JSON.stringify(req.body))).toEqual([expect.stringContaining('sess-ada')]);
   });
 });
