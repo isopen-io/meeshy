@@ -482,6 +482,29 @@ describe('la feuille confirme ses gestes de groupe (#21704)', () => {
     copies.forEach((copy) => copy.remove());
   });
 
+  test('un échec d’ouverture paraît en fondu, puis s’efface où il était pendant que la liste remonte (#18324)', async () => {
+    const el = await mount();
+    const alert = () => el.querySelector<HTMLElement>('[role="alert"]');
+    await click(people(el).find((row) => directConversationWith(row.dataset.person ?? '') === undefined));
+    const block = alert()?.closest<HTMLElement>('[data-new-failure]');
+    const list = el.querySelector<HTMLElement>('[data-new-list]');
+    if (block === null || block === undefined || list === null) throw new Error('échec non dit');
+    expect(alert()?.hasAttribute('data-layer-motion')).toBe(true);
+
+    const slides: Keyframe[][] = [];
+    list.getBoundingClientRect = () => new DOMRect(0, alert() === null ? 200 : 228, 390, 500);
+    list.animate = ((frames: Keyframe[]) => (slides.push(frames), { cancel: () => {} })) as unknown as typeof list.animate;
+    block.getBoundingClientRect = () => new DOMRect(0, 200, 390, 28);
+
+    await click(groupToggle(el));
+
+    expect(alert()).toBeNull();
+    const copies = [...document.querySelectorAll<HTMLElement>('.layer-leaving-copy')];
+    expect(copies.map((copy) => [copy.style.top, copy.hasAttribute('inert')])).toEqual([['200px', true]]);
+    expect(slides).toHaveLength(1);
+    copies.forEach((copy) => copy.remove());
+  });
+
   test('quitter l’écran en groupe ne laisse rien derrière lui', async () => {
     const el = await mount();
     await click(groupToggle(el));

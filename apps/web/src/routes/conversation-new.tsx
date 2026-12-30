@@ -38,6 +38,7 @@ import { useServedGlobalRole } from '@/lib/view/use-admin-access';
 import { creationRefusalText } from '@/lib/view/end-to-end-peer-without-device';
 import { coldStateOf, type ColdState } from '@/lib/view/cold-state';
 import { useFlip } from '@/lib/use-flip';
+import { INFORM_FADE, layerMotion } from '@/lib/view/layer-presence';
 import { REORDER_FLIP_DURATION_MS, REORDER_FLIP_EASING } from '@/lib/view/list-reorder-flip';
 import { useExhaustPages } from '@/lib/view/use-exhaust-pages';
 import { translate } from '@/lib/i18n-catalog';
@@ -282,7 +283,7 @@ export default function ConversationNewScreen() {
 
   /** Basculer l'interrupteur n'efface RIEN : le rallumer retrouve ce qui était
    * choisi. Seul le refus affiché disparaît — il parlait de l'autre geste. */
-  useFlip(list, { key: mode, duration: REORDER_FLIP_DURATION_MS, easing: REORDER_FLIP_EASING });
+  useFlip(list, { key: `${mode} ${creationFailure !== null}`, duration: REORDER_FLIP_DURATION_MS, easing: REORDER_FLIP_EASING });
   const switchMode = (next: Mode) => {
     setMode(next);
     setCreationFailure(null);
@@ -366,9 +367,11 @@ export default function ConversationNewScreen() {
       ) : null}
 
       {creationFailure === null ? null : (
-        <p role="alert" className="shrink-0 px-4 pb-2 text-caption" style={{ color: 'var(--color-error)' }}>
-          {creationFailure}
-        </p>
+        <YieldingBlock stays={stays} data-new-failure="" className="shrink-0 px-4 pb-2 text-caption">
+          <p role="alert" {...layerMotion(false, { ...INFORM_FADE, color: 'var(--color-error)' })}>
+            {creationFailure}
+          </p>
+        </YieldingBlock>
       )}
 
       <div ref={list} data-new-list className="flex-1 overflow-y-auto pb-safe">
