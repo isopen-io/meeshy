@@ -322,15 +322,14 @@ public struct DocumentFullSheet: View {
         .settling($saveState, to: .idle, after: .seconds(2), animation: .default, when: { $0 == .saved || $0 == .failed })
     }
 
-    /// Une copie que l'appelant peut déplacer : celle du cache si elle existe, sinon le réseau.
+    /// Une copie que l'appelant peut déplacer : celle du cache si elle existe, sinon le
+    /// réseau, qui reprend un téléchargement coupé (#26836).
     private static func temporaryCopy(of resolved: URL, at destination: URL) async throws {
-        let local = resolved.isFileURL ? resolved : CacheCoordinator.documentLocalFileURL(for: resolved.absoluteString)
-        if let local {
-            try FileManager.default.copyItem(at: local, to: destination)
+        guard !resolved.isFileURL else {
+            try FileManager.default.copyItem(at: resolved, to: destination)
             return
         }
-        let (downloaded, _) = try await URLSession.shared.download(from: resolved)
-        try FileManager.default.moveItem(at: downloaded, to: destination)
+        try await CacheCoordinator.shared.documents.copyFile(for: resolved.absoluteString, to: destination)
     }
 
     /// #7362 — la fiche plein écran se PRÉSENTE : c'est l'ouverture, distincte

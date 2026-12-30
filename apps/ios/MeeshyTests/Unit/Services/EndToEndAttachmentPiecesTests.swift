@@ -867,3 +867,188 @@ final class BoundedBlobDownloadTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: target.path))
     }
 }
+
+/// Un serveur de blobs qui honore `Range` et `If-Range`, et coupe où on le lui dit.
+nonisolated final class CuttingBlobProtocol: URLProtocol, @unchecked Sendable {
+    nonisolated struct Script: Sendable {
+        var body: Data
+        var etag: String? = "\"v1\""
+        var cacheControl = "private, max-age=31536000"
+        var status: Int?
+        /// Les octets servis avant la coupure ; `nil` : tout part.
+        var cutAfter: Int?
+        var isOffline = false
+    }
+
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var script = Script(body: Data())
+    nonisolated(unsafe) private static var asked: [String?] = []
+
+    static func serve(_ next: Script) { lock.withLock { script = next } }
+    static func reset() { lock.withLock { asked = [] } }
+    static var ranges: [String?] { lock.withLock { asked } }
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+
+    override func startLoading() {
+        let range = request.value(forHTTPHeaderField: "Range")
+        let current = Self.lock.withLock { () -> Script in
+            Self.asked.append(range)
+            return Self.script
+        }
+        guard !current.isOffline else {
+            client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet))
+            return
+        }
+        let honoured = request.value(forHTTPHeaderField: "If-Range") == current.etag ? range : nil
+        let start = honoured.flatMap { Int($0.dropFirst("bytes=".count).dropLast()) } ?? 0
+        let served = current.body.dropFirst(start)
+        var headers = ["Accept-Ranges": "bytes", "Cache-Control": current.cacheControl, "Content-Length": String(served.count)]
+        headers["ETag"] = current.etag
+        if honoured != nil { headers["Content-Range"] = "bytes \(start)-\(current.body.count - 1)/\(current.body.count)" }
+        let status = current.status ?? (honoured == nil ? 200 : 206)
+        let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: Data(served.prefix(current.cutAfter ?? served.count)))
+        guard current.cutAfter == nil else {
+            // Laisse le délégué écrire ce qui est arrivé avant la coupure.
+            Thread.sleep(forTimeInterval: 0.1)
+            client?.urlProtocol(self, didFailWithError: URLError(.networkConnectionLost))
+            return
+        }
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+
+/// #26836 — une pièce chiffrée dont le téléchargement est coupé reprend où elle
+/// s'était arrêtée, sans jamais mêler deux versions ni garder ce qui est interdit.
+final class ResumedBlobDownloadTests: XCTestCase {
+    private let request = URLRequest(url: URL(string: "https://blobs.test/api/v1/attachments/6add00000000000000000a02")!)
+    private let body = Data((0..<4_000).map { UInt8($0 % 251) })
+
+    override func setUp() {
+        super.setUp()
+        CuttingBlobProtocol.reset()
+    }
+
+    private func destination() throws -> URL {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("e2ee-resumed-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        return folder.appendingPathComponent("piece.jpg.blob")
+    }
+
+    private func fetch(to target: URL, _ script: CuttingBlobProtocol.Script, maxBytes: Int = 4_000) async throws {
+        CuttingBlobProtocol.serve(script)
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.protocolClasses = [CuttingBlobProtocol.self]
+        try await BoundedBlobDownload.fetch(request, to: target, maxBytes: maxBytes, configuration: configuration)
+    }
+
+    private func cut(_ target: URL, _ script: CuttingBlobProtocol.Script, maxBytes: Int = 4_000) async {
+        do {
+            try await fetch(to: target, script, maxBytes: maxBytes)
+            XCTFail("ce téléchargement devait échouer")
+        } catch {}
+    }
+
+    private func leftovers(beside target: URL) -> [String] {
+        (try? FileManager.default.contentsOfDirectory(atPath: target.deletingLastPathComponent().path)) ?? []
+    }
+
+    func test_fetch_apresUneCoupure_neDemandeQueLaSuite() async throws {
+        let target = try destination()
+        await cut(target, .init(body: body, cutAfter: 1_500))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: target.path), "un blob incomplet n'est jamais posé")
+
+        try await fetch(to: target, .init(body: body))
+
+        XCTAssertEqual(CuttingBlobProtocol.ranges, [nil, "bytes=1500-"])
+        XCTAssertEqual(try Data(contentsOf: target), body)
+        XCTAssertEqual(leftovers(beside: target), [target.lastPathComponent])
+    }
+
+    func test_fetch_plusieursCoupures_sAdditionnent() async throws {
+        let target = try destination()
+        await cut(target, .init(body: body, cutAfter: 1_000))
+        await cut(target, .init(body: body, cutAfter: 1_000))
+
+        try await fetch(to: target, .init(body: body))
+
+        XCTAssertEqual(CuttingBlobProtocol.ranges, [nil, "bytes=1000-", "bytes=2000-"])
+        XCTAssertEqual(try Data(contentsOf: target), body)
+    }
+
+    func test_fetch_unEssaiHorsLigne_gardeLeDebut() async throws {
+        let target = try destination()
+        await cut(target, .init(body: body, cutAfter: 1_500))
+        await cut(target, .init(body: body, isOffline: true))
+
+        try await fetch(to: target, .init(body: body))
+
+        XCTAssertEqual(CuttingBlobProtocol.ranges.last, "bytes=1500-")
+        XCTAssertEqual(try Data(contentsOf: target), body)
+    }
+
+    func test_fetch_unBlobChange_repartDeZeroSansMelange() async throws {
+        let target = try destination()
+        await cut(target, .init(body: body, cutAfter: 1_500))
+        let other = Data(repeating: 7, count: 3_000)
+
+        try await fetch(to: target, .init(body: other, etag: "\"v2\""))
+
+        XCTAssertEqual(try Data(contentsOf: target), other)
+    }
+
+    func test_fetch_sansGardePermise_neLaisseRien() async throws {
+        let refusals: [CuttingBlobProtocol.Script] = [
+            .init(body: body, cacheControl: "private, no-store", cutAfter: 1_500),
+            .init(body: body, cacheControl: "private, no-cache", cutAfter: 1_500),
+            .init(body: body, etag: nil, cutAfter: 1_500),
+            .init(body: body, etag: "W/\"v1\"", cutAfter: 1_500),
+        ]
+        for script in refusals {
+            let target = try destination()
+            await cut(target, script)
+            XCTAssertEqual(leftovers(beside: target), [])
+        }
+    }
+
+    func test_fetch_pieceRappelee_effaceSonDebut_serveurAbsent_leGarde() async throws {
+        for (status, keeps) in [(404, false), (410, false), (416, false), (401, true), (503, true)] {
+            let target = try destination()
+            await cut(target, .init(body: body, cutAfter: 1_500))
+            await cut(target, .init(body: body, status: status))
+            XCTAssertEqual(!leftovers(beside: target).isEmpty, keeps, "statut \(status)")
+        }
+    }
+
+    /// La limite du pointeur vaut pour le blob entier : un serveur compromis ne
+    /// la contourne pas en coupant puis en servant une suite trop longue.
+    func test_fetch_laLimiteCompteLeDebutDejaRecu() async throws {
+        let target = try destination()
+        await cut(target, .init(body: body, cutAfter: 1_500))
+
+        await cut(target, .init(body: Data(repeating: 9, count: 9_000)))
+
+        XCTAssertEqual(leftovers(beside: target), [])
+    }
+
+    func test_discard_effaceLeDebutDUnePieceInterrompue() async throws {
+        let target = try destination()
+        let paths = EndToEndMediaPaths(directory: target.deletingLastPathComponent())
+        let pointer = E2EEAttachmentPointer(
+            id: "6add00000000000000000a02", key: Data(repeating: 1, count: 64), digest: Data(repeating: 2, count: 32),
+            size: 10, contentType: "image/jpeg", fileName: "a.jpg", kind: .image
+        )
+        let blob = InterruptedBlob.destination(for: paths.file(for: pointer))
+        await cut(blob, .init(body: body, cutAfter: 1_500))
+        XCTAssertFalse(leftovers(beside: target).isEmpty)
+
+        await EndToEndAttachmentVault(paths: paths, fetcher: InMemoryBlobGateway()).discard([pointer])
+
+        XCTAssertEqual(leftovers(beside: target), [])
+    }
+}

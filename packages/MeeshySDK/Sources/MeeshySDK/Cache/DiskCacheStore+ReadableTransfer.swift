@@ -59,7 +59,6 @@ extension DiskCacheStore {
     }
 
     func makeReadableDownload() -> ProgressiveMediaDownload? {
-        guard readsWhileDownloading else { return nil }
         let staging = fileDownloader.stagingDirectory.appendingPathComponent(UUID().uuidString, isDirectory: false)
         do {
             return try ProgressiveMediaDownload(stagingFile: staging)
@@ -90,9 +89,11 @@ extension DiskCacheStore {
         return readable.download
     }
 
-    /// Branche lisible du funnel : les octets arrivent dans `download`, que
-    /// les lecteurs suivent ; à la fin, le fichier est adopté sous sa clé (ou
-    /// laissé au téléchargement, qui le supprime, si la réponse l'interdit).
+    /// Branche en flux du funnel : les octets arrivent dans `download`, que
+    /// les lecteurs suivent ; coupée, elle en laisse le début sur l'étagère, et le
+    /// transfert suivant n'en demande que la suite (#26836) ; à la fin, le fichier
+    /// est adopté sous sa clé (ou laissé au téléchargement, qui le supprime, si la
+    /// réponse l'interdit).
     /// `head` : la tête amorcée que ce transfert reprend (#11288) — attendue,
     /// puis complétée par plage ; entière, elle est adoptée sans réseau.
     func readableNetworkData(
@@ -103,6 +104,7 @@ extension DiskCacheStore {
         into download: ProgressiveMediaDownload,
         after head: ProgressiveHeadLedger.Head? = nil
     ) async throws -> Data {
+        let fileKey = Self.fileKey(for: urlString)
         do {
             let headResponse: URLResponse? = await head?.response.value ?? nil
             let response: URLResponse
@@ -113,6 +115,8 @@ extension DiskCacheStore {
             case .resume(let offset):
                 var continued = request
                 continued.setValue(ProgressiveResumeLaw.rangeHeader(from: offset, length: nil), forHTTPHeaderField: "Range")
+                continued.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+                if offset > 0 { continued.setValue(download.validator, forHTTPHeaderField: "If-Range") }
                 response = try await fileDownloader.stream(continued, profile: profile, into: download, resumingAt: offset, progress: progress)
             }
             guard let http = response as? HTTPURLResponse else {
@@ -120,10 +124,15 @@ extension DiskCacheStore {
             }
             if MediaCacheDirective.meansGone(statusCode: http.statusCode) {
                 await invalidate(for: urlString)
+                partials.remove(fileKey)
                 throw DiskCacheError.notCached(urlString)
             }
             guard (200...299).contains(http.statusCode) else {
+                if http.statusCode == 416 { partials.remove(fileKey) }
                 throw DiskCacheError.notCached(urlString)
+            }
+            guard http.statusCode != 206 || download.holdsEveryExpectedByte else {
+                throw ProgressiveResumeLaw.RangeNotHonoredError()
             }
             // Une purge a pu annuler ce transfert après l'arrivée des octets :
             // l'adopter ressusciterait le fichier qu'elle vient de détruire.
@@ -131,9 +140,11 @@ extension DiskCacheStore {
             download.closeWriting()
             let cached = await adopt(downloadedFile: download.stagedFileURL, for: urlString, honoring: http)
             download.finish(relocatedTo: cached)
+            if cached != nil { partials.remove(fileKey) }
             guard let cached else { return try Data(contentsOf: download.stagedFileURL) }
             return try Data(contentsOf: cached, options: .mappedIfSafe)
         } catch {
+            if error is ProgressiveResumeLaw.RangeNotHonoredError { partials.remove(fileKey) }
             download.fail(error)
             throw error
         }

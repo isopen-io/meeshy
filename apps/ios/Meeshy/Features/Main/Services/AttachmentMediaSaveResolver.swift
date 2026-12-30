@@ -4,9 +4,9 @@ import MeeshyUI
 
 // MARK: - Production adapters
 
-/// Cascade produit : `file://` direct → cache typé (image/vidéo/audio, avec
-/// téléchargement via le funnel réseau du store) → download direct pour les
-/// familles sans cache typé (documents, archives…). Miroir des chemins
+/// Cascade produit : `file://` direct → cache typé, avec téléchargement via le
+/// funnel réseau du store, qui reprend une coupure (#26836) ; tout ce qui n'est ni
+/// image, ni vidéo, ni son va au store des documents. Miroir des chemins
 /// historiques `AttachmentDownloader` / `DocumentViewerView.saveDocument`.
 struct AttachmentMediaSaveResolver: MediaSaveSourceResolving {
     /// Le préfixe des temporaires que CE résolveur pose dans `tmp` — les seuls
@@ -45,12 +45,7 @@ struct AttachmentMediaSaveResolver: MediaSaveSourceResolving {
         case .audio:
             return try await materialize(from: CacheCoordinator.shared.audio, key: resolved.absoluteString, ext: resolved.pathExtension, through: .audio)
         default:
-            let (tempURL, _) = try await URLSession.shared.download(from: resolved)
-            let suffix = resolved.pathExtension.isEmpty ? "" : ".\(resolved.pathExtension)"
-            let destination = FileManager.default.temporaryDirectory
-                .appendingPathComponent("\(Self.ownedTemporaryPrefix)\(UUID().uuidString)\(suffix)")
-            try FileManager.default.moveItem(at: tempURL, to: destination)
-            return destination
+            return try await materialize(from: CacheCoordinator.shared.documents, key: resolved.absoluteString, ext: resolved.pathExtension, through: .document)
         }
     }
 
