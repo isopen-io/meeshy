@@ -25,7 +25,9 @@ object CollapsibleHeaderMetrics {
      */
     const val PINNED_BAND_REVEAL_START = 78f
     const val PINNED_BAND_REVEAL_END = 148f
-    const val PINNED_BAND_HEIGHT = 48f
+
+    /** Une rangée de visages de 36 et leur respiration ; 54 et non 48 : l'humeur d'un avatar à contour descend sous lui (#26878, iOS). */
+    const val PINNED_BAND_HEIGHT = 54f
 
     /** Le chrome epingle une fois la liste defilee : la barre repliee, puis la rangee de la bande. */
     const val PINNED_CHROME_HEIGHT = COLLAPSED_HEIGHT + PINNED_BAND_HEIGHT

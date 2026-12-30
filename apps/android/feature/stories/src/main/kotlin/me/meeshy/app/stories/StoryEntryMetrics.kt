@@ -1,7 +1,11 @@
 package me.meeshy.app.stories
 
+import androidx.compose.runtime.Immutable
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.dp
+import me.meeshy.sdk.model.appearance.AvatarRingDesign
+import me.meeshy.ui.component.avatar.avatarDecoratedSpill
 import me.meeshy.ui.theme.MeeshySpacing
 
 /**
@@ -30,6 +34,30 @@ object StoryEntryMetrics {
      * y tiennent, la marge basse est ce qui reste — l'anneau 94 + 5 + le libellé 12 + 8 = 119 pour 120.
      */
     val height: Dp = 120.dp
+
+    /**
+     * La place qu'un contour réserve pour se montrer ENTIER avec les badges posés hors de lui (#26878, iOS `DecorReserve`) :
+     * en haut et en bas pour TOUT le rail, pour que les visages et les noms restent alignés ; sur les côtés ([side]) pour la
+     * seule entrée qui le porte.
+     */
+    @Immutable
+    data class DecorReserve(val top: Dp, val bottom: Dp, val side: Dp) {
+        companion object {
+            val None: DecorReserve = DecorReserve(top = 0.dp, bottom = 0.dp, side = 0.dp)
+        }
+    }
+
+    /** La réserve du rail : celle du contour qui peint le plus loin, rien quand aucune entrée n'en porte. */
+    fun railReserve(designs: List<AvatarRingDesign>): DecorReserve {
+        val room = designs.maxOfOrNull { avatarDecoratedSpill(it, avatar) } ?: return DecorReserve.None
+        val halo = (ring - avatar) / 2
+        val lateral = (labelWidth - avatar) / 2 + itemSpacing + (labelWidth - ring) / 2
+        return DecorReserve(
+            top = (room - halo - paddingVertical).coerceAtLeast(0.dp),
+            bottom = (room - halo - labelSpacing).coerceAtLeast(0.dp),
+            side = (room - lateral).coerceAtLeast(0.dp),
+        )
+    }
 
     /** Au-delà de ce rang, un anneau apparaît sans cascade (iOS `staggerCap`). */
     const val CASCADE_CAP: Int = 10
