@@ -200,6 +200,23 @@ const stillRelayable = async (deps: ActivityRelayDependencies, postIds: readonly
   (await Promise.all([...new Set(postIds)].map((id) => readRelayedPost(deps, id)))).every(relayable);
 
 /**
+ * Une réaction relayée doit encore exister, par le triplet exact
+ * (publication, acteur, emoji) — un retrait pendant `deliver` ne doit
+ * laisser aucune ligne `friend_content_reaction`. Sans emoji ou hors
+ * réaction, aucune lecture. Une lecture en échec jette, comme
+ * `stillRelayable`.
+ */
+const reactionStillPresent = async (deps: ActivityRelayDependencies, delivery: RelayDelivery): Promise<boolean> => {
+  if (delivery.activity !== 'reaction' || delivery.emoji === undefined) return true;
+  return (
+    (await deps.prisma.postReaction.findFirst({
+      where: { postId: delivery.targetPostId, userId: delivery.actorId, emoji: delivery.emoji },
+      select: { id: true },
+    })) !== null
+  );
+};
+
+/**
  * Un lot déjà lancé quand la publication disparaît : le retrait de la
  * suppression a pu lire la collection AVANT ces insertions. La suppression
  * écrivant `deletedAt` avant de retirer, une relecture APRÈS l'écriture voit
@@ -233,7 +250,7 @@ async function deliver(deps: ActivityRelayDependencies, throttle: RelayThrottle,
   const keys = RELAYS[delivery.activity];
 
   for (const batch of chunks(recipients, RELAY_BATCH_SIZE)) {
-    if (!(await stillRelayable(deps, delivery.announcedPostIds))) return;
+    if (!(await stillRelayable(deps, delivery.announcedPostIds)) || !(await reactionStillPresent(deps, delivery))) return;
     const settled = await Promise.allSettled(
       batch.map((userId) =>
         deps.createNotification({
@@ -255,7 +272,7 @@ async function deliver(deps: ActivityRelayDependencies, throttle: RelayThrottle,
         })
       )
     );
-    if (!(await stillRelayable(deps, delivery.announcedPostIds))) {
+    if (!(await stillRelayable(deps, delivery.announcedPostIds)) || !(await reactionStillPresent(deps, delivery))) {
       await withdrawBatch(deps, settled.flatMap((result) => (result.status === 'fulfilled' && result.value ? [result.value] : [])));
       return;
     }
