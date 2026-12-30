@@ -240,7 +240,7 @@ export function registerRegistrationRoutes(context: AuthRouteContext) {
                     maskedDisplayName: { type: 'string' },
                     maskedUsername: { type: 'string' },
                     maskedEmail: { type: 'string' },
-                    avatar: { type: 'string', nullable: true },
+                    avatar: { type: 'string', nullable: true, description: 'No longer served (#26845); kept in the contract for installed clients' },
                     phoneNumber: { type: 'string' },
                     phoneCountryCode: { type: 'string' }
                   }
@@ -409,7 +409,6 @@ export function registerRegistrationRoutes(context: AuthRouteContext) {
             maskedDisplayName: result.phoneOwnerInfo.maskedDisplayName,
             maskedUsername: result.phoneOwnerInfo.maskedUsername,
             maskedEmail: result.phoneOwnerInfo.maskedEmail,
-            avatar: result.phoneOwnerInfo.avatar,
             phoneNumber: result.phoneOwnerInfo.phoneNumber,
             phoneCountryCode: result.phoneOwnerInfo.phoneCountryCode
           },

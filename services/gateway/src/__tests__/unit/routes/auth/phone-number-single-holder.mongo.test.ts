@@ -242,6 +242,19 @@ describeWithMongod('un numéro vérifié n’a qu’un titulaire, sur un MongoDB
     expect(await world.row(`relu-${rank}`)).toMatchObject({ phoneVerifiedAt: null });
   });
 
+  it('le titulaire d’un numéro ou d’une adresse déjà pris se montre masqué, sans son image', async () => {
+    const holder = await world.account('image-titulaire', '+33611009951', { avatar: '/api/v1/users/image-titulaire.jpg' });
+
+    const byNumber = (await world.register('image-numero', { phoneNumber: '0611009951' })).json();
+    const byEmail = (await world.register('image-adresse', { email: holder.email })).json();
+
+    expect(byNumber.data.phoneOwnerInfo).toEqual({
+      maskedDisplayName: 'i**e T**e', maskedUsername: 'i******e', maskedEmail: expect.any(String), phoneNumber: '+33611009951', phoneCountryCode: 'FR',
+    });
+    expect(byEmail).toMatchObject({ code: 'EMAIL_TAKEN', emailOwner: { maskedDisplayName: 'i**e T**e', maskedUsername: 'i******e' } });
+    expect(JSON.stringify([byNumber, byEmail])).not.toMatch(/avatar|image-titulaire/);
+  });
+
   it('quand le numéro ne peut pas être contrôlé, l’inscription dit de réessayer sans rien créer, et aboutit sans numéro', async () => {
     jest.spyOn(getCacheStore(), 'setnxStrict').mockRejectedValue(new Error('magasin muet'));
 

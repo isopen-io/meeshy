@@ -31,7 +31,7 @@
  *
  * `emailOwner` n'accompagne qu'`EMAIL_TAKEN` (#8214) : l'identité MASQUÉE du
  * compte qui détient l'adresse, pour que le client demande « Est-ce vous ? ».
- * Même masquage que `phoneOwnerInfo` ; ni l'adresse ni l'identifiant du compte.
+ * Même masquage que `phoneOwnerInfo` ; ni l'adresse, ni l'identifiant, ni l'image.
  *
  * ## Ce qui n'est PAS un refus
  *
@@ -68,11 +68,10 @@ const CHAMP_PAR_CODE: Readonly<Record<RegistrationRefusalCode, RegistrationRefus
   EMAIL_DOMAIN_NOT_ALLOWED: 'email',
 };
 
-/** L'identité masquée du détenteur d'une adresse (#8214) — jamais l'adresse. */
+/** L'identité masquée du détenteur d'une adresse (#8214) — jamais l'adresse ni l'image. */
 export type EmailOwner = {
   readonly maskedDisplayName: string;
   readonly maskedUsername: string;
-  readonly avatar?: string;
 };
 
 /**

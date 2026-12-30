@@ -81,16 +81,11 @@ export const claimPlaceholderEmail = (): string =>
 /** L'adresse que reçoit le compte qui a cédé la sienne — unique par son identifiant. */
 export const releasedEmail = (userId: string): string => `released-${userId}@${RELEASED_EMAIL_DOMAIN}`;
 
-/** Le détenteur, masqué comme `phoneOwnerInfo` — jamais l'adresse, jamais l'identifiant. */
-export function maskedEmailOwner(row: {
-  readonly displayName: string | null;
-  readonly username: string;
-  readonly avatar: string | null;
-}): EmailOwner {
+/** Le détenteur, masqué comme `phoneOwnerInfo` — jamais l'adresse, l'identifiant ni l'image (#26845). */
+export function maskedEmailOwner(row: { readonly displayName: string | null; readonly username: string }): EmailOwner {
   return {
     maskedDisplayName: maskDisplayName(row.displayName),
     maskedUsername: maskUsername(row.username),
-    ...(row.avatar ? { avatar: row.avatar } : {}),
   };
 }
 

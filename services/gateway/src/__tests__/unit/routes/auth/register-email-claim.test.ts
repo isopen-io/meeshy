@@ -96,7 +96,7 @@ beforeEach(() => jest.clearAllMocks());
 describe('adresse détenue — le 409 porte le détenteur masqué', () => {
   it('EMAIL_TAKEN, champ `email`, et `emailOwner` survit à la sérialisation', async () => {
     const refus = new RegistrationRefusal('EMAIL_TAKEN', 'Email déjà utilisé', {
-      emailOwner: { maskedDisplayName: 'M**e D**t', maskedUsername: 'm******e', avatar: 'https://cdn.example/a.png' },
+      emailOwner: { maskedDisplayName: 'M**e D**t', maskedUsername: 'm******e' },
     });
     const app = await monter(jest.fn<any>().mockRejectedValue(refus));
 
@@ -107,7 +107,7 @@ describe('adresse détenue — le 409 porte le détenteur masqué', () => {
       success: false,
       code: 'EMAIL_TAKEN',
       field: 'email',
-      emailOwner: { maskedDisplayName: 'M**e D**t', maskedUsername: 'm******e', avatar: 'https://cdn.example/a.png' },
+      emailOwner: { maskedDisplayName: 'M**e D**t', maskedUsername: 'm******e' },
     });
     await app.close();
   });

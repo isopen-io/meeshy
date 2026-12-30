@@ -140,7 +140,6 @@ export type RegisterResult = {
     readonly maskedDisplayName: string;
     readonly maskedUsername: string;
     readonly maskedEmail: string;
-    readonly avatar?: string;
     readonly phoneNumber: string;
     readonly phoneCountryCode: string;
   };
@@ -314,7 +313,11 @@ async function pseudoDeLInscription(
   return generateUsername(prisma.user, { displayName, email: data.email });
 }
 
-/** Le CHOIX rendu quand le numéro est déjà porté, vérifié, par un autre compte actif — `null` quand il est libre. */
+/**
+ * Le CHOIX rendu quand le numéro est déjà porté, vérifié, par un autre compte
+ * actif — `null` quand il est libre. Le titulaire y est masqué, sans son image :
+ * rien ne se montre de lui avant la preuve par SMS (#26845).
+ */
 async function conflitDeNumero(
   prisma: PrismaClient,
   telephone: ReturnType<typeof telephoneDeLInscription>,
@@ -327,7 +330,7 @@ async function conflitDeNumero(
       // Seuls les numéros VÉRIFIÉS déclenchent le conflit.
       phoneVerifiedAt: { not: null },
     },
-    select: { id: true, displayName: true, username: true, email: true, avatar: true },
+    select: { id: true, displayName: true, username: true, email: true },
   });
   if (!proprietaire) return null;
 
@@ -338,7 +341,6 @@ async function conflitDeNumero(
       maskedDisplayName: maskDisplayName(proprietaire.displayName),
       maskedUsername: maskUsername(proprietaire.username),
       maskedEmail: maskEmail(proprietaire.email),
-      avatar: proprietaire.avatar || undefined,
       phoneNumber: telephone.phoneNumber,
       phoneCountryCode: telephone.phoneCountryCode || PAYS_PAR_DEFAUT,
     },
@@ -431,7 +433,7 @@ export async function registerAccount(
         { email: { equals: normalizedEmail, mode: 'insensitive' } },
       ],
     },
-    select: { username: true, email: true, displayName: true, avatar: true },
+    select: { username: true, email: true, displayName: true },
   });
   const detenteur =
     existant && existant.email.toLowerCase() === normalizedEmail.toLowerCase() ? existant : null;
