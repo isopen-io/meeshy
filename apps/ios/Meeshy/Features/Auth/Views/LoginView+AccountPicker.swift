@@ -21,10 +21,7 @@ extension LoginView {
         VStack(spacing: MeeshySpacing.md) {
             // Plus de comptes que l'écran n'en montre : la liste prend la place laissée par les autres (`layoutPriority`), puis défile ;
             // « Autre compte » reste dessous.
-            ViewThatFits(in: .vertical) {
-                savedAccountRows
-                ScrollView { savedAccountRows }
-            }
+            LoginFittingScroll { savedAccountRows }
 
             errorRow
 
@@ -181,5 +178,24 @@ extension LoginView {
             // Login button
             loginButton(action: attemptAccountLogin, disabled: !LoginDoor.acceptsPassword(accountPassword))
         }
+    }
+}
+
+/// Aussi haut que son contenu, il défile dès que la place manque. Il se mesure au lieu de choisir entre deux candidats : iOS 26
+/// les construirait sur le rendu asynchrone, où l'isolation des avatars au main actor arrête l'app (#9135).
+struct LoginFittingScroll<Content: View>: View {
+    @ViewBuilder let content: Content
+    @State private var natural: CGFloat = .infinity
+    @State private var room: CGFloat = 0
+
+    private var overflows: Bool { natural.isFinite && natural > room + 1 }
+
+    var body: some View {
+        ScrollView(showsIndicators: overflows) {
+            content.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { natural = $0 }
+        }
+        .scrollDisabled(!overflows)
+        .frame(maxHeight: natural)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room = $0 }
     }
 }

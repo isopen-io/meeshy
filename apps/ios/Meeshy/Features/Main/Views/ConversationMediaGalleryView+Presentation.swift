@@ -19,6 +19,11 @@ extension ConversationMediaGalleryView {
 
     nonisolated static func stageEntryVibrates(_ door: StageEntry) -> Bool { door != .tap }
 
+    /// Le retour d'un geste du plateau, le même dans la galerie du Kernel.
+    static func feel(_ door: StageEntry) {
+        if stageEntryVibrates(door) { HapticFeedback.light() }
+    }
+
     /// **La seule écriture de l'état d'immersion.**
     ///
     /// Un geste dit par quelle PORTE il passe ; la loi dit ce qu'elle produit.
@@ -76,7 +81,7 @@ extension ConversationMediaGalleryView {
         }
 
         if next.isFull, reactionBarOpen { reactionBarOpen = false }
-        if Self.stageEntryVibrates(door) { HapticFeedback.light() }
+        Self.feel(door)
 
         meeshyWithMotion(.rise, reduceMotion: motionReduced) { stagePresentation = next }
     }

@@ -134,13 +134,13 @@ final class ComposerSceneSourcesTests: XCTestCase {
         var body: some View { Text(verbatim: "encore \(cap ?? -1)") }
     }
 
-    /// Loi 4 — trois pièces déjà dans la zone : les pages du panneau n'en prennent plus que sept.
+    /// Loi 4 — trois pièces déjà dans la zone : les pages du panneau ne prennent plus que ce qui reste.
     func test_thePanel_tellsItsPagesHowManyMoreFit() {
         let offer = ComposerAttachmentOffer(photoLibrary: false, recentMediaStrip: false, file: true, sources: true,
                                             contact: false, poll: false, location: false, emoji: false, sticker: false)
         var wiring = ComposerAddPanelWiring(wired: offer)
         wiring.inline = ComposerDrawerInlinePages { $0 == .meeshy ? AnyView(CapProbe()) : nil }
-        for (attached, left) in [(3, "encore 7"), (12, "encore 0")] {
+        for (attached, left) in [(3, "encore \(MAX_POST_MEDIA - 3)"), (MAX_POST_MEDIA + 2, "encore 0")] {
             let screen = RenderedScreen(
                 ComposerAddPanelView(seed: .scene(), wiring: wiring, selection: .constant(.meeshy), attached: attached,
                                      onClosePanel: {}, header: { EmptyView() }, recents: { EmptyView() }),
