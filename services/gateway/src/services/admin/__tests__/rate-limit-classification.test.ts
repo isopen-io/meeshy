@@ -17,7 +17,7 @@ const sources = readdirSync(SRC, { recursive: true, encoding: 'utf8' })
 
 const COUNTER_SITES = [
   /keyPrefix:\s*['"`]([a-z0-9][^'"`]*)['"`]/g,
-  /relationLimiter\([^,()]+,\s*['"`]([^'"`]+)['"`]/g,
+  /[rR]elationLimiter\([^,()]+,\s*['"`]([^'"`]+)['"`]/g,
   /['"`]ratelimit:([a-z][^'"`]*:[^'"`]*)['"`]/g,
 ] as const;
 
@@ -27,7 +27,7 @@ const EXPANSIONS: Readonly<Record<string, readonly string[]>> = {
 };
 
 /** Les compteurs dont le nom vient d’une constante, que le relevé ne lit pas. */
-const NAMED_ELSEWHERE = ['notif:pair:mention', 'notif:pair:reaction', 'me:hs1:s'];
+const NAMED_ELSEWHERE = ['notif:pair:mention', 'notif:pair:reaction'];
 
 const counters = [...new Set(sources.flatMap((source) => COUNTER_SITES.flatMap((site) => [...source.matchAll(site)].map(([, name]) => name ?? ''))))]
   .flatMap((name) => EXPANSIONS[name] ?? [name])
@@ -45,8 +45,8 @@ describe('le relevé des compteurs', () => {
   });
 
   it('chaque compteur d’un secret ou d’un code est un compteur d’essais', () => {
-    const secrets = counters.filter((name) => /password-confirm|destroy-password|2fa|(reset|transfer)-code|reset-verify|verify-email|identity|code:verify/.test(name));
-    expect(secrets.length).toBeGreaterThanOrEqual(11);
+    const secrets = counters.filter((name) => /password-confirm|destroy-password|2fa|(reset|transfer)-code|reset-verify|verify-email|identity|code:verify|me:hs9:[es]$/.test(name));
+    expect(secrets.length).toBeGreaterThanOrEqual(13);
     expect(secrets.filter((name) => counterKind('ratelimit:', name) !== 'attempt')).toEqual([]);
   });
 });

@@ -28,7 +28,8 @@
  * Ce que chaque compteur protège se lit dans `rate-limit-classification` (#26844), et chaque
  * clé se juge seule : la remise à zéro générale garde les essais d'un mot de passe ou d'un
  * code, et celle d'un compte garde tout ce qui touche à l'identité de l'acteur, quel que soit
- * le compte visé. Sur son propre compte, seul l'usage ordinaire repart.
+ * le compte visé. Une adresse seule n'atteint aucun essai. Sur son propre compte, seul
+ * l'usage ordinaire repart.
  */
 import { counterKind } from './rate-limit-classification';
 
@@ -103,7 +104,8 @@ export async function resetRateLimits({
   const selected = (namespace: string, rest: string): boolean => {
     const kind = counterKind(namespace, rest);
     if (scope.kind === 'all') return kind !== 'attempt';
-    if (!keyConcernsSubject(rest, scope.subject)) return false;
+    const named = kind === 'attempt' ? { ...scope.subject, ip: null } : scope.subject;
+    if (!keyConcernsSubject(rest, named)) return false;
     return kind === 'usage' || (scope.subject.userId !== scope.actor.userId && !keyConcernsSubject(rest, scope.actor));
   };
 

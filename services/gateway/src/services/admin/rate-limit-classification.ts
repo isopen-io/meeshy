@@ -23,6 +23,9 @@ const ATTEMPTS: readonly string[] = [
   'auth:verify-email',
   'phone-reset:identity',
   'kernel:destroy-password',
+  // La fin d'un SOS et ses réglages demandent le code d'annulation.
+  'me:hs9:e',
+  'me:hs9:s',
 ];
 
 const IDENTITY: readonly string[] = [
@@ -56,7 +59,20 @@ const USAGE: readonly string[] = [
   'contacts',
   'dir',
   'e2ee',
-  'me',
+  'me:battery',
+  'me:call',
+  'me:hs1',
+  'me:hs2',
+  'me:hs4',
+  'me:hs5',
+  'me:hs9',
+  'me:la',
+  'me:motion',
+  'me:reach',
+  'me:settings',
+  'me:sleep',
+  'me:tz',
+  'me:well',
   'notif',
   'now-playing',
   'post',

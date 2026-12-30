@@ -191,6 +191,13 @@ describe('resetRateLimits — ce qui prouve l’identité de l’acteur reste (#
     expect([...live].sort()).toEqual([...guarded].sort());
   });
 
+  it('une adresse seule ne remet à zéro aucun essai', async () => {
+    const attempts = ['ratelimit:auth:reset-verify:ip:ip:1.2.3.4', 'ratelimit:auth:phone-code:verify:ip:ip:1.2.3.4'];
+    const { store, live } = memoryStore([...attempts, 'ratelimit:auth:login:ip:1.2.3.4:empreinte']);
+    await resetRateLimits({ store, scope: { kind: 'user', subject: { userId: USER_ID, ip: '1.2.3.4' }, actor } });
+    expect([...live].sort()).toEqual([...attempts].sort());
+  });
+
   it('le compte visé partageât-il un identifiant avec l’acteur, ses clés d’identité restent', async () => {
     const { store, live } = memoryStore([...guarded, `ratelimit:auth:password-confirm:user:${USER_ID}`]);
     const subject = { userId: USER_ID, email: 'admin@meeshy.me', phoneNumber: '+33699999999' };
@@ -207,6 +214,8 @@ describe('resetRateLimits — la remise à zéro générale garde les essais de 
     `fastify-rate-limit-POST/api/v1/users/me/verify-phone-change-${USER_ID}`,
     `fastify-rate-limit-POST/api/v1/users/me/verify-email-change-${USER_ID}`,
     `fastify-rate-limit-POST/api/v1/me/kernel/code/trial-kernel:code-change:${USER_ID}`,
+    'ratelimit:me:hs9:e:une-empreinte',
+    'ratelimit:me:un-reglage-inconnu:une-empreinte',
     `ratelimit:un-compteur-inconnu:${USER_ID}`,
   ])('garde %s', async (key) => {
     const { store, live } = memoryStore([key]);
