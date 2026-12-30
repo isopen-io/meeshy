@@ -90,6 +90,8 @@ export type ReelSceneStageProps = {
   readonly mediaDeps?: ProtectedMediaDeps;
   /** Le transport de `GET /sounds/:id` (son de bibliothèque) — injectable pour les témoins. */
   readonly soundDeps?: MySoundsDeps;
+  /** Le son de bibliothèque a-t-il une adresse ? Son bouton n'existe qu'à partir de là. Stable, à la charge de l'hôte. */
+  readonly onLibrarySound?: (addressed: boolean) => void;
   /** Retenu sous la feuille de commentaires (#11307) : la scène s'arrête,
    * et reprend à sa fermeture — la pause du lecteur, elle, reste la sienne. */
   readonly held?: boolean;
@@ -111,6 +113,7 @@ export default function ReelSceneStage({
   onSoundUnavailable,
   mediaDeps,
   soundDeps = apiDeps,
+  onLibrarySound,
   held = false,
 }: ReelSceneStageProps) {
   // `far` ne charge ni le moteur ni la piste — même discipline que
@@ -157,6 +160,11 @@ export default function ReelSceneStage({
     setSoundUnavailable(null);
   }, [track?.src]);
 
+  const addressed = library.track !== null;
+  useEffect(() => {
+    onLibrarySound?.(addressed);
+    return () => onLibrarySound?.(false);
+  }, [addressed, onLibrarySound]);
   useEffect(() => {
     if (library.reason !== null) onSoundUnavailable?.(library.reason);
   }, [library.reason]);

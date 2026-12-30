@@ -1,6 +1,7 @@
 import { usePlaybackTelemetry } from '@/lib/telemetry/playback-session';
 import { useElectedVideoSrc } from '@/lib/media/served-video';
 import { useRememberSeenMedia } from '@/lib/media/use-remember-seen-media';
+import type { MySoundsDeps } from '@/lib/api/my-sounds';
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { Glyph, GlyphSvg } from './glyph';
@@ -18,7 +19,7 @@ import { ReelCaption } from './reel-caption';
 import { carrierMediaIdentity } from '@/lib/canvas/carrier';
 import { watchMediaStall } from '@/lib/media/media-stall';
 import { sceneWaitingImage } from '@/lib/canvas/scene-placeholder';
-import { sceneHasAudibleBackgroundVideo, sceneHasControllableSound, sceneLibrarySound } from '@/lib/canvas/background-sound';
+import { sceneHasAudibleBackgroundVideo, sceneHasControllableSound } from '@/lib/canvas/background-sound';
 import { documentAnnouncesSound } from '@/lib/canvas/document';
 import type { ProtectedMediaDeps, ProtectedMediaUnavailableReason } from '@/lib/api/protected-media';
 import type { FeedCardMedia, FeedCardModel, FeedCardScene } from '@/lib/feed/card-model';
@@ -113,6 +114,8 @@ export type ReelPageProps = {
    * dépendances de `BackgroundTrackAudio` ; sans elle, « la piste protégée
    * est refusée » ne s'éprouve qu'en laissant partir un vrai `fetch`. */
   readonly mediaDeps?: ProtectedMediaDeps;
+  /** Le transport de `GET /sounds/:id`, injectable pour les témoins. */
+  readonly soundDeps?: MySoundsDeps;
   /** La feuille de commentaires est ouverte (`chromeYields`, #8601) : le
    * chrome du réel s'efface, inerte ; le média reste. */
   readonly chromeHidden?: boolean;
@@ -274,9 +277,12 @@ function ReelStage({
   preferredLanguages,
   onSoundBlocked,
   onSoundUnavailable,
+  onLibrarySound,
   mediaDeps,
+  soundDeps,
   held,
-}: Pick<ReelPageProps, 'model' | 'mode' | 'soundOn' | 'language' | 'preferredLanguages' | 'onSoundBlocked' | 'mediaDeps'> & {
+}: Pick<ReelPageProps, 'model' | 'mode' | 'soundOn' | 'language' | 'preferredLanguages' | 'onSoundBlocked' | 'mediaDeps' | 'soundDeps'> & {
+  readonly onLibrarySound: (addressed: boolean) => void;
   readonly onSoundUnavailable: (reason: ProtectedMediaUnavailableReason) => void;
   readonly held: boolean;
 }) {
@@ -301,8 +307,10 @@ function ReelStage({
           {...(poster !== undefined ? { poster } : {})}
           onSoundBlocked={onSoundBlocked}
           onSoundUnavailable={onSoundUnavailable}
+          onLibrarySound={onLibrarySound}
           held={held}
           {...(mediaDeps !== undefined ? { mediaDeps } : {})}
+          {...(soundDeps !== undefined ? { soundDeps } : {})}
         />
       </Suspense>
     );
@@ -465,6 +473,8 @@ export const ReelPage = memo(function ReelPage(props: ReelPageProps) {
    * seconde règle (`sceneHasAudibleBackgroundVideo`).
    */
   const [soundUnavailable, setSoundUnavailable] = useState<ProtectedMediaUnavailableReason | null>(null);
+  /* Un son de bibliothèque ne se coupe qu'une fois son adresse reçue : avant, le bouton n'aurait aucun effet. */
+  const [librarySound, setLibrarySound] = useState(false);
   const participation = usePublicationParticipation(model.id);
   /* LA LECTURE DU RÉEL ACTIF (#10401, #6486) — impression et vue à son
      entrée à l'écran, durée et séance à sa sortie. Miroir
@@ -481,7 +491,7 @@ export const ReelPage = memo(function ReelPage(props: ReelPageProps) {
   const sceneSound =
     stage.kind === 'scene' &&
     (soundUnavailable === null
-      ? sceneHasControllableSound({ document: stage.scene.document, sceneIndex: 0, carrier: stage.scene.carrier }) || sceneLibrarySound({ document: stage.scene.document, sceneIndex: 0 }) !== null
+      ? sceneHasControllableSound({ document: stage.scene.document, sceneIndex: 0, carrier: stage.scene.carrier }) || librarySound
       : sceneHasAudibleBackgroundVideo({ document: stage.scene.document, sceneIndex: 0 }));
   const playable = stage.kind === 'video' || stage.kind === 'audio' || sceneSound;
   /* LA NOTE DU CRÉDIT EST LE MUET (#9698) dès que la scène annonce un son de
@@ -530,8 +540,10 @@ export const ReelPage = memo(function ReelPage(props: ReelPageProps) {
         preferredLanguages={props.preferredLanguages}
         onSoundBlocked={props.onSoundBlocked}
         onSoundUnavailable={setSoundUnavailable}
+        onLibrarySound={setLibrarySound}
         held={underSheet.held || (interrupted && mode === 'active')}
         {...(props.mediaDeps !== undefined ? { mediaDeps: props.mediaDeps } : {})}
+        {...(props.soundDeps !== undefined ? { soundDeps: props.soundDeps } : {})}
       />
       {veil.value === null ? null : <ReelVeil src={stagePosterOf(stage)} leaving={veil.leaving} />}
       {/* LE CHROME CÈDE À LA FEUILLE (#8601, `lib/view/chrome-yields.ts`) — voile,
