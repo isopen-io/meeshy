@@ -126,6 +126,17 @@ export function registerShareRoutes(
         payload.shareCount = result.shareCount;
         payload.token = result.token;
         payload.shortUrl = result.shortUrl;
+        // Les cercles (#13932) : première frappe du lien suivi seulement —
+        // `reused: true` ne ré-incrémente ni `shareCount` ni `social.share`.
+        // `shareWithTrackingLink` ne rend pas `authorId` : une relecture bornée.
+        if (!result.reused) {
+          const author = await prisma.post
+            .findUnique({ where: { id: postId }, select: { authorId: true } })
+            .catch(() => null);
+          if (author) {
+            notePairInteraction(prisma, { actorId: authContext.registeredUser.id, otherId: author.authorId, nature: 'share' });
+          }
+        }
       } else {
         // Plain share (no tracked link) — increment the counter as before.
         const post = await postService.sharePost(postId, authContext.registeredUser.id, platform);
