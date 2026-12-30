@@ -76,6 +76,9 @@ const NO_LOCK: LoginLockState = { attempts: 0, lockedUntil: null };
  *
  * Une connexion réussie ne ferme jamais un autre compte : ceux qu'elle essaie
  * d'abord gardent leur essai compté, sous le seuil du verrou seulement.
+ *
+ * Quand la saisie désigne plusieurs comptes, un essai qui atteint ce seuil ne
+ * compte jamais comme juste : comparé pour la durée, il a le sort d'un faux.
  */
 export async function openWithPassword<Account extends { readonly id: string; readonly password: string | null }>(
   prisma: PrismaClient,
@@ -84,7 +87,8 @@ export async function openWithPassword<Account extends { readonly id: string; re
 ): Promise<PasswordTrial<Account>> {
   const trials = await Promise.all(accounts.map(async (account) => {
     const attempt = await reserveLoginAttempt(prisma, account.id);
-    return { account, attempt, right: attempt !== null && await verifyPassword(password, account.password) };
+    const matches = attempt !== null && await verifyPassword(password, account.password);
+    return { account, attempt, right: matches && (accounts.length === 1 || attempt.attempts < MAX_FAILED_LOGIN_ATTEMPTS) };
   }));
   const first = trials.findIndex(({ right }) => right);
 
