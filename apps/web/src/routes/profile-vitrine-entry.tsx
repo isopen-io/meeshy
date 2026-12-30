@@ -1,14 +1,13 @@
 import { memo } from 'react';
 
 import { SECTION_INK } from '@/components/grouped-section';
-import { GlyphSvg } from '@/components/glyph';
-import { PROFILE_GLYPHS } from '@/components/glyphs-profile';
+import { Glyph } from '@/components/glyph';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 
 /**
- * « Voir comme… » (#18878) — une pilule posée SUR la bannière (#19342, planche `Main`), en face des médaillons
- * de jeu. Légère : la feuille et ses requêtes sont dans un autre chunk. Sa cible garde 44 px, sa surface est
+ * « Voir comme… » (#18878) — un œil posé SUR la bannière (#19342, planche `Main`), en face des médaillons
+ * de jeu ; son nom se dit au lecteur d'écran. Légère : la feuille et ses requêtes sont dans un autre chunk. Sa cible garde 44 px, sa surface est
  * opaque : elle se lit sur une photo comme sur la bannière vivante.
  */
 export const VitrineEntry = memo(function VitrineEntry({ language, onOpen, onPrepare }: { readonly language: InterfaceLanguage; readonly onOpen: () => void; readonly onPrepare?: () => void }) {
@@ -18,15 +17,13 @@ export const VitrineEntry = memo(function VitrineEntry({ language, onOpen, onPre
       data-profile-vitrine-entry=""
       onPointerDown={onPrepare}
       onClick={onOpen}
+      aria-label={translate(language, 'userProfile.vitrine.entry.title')}
       aria-description={translate(language, 'userProfile.vitrine.entry.hint')}
-      className="btn-press absolute z-10 inline-flex items-center rounded-chip px-1.5 focus-visible:outline-2"
-      style={{ insetInlineEnd: 0, top: 0, minHeight: 44, outlineColor: 'var(--color-ios-brand)' }}
+      className="btn-press absolute z-10 inline-grid place-items-center rounded-chip focus-visible:outline-2"
+      style={{ insetInlineEnd: 0, top: 0, minHeight: 44, minWidth: 44, outlineColor: 'var(--color-ios-brand)' }}
     >
-      <span className="inline-flex items-center gap-1.5 rounded-chip px-3 py-1.5 text-caption font-semibold" style={{ color: SECTION_INK, backgroundColor: 'var(--color-ios-card)' }}>
-        {translate(language, 'userProfile.vitrine.entry.title')}
-        <span aria-hidden="true">
-          <GlyphSvg glyph={PROFILE_GLYPHS.caretRight} size={10} className="rotate-90" />
-        </span>
+      <span className="grid size-8 place-items-center rounded-chip" style={{ color: SECTION_INK, backgroundColor: 'var(--color-ios-card)' }}>
+        <Glyph name="eye" size={18} />
       </span>
     </button>
   );

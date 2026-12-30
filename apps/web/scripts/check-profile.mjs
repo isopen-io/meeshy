@@ -349,8 +349,8 @@ try {
       );
       check(cerclesDebordants.length === 0, `${label} : Mes cercles — chaque libellé tient dans sa colonne — ${JSON.stringify(cerclesDebordants)}`);
       check(
-        ((await textOf(page, '[data-profile-circle-requests]')) ?? '').startsWith('3 '),
-        `${label} : les demandes à répondre se lisent dans Mes cercles (« ${await textOf(page, '[data-profile-circle-requests]')} »)`,
+        ((await page.getAttribute('[data-profile-circle-requests]', 'aria-label')) ?? '').startsWith('3 '),
+        `${label} : les demandes à répondre se lisent dans Mes cercles (« ${await page.getAttribute('[data-profile-circle-requests]', 'aria-label')} »)`,
       );
       const debordement = await page.evaluate(() => {
         const main = document.getElementById('contenu');

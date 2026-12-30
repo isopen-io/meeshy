@@ -34,6 +34,13 @@ describe('les puces', () => {
     expect(vitrineFactsOf({ language: 'fr', now: NOW, timezone: 'Nulle/Part' })).toEqual([]);
   });
 
+  test('une langue se montre par son drapeau et se dit par son nom ; sans drapeau, son code', () => {
+    const facts = [...mount(<ProfileFacts language="fr" languages={['fr', 'zz']} />).querySelectorAll('[data-vitrine-fact="language"]')];
+    const shown = facts.map((fact) => fact.querySelector('[data-kit-badge-content]')?.textContent);
+    expect(shown).toEqual(['🇫🇷', 'ZZ']);
+    expect(facts[0]?.querySelector('.sr-only')?.textContent).toBe('Français');
+  });
+
   test('rien de servi : aucune liste vide', () => {
     expect(mount(<ProfileFacts language="fr" />).innerHTML).toBe('');
   });

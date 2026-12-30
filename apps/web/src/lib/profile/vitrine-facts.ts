@@ -1,8 +1,9 @@
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { languageFlag } from '@/lib/view/language-flag';
 import { spokenLanguageName } from '@/lib/view/language-name';
 
 /**
- * LES PUCES D'UNE VITRINE (#19342, #19337) — les langues dans leur ordre servi, la ville, l'heure chez la
+ * LES PUCES D'UNE VITRINE (#19342, #19337) — les langues par leur drapeau (`shown`, le nom restant dit), dans leur ordre servi, la ville, l'heure chez la
  * personne. La ville et le fuseau ne sont servis qu'à qui la présence les ouvre : absents, aucune puce.
  */
 export type VitrineFactsInput = {
@@ -11,7 +12,7 @@ export type VitrineFactsInput = {
   readonly timezone?: string | undefined;
 };
 
-export type VitrineFact = { readonly key: string; readonly kind: 'language' | 'city' | 'time'; readonly text: string };
+export type VitrineFact = { readonly key: string; readonly kind: 'language' | 'city' | 'time'; readonly text: string; readonly shown?: string };
 
 const localTime = (timezone: string, language: InterfaceLanguage, now: Date): string | null => {
   try {
@@ -27,7 +28,7 @@ export function vitrineFactsOf({ languages, city, timezone, language, now }: Vit
   const codes = [...new Set((languages ?? []).flatMap((code) => (code === null || code === undefined || code === '' ? [] : [code])))];
   const time = timezone === undefined ? null : localTime(timezone, language, now);
   return [
-    ...codes.map((code): VitrineFact => ({ key: `language-${code}`, kind: 'language', text: capitalized(spokenLanguageName(code), language) })),
+    ...codes.map((code): VitrineFact => ({ key: `language-${code}`, kind: 'language', text: capitalized(spokenLanguageName(code), language), shown: languageFlag(code).text })),
     ...(city === undefined ? [] : [{ key: 'city', kind: 'city', text: city } as const]),
     ...(time === null ? [] : [{ key: 'time', kind: 'time', text: time } as const]),
   ];

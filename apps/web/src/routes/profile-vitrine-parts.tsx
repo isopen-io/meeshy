@@ -40,7 +40,8 @@ export const ProfileFacts = memo(function ProfileFacts({ language, ...served }: 
       {facts.map((fact) => (
         <li key={fact.key} data-vitrine-fact={fact.kind}>
           <MeeshyBadge
-            content={{ label: fact.text }}
+            content={{ label: fact.shown ?? fact.text }}
+            label={fact.text}
             size={28}
             {...(fact.kind === 'city' ? { leading: { glyph: <GlyphSvg glyph={LENS_PREVIEW_GLYPHS.mapPin} size={14} /> } } : {})}
           />

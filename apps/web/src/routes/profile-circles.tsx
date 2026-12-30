@@ -111,10 +111,12 @@ export function ProfileCirclesSection({
           to="discover"
           search={{ [DISCOVER_TAB_PARAM]: 'requests' }}
           data-profile-circle-requests
+          aria-label={translateCircles(language, pending === '1' ? 'circles.profile.requests.one' : 'circles.profile.requests.other', { count: pending })}
           className={`justify-self-end rounded-chip px-1 text-caption font-bold focus-visible:outline-2 btn-press ${SECTION_BRAND_INK}`}
-          style={{ minHeight: 44, display: 'grid', placeItems: 'center', outlineColor: 'var(--color-ios-brand)' }}
+          style={{ minHeight: 44, minWidth: 44, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 4, outlineColor: 'var(--color-ios-brand)' }}
         >
-          {translateCircles(language, pending === '1' ? 'circles.profile.requests.one' : 'circles.profile.requests.other', { count: pending })}
+          <GlyphSvg glyph={PROFILE_GLYPHS.userPlus} size={16} />
+          {pending}
         </Link>
       )}
       <div className="grid overflow-hidden rounded-card" style={SECTION_CARD_STYLE}>
