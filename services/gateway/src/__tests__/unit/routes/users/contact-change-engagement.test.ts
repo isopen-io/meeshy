@@ -64,6 +64,7 @@ async function confirmer(url: string, payload: Record<string, string>) {
     },
     securityEvent: { create: jest.fn<any>().mockResolvedValue({}), findFirst: jest.fn<any>().mockResolvedValue(null) },
     passwordResetToken: { updateMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
+    phonePasswordResetToken: { updateMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
   };
   prisma.$transaction = jest.fn<any>((cb: (tx: unknown) => unknown) => cb(prisma));
   const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });

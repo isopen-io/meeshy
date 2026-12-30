@@ -9,7 +9,7 @@ import type { PrismaClient, User } from '@meeshy/shared/prisma/client';
 import { authUserCacheKey } from '../../middleware/auth';
 import { deferAfterResponse } from '../../utils/after-response';
 import { enhancedLogger } from '../../utils/logger-enhanced';
-import { revokePasswordResetTokensForEmailChange } from '../../utils/password-reset-revocation';
+import { revokePasswordResetTokensForEmailChange, revokeRecoveryForPhoneChange } from '../../utils/password-reset-revocation';
 import { sendBadRequest } from '../../utils/response';
 import { withRetry } from '../../utils/write-conflict-retry';
 import { getCacheStore } from '../CacheStore';
@@ -111,14 +111,14 @@ async function writeActivation(prisma: PrismaClient, change: ContactChange & Pic
   const { channel, holder, value, proof, storedSecret } = change;
   const now = new Date();
   try {
-    // Dans la MÊME écriture, révoquer les liens de réinitialisation encore
-    // valides de l'ancienne adresse (#6661).
+    // Dans la MÊME écriture, révoquer ce que l'ancien contact a reçu pour
+    // réinitialiser le compte (#6661).
     const user = await withRetry(() => prisma.$transaction(async (tx) => {
       const activated = await tx.user.update({
         where: stillPending({ channel, userId: holder.id, value, storedSecret }),
         data: activatedFields(channel, value, now),
       });
-      if (channel === 'email') await revokePasswordResetTokensForEmailChange(tx, holder.id);
+      await (channel === 'email' ? revokePasswordResetTokensForEmailChange(tx, holder.id) : revokeRecoveryForPhoneChange(tx, holder.id));
       await recordContactReplacement(tx, { channel, holder, proof, now });
       return activated;
     }));

@@ -217,6 +217,15 @@ describeWithMongod('remplacer un contact vérifié, sur un MongoDB réel', () =>
     const reset = new PasswordResetService(prisma, mockCache as never, mockMailer as never, { lookup: async () => null } as never, '');
     return completeReset(reset, account, proven.resetToken);
   };
+  /** Une récupération par SMS arrêtée au code envoyé : `prove` le rend. */
+  const codeSentTo = async (account: Account, email: string, phoneNumber: string) => {
+    const service = new PhonePasswordResetService(prisma, mockCache as never, mockSms as never, { lookup: async () => null } as never);
+    const { tokenId = '' } = await service.lookupByPhone({ phoneNumber, countryCode: 'FR', ...REQUEST });
+    await service.verifyIdentity({ tokenId, fullUsername: account.username, fullEmail: email, ...REQUEST });
+    const code = mockTexts.at(-1)?.code ?? '';
+    return { prove: () => service.verifyCode({ tokenId, code, ...REQUEST }) };
+  };
+  const resetByEmailService = () => new PasswordResetService(prisma, mockCache as never, mockMailer as never, { lookup: async () => null } as never, '');
   const openByCode = async (email: string): Promise<boolean> => {
     const outcome = await startAccountFromEmail(
       { prisma, throttle: mockCache as never, mailer: mockMailer as never, frontendUrl: 'https://meeshy.test', register: async () => { throw new Error('aucune création attendue'); } },
@@ -443,6 +452,17 @@ describeWithMongod('remplacer un contact vérifié, sur un MongoDB réel', () =>
       expect(mockTexts).toEqual([]);
     });
 
+    it('un code reçu sur l’ancien numéro ne sert plus dès que le numéro change, ni ce qu’il a déjà ouvert', async () => {
+      const account = await signedIn(500);
+      const pending = await codeSentTo(account, OLD_EMAIL, OLD_PHONE);
+      const opened = await codeSentTo(account, OLD_EMAIL, OLD_PHONE);
+      const { resetToken } = await opened.prove();
+      expect((await replacePhone({ currentPassword: PASSWORD })).statusCode).toBe(200);
+
+      expect((await pending.prove()).success).toBe(false);
+      expect(await completeReset(resetByEmailService(), account, resetToken ?? '')).toBe(false);
+    });
+
     it('l’autre contact, inchangé, sert pendant ces 48 h', async () => {
       const account = await signedIn(500);
       expect((await replacePhone()).statusCode).toBe(200);
@@ -662,6 +682,34 @@ describeWithMongod('remplacer un contact vérifié, sur un MongoDB réel', () =>
       await change(account.id, { phoneNumber: '+33644444444' });
       expect((await post('/users/me/verify-phone-change', { code: mockTexts.at(-1)?.code })).statusCode).toBe(400);
       expect((await contacts(account.id)).phoneNumber).toBe('+33644444444');
+    });
+
+    it('un code reçu sur l’ancien numéro ne sert plus', async () => {
+      const account = await signedIn(500);
+      const pending = await codeSentTo(account, OLD_EMAIL, OLD_PHONE);
+      await change(account.id, { phoneNumber: NEW_PHONE });
+      expect((await pending.prove()).success).toBe(false);
+    });
+
+    it('un numéro tapé sans indicatif est le même numéro : il s’écrit comme les autres et n’a qu’un titulaire', async () => {
+      const account = await signedIn(500);
+      const typed = (international: string) => `0${international.slice(3)}`.replace(/(\d{2})(?=\d)/gu, '$1 ');
+      await change(account.id, { phoneNumber: typed(OLD_PHONE) });
+      expect(await contacts(account.id)).toMatchObject({ phoneNumber: OLD_PHONE });
+      expect((await verified(account.id)).phoneVerifiedAt).toEqual(new Date(0));
+
+      await prisma.user.create({
+        data: { username: `nour${(rank += 1)}`, email: `nour${rank}@example.org`, phoneNumber: NEW_PHONE, phoneVerifiedAt: new Date(), firstName: 'Nour', lastName: 'C' },
+      });
+      await change(account.id, { phoneNumber: typed(NEW_PHONE) });
+      expect(await contacts(account.id)).toMatchObject({ phoneNumber: NEW_PHONE });
+      expect((await verified(account.id)).phoneVerifiedAt).toBeNull();
+    });
+
+    it('une saisie qui n’est pas un numéro ne devient jamais un contact vérifié', async () => {
+      const account = await signedIn(500);
+      await change(account.id, { phoneNumber: '12' });
+      expect((await verified(account.id)).phoneVerifiedAt).toBeNull();
     });
 
     it('un contact jamais vérifié ne le devient pas, ni un numéro qu’un autre compte a vérifié, ni un numéro retiré', async () => {

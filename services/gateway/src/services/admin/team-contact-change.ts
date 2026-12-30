@@ -1,15 +1,16 @@
 import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import { normalizeEmail } from '../../utils/normalize';
-import { revokePasswordResetTokensForEmailChange } from '../../utils/password-reset-revocation';
+import { revokePasswordResetTokensForEmailChange, revokeRecoveryForPhoneChange } from '../../utils/password-reset-revocation';
 import { withRetry } from '../../utils/write-conflict-retry';
 import { recordTeamContactChange, type ContactChannel } from '../auth/contact-replacement';
+import { readDeclaredPhone } from '../auth/declared-phone';
 import { numberHeldElsewhere, withPhoneNumberLock } from '../auth/phone-number-lock';
 
 /**
  * UN CONTACT CHANGÉ PAR L'ÉQUIPE (#26844) — ce qui s'écrit AVEC lui, dans la même
- * transaction : son état vérifié, la demande en attente effacée, les liens de
- * réinitialisation de l'ancienne adresse révoqués (#6661), et l'attente du canal
- * levée, pour que le titulaire s'en serve aussitôt.
+ * transaction : son état vérifié, la demande en attente effacée, les liens et les
+ * codes de réinitialisation de l'ancien contact révoqués (#6661), et l'attente du
+ * canal levée, pour que le titulaire s'en serve aussitôt.
  *
  * L'état vérifié SUIT le contact remplacé. À la place d'un contact vérifié, le
  * nouveau l'est aussi : le remplacer demande toujours une preuve
@@ -21,6 +22,13 @@ import { numberHeldElsewhere, withPhoneNumberLock } from '../auth/phone-number-l
  * Resoumettre la même valeur ne touche à rien.
  */
 export type TeamContactChanges = Readonly<Partial<Record<ContactChannel, { readonly wasVerified: boolean }>>>;
+
+/**
+ * Le numéro tel que l'équipe le tape, écrit comme partout (`+33…`). Une saisie qui
+ * n'est pas un numéro reste telle quelle, et `writeTeamContacts` ne la vérifie jamais.
+ */
+export const typedByTeam = (phoneNumber: string, phoneCountryCode?: string | null): string =>
+  readDeclaredPhone({ phoneNumber, phoneCountryCode })?.phoneNumber ?? phoneNumber.trim();
 
 export async function teamContactChanges(
   store: Pick<PrismaClient, 'user'>,
@@ -56,10 +64,13 @@ export async function writeTeamContacts<T>(
       await revokePasswordResetTokensForEmailChange(tx, userId);
       await recordTeamContactChange(tx, { userId, channel: 'email', now });
     }
-    if (phone) await recordTeamContactChange(tx, { userId, channel: 'phone', now });
+    if (phone) {
+      await revokeRecoveryForPhoneChange(tx, userId);
+      await recordTeamContactChange(tx, { userId, channel: 'phone', now });
+    }
     return written;
   }));
 
-  if (!phone?.wasVerified || !phoneNumber) return commit(false);
+  if (!phone?.wasVerified || !phoneNumber || !readDeclaredPhone({ phoneNumber })) return commit(false);
   return withPhoneNumberLock(phoneNumber, async () => commit(!(await numberHeldElsewhere(prisma, phoneNumber, userId))));
 }
