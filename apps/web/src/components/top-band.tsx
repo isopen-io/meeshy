@@ -3,8 +3,8 @@ import type { CSSProperties } from 'react';
 import { useStore } from 'zustand/react';
 
 import { callStore } from '@/lib/calls/call-store';
-import { prefersReducedMotion } from '@/lib/game/haptics';
 import { useGamePrefs } from '@/lib/game/preferences';
+import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { audioCarryStore } from '@/lib/view/audio-carry';
