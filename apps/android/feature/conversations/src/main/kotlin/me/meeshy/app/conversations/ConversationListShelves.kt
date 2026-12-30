@@ -58,6 +58,8 @@ internal class ConversationListShelves(
     private val clearSearch: () -> Unit,
     private val onLocksRead: () -> Unit,
     private val onPutAway: () -> Unit = {},
+    /** Présente la feuille du code d'un chat, avant de le ranger dans le Kernel (#26897). */
+    private val askKernelCode: (String) -> Unit = {},
 ) {
     private val mutableReveal = MutableStateFlow(ConversationPullReveal())
     val reveal: StateFlow<ConversationPullReveal> = mutableReveal.asStateFlow()
@@ -131,20 +133,29 @@ internal class ConversationListShelves(
         noticeChannel.trySend(ConversationShelfNotice.LocksLost)
     }
 
-    /** « Kernel », au bord de tête d'un chat protégé. Sans Kernel, on mène à sa création ; un serveur muet ne range rien. */
-    fun moveToKernel(conversationId: String) {
+    /**
+     * « Kernel », au bord de tête d'un chat protégé : son code se demande d'abord (#26897). Sans Kernel, on mène à sa
+     * création, sans demander un code pour rien ; un serveur muet ne range rien.
+     */
+    fun requestKernel(conversationId: String) {
         if (conversationId !in state.value.scope.shelter.protectedIds) return
-        val name = titleOf(conversationId) ?: return
         scope.launch {
-            val notice = when (deps.gate.readiness()) {
-                KernelReadiness.READY ->
-                    if (kernel.moveIn(conversationId)) ConversationShelfNotice.MovedToKernel(name) else ConversationShelfNotice.KernelRefused
-                KernelReadiness.NEEDS_KERNEL -> ConversationShelfNotice.NeedsKernel
-                KernelReadiness.UNKNOWN -> ConversationShelfNotice.KernelRefused
+            when (deps.gate.readiness()) {
+                KernelReadiness.READY -> if (state.value.scope.showsProtected) askKernelCode(conversationId)
+                KernelReadiness.NEEDS_KERNEL -> {
+                    noticeChannel.trySend(ConversationShelfNotice.NeedsKernel)
+                    openKernel()
+                }
+                KernelReadiness.UNKNOWN -> noticeChannel.trySend(ConversationShelfNotice.KernelRefused)
             }
-            noticeChannel.trySend(notice)
-            if (notice == ConversationShelfNotice.NeedsKernel) openKernel()
         }
+    }
+
+    /** Le code du chat vient d'être accepté. */
+    fun moveToKernel(conversationId: String) {
+        val name = titleOf(conversationId)
+        val notice = if (name != null && kernel.moveIn(conversationId)) ConversationShelfNotice.MovedToKernel(name) else ConversationShelfNotice.KernelRefused
+        noticeChannel.trySend(notice)
     }
 
     fun openKernel() = deps.door.open(KernelOpening.Chats)

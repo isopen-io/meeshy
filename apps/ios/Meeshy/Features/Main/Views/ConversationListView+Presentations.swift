@@ -174,6 +174,7 @@ struct ConversationListModalPresentations: ViewModifier {
         if case .lockConversation = lockSheetMode {
             FeedbackToastManager.shared.showSuccess(ConversationShelfCopy.protectedNow(conversation.displayName, byCode: ConversationLockManager.shared.asksProtectedCode))
         }
+        if case .moveToKernel = lockSheetMode { return ConversationKernelMove.finish(conversation.id, name: conversation.displayName) }
         guard case .openConversation = lockSheetMode else { return }
         if sheetTargets.infoAfterUnlock { return admitInfo(of: conversation) }
         if sheetTargets.searchAfterUnlock { routerCommands.armSearch() }

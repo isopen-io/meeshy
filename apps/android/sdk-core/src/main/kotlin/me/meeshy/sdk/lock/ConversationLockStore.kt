@@ -5,6 +5,8 @@ import kotlin.coroutines.EmptyCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.withContext
 import me.meeshy.sdk.model.lock.ConversationShelter
 import me.meeshy.sdk.model.lock.LockPinOracle
@@ -52,6 +54,14 @@ interface ConversationLockStore {
 
     /** Reactive count of locked conversations — always `lockedConversationIdsFlow.value.size`. */
     val lockCount: StateFlow<Int>
+
+    /** Cet appareil porte-t-il un code de chat, quel qu'il soit ? Un code illisible compte comme posé. */
+    val holdsCodes: Boolean
+        get() = hasMasterPin() || lockedConversationIds.isNotEmpty() || asksProtectedCode.value
+
+    /** Suit [holdsCodes] : un code posé ou retiré. */
+    val holdsCodesFlow: Flow<Boolean>
+        get() = combine(lockedConversationIdsFlow, masterPinConfigured, asksProtectedCode) { _, _, _ -> holdsCodes }.distinctUntilChanged()
 
     /** Où un code se dérive. Le vrai magasin y met un fil à part ; un magasin en mémoire, celui de l'appelant. */
     val derivation: CoroutineContext get() = EmptyCoroutineContext

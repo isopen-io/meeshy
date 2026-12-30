@@ -25,7 +25,14 @@ class ConversationListLockCoordinatorTest {
     private class Harness(val store: InMemoryConversationLockStore) {
         val state = MutableStateFlow(ConversationListUiState())
         val opened = mutableListOf<String>()
-        val coordinator = ConversationListLockCoordinator(onTheSpot, state, store) { opened += it }
+        val accepted = mutableListOf<String>()
+        val coordinator = ConversationListLockCoordinator(
+            onTheSpot,
+            state,
+            store,
+            openConversation = { opened += it },
+            onKernelCodeAccepted = { accepted += it },
+        )
         val prompt get() = state.value.lockPrompt
         fun enter(digits: String) = digits.forEach { coordinator.onLockDigit(it - '0') }
     }
@@ -69,6 +76,45 @@ class ConversationListLockCoordinatorTest {
 
         assertThat(h.opened).containsExactly("c1")
         assertThat(h.prompt).isNull()
+    }
+
+    @Test
+    fun `ranger dans le Kernel attend le code du chat, et un faux ne range rien`() {
+        val h = harness(InMemoryConversationLockStore().apply { setLock("c1", "4321") })
+
+        h.coordinator.askKernelCode("c1")
+        assertThat(h.prompt?.mode).isEqualTo(LockPinMode.MOVE_TO_KERNEL)
+        h.enter("0000")
+        assertThat(h.prompt?.error).isEqualTo(LockPinError.CODE_INCORRECT)
+        assertThat(h.accepted).isEmpty()
+
+        h.enter("4321")
+
+        assertThat(h.accepted).containsExactly("c1")
+        assertThat(h.opened).isEmpty()
+        assertThat(h.prompt).isNull()
+        assertThat(h.store.isLocked("c1")).isTrue()
+    }
+
+    @Test
+    fun `une reponse tardive du Kernel ne remplace pas un code en cours de saisie`() {
+        val h = harness(InMemoryConversationLockStore().apply { setLock("c1", "4321"); setLock("c2", "1111") })
+        h.coordinator.onConversationTap("c2")
+
+        h.coordinator.askKernelCode("c1")
+
+        assertThat(h.prompt?.mode).isEqualTo(LockPinMode.OPEN_CONVERSATION)
+        assertThat(h.prompt?.conversationId).isEqualTo("c2")
+    }
+
+    @Test
+    fun `un chat sans code n'en demande aucun pour le Kernel`() {
+        val h = harness()
+
+        h.coordinator.askKernelCode("c1")
+
+        assertThat(h.prompt).isNull()
+        assertThat(h.accepted).isEmpty()
     }
 
     @Test

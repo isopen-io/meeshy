@@ -181,13 +181,13 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
     /// Le compte ouvert, connu avant que son profil soit lu.
     private let account: @MainActor () -> String?
 
-    private let masterPinKey = "meeshy_master_pin"
-    private let lockKeyPrefix = "meeshy_lock_"
-    private let throttleSuffix = ".attempts"
-    private let biometricStateKey = "meeshy_lock_biometric_state"
+    private let masterPinKey = ConversationLockKey.masterPin
+    private let lockKeyPrefix = ConversationLockKey.lockPrefix
+    private let throttleSuffix = ConversationLockKey.throttleSuffix
+    private let biometricStateKey = ConversationLockKey.biometricState
     private let lockedIdsDefaultsKey = "meeshy.lockedConversationIds"
-    private let kernelIdsKey = "meeshy_kernel_conversations"
-    private let protectedCodeKey = "meeshy_protected_chats_code"
+    private let kernelIdsKey = ConversationLockKey.kernelIds
+    private let protectedCodeKey = ConversationLockKey.protectedCode
     /// Premier niveau vide : pas encore lu.
     private var knownProtectedCode: ConversationPinCredential??
     /// Une app ou un serveur sans Kernel n'y tient aucun chat : ils restent protégés par leur code.
@@ -505,6 +505,12 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
         guard mayBeLocked(conversationId) else { return false }
         let ranged = keptKernelIds
         return (knownKernelOwners == nil || !knowsLockedIds || ranged.contains(conversationId)) && hasKernel()
+    }
+
+    /// Le geste de ranger (#26897) : le code du chat vient d'être accepté (`attemptLock`), et vaut CE rangement. `false` :
+    /// il ne l'a pas été, ou il l'a été il y a trop longtemps ; rien n'a bougé.
+    func moveToKernelBehindCode(_ conversationId: String) -> Bool {
+        admitsOpening(conversationId) && moveToKernel(conversationId)
     }
 
     /// `false` : rien n'a bougé. Seul un chat déjà protégé se range.

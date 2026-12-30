@@ -2,6 +2,7 @@ package me.meeshy.sdk.auth
 
 import javax.inject.Inject
 import javax.inject.Singleton
+import me.meeshy.sdk.lock.ConversationLockStore
 import me.meeshy.sdk.model.auth.SavedAccount
 import me.meeshy.sdk.model.auth.SavedAccounts
 import me.meeshy.sdk.net.AccountShelf
@@ -24,6 +25,7 @@ class KeptAccountsBackup @Inject constructor(
     private val tokenStore: TokenStore,
     private val savedAccounts: SavedAccountsStore,
     private val sessionBackup: SessionBackup,
+    private val locks: ConversationLockStore,
 ) {
     private val lock = Any()
 
@@ -34,9 +36,12 @@ class KeptAccountsBackup @Inject constructor(
      */
     private var shelved: Map<String, BackedUpAccount> = emptyMap()
 
-    /** Accorde le coffre aux [accounts] : les quinze plus récents, gardés et avec une session, y ont leur entrée. */
+    /**
+     * Accorde le coffre aux [accounts] : les quinze plus récents, gardés et avec une session, y ont leur entrée. Aucun tant
+     * que l'appareil porte des codes de chats (#26891) : après une réinstallation, chacun se reconnecte.
+     */
     fun sync(accounts: List<SavedAccount>) = synchronized(lock) {
-        val wanted = SavedAccounts.sorted(accounts)
+        val wanted = SavedAccounts.sorted(accounts.takeUnless { locks.holdsCodes }.orEmpty())
             .filter { it.keepsSession }
             .mapNotNull(::shelfEntry)
             .take(AccountShelf.MAX_ACCOUNTS)

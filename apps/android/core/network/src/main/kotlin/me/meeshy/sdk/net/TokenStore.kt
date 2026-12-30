@@ -57,6 +57,9 @@ interface TokenStore {
     /** Rend [userId] actif sur la session qu'il garde ; `false` (et rien ne change) quand il n'en garde aucune. */
     fun activate(userId: String): Boolean = false
 
+    /** Ce qui autorise la sauvegarde hors de l'app a changé : elle se refait, ou s'efface (#26891). Sans sauvegarde, sans effet. */
+    fun reviewBackup() = Unit
+
     /** Ferme la session endormie de [userId] (sept sessions gardées au plus) ; le compte actif n'est jamais touché. */
     fun forgetDormant(userId: String) = Unit
 }

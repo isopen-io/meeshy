@@ -51,6 +51,14 @@ class ConversationLockPinSheetTest {
     }
 
     @Test
+    fun `before the Kernel it names the chat whose code it asks`() {
+        show(LockPinMode.MOVE_TO_KERNEL, name = "Famille")
+
+        compose.onNodeWithText(context.getString(R.string.conversations_kernel_action)).assertExists()
+        compose.onNodeWithText(context.getString(R.string.conversations_lock_subtitle_move_to_kernel, "Famille")).assertExists()
+    }
+
+    @Test
     fun `without a name it asks for the code and writes no sentence with a hole`() {
         show(LockPinMode.OPEN_CONVERSATION, name = "")
 

@@ -10,6 +10,7 @@ struct ConversationLockSheet: View {
         case lockConversation         // Menu: vérifier master 6ch → entrer 4ch → confirmer 4ch
         case unlockConversation       // Menu: entrer 4ch → removeLock
         case openConversation         // Tap: entrer 4ch → onSuccess()
+        case moveToKernel             // Balayage « Kernel »: entrer 4ch → onSuccess()
     }
 
     let mode: Mode
@@ -40,7 +41,7 @@ struct ConversationLockSheet: View {
             return 6
         case .lockConversation:
             return step == 0 ? 6 : 4
-        case .unlockConversation, .openConversation:
+        case .unlockConversation, .openConversation, .moveToKernel:
             return 4
         }
     }
@@ -229,6 +230,8 @@ struct ConversationLockSheet: View {
             return "lock.open.fill"
         case .openConversation, .openProtections:
             return "lock.fill"
+        case .moveToKernel:
+            return "lock.square.stack.fill"
         }
     }
 
@@ -252,6 +255,8 @@ struct ConversationLockSheet: View {
             return String(localized: "conversation.lock.title.unlock", defaultValue: "Déverrouiller", bundle: .main)
         case .openConversation:
             return String(localized: "conversation.lock.title.locked", defaultValue: "Conversation verrouillée", bundle: .main)
+        case .moveToKernel:
+            return ConversationKernelCopy.action
         }
     }
 
@@ -277,6 +282,9 @@ struct ConversationLockSheet: View {
         case .openConversation:
             guard !conversationName.isEmpty else { return nil }
             return String(format: String(localized: "conversation.lock.subtitle.enterCodeToOpen", defaultValue: "Saisissez le code pour accéder à %@", bundle: .main), conversationName)
+        case .moveToKernel:
+            guard !conversationName.isEmpty else { return nil }
+            return ConversationKernelCopy.enterCode(conversationName)
         }
     }
 
@@ -384,7 +392,7 @@ struct ConversationLockSheet: View {
             guard lockManager.removeLock(conversationId: id) else { return shakeAndReset(errKeptByAnotherAccount) }
             succeed()
 
-        case .openConversation:
+        case .openConversation, .moveToKernel:
             guard let id = conversationId else { return }
             if let message = conversationPinRefusal(id) { return shakeAndReset(message) }
             succeed()
