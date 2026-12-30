@@ -229,8 +229,8 @@ export function idbDeviceRows(factory: IDBFactory, places: RowPlaces): DeviceRow
  */
 export type DeviceLeases = {
   /**
-   * `true` : le bail est à `holder` jusqu'à `until`. Un bail en cours finit au plus tard à ce même `until` : plus loin,
-   * il date d'avant un recul de l'horloge et ne retient plus personne.
+   * `true` : le bail est à `holder` jusqu'à `until`. Un bail qui finit plus d'une durée entière après `until` date
+   * d'avant un grand recul de l'horloge et ne retient plus personne ; un petit recul ne vole pas un bail vivant.
    */
   readonly claim: (name: string, holder: string, terms: { readonly now: number; readonly until: number }) => Promise<boolean>;
   /** `false` : le bail n'est plus à `holder` — repris par un autre, ou repris puis rendu. */
@@ -262,7 +262,7 @@ export function idbDeviceLeases(factory: IDBFactory): DeviceLeases {
     );
   };
   return {
-    claim: (name, holder, { now, until }) => take(name, { holder, until }, (current) => current === null || current.holder === holder || current.until <= now || current.until > until),
+    claim: (name, holder, { now, until }) => take(name, { holder, until }, (current) => current === null || current.holder === holder || current.until <= now || current.until > until + (until - now)),
     renew: (name, holder, until) => take(name, { holder, until }, (current) => current?.holder === holder),
     release: (name, holder) =>
       withStore(

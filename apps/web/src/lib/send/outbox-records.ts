@@ -44,9 +44,17 @@ const byConversation = (sends: readonly StoredSend[]): StoredOutbox | undefined 
 
 export const readStoredOutbox = async (records: DeviceBase, viewerId: string): Promise<StoredOutbox | undefined> => byConversation(await listed(outboxRowsOf(records, viewerId)));
 
+/**
+ * Rien de ce compte ne reste : ses lignes, puis l'ancienne liste SANS CONDITION. Un onglet d'une version antérieure la
+ * réécrit avec des envois déjà repris, que la lecture tait ; sa clé n'est qu'à ce compte.
+ */
 export async function eraseStoredOutbox(records: DeviceBase, viewerId: string): Promise<void> {
   const rows = outboxRowsOf(records, viewerId);
-  await rows.remove((await listed(rows)).map(({ entry }) => entry.message.clientMessageId));
+  try {
+    await rows.remove((await listed(rows)).map(({ entry }) => entry.message.clientMessageId));
+  } finally {
+    await records.save(outboxRecordKey(viewerId), undefined);
+  }
 }
 
 export type OutboxFollower = {

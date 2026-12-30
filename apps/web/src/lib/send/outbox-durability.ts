@@ -182,8 +182,10 @@ const stillCutOff = (outbox: StoreApi<OutboxState>, conversationId: string, clie
   return entry !== undefined && neverReachedServer(entry);
 };
 
-/** Un autre onglet l'envoie en ce moment ; passé le délai d'un bail, il est tenu pour mort. */
-const inFlightElsewhere = (entry: OutboxEntry): boolean => entry.delivery === 'pending' && Date.now() - entry.startedAt < LEASE_MS;
+/** Un onglet l'envoie en ce moment ; passé le délai d'un bail, il est tenu pour mort. */
+const inFlight = (entry: OutboxEntry): boolean => entry.delivery === 'pending' && Date.now() - entry.startedAt < LEASE_MS;
+
+const NONE_HELD: ReadonlySet<string> = new Set();
 
 const isThreadKey = (key: readonly unknown[]): boolean => key[0] === 'conversations' && key[2] === 'messages';
 
@@ -275,8 +277,25 @@ export function createOutboxDurability(params: {
     writing = writing.then(work).catch(() => undefined);
   };
 
+  /** Les tentatives de CET onglet, à leur horloge : le compte revenu, sa ligne « en vol » n'est celle de personne d'autre. */
+  const attempted = new Map<string, ReadonlyMap<string, number>>();
+  const remember = (viewerId: string, state: OutboxState): void => {
+    const before = attempted.get(viewerId);
+    const now = new Map(
+      Object.values(state.entries).flatMap((entries) =>
+        entries.flatMap(({ message: { clientMessageId }, delivery, startedAt }) => {
+          const at = delivery === 'pending' ? startedAt : before?.get(clientMessageId);
+          return at === undefined ? [] : [[clientMessageId, at] as const];
+        }),
+      ),
+    );
+    if (now.size === 0) attempted.delete(viewerId);
+    else attempted.set(viewerId, now);
+  };
+
   const follow = (state: OutboxState): void => {
     if (held === null || held.viewerId !== activeViewer()) return;
+    remember(held.viewerId, state);
     held.follow(sendsOf(state, mayPersist)).forEach(write);
   };
   outbox.subscribe(follow);
@@ -291,17 +310,25 @@ export function createOutboxDurability(params: {
     if (threads !== undefined) settleCached(outbox, threads);
   };
 
+  /** Les conversations dont un autre onglet envoie un message en ce moment : leur suite l'attend, l'ordre du fil en dépend. */
+  const isElsewhere = (entry: OutboxEntry): boolean => inFlight(entry) && attempted.get(activeViewer() ?? '')?.get(entry.message.clientMessageId) !== entry.startedAt;
+  const heldElsewhere = (stored: StoredOutbox | undefined): ReadonlySet<string> =>
+    new Set(Object.entries(stored ?? {}).flatMap(([id, rows]) => (rows.some(isElsewhere) ? [id] : [])));
+
   /* Un onglet fermé a pu laisser un message depuis la dernière lecture (#8682). */
-  const catchUp = async (): Promise<void> => {
+  const catchUp = async (): Promise<ReadonlySet<string>> => {
     const reading = held;
-    if (reading === null) return;
+    if (reading === null) return NONE_HELD;
+    await within(writing, undefined);
     const stored = await within(reading.load(), undefined);
-    if (stored === undefined || held !== reading || activeViewer() !== reading.viewerId) return;
+    if (stored === undefined || held !== reading || activeViewer() !== reading.viewerId) return NONE_HELD;
+    const elsewhere = heldElsewhere(stored);
     const known = new Set(Object.values(outbox.getState().entries).flatMap((entries) => entries.map(({ message }) => message.clientMessageId)));
-    const left = Object.entries(stored).map(([id, rows]) => [id, rows.filter(({ message }) => !known.has(message.clientMessageId))] as const);
-    if (left.some(([, rows]) => rows.some(inFlightElsewhere))) playedElsewhere = true;
-    const arrived = left.map(([id, rows]) => [id, rows.filter((entry) => !inFlightElsewhere(entry))] as const).filter(([, rows]) => rows.length > 0);
+    const arrived = Object.entries(stored)
+      .map(([id, rows]) => [id, rows.filter((entry) => !known.has(entry.message.clientMessageId) && !isElsewhere(entry))] as const)
+      .filter(([, rows]) => rows.length > 0);
     if (arrived.length > 0) adopt(reading, Object.fromEntries(arrived));
+    return elsewhere;
   };
 
   /* Sous son verrou, sa ligne relue. `elsewhere` : un autre onglet le joue, et la suite de SA conversation l'attend. */
@@ -320,8 +347,9 @@ export function createOutboxDurability(params: {
   };
 
   /* La réponse d'un compte parti ne se règle jamais : son rejeu finit avec lui, et la suite lui reste (#8682). */
-  const replay = async (owner: SendDeps['owner']): Promise<void> => {
-    const waiting = new Set<string>();
+  const replay = async (owner: SendDeps['owner'], elsewhere: ReadonlySet<string>): Promise<void> => {
+    const waiting = new Set(elsewhere);
+    if (elsewhere.size > 0) playedElsewhere = true;
     for (const { conversationId, entry } of queuedSendsInOrder(outbox.getState())) {
       if (waiting.has(conversationId)) continue;
       const deps = { ...params.deps(), ...(owner === undefined ? {} : { owner }) };
@@ -340,14 +368,14 @@ export function createOutboxDurability(params: {
     playedElsewhere = false;
   };
 
-  const play = (read: () => Promise<void>): Promise<void> => {
+  const play = (read: () => Promise<ReadonlySet<string>>): Promise<void> => {
     if (replaying !== null && replaying.owner?.held() !== false) return replaying.done;
     const { owner, online } = params.deps();
     if (!online) return Promise.resolve();
     const started = {
       owner,
       done: read()
-        .then(() => replay(owner))
+        .then((elsewhere) => replay(owner, elsewhere))
         .finally(() => {
           if (replaying === started) replaying = null;
           armRetry();
@@ -373,8 +401,10 @@ export function createOutboxDurability(params: {
     const stored = await reading.load().catch(() => undefined);
     if (activeViewer() !== viewer) return;
     if (holding() === viewer) return flush();
+    /* Ce qu'un autre onglet envoie se montre ici, mais ne part pas d'ici : ses pièces seraient téléversées deux fois. */
+    const elsewhere = heldElsewhere(stored);
     adopt(reading, stored);
-    return nothingQueued() ? undefined : play(async () => undefined);
+    return nothingQueued() ? undefined : play(async () => elsewhere);
   };
 
   const forget = async (viewerId: string): Promise<void> => {

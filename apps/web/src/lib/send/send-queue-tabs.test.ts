@@ -171,6 +171,13 @@ describe('le verrou ne bloque jamais l’envoi', () => {
     expect(await acrossTabs({ locks: null, leases, now: () => 9 * day })('envoi', async () => undefined)).toBe(true);
   });
 
+  test('l’horloge se recale d’une minute en arrière : le bail d’un onglet vivant n’est volé par personne', async () => {
+    const leases = idbDeviceLeases(fakeIndexedDb().factory);
+    const now = 86_400_000;
+    await leases.claim('envoi', 'vivant', { now, until: now + LEASE_MS });
+    expect(await acrossTabs({ locks: null, leases, now: () => now - 60_000 })('envoi', async () => undefined)).toBe(false);
+  });
+
   test('figé plus longtemps que son bail, un onglet se réveille : ce qu’un autre a repris ne repart pas de lui', async () => {
     const idb = fakeIndexedDb();
     const clock = { now: 1_000_000 };

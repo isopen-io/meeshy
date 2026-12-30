@@ -8,7 +8,7 @@ import { fakeIndexedDb } from '@/lib/share-incoming/idb-double';
 import { acrossTabs, type AcrossTabs } from './across-tabs';
 import { idbDeviceRecords, SEND_QUEUE_DB_NAME } from './device-records';
 import { createOutboxDurability } from './outbox-durability';
-import { outboxRecordKey, readStoredOutbox } from './outbox-records';
+import { eraseStoredOutbox, outboxRecordKey, readStoredOutbox } from './outbox-records';
 import { createOutboxStore } from './outbox-store';
 import { performSend, type SendDeps } from './perform-send';
 
@@ -147,6 +147,26 @@ for (const { name, options } of KINDS) describe(`l’ordre du fil, ${name}`, () 
     expect([...w.sent]).toEqual(['lent, le premier', 'le second']);
     expect([one, two].map(({ outbox }) => outbox.getState().entries['c'] ?? [])).toEqual([[], []]);
   });
+
+  test('un onglet qui découvre la file pendant que le premier message est en vol attend, déjà ouvert comme à peine ouvert', async () => {
+    for (const opened of ['avant', 'pendant'] as const) {
+      const w = browser(options());
+      const one = w.tab();
+      const two = w.tab();
+      await one.durability.start();
+      if (opened === 'avant') await two.durability.start();
+      await one.send('lent, le premier');
+      await pause(3);
+      await one.send('le second');
+      w.net.online = true;
+      const first = one.durability.flush();
+      await pause(25);
+      await Promise.all([first, opened === 'avant' ? two.durability.flush() : two.durability.start()]);
+      expect(w.thread).toEqual(['lent, le premier', 'le second']);
+      expect(w.sent).toEqual(['lent, le premier', 'le second']);
+      expect(w.scheduled.length).toBeGreaterThan(0);
+    }
+  });
 });
 
 describe('ce qu’un onglet fermé a laissé', () => {
@@ -180,6 +200,45 @@ describe('ce qu’un onglet fermé a laissé', () => {
     await sending;
     expect(w.sent).toEqual(['en vol']);
   });
+});
+
+describe('un premier envoi en vol dans un autre onglet', () => {
+  test('ne repart pas de l’onglet qu’on ouvre, même réveillé deux fois ; son onglet mort, il est repris', async () => {
+    const w = browser();
+    const one = w.tab();
+    await one.durability.start();
+    w.net.online = true;
+    const sending = one.send('lent, en vol');
+    await pause(20);
+    const two = w.tab();
+    await two.durability.start();
+    await two.durability.flush();
+    expect(two.outbox.getState().entries['c']?.map(({ message }) => message.content)).toEqual(['lent, en vol']);
+    expect(w.sent).toEqual(['lent, en vol']);
+    const real = Date.now;
+    Date.now = () => real() + 181_000;
+    try {
+      await two.durability.flush();
+    } finally {
+      Date.now = real;
+    }
+    expect(w.sent).toEqual(['lent, en vol', 'lent, en vol']);
+    await sending;
+  });
+});
+
+test('appareil plein : l’ancienne liste d’un compte part avec lui, ses envois déjà repris compris', async () => {
+  const w = browser();
+  const entry = (id: string) => ({ delivery: 'failed', startedAt: 1, attempts: 1, message: { id, clientMessageId: id, content: `secret ${id}` } });
+  w.idb.put(SEND_QUEUE_DB_NAME, 'jobs', 'taken', ['cid_1']);
+  w.idb.put(SEND_QUEUE_DB_NAME, 'jobs', outboxRecordKey('ada'), { c: [entry('cid_1'), entry('cid_2')] });
+  w.idb.put(SEND_QUEUE_DB_NAME, 'jobs', outboxRecordKey('bob'), { c: [entry('cid_3')] });
+  w.idb.failWrites();
+  await eraseStoredOutbox(w.records, 'ada');
+  const left = JSON.stringify([...w.idb.rowsOf(SEND_QUEUE_DB_NAME, 'jobs').entries()]);
+  expect(left).not.toContain('secret cid_1');
+  expect(left).not.toContain('secret cid_2');
+  expect(left).toContain('secret cid_3');
 });
 
 test('huit messages posés dans la même milliseconde gardent leur ordre après un rechargement', async () => {
