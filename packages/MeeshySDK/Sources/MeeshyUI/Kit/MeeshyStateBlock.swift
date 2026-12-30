@@ -190,55 +190,62 @@ public struct MeeshyStateBlock<Glyph: View>: View {
             .onAppear { floats = true }
     }
 
+    // Les rangées de ce bloc se construisent dans le `body` : un hôte le pose dans un `ViewThatFits`, que le rendu
+    // asynchrone mesure hors du fil principal (`AsyncRenderSafeContent.swift`, #9135).
+
     private func ghosts(_ template: MeeshyStateGhostTemplate, count: Int) -> some View {
         let height: CGFloat = template == .tile ? 72 : (template == .ticket ? 64 : 44)
         let shape = template == .pin ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: MeeshyRadius.lg, style: .continuous))
+        let ghost = shape
+            .fill(Color.secondary.opacity(MeeshyOpacity.faint))
+            .overlay(shape.stroke(Color.secondary.opacity(MeeshyOpacity.light),
+                                  style: StrokeStyle(lineWidth: MeeshyBorder.emphasis, dash: [4, 3])))
+            .frame(width: template == .pin ? height : nil, height: height)
         return VStack(spacing: MeeshySpacing.sm) {
-            ForEach(0..<count, id: \.self) { _ in
-                shape
-                    .fill(Color.secondary.opacity(MeeshyOpacity.faint))
-                    .overlay(shape.stroke(Color.secondary.opacity(MeeshyOpacity.light),
-                                                style: StrokeStyle(lineWidth: MeeshyBorder.emphasis, dash: [4, 3])))
-                    .frame(width: template == .pin ? height : nil, height: height)
-            }
+            ForEach((0..<count).map { AsyncRenderRow(id: $0, content: ghost) }, content: asyncRenderRowContent)
         }
     }
 
     /// Une rangée de tuiles pointillées, chacune avec son glyphe teinté et sa légende ; muettes (l'image entière est
     /// cachée au lecteur d'écran : le titre du bloc la dit).
     private func ghostTiles(_ tiles: [MeeshyStateGhostTile], color: Color) -> some View {
-        let shape = RoundedRectangle(cornerRadius: MeeshyRadius.lg, style: .continuous)
-        return HStack(spacing: MeeshySpacing.sm) {
-            ForEach(tiles, id: \.self) { tile in
-                VStack(spacing: MeeshySpacing.xs) {
-                    Image(meeshySymbol: tile.systemImage)
-                        .meeshyScaledFont(MeeshyFont.headlineSize, weight: .semibold)
-                        .foregroundStyle(color)
-                    Text(verbatim: tile.caption)
-                        .meeshyScaledFont(MeeshyFont.captionSize, weight: .semibold)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                }
-                .frame(maxWidth: .infinity, minHeight: 72)
-                .padding(.horizontal, MeeshySpacing.xs)
-                .background(shape.fill(Color.secondary.opacity(MeeshyOpacity.faint)))
-                .overlay(shape.strokeBorder(Color.secondary.opacity(MeeshyOpacity.light),
-                                            style: StrokeStyle(lineWidth: MeeshyBorder.emphasis, dash: [4, 3])))
-            }
+        HStack(spacing: MeeshySpacing.sm) {
+            ForEach(tiles.map { AsyncRenderRow(id: $0, content: ghostTile($0, color: color)) }, content: asyncRenderRowContent)
         }
+    }
+
+    private func ghostTile(_ tile: MeeshyStateGhostTile, color: Color) -> some View {
+        let shape = RoundedRectangle(cornerRadius: MeeshyRadius.lg, style: .continuous)
+        return VStack(spacing: MeeshySpacing.xs) {
+            Image(meeshySymbol: tile.systemImage)
+                .meeshyScaledFont(MeeshyFont.headlineSize, weight: .semibold)
+                .foregroundStyle(color)
+            Text(verbatim: tile.caption)
+                .meeshyScaledFont(MeeshyFont.captionSize, weight: .semibold)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity, minHeight: 72)
+        .padding(.horizontal, MeeshySpacing.xs)
+        .background(shape.fill(Color.secondary.opacity(MeeshyOpacity.faint)))
+        .overlay(shape.strokeBorder(Color.secondary.opacity(MeeshyOpacity.light),
+                                    style: StrokeStyle(lineWidth: MeeshyBorder.emphasis, dash: [4, 3])))
     }
 
     @ViewBuilder
     private func consequenceLines(color: Color) -> some View {
         if !consequences.isEmpty {
             VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
-                ForEach(Array(consequences.enumerated()), id: \.offset) { _, line in
-                    Label { Text(verbatim: line).meeshyScaledFont(MeeshyFont.labelSize) } icon: {
-                        Image(meeshySymbol: MeeshyStateBlockRecipe.consequenceSystemImage(of: kind)).foregroundStyle(color)
-                    }
-                }
+                ForEach(consequences.enumerated().map { AsyncRenderRow(id: $0.offset, content: consequenceLine($0.element, color: color)) },
+                        content: asyncRenderRowContent)
             }
+        }
+    }
+
+    private func consequenceLine(_ line: String, color: Color) -> some View {
+        Label { Text(verbatim: line).meeshyScaledFont(MeeshyFont.labelSize) } icon: {
+            Image(meeshySymbol: MeeshyStateBlockRecipe.consequenceSystemImage(of: kind)).foregroundStyle(color)
         }
     }
 
