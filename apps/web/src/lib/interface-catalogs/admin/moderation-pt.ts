@@ -17,6 +17,7 @@ const f = {
   'admin.moderation.stats.open': 'Estatísticas',
   'admin.moderation.tab.reports': 'Denúncias',
   'admin.moderation.tab.lens': 'Lentes',
+  'admin.moderation.tab.packs': 'Pacotes',
   'admin.moderation.stats.average': 'Tempo médio de resolução',
   'admin.moderation.stats.averageNote': 'Exclui denúncias fechadas sem ação, que não têm data de resolução.',
   'admin.moderation.stats.averageNone': 'Nenhuma denúncia resolvida ou rejeitada por enquanto.',

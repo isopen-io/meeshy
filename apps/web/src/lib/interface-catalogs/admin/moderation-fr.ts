@@ -17,6 +17,7 @@ const f = {
   'admin.moderation.stats.open': 'Statistiques',
   'admin.moderation.tab.reports': 'Signalements',
   'admin.moderation.tab.lens': 'Lens',
+  'admin.moderation.tab.packs': 'Packs',
   'admin.moderation.stats.average': 'Délai moyen de résolution',
   'admin.moderation.stats.averageNote': 'Hors dossiers classés sans suite, qui n’ont pas de date de résolution.',
   'admin.moderation.stats.averageNone': 'Aucun dossier résolu ou rejeté pour le moment.',
