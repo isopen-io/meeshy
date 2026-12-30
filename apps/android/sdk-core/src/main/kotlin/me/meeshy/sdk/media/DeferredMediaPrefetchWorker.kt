@@ -13,6 +13,7 @@ import androidx.work.workDataOf
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import me.meeshy.sdk.model.media.AttachmentDownloadEvent
+import me.meeshy.sdk.model.media.DownloadOrigin
 import me.meeshy.sdk.model.mediacache.MediaCacheCategory
 import me.meeshy.sdk.model.mediacache.MediaCacheKey
 import me.meeshy.sdk.model.mediacache.MediaTransferProfile
@@ -30,9 +31,8 @@ class DeferredMediaPrefetchWorker @AssistedInject constructor(
         val url = inputData.getString(KEY_URL).orEmpty()
         val category = runCatching { MediaCacheCategory.valueOf(inputData.getString(KEY_CATEGORY).orEmpty()) }.getOrNull()
         if (url.isEmpty() || category == null) return Result.failure()
-        val key = center.key(url)
-        center.prefetch(url, inputData.getLong(KEY_SIZE, 0L), category, MediaTransferProfile.prefetch(meteredAllowed = false))
-        return when (val end = center.awaitEnd(key)) {
+        val profile = MediaTransferProfile.prefetch(meteredAllowed = false)
+        return when (val end = center.startToEnd(url, inputData.getLong(KEY_SIZE, 0L), category, DownloadOrigin.AUTOMATIC, profile)) {
             is AttachmentDownloadEvent.Failed -> if (end.gone) Result.success() else Result.retry()
             else -> Result.success()
         }
