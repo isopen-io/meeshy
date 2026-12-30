@@ -128,14 +128,10 @@ export function registerShareRoutes(
         payload.shortUrl = result.shortUrl;
         // Les cercles (#13932) : première frappe du lien suivi seulement —
         // `reused: true` ne ré-incrémente ni `shareCount` ni `social.share`.
-        // `shareWithTrackingLink` ne rend pas `authorId` : une relecture bornée.
+        // `shareWithTrackingLink` ne rend pas `authorId` : une relecture bornée,
+        // détachée — elle ne doit jamais retarder ni faire échouer la réponse.
         if (!result.reused) {
-          const author = await prisma.post
-            .findUnique({ where: { id: postId }, select: { authorId: true } })
-            .catch(() => null);
-          if (author) {
-            notePairInteraction(prisma, { actorId: authContext.registeredUser.id, otherId: author.authorId, nature: 'share' });
-          }
+          noteTrackedShareInteraction(prisma, postId, authContext.registeredUser.id);
         }
       } else {
         // Plain share (no tracked link) — increment the counter as before.
@@ -178,4 +174,24 @@ export function registerShareRoutes(
   // retrait ne pouvait pas se décider depuis le CHEMIN, seulement depuis le
   // couple méthode+chemin. `postService.getPostShareLink` n'a plus de site
   // d'appel HTTP ; l'analytique d'un lien suivi se lit sur `/tracking-links`.
+}
+
+/**
+ * Les cercles (#13932) pour le lien suivi : relire l'auteur, puis compter une
+ * `share` envers lui. Best-effort et DÉTACHÉ — un délégué absent, une lecture
+ * en échec ou un post disparu donnent aucun comptage, jamais un 500 ni un
+ * retard sur la réponse (le `.catch()` d'une promesse seule ne couvrirait
+ * pas un jet synchronique, comme un `findUnique` manquant).
+ */
+function noteTrackedShareInteraction(prisma: PrismaClient, postId: string, actorId: string): void {
+  void (async () => {
+    try {
+      const author = await prisma.post.findUnique({ where: { id: postId }, select: { authorId: true } });
+      if (author) {
+        notePairInteraction(prisma, { actorId, otherId: author.authorId, nature: 'share' });
+      }
+    } catch {
+      // Aucun comptage : le partage, lui, est déjà acté.
+    }
+  })();
 }
