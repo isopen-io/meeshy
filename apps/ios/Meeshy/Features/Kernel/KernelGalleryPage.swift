@@ -65,7 +65,7 @@ struct KernelGalleryPage: View {
         .contentShape(Rectangle())
         .gesture(stageDrag, including: isActive && !isTransformed ? .all : .subviews)
         .gesture(longPress, including: MediaStageGestures.longPressArmed(isActive: isActive, isTransformed: isTransformed) ? .all : .subviews)
-        .modifier(KernelGalleryTaps(zooms: kind == .image, onZoom: toggleZoom, onTap: { onEnterStage(.tap) }))
+        .modifier(KernelGalleryTaps(zooms: kind == .image, onZoom: toggleZoom, onStage: { onEnterStage(.tap) }))
         .pagerSwipeLocked(isActive && isTransformed)
         .task(id: Reading(wanted: KernelGalleryRule.loads(isActive: isActive, distance: distance, plainSize: entry.manifest.plainSize),
                           attempt: attempt)) { await read() }
@@ -216,19 +216,19 @@ struct KernelGalleryPage: View {
 private struct KernelGalleryTaps: ViewModifier {
     let zooms: Bool
     let onZoom: () -> Void
-    let onTap: () -> Void
+    let onStage: () -> Void
 
     @ViewBuilder func body(content: Content) -> some View {
         if zooms {
             content
                 .onTapGesture(count: 2, perform: onZoom)
-                .onTapGesture(perform: onTap)
+                .onTapGesture(perform: onStage)
                 .accessibilityAction(named: Text(String(localized: "a11y.main.gallery.zoomToggle", bundle: .main))) { onZoom() }
-                .accessibilityAction(named: Self.fullScreen) { onTap() }
+                .accessibilityAction(named: Self.fullScreen) { onStage() }
         } else {
             content
-                .onTapGesture(perform: onTap)
-                .accessibilityAction(named: Self.fullScreen) { onTap() }
+                .onTapGesture(perform: onStage)
+                .accessibilityAction(named: Self.fullScreen) { onStage() }
         }
     }
 

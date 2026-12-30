@@ -18,13 +18,16 @@ final class KernelApartFoldersTests: XCTestCase {
 
     /// Garde un message et une publication avec le code du Kernel.
     private func keepBoth(on phone: KernelPhone) async throws {
-        let folder = try await phone.openKernel().openKeptFolder()
+        // Tenu jusqu'au bout : un Kernel lâché est un Kernel quitté, et son dossier refuse alors tout.
+        let model = try await phone.openKernel()
+        let folder = try await model.openKeptFolder()
         let message = try await folder.keep(KernelKeptVaultTests.parcel().draft) { nil }
         XCTAssertEqual(message, .kept(id: "i1"))
         guard case .ready(let link) = KernelKeptDraft.compose(KernelKeptLink(.post(id: "65f0c0c0c0c0c0c0c0c0c0c1", type: "POST"), keptAt: "2026-12-23T10:00:00.000Z"),
                                                              account: KernelKeptVaultTests.account) else { return XCTFail("lien refusé") }
         _ = try await folder.keep(link) { nil }
         XCTAssertEqual(phone.gateway.places, ["KEPT", "KEPT"])
+        await model.leave().value
     }
 
     private func separated(_ kind: KernelSeparateFolder = .messages) async throws -> KernelPhone {
@@ -82,9 +85,10 @@ final class KernelApartFoldersTests: XCTestCase {
     /// Garder ne demande pas le code du dossier ; ce qui s'ajoute le rejoint à sa prochaine ouverture.
     func test_whatIsAddedAfterwards_joinsItsFolderWhenItOpens() async throws {
         let phone = try await separated()
-        let folder = try await phone.openKernel().openKeptFolder()
-        _ = try await folder.keep(KernelKeptVaultTests.parcel().draft) { nil }
+        let adding = try await phone.openKernel()
+        _ = try await adding.openKeptFolder().keep(KernelKeptVaultTests.parcel().draft) { nil }
         XCTAssertEqual(phone.gateway.places.filter { $0 == "KEPT" }.count, 2)
+        await adding.leave().value
 
         let model = try await phone.openKernel(kept: .messages)
         await model.arrive(at: .conversations)

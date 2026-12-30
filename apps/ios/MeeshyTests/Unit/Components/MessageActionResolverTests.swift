@@ -1190,6 +1190,7 @@ final class MessageExitOfferTests: XCTestCase {
             "Views/ReelsPlayerView.swift": 1, "Views/FeedPostCard.swift": 1,
             "Components/ContentCard/ContentLinkCard.swift": 1,  // contenu d'une publication PARTAGÉE, pas de conversation
             "Views/MeeshySendSheet.swift": 1,  // repli « Enregistrer » de la fiche Meeshy : une publication, pas une conversation (fc2d464973)
+            "Features/Stories/Views/MyStoriesView.swift": 1,  // « Ajouter au Kernel » de MES stories : des publications, et les miennes
             "Features/Stories/Views/StoryViewerSheets.swift": 1,  // « Ajouter au Kernel » d'une story : une story est une publication (#22451, G4)
             // « Ajouter au Kernel » vers MON coffre (#23117) : rien ne part vers un tiers, et chaque source a déjà
             // passé sa loi de sortie — mes scènes (#22451), la photothèque (G5), les pièces que la loi
