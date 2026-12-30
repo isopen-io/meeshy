@@ -14,7 +14,7 @@ import type { GlyphName } from './glyphs';
 import { SEND_SHEET_GLYPHS } from './glyphs-send-sheet';
 import { MeeshyProgressRing } from './kit/meeshy-progress-ring';
 import { PeerAvatar } from './peer-avatar';
-import type { PreviewView, RecipientRow, StatusView } from './send-sheet-model';
+import type { PreviewView, RecipientRow, StatusEntry, StatusView } from './send-sheet-model';
 import { BUTTON, GLYPH_SIZE } from './ui-chrome';
 
 /**
@@ -330,13 +330,6 @@ const TONE_INK: Readonly<Record<StatusView['tone'], string>> = {
   queued: 'var(--color-ios-ink-2)',
   sent: 'var(--color-ok)',
   failed: 'var(--color-error)',
-};
-
-export type StatusEntry = {
-  readonly key: string;
-  readonly label: string;
-  readonly row: RecipientRow | undefined;
-  readonly format: PublishFormat | undefined;
 };
 
 export function StatusLine({

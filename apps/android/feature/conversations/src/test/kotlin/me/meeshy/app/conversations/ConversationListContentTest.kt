@@ -3,6 +3,8 @@ package me.meeshy.app.conversations
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.ConversationFilter
+import me.meeshy.sdk.model.conversationlist.ConversationListScope
+import me.meeshy.sdk.model.conversationlist.ConversationShelf
 import org.junit.Test
 
 /**
@@ -81,6 +83,18 @@ class ConversationListContentTest {
         )
 
         assertThat(content).isEqualTo(ConversationListContent.Error("boom"))
+    }
+
+    @Test
+    fun `an empty shelf says its own words, a search inside it still says no results`() {
+        val protected = ConversationListScope(showsProtected = true)
+
+        assertThat(ConversationListContent.of(state(selectedFilters = setOf(ConversationFilter.ARCHIVED))))
+            .isEqualTo(ConversationListContent.EmptyShelf(ConversationShelf.ARCHIVES))
+        assertThat(ConversationListContent.of(state().copy(scope = protected)))
+            .isEqualTo(ConversationListContent.EmptyShelf(ConversationShelf.PROTECTED))
+        assertThat(ConversationListContent.of(state().copy(scope = protected, searchText = "Léa")))
+            .isEqualTo(ConversationListContent.SearchNoResults)
     }
 
     @Test

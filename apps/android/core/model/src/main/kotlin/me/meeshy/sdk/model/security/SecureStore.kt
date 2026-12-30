@@ -24,6 +24,21 @@ sealed interface SecureRead {
     data object Unreadable : SecureRead
 }
 
+/** Ce qu'on sait d'un coffre ENTIER. Une entrée abîmée n'y change rien ([SecureRead.Unreadable] la dit). */
+enum class VaultCondition {
+    /** Il s'ouvre, et ce qu'il porte fait foi. */
+    READABLE,
+
+    /** Il ne s'ouvre pas cette fois ; son fichier est intact, rien n'est perdu. */
+    SHUT,
+
+    /** Il s'ouvre, mais rien ne dit s'il a été recréé. */
+    DOUBTFUL,
+
+    /** Recréé vide après une perte constatée, que le compte n'a pas encore reconnue. */
+    LOST,
+}
+
 interface SecureStore {
     fun get(key: String, account: String? = null): String?
 
@@ -37,6 +52,9 @@ interface SecureStore {
     /** Le compte [account] accepte de repartir d'un coffre recréé : ses lectures redeviennent fiables. */
     fun acknowledgeRecovery(account: String?) {}
 
+    /** L'état du coffre pour [account] ; une implémentation qui ne peut pas le perdre se lit toujours. */
+    fun condition(account: String? = null): VaultCondition = VaultCondition.READABLE
+
     /** `true` when the value was durably written, `false` on any failure. */
     fun put(key: String, value: String, account: String? = null): Boolean
 
@@ -44,6 +62,9 @@ interface SecureStore {
 
     /** The bare keys currently held for [account] (bare keys when null). */
     fun keys(account: String? = null): Set<String>
+
+    /** Comme [keys], sauf qu'un coffre qui ne se lit pas rend `null` : une liste vide n'est pas une liste inconnue. */
+    fun readableKeys(account: String? = null): Set<String>? = keys(account)
 
     /** Drops every value of [account] (no-op for a blank account). */
     fun clearAccount(account: String)

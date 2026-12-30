@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
 import me.meeshy.ui.theme.MeeshyGradients
 import me.meeshy.ui.theme.NunitoFontFamily
@@ -56,37 +57,62 @@ internal fun ConversationListHeader(
     friendsAttention: FriendsAttention = FriendsAttention.None,
     onOpenFriendsMap: () -> Unit = {},
     onOpenFriends: () -> Unit = {},
+    /** « Chats protégés » ouvert (#26785) : l'en-tête les nomme et ne porte plus que leur roue dentée. */
+    onProtectedSettings: (() -> Unit)? = null,
 ) {
+    val title = stringResource(if (onProtectedSettings == null) R.string.conversations_title else R.string.conversations_shelf_protected)
     CollapsibleHeader(
-        title = stringResource(R.string.conversations_title),
+        title = title,
         scrollProgress = scrollProgress,
         scrollOffsetDp = scrollOffsetDp,
         pinnedBand = pinnedBand,
-        titleView = { ChatsTitle(stringResource(R.string.conversations_title)) },
+        titleView = { ChatsTitle(title) },
     ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(ACTION_GAP),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            conversationHeaderActions().forEach { action ->
-                when (action) {
-                    ConversationHeaderAction.FRIENDS_MAP -> CollapsibleHeaderActionButton(
-                        icon = MeeshyIcons.Location, // le pin 📍 (iOS `mappin.and.ellipse`), et non plus le plan replié
-                        contentDescription = stringResource(R.string.conversations_header_friends_map),
-                        onClick = onOpenFriendsMap,
-                        diameter = ACTION_DIAMETER,
-                        iconSize = ACTION_ICON,
-                        hapticOnClick = true,
-                    )
-                    ConversationHeaderAction.FRIENDS -> FriendsHeaderButton(
-                        attention = friendsAttention,
-                        onClick = onOpenFriends,
-                    )
-                    ConversationHeaderAction.NEW_CONVERSATION -> NewConversationHeaderButton(
-                        onNewConversation = onNewConversation,
-                        onCreateShareLink = onOpenShareLinkPicker,
-                    )
-                }
+        if (onProtectedSettings != null) {
+            CollapsibleHeaderActionButton(
+                icon = MeeshyIcons.SettingsFilled,
+                contentDescription = stringResource(R.string.conversations_protected_settings),
+                onClick = onProtectedSettings,
+                diameter = ACTION_DIAMETER,
+                iconSize = ACTION_ICON,
+                hapticOnClick = true,
+            )
+        } else {
+            ChatsHeaderActions(friendsAttention, onOpenFriendsMap, onOpenFriends, onNewConversation, onOpenShareLinkPicker)
+        }
+    }
+}
+
+@Composable
+private fun ChatsHeaderActions(
+    friendsAttention: FriendsAttention,
+    onOpenFriendsMap: () -> Unit,
+    onOpenFriends: () -> Unit,
+    onNewConversation: () -> Unit,
+    onOpenShareLinkPicker: () -> Unit,
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(ACTION_GAP),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        conversationHeaderActions().forEach { action ->
+            when (action) {
+                ConversationHeaderAction.FRIENDS_MAP -> CollapsibleHeaderActionButton(
+                    icon = MeeshyIcons.Location, // le pin 📍 (iOS `mappin.and.ellipse`), et non plus le plan replié
+                    contentDescription = stringResource(R.string.conversations_header_friends_map),
+                    onClick = onOpenFriendsMap,
+                    diameter = ACTION_DIAMETER,
+                    iconSize = ACTION_ICON,
+                    hapticOnClick = true,
+                )
+                ConversationHeaderAction.FRIENDS -> FriendsHeaderButton(
+                    attention = friendsAttention,
+                    onClick = onOpenFriends,
+                )
+                ConversationHeaderAction.NEW_CONVERSATION -> NewConversationHeaderButton(
+                    onNewConversation = onNewConversation,
+                    onCreateShareLink = onOpenShareLinkPicker,
+                )
             }
         }
     }
@@ -105,6 +131,7 @@ private fun ChatsTitle(title: String) {
         ),
         maxLines = 1,
         softWrap = false,
+        overflow = TextOverflow.Ellipsis,
         modifier = Modifier.semantics { heading() },
     )
 }

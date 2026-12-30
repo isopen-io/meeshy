@@ -14,7 +14,7 @@ import kotlinx.coroutines.withContext
 import me.meeshy.sdk.media.MediaIntake
 import me.meeshy.sdk.media.MediaUploadItem
 import me.meeshy.sdk.media.displayNameOf
-import me.meeshy.sdk.media.readMediaUploadItem
+import me.meeshy.sdk.media.takeMediaUploadItem
 import me.meeshy.sdk.model.AudioKind
 import me.meeshy.sdk.model.waveform.AudioRecordingSettings
 
@@ -42,13 +42,13 @@ public class ComposerPickedMedia(
                     Description(fileName = resolver.displayNameOf(uri).orEmpty(), mimeType = runCatching { resolver.getType(uri) }.getOrNull().orEmpty())
                 }
             },
-            read = { withContext(Dispatchers.IO) { context.readMediaUploadItem(uri) } },
+            read = { context.takeMediaUploadItem(uri) },
         )
 
         internal fun produced(context: Context, file: File, fileName: String, mimeType: String): ComposerPickedMedia = ComposerPickedMedia(
             described = Description(fileName, mimeType),
             discard = { file.delete() },
-            read = { withContext(Dispatchers.IO) { MediaIntake.adopt(file, context.cacheDir, fileName, mimeType) } },
+            read = { MediaIntake.whileWanted(MediaIntake::release) { MediaIntake.adopt(file, context.cacheDir, fileName, mimeType) } },
         )
 
         /** Une prise du micro : un vocal, et il le déclare à l'envoi (#21810). */
@@ -56,7 +56,9 @@ public class ComposerPickedMedia(
             described = Description(file.name, VOICE_MIME_TYPE),
             discard = { file.delete() },
             read = {
-                withContext(Dispatchers.IO) { MediaIntake.adopt(file, context.cacheDir, file.name, VOICE_MIME_TYPE)?.declaredAs(AudioKind.VOICE) }
+                MediaIntake.whileWanted(MediaIntake::release) {
+                    MediaIntake.adopt(file, context.cacheDir, file.name, VOICE_MIME_TYPE)?.declaredAs(AudioKind.VOICE)
+                }
             },
         )
     }

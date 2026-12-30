@@ -207,6 +207,9 @@ final class GroupCallMeshBinding {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.mesh.handleIceServersRefreshed($0) }
             .store(in: &cancellables)
+        NotificationCenter.default.conversationNamesDidChange
+            .sink { [weak self] in self?.mesh.conversationNamesDidChange() }
+            .store(in: &cancellables)
 
         // #9089 — pendant la négociation, ces cinq sources changent en rafale :
         // chacune ne publie que ce qui CHANGE, et la rafale se resynchronise UNE

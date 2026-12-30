@@ -35,6 +35,10 @@
     <string name="kernel_category_empty">Hier ist noch nichts</string>
     <string name="kernel_category_image">Bilder</string>
     <string name="kernel_category_video">Videos</string>
+    <string name="kernel_chats_empty">Wisch unter „Geschützte Chats“ einen Chat nach rechts, um ihn hierher zu legen</string>
+    <string name="kernel_chats_folder">Chats</string>
+    <string name="kernel_chats_takeOut">Aus dem Kernel nehmen</string>
+    <string name="kernel_chats_unread">Dieser Chat konnte nicht gelesen werden</string>
     <string name="kernel_close">Schließen</string>
     <string name="kernel_code_date">Ein Datum, etwa ein Geburtsdatum, ist zu leicht zu erraten.</string>
     <string name="kernel_code_repeated">Ein Code aus nur einem Zeichen ist zu leicht zu erraten.</string>

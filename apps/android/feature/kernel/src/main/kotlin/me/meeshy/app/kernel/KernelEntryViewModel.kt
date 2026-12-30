@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -37,20 +36,9 @@ class KernelEntryViewModel @Inject constructor(
     private suspend fun resolve() {
         if (clients.client() == null) return
         mutableShown.value = memory.isServed()
-        val served = probe()
+        val served = service.served()
         if (served == KernelServed.UNKNOWN) return
         memory.learn(served == KernelServed.SERVED)
         mutableShown.value = KernelEntryAvailability.isShown(served, hasClient = true)
     }
-
-    private suspend fun probe(): KernelServed = KernelEntryAvailability.verdict(
-        try {
-            service.status()
-            null
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Exception) {
-            error
-        },
-    )
 }

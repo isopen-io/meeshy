@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -209,11 +208,8 @@ internal fun IncomingWaitingBadge(phase: PendingUploadPhase = PendingUploadPhase
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xxs),
     ) {
         when (phase) {
-            PendingUploadPhase.SENDING -> if (fraction == null) {
-                CircularProgressIndicator(color = Color.White, strokeWidth = BADGE_STROKE, modifier = Modifier.size(BADGE_ICON))
-            } else {
-                CircularProgressIndicator(progress = { fraction }, color = Color.White, strokeWidth = BADGE_STROKE, modifier = Modifier.size(BADGE_ICON))
-            }
+            PendingUploadPhase.SENDING ->
+                MeeshyProgressRing(progress = fraction, label = null, diameter = BADGE_ICON, showsPercent = false, tone = MeeshyGlassTone.Plain)
             PendingUploadPhase.OFFLINE ->
                 Icon(MeeshyIcons.Hourglass, contentDescription = null, tint = Color.White, modifier = Modifier.size(BADGE_ICON))
             PendingUploadPhase.FAILED -> Unit
@@ -267,14 +263,12 @@ internal fun IncomingStickerPlaceholderLayer(placeholder: IncomingStickerPlaceho
 /** L'anneau d'un sticker dont l'image est encore en route : il se publie à son arrivée. */
 @Composable
 internal fun IncomingStickerRing(modifier: Modifier = Modifier) {
-    val label = stringResource(R.string.story_composer_incoming_a11y)
-    CircularProgressIndicator(
-        color = Color.White,
-        strokeWidth = RING_STROKE,
-        modifier = modifier
-            .size(STICKER_RING)
-            .background(PREVIEW_VEIL, CircleShape)
-            .semantics { contentDescription = label },
+    MeeshyProgressRing(
+        progress = null,
+        label = stringResource(R.string.story_composer_incoming_a11y),
+        modifier = modifier.background(PREVIEW_VEIL, CircleShape),
+        diameter = STICKER_RING,
+        tone = MeeshyGlassTone.Plain,
     )
 }
 
@@ -308,8 +302,6 @@ private val NEUTRAL_SHAPE = Color.White.copy(alpha = 0.16f)
 private val PREVIEW_VEIL = Color.Black.copy(alpha = 0.38f)
 private val RING = 36.dp
 private val STICKER_RING = 22.dp
-private val RING_STROKE = 3.dp
 private val TARGET = 48.dp
 private val BADGE_ICON = 14.dp
-private val BADGE_STROKE = 2.dp
 private val NOTICE_VERTICAL = 6.dp

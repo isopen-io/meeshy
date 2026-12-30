@@ -152,7 +152,7 @@ internal fun KernelKeptRowSkeleton(modifier: Modifier = Modifier) {
 
 /** La phrase entière EST la marche à suivre : elle ne se coupe pas. */
 @Composable
-private fun KeptEmpty(icon: ImageVector, text: String) {
+internal fun KeptEmpty(icon: ImageVector, text: String) {
     Column(
         verticalArrangement = Arrangement.spacedBy(MeeshySpacing.lg, Alignment.CenterVertically),
         horizontalAlignment = Alignment.CenterHorizontally,

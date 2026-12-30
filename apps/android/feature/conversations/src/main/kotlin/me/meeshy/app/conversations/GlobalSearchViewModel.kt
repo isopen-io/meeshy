@@ -3,6 +3,8 @@ package me.meeshy.app.conversations
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -10,13 +12,18 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import me.meeshy.core.common.DefaultDispatcher
 import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.lang.ReaderPrism
 import me.meeshy.sdk.lang.displayed
 import me.meeshy.sdk.lang.followingTranslationDisplay
+import me.meeshy.sdk.lock.ConversationLockStore
+import me.meeshy.sdk.lock.InMemoryConversationLockStore
 import me.meeshy.sdk.model.search.PostSearch
 import me.meeshy.sdk.model.search.PostSearchHit
 import me.meeshy.sdk.model.search.SearchLoadState
@@ -124,6 +131,9 @@ class GlobalSearchViewModel @Inject constructor(
     private val messageSocket: MessageSocketManager,
     private val clock: CacheClock,
     sessionRepository: SessionRepository,
+    private val locks: ConversationLockStore = InMemoryConversationLockStore(),
+    /** Reconnaître le code des chats protégés dérive une clé : jamais sur le fil principal. */
+    @DefaultDispatcher private val codeCheck: CoroutineDispatcher = Dispatchers.Unconfined,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(GlobalSearchUiState())
@@ -135,6 +145,9 @@ class GlobalSearchViewModel @Inject constructor(
     private var searchJob: Job? = null
     private var lastQuery: String = ""
     private var queryCache = SearchQueryCache.empty<GlobalSearchResults>()
+
+    /** Ce que ce champ a fait retenir depuis qu'il est vide : les débuts d'un code tapé ici n'y restent pas (#26785). */
+    private val retained = mutableSetOf<String>()
 
     init {
         viewModelScope.launch {
@@ -148,6 +161,7 @@ class GlobalSearchViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
+            recentSearchesStore.searches.value.filter { isProtectedCode(it) }.forEach(recentSearchesStore::remove)
             recentSearchesStore.searches.collect { recents ->
                 _state.update { it.copy(recentSearches = recents) }
             }
@@ -161,26 +175,20 @@ class GlobalSearchViewModel @Inject constructor(
         viewModelScope.launch {
             messageSocket.conversationClosed.collect { invalidateSearchCache() }
         }
+        viewModelScope.launch {
+            locks.shelterFlow.drop(1).collect {
+                invalidateSearchCache()
+                _state.update { it.copy(results = readable(it.results)) }
+            }
+        }
     }
 
     fun setQuery(value: String) {
         _state.update { it.copy(query = value) }
         searchJob?.cancel()
         val trimmed = value.trim()
-        if (trimmed.length < MIN_QUERY_LENGTH) {
-            _state.update {
-                it.copy(
-                    results = GlobalSearchResults(),
-                    postHits = emptyList(),
-                    resultsQuery = "",
-                    hasSearched = false,
-                    loadState = SearchLoadState.IDLE,
-                    failure = null,
-                    failedPanes = emptySet(),
-                )
-            }
-            return
-        }
+        if (trimmed.isEmpty()) retained.clear()
+        if (trimmed.length < MIN_QUERY_LENGTH) return clearResults()
         searchJob = viewModelScope.launch {
             delay(DEBOUNCE_MS)
             performSearch(trimmed)
@@ -199,18 +207,47 @@ class GlobalSearchViewModel @Inject constructor(
         searchJob = viewModelScope.launch { performSearch(query) }
     }
 
+    private fun clearResults() = _state.update {
+        it.copy(
+            results = GlobalSearchResults(),
+            postHits = emptyList(),
+            resultsQuery = "",
+            hasSearched = false,
+            loadState = SearchLoadState.IDLE,
+            failure = null,
+            failedPanes = emptySet(),
+        )
+    }
+
+    private suspend fun isProtectedCode(text: String): Boolean = withContext(codeCheck) { locks.isProtectedCode(text) }
+
+    /** Le code des chats protégés, tapé ici par erreur : il ne cherche rien et ne se retient pas (#26798). */
+    private fun forgetCode(code: String) {
+        lastQuery = ""
+        retained.filter { code.startsWith(it, ignoreCase = true) }.forEach(recentSearchesStore::remove)
+        clearResults()
+    }
+
+    /** Un chat protégé pendant que ses messages sont à l'écran les emporte. */
+    private fun readable(results: GlobalSearchResults): GlobalSearchResults {
+        val shelter = locks.shelterFor(results.messages.map { it.message.conversationId }.distinct())
+        return results.copy(messages = results.messages.filterNot { shelter.isPutAway(it.message.conversationId) })
+    }
+
     private suspend fun performSearch(query: String) {
+        if (isProtectedCode(query)) return forgetCode(query)
         lastQuery = query
         // Cache-first : un HIT dans la fenetre TTL ressert sans reseau ni spinner ; le
         // terme entre quand meme dans l'historique (il a bien ete « cherche »).
         val cached = queryCache.get(query, clock.nowMillis())
         recentSearchesStore.record(query)
+        retained += query
         if (cached != null) {
             _state.update {
                 it.copy(
                     loadState = SearchLoadState.LOADED,
                     hasSearched = true,
-                    results = cached,
+                    results = readable(cached),
                     postHits = postHitsOf(cached, it.readerPrism),
                     resultsQuery = query,
                     failure = null,
@@ -234,7 +271,7 @@ class GlobalSearchViewModel @Inject constructor(
         val failure = snapshot.firstFailure
         _state.update { current ->
             current.copy(
-                results = snapshot.results,
+                results = readable(snapshot.results),
                 postHits = postHitsOf(snapshot.results, current.readerPrism),
                 resultsQuery = query,
                 failure = if (settled) failure else null,

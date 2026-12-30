@@ -9,6 +9,10 @@ import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 
 /**
  * L'entrée d'un média choisi (#13553) : le contenu d'une URI ou d'un flux est COPIÉ EN FLUX, par un tampon de
@@ -17,7 +21,8 @@ import java.util.UUID
  * vérifie PENDANT la copie : un fichier trop gros s'arrête au premier octet de trop, sans avoir rempli le disque.
  *
  * Le fichier est EN CLAIR dans le cache privé : il est effacé quand l'élément est retiré ou envoyé ([release]), une copie
- * oubliée (processus tué) part au balayage suivant ([TTL_MS]) et tout part à la déconnexion ([MediaIntakeTeardown]).
+ * oubliée (processus tué) part au balayage suivant ([TTL_MS]) et tout part à la déconnexion ([MediaIntakeTeardown]). Une
+ * copie à laquelle on renonce s'arrête et part aussitôt ([whileWanted]).
  */
 public object MediaIntake {
     public const val DIRECTORY: String = "media-intake"
@@ -35,6 +40,7 @@ public object MediaIntake {
         mimeType: String,
         maxBytes: Long = DEFAULT_MAX_BYTES,
         now: () -> Long = System::currentTimeMillis,
+        wanted: () -> Boolean = { true },
         durationProbe: (File, String) -> Long? = MediaDurationProbe::probe,
     ): MediaUploadItem? {
         val directory = directory(cacheDir)
@@ -42,7 +48,7 @@ public object MediaIntake {
         sweep(cacheDir, now())
         val target = freshFile(directory)
         val kept = try {
-            target.outputStream().use { out -> copyBounded(input, out, maxBytes) }
+            target.outputStream().use { out -> copyBounded(input, out, maxBytes, wanted) }
         } catch (_: IOException) {
             false
         } catch (_: RuntimeException) {
@@ -79,6 +85,20 @@ public object MediaIntake {
         return copied
     }
 
+    /**
+     * Mène [work], une copie d'entrée, hors du fil principal. L'appelant annulé (écran quitté), `wanted` devient faux et la
+     * copie s'arrête au tampon suivant ; finie malgré tout, [release] la rend, car personne ne la lira (#26814).
+     */
+    public suspend fun <T : Any> whileWanted(release: (T) -> Unit, work: (wanted: () -> Boolean) -> T?): T? {
+        var done: T? = null
+        return try {
+            withContext(Dispatchers.IO) { work { isActive }.also { done = it } }
+        } catch (e: CancellationException) {
+            done?.let(release)
+            throw e
+        }
+    }
+
     /** Efface la copie d'un élément qui n'est plus ni affiché ni envoyé ; sans effet sur un fichier qui n'est pas une copie d'entrée. */
     public fun release(item: MediaUploadItem) {
         val file = (item.source as? MediaUploadSource.OnDisk)?.file ?: return
@@ -100,16 +120,17 @@ public object MediaIntake {
         check(it.canonicalPath.startsWith(directory.canonicalPath + File.separator)) { "copie hors de $DIRECTORY" }
     }
 
-    private fun copyBounded(input: InputStream, out: java.io.OutputStream, maxBytes: Long): Boolean {
+    private fun copyBounded(input: InputStream, out: java.io.OutputStream, maxBytes: Long, wanted: () -> Boolean): Boolean {
         val buffer = ByteArray(BUFFER_BYTES)
         var total = 0L
-        while (true) {
+        while (wanted()) {
             val read = input.read(buffer)
             if (read < 0) return true
             total += read
             if (total > maxBytes) return false
             out.write(buffer, 0, read)
         }
+        return false
     }
 }
 
@@ -121,17 +142,18 @@ public fun ContentResolver.readMediaUploadItem(
     uri: Uri,
     cacheDir: File,
     maxBytes: Long = MediaIntake.DEFAULT_MAX_BYTES,
+    wanted: () -> Boolean = { true },
 ): MediaUploadItem? {
     val name = displayNameOf(uri).orEmpty()
     val mime = getType(uri).orEmpty()
     val input = runCatching { openInputStream(uri) }.getOrNull() ?: return null
-    val item = input.use { MediaIntake.copy(it, cacheDir, name, mime, maxBytes) } ?: return null
+    val item = input.use { MediaIntake.copy(it, cacheDir, name, mime, maxBytes, wanted = wanted) } ?: return null
     return if (mime.startsWith("audio/", ignoreCase = true)) item.declaredAs(AudioKind.FILE) else item
 }
 
-/** [ContentResolver.readMediaUploadItem] vers le cache privé de l'application. */
-public fun Context.readMediaUploadItem(uri: Uri, maxBytes: Long = MediaIntake.DEFAULT_MAX_BYTES): MediaUploadItem? =
-    contentResolver.readMediaUploadItem(uri, cacheDir, maxBytes)
+/** Copie [uri] dans le cache privé, hors du fil principal ; l'appelant annulé, il n'en reste rien sur le disque. */
+public suspend fun Context.takeMediaUploadItem(uri: Uri, maxBytes: Long = MediaIntake.DEFAULT_MAX_BYTES): MediaUploadItem? =
+    MediaIntake.whileWanted(MediaIntake::release) { wanted -> contentResolver.readMediaUploadItem(uri, cacheDir, maxBytes, wanted) }
 
 /** Le nom annoncé par le fournisseur de contenu, ou `null`. */
 public fun ContentResolver.displayNameOf(uri: Uri): String? =

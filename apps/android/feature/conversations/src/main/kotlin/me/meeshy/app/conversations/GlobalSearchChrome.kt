@@ -30,7 +30,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -44,7 +43,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -114,29 +112,15 @@ internal fun SearchHeader(
                     tint = MeeshyPalette.Indigo500,
                     modifier = Modifier.size(20.dp),
                 )
-                BasicTextField(
-                    value = query,
-                    onValueChange = onQueryChange,
-                    singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = MeeshyTheme.tokens.textPrimary),
-                    cursorBrush = SolidColor(MeeshyPalette.Indigo500),
+                DiscreetSearchField(
+                    query = query,
+                    onQueryChange = onQueryChange,
+                    hint = fieldDescription,
                     modifier = Modifier
                         .weight(1f)
                         .padding(start = MeeshySpacing.sm)
                         .focusRequester(focusRequester)
                         .semantics { contentDescription = fieldDescription },
-                    decorationBox = { inner ->
-                        Box(contentAlignment = Alignment.CenterStart) {
-                            if (query.isEmpty()) {
-                                Text(
-                                    text = fieldDescription,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MeeshyTheme.tokens.textMuted,
-                                )
-                            }
-                            inner()
-                        }
-                    },
                 )
                 val reduce = LocalReduceMotion.current
                 AnimatedVisibility(

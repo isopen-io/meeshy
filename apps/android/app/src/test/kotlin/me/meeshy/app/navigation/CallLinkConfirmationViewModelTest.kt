@@ -15,6 +15,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.friend.BlockCache
+import me.meeshy.sdk.lock.ConversationLockStore
+import me.meeshy.sdk.lock.InMemoryConversationLockStore
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.ApiParticipant
 import me.meeshy.sdk.model.call.CallLinkRequest
@@ -52,13 +54,14 @@ class CallLinkConfirmationViewModelTest {
         fetched: NetworkResult<ApiConversation> = NetworkResult.Failure(ApiError(message = "404", httpStatus = 404)),
         blocks: BlockCache = BlockCache(),
         account: Account = Account("me"),
+        locks: ConversationLockStore = InMemoryConversationLockStore(),
     ): CallLinkConfirmationViewModel {
         val conversations = mockk<ConversationRepository>(relaxed = true)
         coEvery { conversations.cachedById("c1") } returns cached
         coEvery { conversations.getById("c1") } returns fetched
         val sessions = mockk<SessionRepository>(relaxed = true)
         every { sessions.currentUserId } answers { account.id }
-        return CallLinkConfirmationViewModel(conversations, blocks, sessions)
+        return CallLinkConfirmationViewModel(conversations, blocks, sessions, locks)
     }
 
     private val request = CallLinkRequest("c1", isVideo = true)
@@ -168,7 +171,7 @@ class CallLinkConfirmationViewModelTest {
         coEvery { conversations.cachedById("c1") } coAnswers { account.id = "intruder"; conversation }
         val sessions = mockk<SessionRepository>(relaxed = true)
         every { sessions.currentUserId } answers { account.id }
-        val vm = CallLinkConfirmationViewModel(conversations, BlockCache(), sessions)
+        val vm = CallLinkConfirmationViewModel(conversations, BlockCache(), sessions, InMemoryConversationLockStore())
         val events = collect(vm)
 
         vm.request(request); advanceUntilIdle()
@@ -196,6 +199,32 @@ class CallLinkConfirmationViewModelTest {
         blocks.setBlocked("u1", true)
         vm.confirm(again); advanceUntilIdle()
         assertThat(events).isEmpty()
+    }
+
+    /** Un lien, un QR code ou une page web ne dit pas avec qui est un chat à code, et n'y appelle pas (#26800). */
+    @Test
+    fun `un lien vers un chat protege ne nomme personne et mene a son code`() = runTest(dispatcher) {
+        val vm = viewModel(locks = InMemoryConversationLockStore().apply { setLock("c1", "1234") })
+        val events = collect(vm)
+
+        vm.request(request); advanceUntilIdle()
+
+        assertThat(vm.pending.value).isNull()
+        assertThat(events).containsExactly(CallLinkEvent.OpenChat("c1"))
+    }
+
+    @Test
+    fun `un chat protege pendant que la feuille est ouverte ne s'appelle plus de la`() = runTest(dispatcher) {
+        val locks = InMemoryConversationLockStore()
+        val vm = viewModel(locks = locks)
+        val events = collect(vm)
+        vm.request(request); advanceUntilIdle()
+        val shown = checkNotNull(vm.pending.value)
+        locks.setLock("c1", "1234")
+
+        vm.confirm(shown); advanceUntilIdle()
+
+        assertThat(events).containsExactly(CallLinkEvent.OpenChat("c1"))
     }
 
     @Test

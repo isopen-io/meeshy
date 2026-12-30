@@ -111,11 +111,17 @@ class CallViewModelGroupTitleAndTurnTest {
         Dispatchers.resetMain()
     }
 
-    private fun vm() = CallViewModel(
+    private val telecomNames = mutableListOf<String>()
+
+    private fun vm(names: CallNamePrivacy = CallNamePrivacy.None) = CallViewModel(
         signalManager, coordinator, sessionRepository,
         object : CallSecondsTicker { override val seconds: Flow<Unit> = emptyFlow() },
         tones,
         object : TelecomCallReporter {
+            override fun begin(call: TelecomCallInfo) {
+                telecomNames += call.peerName
+            }
+
             override fun report(update: TelecomConnectionUpdate) = Unit
             override fun release() = Unit
         },
@@ -141,6 +147,7 @@ class CallViewModelGroupTitleAndTurnTest {
         testGroupTitleWording,
         CallEndReconciler(signalManager),
         CallTeardownController(emptySet()),
+        namePrivacy = names,
     )
 
     private fun connected(): CallViewModel = vm().apply {
@@ -232,5 +239,39 @@ class CallViewModelGroupTitleAndTurnTest {
         assertThat(vm.activeCallIdentity.value.presenceInCall("call-1")).isEqualTo(Presence.InTheCall)
         assertThat(vm.activeCallIdentity.value.presenceInConversation("conv-1")).isEqualTo(Presence.InTheCall)
     }
-}
 
+    @Test
+    fun `un groupe range pendant son appel change de nom aussitot, et les personnes gardent le leur`() {
+        val locks = kernelLocks()
+        val vm = vm(callNames(locks))
+        vm.start(outgoing.copy(peerName = "Famille", isGroupConversation = true, peerId = ""))
+        assertThat(vm.state.value.peerName).isEqualTo("Famille")
+
+        locks.setLock("conv-1", "2222")
+        check(locks.moveToKernel("conv-1"))
+        assertThat(vm.state.value.peerName).isEqualTo(NEUTRAL)
+
+        mesh.value = GroupCallMeshUi(isPrimaryVacated = true, title = GroupCallTitle.Group("Famille"))
+        assertThat(vm.state.value.peerName).isEqualTo(NEUTRAL)
+        mesh.value = GroupCallMeshUi(isPrimaryVacated = true, title = GroupCallTitle.Members(listOf("Bruno"), more = 0))
+        assertThat(vm.state.value.peerName).isEqualTo("Bruno")
+
+        mesh.value = GroupCallMeshUi(isPrimaryVacated = true, title = GroupCallTitle.Group("Famille"))
+        locks.removeLock("conv-1")
+        assertThat(vm.state.value.peerName).isEqualTo("Famille")
+    }
+
+    @Test
+    fun `le systeme n apprend pas le nom d un chat range que j appelle`() {
+        val vm = vm(callNames(kernelLocks()))
+        vm.start(outgoing.copy(conversationId = "ranged"))
+        assertThat(telecomNames).containsExactly(NEUTRAL)
+        assertThat(vm.state.value.peerName).isEqualTo("Ada")
+    }
+
+    @Test
+    fun `le systeme garde le nom de qui m appelle`() {
+        vm(callNames(kernelLocks())).start(outgoing.copy(conversationId = "ranged", isOutgoing = false, callId = "call-9"))
+        assertThat(telecomNames).containsExactly("Ada")
+    }
+}

@@ -45,5 +45,7 @@ final class NotificationListRecipeTests: XCTestCase {
         XCTAssertTrue(screen.contains("NotificationListRecipe.emptyExit(for: category)"),
                       "le vide prend sa sortie dans la recette")
         XCTAssertTrue(screen.contains("MeeshyStateBlock("), "le vide est le bloc d'état du kit")
+        XCTAssertTrue(screen.contains("protectedTitle: viewModel.protectedTitle(for: notification)"),
+                      "chaque ligne demande à l'hôte si sa conversation est protégée (#26800)")
     }
 }

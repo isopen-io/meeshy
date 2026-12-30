@@ -11,11 +11,14 @@ import kotlinx.coroutines.test.runTest
 import me.meeshy.app.MainActivity
 import me.meeshy.app.R
 import me.meeshy.app.navigation.CallRoute
+import me.meeshy.app.navigation.Routes
 import me.meeshy.app.push.pipeline.CallBackActionEnricher
 import me.meeshy.app.push.pipeline.PushEnvironment
 import me.meeshy.app.push.pipeline.PushNotificationPipeline
 import me.meeshy.app.push.pipeline.PushSummaryNotifier
+import me.meeshy.sdk.lock.ConversationLockStore
 import me.meeshy.sdk.lock.InMemoryConversationLockStore
+import me.meeshy.sdk.model.security.InMemorySecureStore
 import me.meeshy.sdk.net.InMemoryTokenStore
 import me.meeshy.sdk.notification.ActiveConversationStore
 import me.meeshy.sdk.notification.InMemoryNotificationPreferencesStore
@@ -55,7 +58,10 @@ class MissedCallBackTest {
         *extra,
     )
 
-    private suspend fun actions(data: Map<String, String>): List<Pair<String, Intent>> {
+    private suspend fun actions(
+        data: Map<String, String>,
+        locks: ConversationLockStore = this.locks,
+    ): List<Pair<String, Intent>> {
         manager.cancelAll()
         val pipeline = PushNotificationPipeline(
             context = context,
@@ -106,7 +112,7 @@ class MissedCallBackTest {
 
         assertThat(request?.isGroup).isTrue()
         assertThat(request?.name).isEqualTo("Les amis")
-        assertThat(request?.launch("Quelqu'un", "me")?.route)
+        assertThat(request?.launch("Quelqu'un", "me", isProtected = false)?.route)
             .isEqualTo(CallRoute.path(conversationId, "Les amis", isVideo = true, isGroupConversation = true))
     }
 
@@ -115,6 +121,13 @@ class MissedCallBackTest {
         assertThat(actions(missedCall() - "conversationId")).isEmpty()
         locks.setLock(conversationId, "1234")
         assertThat(actions(missedCall())).isEmpty()
+    }
+
+    @Test
+    fun `un code qui ne se lit pas retire aussi Rappeler`() = runTest {
+        val broken = InMemoryConversationLockStore(vault = InMemorySecureStore(allUnreadable = true))
+
+        assertThat(actions(missedCall(), broken)).isEmpty()
     }
 
     @Test
@@ -134,19 +147,29 @@ class MissedCallBackTest {
     fun `rappeler compose un appel sortant ordinaire dans le meme media, et jamais pour un autre compte`() = runTest {
         val request = checkNotNull(take(dialIntent()))
 
-        assertThat(request.launch("Quelqu'un", activeUserId = "me"))
+        assertThat(request.launch("Quelqu'un", activeUserId = "me", isProtected = false))
             .isEqualTo(MissedCallBackLaunch(CallRoute.path(conversationId, "Awa", isVideo = true), consumedNotificationId = "n1"))
-        assertThat(request.launch("Quelqu'un", activeUserId = "other")).isNull()
-        assertThat(request.launch("Quelqu'un", activeUserId = null)).isNull()
-        assertThat(request.copy(name = null).launch("Quelqu'un", "me")?.route)
+        assertThat(request.launch("Quelqu'un", activeUserId = "other", isProtected = false)).isNull()
+        assertThat(request.launch("Quelqu'un", activeUserId = null, isProtected = false)).isNull()
+        assertThat(request.copy(name = null).launch("Quelqu'un", "me", isProtected = false)?.route)
             .isEqualTo(CallRoute.path(conversationId, "Quelqu'un", isVideo = true))
+    }
+
+    /** Le bouton d'une bannière posée avant le code (#26800) : il mène au fil, derrière son code, sans faire sonner personne. */
+    @Test
+    fun `rappeler dans un chat qui a recu un code ouvre le fil au lieu d appeler`() = runTest {
+        val request = checkNotNull(take(dialIntent()))
+
+        assertThat(request.launch("Quelqu'un", "me", isProtected = true))
+            .isEqualTo(MissedCallBackLaunch(Routes.chat(conversationId), consumedNotificationId = "n1"))
+        assertThat(request.launch("Quelqu'un", "other", isProtected = true)).isNull()
     }
 
     @Test
     fun `comme iOS, rappeler consomme la notification de l appel manque`() = runTest {
         val request = checkNotNull(take(dialIntent()))
 
-        assertThat(request.launch("Quelqu'un", "me")?.consumedNotificationId).isEqualTo("n1")
-        assertThat(request.copy(notificationId = null).launch("Quelqu'un", "me")?.consumedNotificationId).isNull()
+        assertThat(request.launch("Quelqu'un", "me", isProtected = false)?.consumedNotificationId).isEqualTo("n1")
+        assertThat(request.copy(notificationId = null).launch("Quelqu'un", "me", isProtected = false)?.consumedNotificationId).isNull()
     }
 }

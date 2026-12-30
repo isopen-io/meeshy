@@ -3,7 +3,7 @@ package me.meeshy.app.stories
 import me.meeshy.sdk.model.navigation.PresentedSurfaceKind
 import me.meeshy.ui.component.surface.DeclarePresentedSurface
 import me.meeshy.sdk.model.composer.edit.ComposerBackgroundSource
-import me.meeshy.sdk.media.readMediaUploadItem
+import me.meeshy.sdk.media.takeMediaUploadItem
 import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -319,7 +319,7 @@ private fun rememberStoryMediaPickers(mode: StoryMediaPickMode, viewModel: Story
 /** Un média du sélecteur : son type se demande au fournisseur hors du fil principal, sa vignette se lit à la source, sa copie suit. */
 private fun Context.pickedChoice(uri: Uri): StoryMediaChoice = StoryMediaChoice(
     describe = { withContext(Dispatchers.IO) { IncomingMediaHint.of(uri, contentResolver.getType(uri)) } },
-    prepare = { withContext(Dispatchers.IO) { readMediaUploadItem(uri) } },
+    prepare = { takeMediaUploadItem(uri) },
 )
 
 private val MEDIA_FILE_TYPES = arrayOf("image/*", "video/*")

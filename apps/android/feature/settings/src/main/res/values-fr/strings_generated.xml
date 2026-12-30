@@ -118,7 +118,6 @@
     <string name="common_cancel">Annuler</string>
     <string name="common_delete">Supprimer</string>
     <string name="common_done">Terminé</string>
-    <string name="common_edit">Modifier</string>
     <string name="crash_kind_cpu">CPU</string>
     <string name="crash_kind_crash">Crash</string>
     <string name="crash_kind_disk">Disque</string>
@@ -254,6 +253,20 @@
     <string name="security_lock_title_confirm_new">Confirmer le nouveau PIN</string>
     <string name="security_lock_title_unlock_all">Déverrouiller tout</string>
     <string name="security_lock_unlock_all">Déverrouiller tout</string>
+    <string name="security_protections_cancel">Annuler</string>
+    <string name="security_protections_change_pin">Changer le code</string>
+    <string name="security_protections_chats">Chats protégés</string>
+    <string name="security_protections_enter_pin">Saisissez votre code PIN principal</string>
+    <plurals name="security_protections_locks">
+        <item quantity="one">%1$d verrou</item>
+        <item quantity="many">%1$d verrous</item>
+        <item quantity="other">%1$d verrous</item>
+    </plurals>
+    <string name="security_protections_manage">Gérer</string>
+    <string name="security_protections_master_pin">Code PIN principal</string>
+    <string name="security_protections_pin_still_needed">Des conversations sont encore verrouillées. Déverrouillez-les d\'abord.</string>
+    <string name="security_protections_title">Codes et protections</string>
+    <string name="security_protections_unlock_all_message">Ces conversations perdent leur code et reviennent dans la liste.</string>
     <string name="sessions_activity_last">Dernière activité %1$s</string>
     <string name="sessions_activity_now">Active maintenant</string>
     <string name="sessions_cancel">Annuler</string>

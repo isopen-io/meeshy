@@ -135,6 +135,8 @@ public final class ConversationAudioCoordinator: ObservableObject {
     /// Le post, le réel ou la story sous le vocal d'un commentaire : en pause
     /// le temps du vocal, rendus à sa fin (#24148). Remplaçable par les témoins.
     var mediaHold = MediaUnderVoiceHold()
+    /// Qui dit si la conversation jouée a un code : la carte système se lit sans lui (#26800). Remplaçable par les témoins.
+    lazy var conversationLocks: any ConversationLockProbing = ConversationLockManager.shared
     /// Qui décide de la suite quand une piste FINIT d'elle-même : le plein
     /// écran audio, le temps qu'il est ouvert (#26782). Personne ⇒ la file
     /// s'enchaîne (fil, mini-lecteur). Tenu faiblement : un écran parti ne

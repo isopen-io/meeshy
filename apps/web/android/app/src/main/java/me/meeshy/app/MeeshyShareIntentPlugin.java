@@ -20,6 +20,7 @@ import java.io.OutputStream;
 import java.io.FileOutputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -47,11 +48,13 @@ import java.util.concurrent.TimeUnit;
  * des la reception ; {@code announce} nomme les fichiers sans en lire un octet ;
  * {@code sharePiece} dit chacun des qu'il est copie ; {@code consume} rend le
  * partage entier UNE fois ; {@code release} efface les temporaires, separee pour
- * que rien ne soit supprime avant d'etre lu.
+ * que rien ne soit supprime avant d'etre lu. Chaque partage a son lot
+ * ({@link ShareBatches}) : un second n'efface pas les fichiers du premier.
  *
  * Non compile dans l'environnement qui a ecrit ce fichier : les regles pures
- * sont testees sur la JVM ({@code ShareIntentRulesTest}), le reste suit le
- * patron de {@link MeeshyClipboardPlugin} et {@link MeeshyLinksPlugin}.
+ * sont testees sur la JVM ({@code ShareIntentRulesTest}, {@code ShareBatchesTest}),
+ * le reste suit le patron de {@link MeeshyClipboardPlugin} et
+ * {@link MeeshyLinksPlugin}.
  */
 @CapacitorPlugin(name = "MeeshyShareIntent")
 public class MeeshyShareIntentPlugin extends Plugin {
@@ -62,12 +65,7 @@ public class MeeshyShareIntentPlugin extends Plugin {
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private final ExecutorService background = Executors.newCachedThreadPool();
 
-    // Le partage en attente et le dossier de SON lot, sous verrou : un second
-    // partage remplace le premier, et `release` ne doit jamais effacer un lot
-    // qui n'a pas encore ete pris.
-    private Future<JSObject> pending;
-    private Future<JSObject> pendingAnnouncement;
-    private File pendingBatch;
+    private final ShareBatches<Future<JSObject>> batches = new ShareBatches<>();
 
     /** Un contenu partage, et ce qu'on en sait avant d'en copier un octet. */
     private static final class Piece {
@@ -114,17 +112,13 @@ public class MeeshyShareIntentPlugin extends Plugin {
         intent.removeExtra(Intent.EXTRA_TEXT);
         intent.setClipData(null);
 
-        final File batch = new File(new File(getContext().getCacheDir(), DIRECTORY), Long.toString(System.nanoTime()));
+        final File batch = new File(incomingDirectory(), Long.toString(System.nanoTime()));
         FutureTask<List<Piece>> pieces = new FutureTask<>(() -> piecesOf(streams, intentType));
         FutureTask<JSObject> announcement = new FutureTask<>(() -> announcementOf(batch, pieces.get(), text, subject));
         FutureTask<JSObject> copy = new FutureTask<>(() -> copied(batch, pieces.get(), text, subject));
         // Publie AVANT de reveiller le web : il reagit en appelant `announce` puis
         // `consume`, qui doivent deja trouver le partage en attente.
-        synchronized (this) {
-            pending = copy;
-            pendingAnnouncement = announcement;
-            pendingBatch = batch;
-        }
+        batches.open(batch.getName(), announcement, copy);
         background.execute(() -> {
             pieces.run();
             announcement.run();
@@ -136,28 +130,13 @@ public class MeeshyShareIntentPlugin extends Plugin {
     /** Les fichiers du partage en attente, nommes avant leur copie ; un objet vide quand il n'y en a pas. */
     @PluginMethod
     public void announce(PluginCall call) {
-        Future<JSObject> announcement;
-        synchronized (this) {
-            announcement = pending == null ? null : pendingAnnouncement;
-        }
-        resolveWith(call, announcement);
+        resolveWith(call, batches.announce());
     }
 
-    /**
-     * Le partage en attente, une seule fois ; un objet vide quand il n'y en a pas,
-     * ou quand celui que {@code batch} nomme a ete remplace par un plus recent.
-     */
+    /** Le partage que {@code batch} nomme, une seule fois, ou celui qui attend ; un objet vide quand il n'y en a pas. */
     @PluginMethod
     public void consume(PluginCall call) {
-        String batch = call.getString("batch");
-        Future<JSObject> taken = null;
-        synchronized (this) {
-            if (batch == null || (pendingBatch != null && batch.equals(pendingBatch.getName()))) {
-                taken = pending;
-                pending = null;
-            }
-        }
-        resolveWith(call, taken);
+        resolveWith(call, batches.consume(call.getString("batch")));
     }
 
     /** Attend HORS du fil des appels : il est commun a tous les ponts, une copie de plusieurs minutes les figerait tous. */
@@ -174,17 +153,18 @@ public class MeeshyShareIntentPlugin extends Plugin {
         });
     }
 
-    /** Efface les temporaires deja lus — tous, sauf le lot d'un partage qui attend encore. */
+    /** Efface les temporaires du partage que {@code batch} nomme ; sans nom, ceux de tous les partages deja pris. */
     @PluginMethod
     public void release(PluginCall call) {
+        batches.release(call.getString("batch"));
         executor.execute(() -> {
-            File keep;
-            synchronized (this) {
-                keep = pendingBatch != null && pending != null ? pendingBatch : null;
-            }
-            deleteChildrenExcept(new File(getContext().getCacheDir(), DIRECTORY), keep);
+            deleteLeftovers();
             call.resolve();
         });
+    }
+
+    private File incomingDirectory() {
+        return new File(getContext().getCacheDir(), DIRECTORY);
     }
 
     private static List<Uri> streamsOf(Intent intent) {
@@ -255,7 +235,7 @@ public class MeeshyShareIntentPlugin extends Plugin {
     }
 
     private JSObject copied(File batch, List<Piece> pieces, String text, String subject) {
-        deleteChildrenExcept(batch.getParentFile(), batch);
+        deleteLeftovers();
         batch.mkdirs();
         ContentResolver resolver = getContext().getContentResolver();
         JSArray files = new JSArray();
@@ -338,13 +318,15 @@ public class MeeshyShareIntentPlugin extends Plugin {
         }
     }
 
-    private static void deleteChildrenExcept(File directory, File keep) {
-        File[] children = directory == null ? null : directory.listFiles();
+    /** Tout ce qui n'est pas un lot encore utile : les partages lus, et ceux d'un processus qui n'est plus. */
+    private void deleteLeftovers() {
+        File[] children = incomingDirectory().listFiles();
         if (children == null) {
             return;
         }
+        Set<String> alive = batches.alive();
         for (File child : children) {
-            if (keep == null || !child.equals(keep)) {
+            if (!alive.contains(child.getName())) {
                 deleteTree(child);
             }
         }

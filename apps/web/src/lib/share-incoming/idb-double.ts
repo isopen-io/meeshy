@@ -36,6 +36,7 @@ class Transaction {
     private readonly rows: Map<string, unknown>,
     private readonly refusesWrites: () => boolean,
     private readonly over: () => void,
+    private readonly wrote: (value: unknown) => void,
   ) {}
 
   /** Son tour vient : ce qu'elle a demandé en attendant s'exécute. */
@@ -47,7 +48,7 @@ class Transaction {
 
   objectStore(): { put(value: unknown, key: string): Request; get(key: string): Request; delete(key: string): Request; getAll(): Request; getAllKeys(): Request } {
     return {
-      put: (value, key) => this.run(() => (this.refusesWrites() && !this.fits(value, key) ? this.abort() : (this.rows.set(key, value), key))),
+      put: (value, key) => this.run(() => (this.refusesWrites() && !this.fits(value, key) ? this.abort() : (this.rows.set(key, value), this.wrote(value), key))),
       get: (key) => this.run(() => this.rows.get(key)),
       delete: (key) => this.run(() => (this.rows.delete(key), undefined)),
       getAll: () => this.run(() => sortedKeys(this.rows).map((key) => this.rows.get(key))),
@@ -97,6 +98,7 @@ class Transaction {
 
 class Database {
   readonly stores = new Map<string, Map<string, unknown>>();
+  readonly written: unknown[] = [];
   readonly objectStoreNames = { contains: (name: string): boolean => this.stores.has(name) };
 
   /** Une base posée par `put` est à la version 1 : une version supérieure la migre, comme le navigateur. */
@@ -119,14 +121,15 @@ class Database {
     const rows = this.stores.get(name);
     if (rows === undefined) throw new Error(`magasin absent : ${name}`);
     if (mode !== 'readwrite') {
-      const reader = new Transaction(rows, this.refusesWrites, () => undefined);
+      const reader = new Transaction(rows, this.refusesWrites, () => undefined, () => undefined);
       reader.begin();
       return reader;
     }
-    const writer = new Transaction(rows, this.refusesWrites, () => {
+    const over = (): void => {
       this.writers.shift();
       this.writers[0]?.begin();
-    });
+    };
+    const writer = new Transaction(rows, this.refusesWrites, over, (value) => void this.written.push(value));
     this.writers.push(writer);
     if (this.writers.length === 1) writer.begin();
     return writer;
@@ -142,6 +145,8 @@ class OpenRequest extends Request {
 export type FakeIndexedDb = {
   readonly factory: IDBFactory;
   readonly rowsOf: (database: string, store: string) => ReadonlyMap<string, unknown>;
+  /** Chaque valeur écrite, dans l'ordre : ce que l'appareil a dû recopier. */
+  readonly writtenTo: (database: string) => readonly unknown[];
   readonly failOpen: () => void;
   /** Chaque écriture abandonne sa transaction, comme un quota épuisé. */
   readonly failWrites: () => void;
@@ -185,6 +190,7 @@ export function fakeIndexedDb(): FakeIndexedDb {
   return {
     factory,
     rowsOf: (database, store) => databases.get(database)?.stores.get(store) ?? new Map(),
+    writtenTo: (database) => databases.get(database)?.written ?? [],
     failOpen: () => {
       failing = true;
     },

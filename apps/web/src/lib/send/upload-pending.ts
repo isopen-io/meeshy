@@ -6,7 +6,7 @@ import type { ApiFailure } from '@/lib/api/http';
 
 import { isMemoryOnly } from './attachments';
 import type { SendTransfer } from './perform-send';
-import { transferFraction } from './send-progress';
+import { transferFraction, type PieceProgress } from './send-progress';
 import { DIRECT_UPLOAD_LIMITS, uploadBatchesOf, type UploadBatch } from './upload-batches';
 
 export type UploadOutcome =
@@ -59,6 +59,10 @@ export async function uploadPending(params: {
   const sizes = pending.map((piece) => piece.file.size);
   const sent = pending.map(() => 0);
   const { progress } = transfer;
+  /* Les autres pièces du même envoi, parties avant ou pas encore prêtes : la part affichée est celle du message ENTIER (#26814). */
+  const mine = new Set(pending.map((piece) => piece.localId));
+  const others = (): readonly PieceProgress[] =>
+    Object.entries(progress?.getState().pieces ?? {}).flatMap(([localId, piece]) => (piece.clientMessageId === clientMessageId && !mine.has(localId) ? [piece] : []));
   const publish: Publish | undefined =
     progress === undefined || clientMessageId === undefined
       ? undefined
@@ -67,7 +71,8 @@ export async function uploadPending(params: {
           sent[index] = Math.min(size, Math.max(0, sentBytes));
           const localId = pending[index]?.localId;
           if (localId !== undefined) progress.getState().reportPiece(clientMessageId, localId, sent[index]!, size);
-          progress.getState().report(clientMessageId, transferFraction(sizes, sent.map((bytes, i) => (sizes[i]! > 0 ? bytes / sizes[i]! : 0))));
+          const whole = [...sent.map((bytes, i) => ({ sent: bytes, total: sizes[i] ?? 0 })), ...others()];
+          progress.getState().report(clientMessageId, transferFraction(whole.map(({ total }) => total), whole.map((piece) => (piece.total > 0 ? piece.sent / piece.total : 0))));
         };
   const resumable =
     transfer.resumable ??

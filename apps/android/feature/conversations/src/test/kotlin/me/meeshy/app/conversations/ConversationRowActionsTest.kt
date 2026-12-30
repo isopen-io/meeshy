@@ -27,6 +27,7 @@ class ConversationRowActionsTest {
         actions.onCreateCategory("c")
         actions.onLoadPreview()
         actions.onLockToggle()
+        actions.onMoveToKernel()
     }
 
     @Test

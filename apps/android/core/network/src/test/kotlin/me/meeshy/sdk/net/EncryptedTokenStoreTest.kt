@@ -70,6 +70,52 @@ class EncryptedTokenStoreTest {
         assertThat(vault.get("jwt", "B")).isEqualTo("jb")
     }
 
+    // Compter les sessions gardées (#20761)
+
+    @Test
+    fun `un coffre lisible dit quels comptes gardent leur session, et quand il n'en reste aucun`() {
+        val store = EncryptedTokenStore(InMemorySecureStore())
+        assertThat(store.knownAccountsWithTokens(listOf("A"))).isEmpty()
+
+        store.userId = "A"
+        store.jwt = "ja"
+
+        assertThat(store.knownAccountsWithTokens(listOf("A", "B"))).containsExactly("A")
+        store.clear()
+        assertThat(store.knownAccountsWithTokens(listOf("A", "B"))).isEmpty()
+    }
+
+    @Test
+    fun `un coffre qui ne se lit pas ne dit jamais qu'aucun compte n'est garde`() {
+        val store = EncryptedTokenStore(InMemorySecureStore(allUnreadable = true))
+
+        assertThat(store.knownAccountsWithTokens(listOf("A"))).isNull()
+        assertThat(store.knownAccountsWithTokens(emptyList())).isNull()
+    }
+
+    @Test
+    fun `un jeton abime laisse le doute, sauf si un autre compte garde sa session`() {
+        val vault = InMemorySecureStore(unreadableKeys = setOf("A.jwt"))
+        val store = EncryptedTokenStore(vault)
+        assertThat(store.knownAccountsWithTokens(listOf("A"))).isNull()
+
+        vault.put("jwt", "jb", "B")
+
+        assertThat(store.knownAccountsWithTokens(listOf("A", "B"))).containsExactly("B")
+    }
+
+    @Test
+    fun `une session ouverte apres la perte du coffre, puis fermee, ne laisse aucun doute`() {
+        val store = EncryptedTokenStore(InMemorySecureStore(allUnreadable = true))
+        store.userId = "A"
+        store.jwt = "ja"
+        assertThat(store.knownAccountsWithTokens(listOf("A", "B"))).containsExactly("A")
+
+        store.clear()
+
+        assertThat(store.knownAccountsWithTokens(listOf("A", "B"))).isEmpty()
+    }
+
     @Test
     fun `sans rien le magasin n'est pas authentifie`() {
         val store = EncryptedTokenStore(InMemorySecureStore())

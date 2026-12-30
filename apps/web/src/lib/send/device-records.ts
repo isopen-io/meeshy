@@ -39,7 +39,7 @@ const withStore = <T,>(factory: IDBFactory, mode: IDBTransactionMode, work: (sto
 
 /**
  * **LES ENREGISTREMENTS DE LA BASE DES ENVOIS** (#13416) — la file y tient sa
- * liste (`all`), le studio ses publications non envoyées : une seule base sur
+ * liste et ses contenus, le studio ses publications non envoyées : une seule base sur
  * l'appareil pour tout ce qui attend de partir, jamais un troisième magasin.
  * `save(key, undefined)` efface. IndexedDB garde les `File` tels quels.
  */
@@ -56,6 +56,18 @@ export type RowPlaces = {
   readonly idOf: (row: unknown) => string | null;
   /** Les lignes d'une ancienne liste ; un tableau par défaut. */
   readonly rowsIn?: (list: unknown) => readonly unknown[];
+  readonly state?: RowState;
+  /** Le rangement de #26826, déjà servi : la liste des états sous une clé, un contenu par ligne à côté. */
+  readonly legacySplit?: { readonly listKey: string; readonly prefix: string };
+};
+
+/** Ce qui change souvent dans une ligne lourde se range à part (#26826) : `update` n'écrit que lui, jamais les fichiers. */
+export type RowState = {
+  readonly prefix: string;
+  readonly split: (row: unknown) => { readonly content: unknown; readonly state: unknown };
+  readonly join: (content: unknown, state: unknown) => unknown;
+  /** L'état à garder quand un autre onglet en a écrit un entre-temps. */
+  readonly merge: (held: unknown, next: unknown) => unknown;
 };
 
 /** La base entière : des valeurs sous une clé, des listes à une ligne par élément, et le verrou de repli entre onglets. */
@@ -126,9 +138,45 @@ const TAKEN_KEPT = 500;
 const idsOf = (value: unknown): readonly string[] => (Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : []);
 
 export function idbDeviceRows(factory: IDBFactory, places: RowPlaces): DeviceRows {
-  const { prefix, legacyKey, idOf, rowsIn = (list) => (Array.isArray(list) ? list : []) } = places;
+  const { prefix, legacyKey, idOf, rowsIn = (list) => (Array.isArray(list) ? list : []), state, legacySplit } = places;
   const keyOf = (id: string): string => `${prefix}${id}`;
+  const stateKeyOf = (id: string): string => `${state?.prefix ?? ''}${id}`;
   const write = (work: (store: IDBObjectStore) => IDBRequest | null): Promise<void> => withStore(factory, 'readwrite', work, () => undefined);
+
+  const put = (store: IDBObjectStore, id: string, row: unknown): IDBRequest => {
+    if (state === undefined) return store.put(row, keyOf(id));
+    const { content, state: progress } = state.split(row);
+    store.put(progress, stateKeyOf(id));
+    return store.put(content, keyOf(id));
+  };
+
+  const whole = (content: unknown, progress: unknown): unknown => (state === undefined || content === undefined ? content : state.join(content, progress));
+
+  const legacyKeysAmong = (present: readonly string[]): readonly string[] =>
+    present.filter((key) => key === legacyKey || (legacySplit !== undefined && (key === legacySplit.listKey || key.startsWith(legacySplit.prefix))));
+
+  const listedIn = (list: unknown): readonly { readonly id: string }[] =>
+    Array.isArray(list) ? list.filter((entry): entry is { readonly id: string } => typeof (entry as { readonly id?: unknown } | null)?.id === 'string') : [];
+
+  /** Ce que les versions antérieures tenaient, demandé dans la transaction en cours : `read` se lit une fois `last` servi. */
+  const legacyIn = (store: IDBObjectStore, present: readonly string[]) => {
+    const keys = legacyKeysAmong(present);
+    if (keys.length === 0) return null;
+    const requests = new Map(keys.map((key): readonly [string, IDBRequest<unknown>] => [key, store.get(key)]));
+    const last: IDBRequest<unknown> = store.get(TAKEN_KEY);
+    const read = () => {
+      const taken = idsOf(last.result);
+      const states = legacySplit === undefined ? [] : listedIn(requests.get(legacySplit.listKey)?.result);
+      const split = states.map((progress) => whole(requests.get(`${legacySplit?.prefix ?? ''}${progress.id}`)?.result, progress));
+      const known = new Set(split.map(idOf));
+      const rows = [...split, ...rowsIn(requests.get(legacyKey)?.result).filter((row) => !known.has(idOf(row)))].flatMap((row) => {
+        const id = idOf(row);
+        return id === null || taken.includes(id) ? [] : [{ id, row }];
+      });
+      return { taken, rows };
+    };
+    return { keys, last, read };
+  };
 
   /**
    * Un onglet resté ouvert sur la version antérieure réécrit la liste ENTIÈRE, envois déjà repris compris : ce qui a
@@ -136,25 +184,18 @@ export function idbDeviceRows(factory: IDBFactory, places: RowPlaces): DeviceRow
    */
   const splitLegacy = (): Promise<void> =>
     write((store) => {
-      const legacy = store.get(legacyKey);
-      legacy.onsuccess = () => {
-        if (legacy.result === undefined) return;
-        const taken = store.get(TAKEN_KEY);
-        taken.onsuccess = () => {
-          const before = idsOf(taken.result);
-          const fresh = legacyRows(legacy.result, before);
-          fresh.forEach(({ id, row }) => store.put(row, keyOf(id)));
-          if (fresh.length > 0) store.put([...before, ...fresh.map(({ id }) => id)].slice(-TAKEN_KEPT), TAKEN_KEY);
-          store.delete(legacyKey);
+      const present = store.getAllKeys();
+      present.onsuccess = () => {
+        const legacy = legacyIn(store, present.result.map(String));
+        if (legacy === null) return;
+        legacy.last.onsuccess = () => {
+          const { taken, rows } = legacy.read();
+          rows.forEach(({ id, row }) => put(store, id, row));
+          if (rows.length > 0) store.put([...taken, ...rows.map(({ id }) => id)].slice(-TAKEN_KEPT), TAKEN_KEY);
+          legacy.keys.forEach((key) => store.delete(key));
         };
       };
-      return legacy;
-    });
-
-  const legacyRows = (list: unknown, taken: readonly string[]): readonly { readonly id: string; readonly row: unknown }[] =>
-    rowsIn(list).flatMap((row) => {
-      const id = idOf(row);
-      return id === null || taken.includes(id) ? [] : [{ id, row }];
+      return present;
     });
 
   /**
@@ -162,63 +203,106 @@ export function idbDeviceRows(factory: IDBFactory, places: RowPlaces): DeviceRow
    * Refusée même ainsi, elle part entière : rien d'un compte déconnecté ne reste sur l'appareil.
    */
   const removeFromLegacy = (ids: readonly string[]): Promise<void> => {
-    const keepOthers = write((store) => {
-      const legacy = store.get(legacyKey);
+    const shrink = (store: IDBObjectStore, key: string, kept: (list: unknown) => { readonly before: number; readonly rows: readonly unknown[] }): void => {
+      const legacy = store.get(key);
       legacy.onsuccess = () => {
-        const listed = rowsIn(legacy.result);
-        const kept = listed.filter((row) => !ids.includes(idOf(row) ?? ''));
-        if (kept.length === listed.length) return;
+        const { before, rows } = kept(legacy.result);
+        if (rows.length === before) return;
         /* Effacée D'ABORD : sur un appareil plein, c'est la place rendue qui laisse réécrire les autres envois. */
-        store.delete(legacyKey);
-        if (kept.length > 0) store.put(kept, legacyKey);
+        store.delete(key);
+        if (rows.length > 0) store.put(rows, key);
       };
-      return legacy;
+    };
+    const without = (rows: readonly unknown[], id: (row: unknown) => string | null) => ({ before: rows.length, rows: rows.filter((row) => !ids.includes(id(row) ?? '')) });
+    const keepOthers = write((store) => {
+      if (legacySplit !== undefined) {
+        ids.forEach((id) => store.delete(`${legacySplit.prefix}${id}`));
+        shrink(store, legacySplit.listKey, (list) => without(listedIn(list), (entry) => (entry as { readonly id: string }).id));
+      }
+      shrink(store, legacyKey, (list) => without(rowsIn(list), idOf));
+      return null;
     });
-    return keepOthers.catch(() => write((store) => store.delete(legacyKey)));
+    return keepOthers.catch(() =>
+      write((store) => {
+        const present = store.getAllKeys();
+        present.onsuccess = () => legacyKeysAmong(present.result.map(String)).forEach((key) => store.delete(key));
+        return present;
+      }),
+    );
   };
 
   const rowsOf = (): Promise<readonly unknown[]> => {
-    const requests: IDBRequest<unknown>[] = [];
+    const requests: { readonly content: IDBRequest<unknown>; readonly progress: IDBRequest<unknown> | undefined }[] = [];
     const held = new Set<string>();
-    const kept: { legacy?: IDBRequest<unknown>; taken?: IDBRequest<unknown> } = {};
+    const old: { legacy: ReturnType<typeof legacyIn> } = { legacy: null };
     return withStore(
       factory,
       'readonly',
       (store) => {
         const keys = store.getAllKeys();
-        keys.onsuccess = () =>
-          keys.result.map(String).forEach((key) => {
-            if (key === legacyKey) kept.legacy = store.get(key);
-            if (key === TAKEN_KEY) kept.taken = store.get(key);
-            if (!key.startsWith(prefix)) return;
-            held.add(key);
-            requests.push(store.get(key));
-          });
+        keys.onsuccess = () => {
+          const present = keys.result.map(String);
+          old.legacy = legacyIn(store, present);
+          present
+            .filter((key) => key.startsWith(prefix))
+            .forEach((key) => {
+              held.add(key);
+              requests.push({ content: store.get(key), progress: state === undefined ? undefined : store.get(stateKeyOf(key.slice(prefix.length))) });
+            });
+        };
         return keys;
       },
       () => [
-        ...requests.map((request) => request.result),
-        ...legacyRows(kept.legacy?.result, idsOf(kept.taken?.result))
-          .filter(({ id }) => !held.has(keyOf(id)))
-          .map(({ row }) => row),
+        ...requests.map(({ content, progress }) => whole(content.result, progress?.result)),
+        ...(old.legacy?.read().rows ?? []).filter(({ id }) => !held.has(keyOf(id))).map(({ row }) => row),
       ],
     );
   };
 
+  /** La clé seule dit si la ligne est encore là : relire ses fichiers à chaque progrès coûterait autant que les écrire. */
+  const updateState = (id: string, value: unknown, { split, merge }: RowState): Promise<void> =>
+    write((store) => {
+      const present = store.getAllKeys();
+      present.onsuccess = () => {
+        if (!present.result.includes(keyOf(id))) return;
+        const held = store.get(stateKeyOf(id));
+        held.onsuccess = () => store.put(merge(held.result, split(value).state), stateKeyOf(id));
+      };
+      return present;
+    });
+
   return {
-    get: (id) => withStore(factory, 'readonly', (store) => store.get(keyOf(id)), (request): unknown => request?.result),
+    get: (id) => {
+      const kept: { progress?: IDBRequest<unknown> } = {};
+      return withStore(
+        factory,
+        'readonly',
+        (store) => {
+          if (state !== undefined) kept.progress = store.get(stateKeyOf(id));
+          return store.get(keyOf(id));
+        },
+        (request): unknown => whole(request?.result, kept.progress?.result),
+      );
+    },
     list: () => splitLegacy().catch(() => undefined).then(rowsOf),
-    add: (id, value) => write((store) => store.put(value, keyOf(id))),
+    add: (id, value) => write((store) => put(store, id, value)),
     update: (id, value) =>
-      write((store) => {
-        const held = store.get(keyOf(id));
-        held.onsuccess = () => {
-          if (held.result !== undefined) store.put(value, keyOf(id));
-        };
-        return held;
-      }),
+      state !== undefined
+        ? updateState(id, value, state)
+        : write((store) => {
+            const held = store.get(keyOf(id));
+            held.onsuccess = () => {
+              if (held.result !== undefined) store.put(value, keyOf(id));
+            };
+            return held;
+          }),
     remove: (ids) =>
-      ids.length === 0 ? Promise.resolve() : write((store) => ids.map((id) => store.delete(keyOf(id))).at(-1) ?? null).then(() => removeFromLegacy(ids)),
+      ids.length === 0
+        ? Promise.resolve()
+        : write((store) => {
+            if (state !== undefined) ids.forEach((id) => store.delete(stateKeyOf(id)));
+            return ids.map((id) => store.delete(keyOf(id))).at(-1) ?? null;
+          }).then(() => removeFromLegacy(ids)),
   };
 }
 

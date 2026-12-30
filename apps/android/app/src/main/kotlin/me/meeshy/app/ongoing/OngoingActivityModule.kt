@@ -23,10 +23,12 @@ import kotlinx.coroutines.flow.map
 import me.meeshy.app.R
 import me.meeshy.app.startup.AppInitializer
 import me.meeshy.app.startup.AppLocalsProvider
+import me.meeshy.sdk.lock.ConversationLockStore
 import me.meeshy.sdk.model.ongoing.OutboxActivityLaw
 import me.meeshy.sdk.model.ongoing.VoiceRecordingActivityLaw
 import me.meeshy.sdk.network.NetworkMonitor
 import me.meeshy.sdk.outbox.OutboxRepository
+import me.meeshy.ui.R as UiR
 import me.meeshy.ui.component.recording.LocalVoiceRecordingHost
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -63,6 +65,7 @@ internal class OngoingActivityInitializer @Inject constructor(
     private val outboxNotifications: OutboxOngoingNotifications,
     private val recordingBridge: VoiceRecordingActivityBridge,
     private val recordingNotifications: VoiceRecordingOngoingNotifications,
+    private val locks: ConversationLockStore,
 ) : AppInitializer {
 
     override fun initialize() {
@@ -79,7 +82,7 @@ internal class OngoingActivityInitializer @Inject constructor(
             startedAt = recordingBridge.startedAt,
             sink = recordingNotifications,
             wording = { VoiceRecordingActivityLaw.Wording(context.getString(R.string.voice_recording_activity_title)) },
-            title = recordingBridge.title,
+            title = recordingBridge.take.titleUnder(locks) { context.getString(UiR.string.conversation_protected_name) },
             levels = recordingBridge.levels,
         ).start(scope)
     }

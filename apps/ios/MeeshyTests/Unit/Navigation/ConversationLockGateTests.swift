@@ -344,6 +344,15 @@ final class ConversationLockGateTests: XCTestCase {
         }
     }
 
+    /// #26800 — une bannière dit « Conversation protégée » : la feuille qu'elle ouvre ne la nomme pas non plus.
+    func test_sources_theGateAsksForTheCode_withoutNamingTheConversation() throws {
+        let source = try XCTUnwrap(swiftSources().first { $0.name == "ConversationLockSheet.swift" }?.text)
+        let gate = try XCTUnwrap(source.range(of: "struct ConversationLockGateLayer"))
+
+        XCTAssertTrue(source[gate.upperBound...].contains("conversationName: \"\""))
+        XCTAssertFalse(source[gate.upperBound...].contains("conversation.name"), "le nom paraît avant le code")
+    }
+
     /// iPad : toutes les ouvertures directes de la racine (`openConversation`)
     /// traversent la même porte.
     func test_sources_tabletOpenConversationCrossesTheGate() throws {

@@ -156,6 +156,8 @@ class PushNotificationActionsTest {
     @Test
     fun `une conversation verrouillee par code n offre pas de rappel`() {
         assertThat(PushNotificationActions.offer(missed(), conversationLocked = true)).isEqualTo(PushActionOffer.NONE)
+        assertThat(PushNotificationActions.offer(PushPayload(type = "post_comment", postId = "p1", conversationId = "c1"), conversationLocked = true))
+            .isEqualTo(PushActionOffer.NONE)
     }
 
     @Test

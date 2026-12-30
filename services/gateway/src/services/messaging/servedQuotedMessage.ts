@@ -201,6 +201,10 @@ const QUOTED_SIDE_CONTENT_WITHHELD = {
   alt: undefined,
   altLanguage: undefined,
   altTranslations: undefined,
+  // #26842 — un nom de fichier dit souvent le contenu : c'est du contenu
+  // latéral, pas de la nature de la pièce.
+  fileName: undefined,
+  originalName: undefined,
 } as const;
 
 /** Le strict discriminant d'une pièce jointe masquée : de quoi choisir une icône, rien de plus. */

@@ -33,6 +33,12 @@ interface TokenStore {
      */
     fun accountsWithTokens(candidates: Collection<String>): Set<String> = emptySet()
 
+    /**
+     * [accountsWithTokens], sauf qu'un coffre qui ne se lit pas rend `null` : « aucune session gardée » et « je ne sais pas »
+     * ne se confondent pas pour qui s'apprête à effacer.
+     */
+    fun knownAccountsWithTokens(candidates: Collection<String>): Set<String>? = accountsWithTokens(candidates)
+
     /** The tokens [userId] holds on this device — the active account's or a dormant one's; `null` when it holds none. */
     fun tokensOf(userId: String): AccountTokens? = null
 

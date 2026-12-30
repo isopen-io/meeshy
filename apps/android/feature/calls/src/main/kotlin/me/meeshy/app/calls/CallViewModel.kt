@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -47,8 +48,6 @@ import me.meeshy.sdk.model.call.TurnRefreshIceAction
 import me.meeshy.sdk.model.call.ConnectionQuality
 import me.meeshy.sdk.model.call.TelecomCallPolicy
 import me.meeshy.sdk.model.call.camera.CameraFacing
-import me.meeshy.sdk.model.call.group.GroupCallTitle
-import me.meeshy.sdk.model.call.group.text
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.AppStatePresenceReporter
 import me.meeshy.sdk.socket.CallSignalManager
@@ -87,7 +86,7 @@ class CallViewModel @Inject constructor(
     private val peerVisuals: CallPeerVisualSource,
     private val preview: CallPreviewCoordinator,
     private val turnCredentials: CallTurnCredentialsController,
-    private val groupTitleWording: GroupCallTitleWordingSource,
+    groupTitleWording: GroupCallTitleWordingSource,
     private val endReconciler: CallEndReconciler,
     private val teardown: CallTeardownController,
     private val videoFallbackAnnouncer: CallVideoFallbackAnnouncer = CallVideoFallbackAnnouncer.None,
@@ -103,6 +102,7 @@ class CallViewModel @Inject constructor(
     private val resumeLedger: CallResumeLedger = CallResumeLedger(),
     internal val voicemailSeal: CallVoicemailSeal = CallVoicemailSeal(),
     private val takeOvers: CallTakeOverLedger = CallTakeOverLedger(),
+    namePrivacy: CallNamePrivacy = CallNamePrivacy.None,
 ) : ViewModel() {
 
     /** Appel établi, socket de signalisation tombée : la bannière « Signalisation interrompue » (le média tient). */
@@ -197,11 +197,8 @@ class CallViewModel @Inject constructor(
 
     private var videoNotice: CallVideoNotice = CallVideoNotice.None
 
-    /**
-     * The name of a group call once its primary left (#13768, iOS `groupCallTitleDidChange` → `remoteUsername`): the
-     * header, the pill and the ongoing-call notification all read it. Kept until the next [start], like iOS.
-     */
-    private var groupTitle: GroupCallTitle? = null
+    /** Les noms que l'en-tête, la pilule et la notification lisent tous dans [state]. */
+    private val shownNames = CallShownNames(groupTitleWording, namePrivacy)
     private var groupRoster: GroupCallRoster = GroupCallRoster(localUserId = "")
 
     /** The signalling socket's last known edge (`null` before the first), and the rejoin it started (#13765). */
@@ -333,11 +330,14 @@ class CallViewModel @Inject constructor(
             signalManager.socketConnected.collect(::onSocketConnection)
         }
         viewModelScope.launch {
-            coordinator.groupMesh.map { it.title }.distinctUntilChanged().collect(::onGroupTitle)
+            coordinator.groupMesh.map { it.title }.distinctUntilChanged().collect {
+                if (shownNames.adopt(it, conversationBinding.current.ifBlank { config.conversationId })) publish()
+            }
         }
         viewModelScope.launch {
             coordinator.groupMesh.map { it.roster }.distinctUntilChanged().collect(::onGroupRoster)
         }
+        viewModelScope.launch { namePrivacy.changes.drop(1).collect { publish() } }
         viewModelScope.launch {
             conversationBinding.bound.filter { it.isRebranched }.collect { coordinator.moveToConversation(it.callId, it.conversationId) }
         }
@@ -346,12 +346,6 @@ class CallViewModel @Inject constructor(
     private fun onGroupRoster(next: GroupCallRoster) {
         if (next == groupRoster) return
         groupRoster = next
-        publish()
-    }
-
-    private fun onGroupTitle(title: GroupCallTitle?) {
-        if (title == null || title == groupTitle) return
-        groupTitle = title
         publish()
     }
 
@@ -563,9 +557,9 @@ class CallViewModel @Inject constructor(
         this.answerMuted = false
         selfPreview.handedOff()
         this.connectionQuality = null
-        this.groupTitle = null
+        shownNames.reset()
         turnCredentials.cancelAll()
-        telecomReporter.begin(TelecomCallInfo(config.peerId, config.peerName, config.isVideo, config.isOutgoing))
+        telecomReporter.begin(TelecomCallInfo(config.peerId, shownNames.forSystem(config), config.isVideo, config.isOutgoing))
         waiting.reset()
         analytics.begin()
         stopTicker()
@@ -1049,7 +1043,7 @@ class CallViewModel @Inject constructor(
         if (callId.isNotBlank()) emit(callId)
     }
 
-    private fun session(): CallSessionInfo = CallSessionInfo(callId, config)
+    private fun session(): CallSessionInfo = CallSessionInfo(callId, shownNames.of(config))
 
     private fun dispatch(event: CallEvent) {
         val previous = callState
@@ -1143,21 +1137,22 @@ class CallViewModel @Inject constructor(
     private fun publish() {
         val peer = peers.indicators
         val roster = groupRoster
-        val captures = peer.liveCaptures.map { it.copy(name = CallCapturerName.resolve(it.userId, roster, config.peerName)) }
+        val shown = shownNames.of(config)
+        val captures = peer.liveCaptures.map { it.copy(name = CallCapturerName.resolve(it.userId, roster, shown.peerName)) }
         _state.value = CallPresenter.present(
-            callState, config, media, elapsedSeconds, connectionQuality, waiting.state,
+            callState, shown, media, elapsedSeconds, connectionQuality, waiting.state,
             peer.qualityDegraded, peer.screenCapture.isShown, peer.caption,
             peer.audioEnabled, peer.videoEnabled, videoAutoPaused, mediaEstablished,
             peerScreenSharing = peer.screenSharing, videoNotice = videoNotice, liveCaptures = captures,
             peerReconnecting = peer.isPeerReconnecting,
-        ).withGroupTitle(groupTitle?.text(groupTitleWording.current())).copy(
+        ).withGroupTitle(shownNames.groupTitle()).copy(
             isOnHold = hold.isOnHold.value,
             isAwaitingPeerOffer = watchdogs.isAwaitingOffer,
-            peerScreenCapturerName = CallCapturerName.resolve(peer.screenCapture.capturerId, roster, config.peerName),
+            peerScreenCapturerName = CallCapturerName.resolve(peer.screenCapture.capturerId, roster, shown.peerName),
             peerScreenCaptureKind = peer.screenCapture.shownKind,
             peerReconnectingName = peer.peerReconnection.reconnecting.firstOrNull()
-                ?.let { CallCapturerName.resolve(it, roster, config.peerName) }.orEmpty(),
-            participantNames = CallParticipantNames.of(roster, config.peerId, config.peerName),
+                ?.let { CallCapturerName.resolve(it, roster, shown.peerName) }.orEmpty(),
+            participantNames = CallParticipantNames.of(roster, config.peerId, shown.peerName),
         )
         syncPreview()
     }

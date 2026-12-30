@@ -35,7 +35,7 @@ struct ContactsHubView: View {
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
 
     @StateObject private var keypadVM = KeypadViewModel()
-    @StateObject private var callsVM = CallsViewModel()
+    @StateObject private var callsVM = CallsViewModel(kernel: ConversationLockManager.shared)
 
     /// - Parameter initialTab: l'onglet ouvert, parmi `PeopleTab.hubTabs` ; un autre rend le journal.
     init(initialTab: PeopleTab = .calls) {

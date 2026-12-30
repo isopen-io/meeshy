@@ -16,12 +16,13 @@ import Foundation
 ///   raison en une ligne.
 public struct NotificationRowPresentation: Equatable, Sendable {
 
-    /// Ce qui ouvre la ligne : l'avatar de l'acteur, le médaillon d'un palier, ou la Signature de la
-    /// marque (une notification de jeu sans acteur — la ligue, la saison).
+    /// Ce qui ouvre la ligne : l'avatar de l'acteur, le médaillon d'un palier, la Signature de la
+    /// marque (une notification de jeu sans acteur — la ligue, la saison), ou le cadenas d'une ligne protégée.
     public enum Leading: Equatable, Sendable {
         case avatar
         case milestone(symbol: String)
         case signature
+        case locked
     }
 
     /// Le pied de ligne : OÙ ça s'est passé.
@@ -48,6 +49,11 @@ public struct NotificationRowPresentation: Equatable, Sendable {
         self.body = body
         self.quote = quote
         self.footer = footer
+    }
+
+    /// Une ligne qui ne dit ni qui, ni où, ni quoi : le titre neutre que l'hôte lui donne, et rien d'autre (#26800).
+    public static func protected(title: String) -> NotificationRowPresentation {
+        NotificationRowPresentation(leading: .locked, title: title, body: nil, quote: nil, footer: nil)
     }
 }
 

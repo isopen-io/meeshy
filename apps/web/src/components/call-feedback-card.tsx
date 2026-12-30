@@ -61,7 +61,7 @@ export function CallFeedbackCard({
     setIssues((current) => (current.includes(issue) ? current.filter((item) => item !== issue) : [...current, issue]));
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 z-[150] flex justify-center px-4" style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 88px)' }}>
+    <div className="pointer-events-none fixed inset-x-0 z-[150] flex justify-center px-4" style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 88px + var(--send-tray-space, 0px))' }}>
       <section
         aria-labelledby="call-feedback-title"
         className="pointer-events-auto flex w-full max-w-sm flex-col gap-3 rounded-card p-4 shadow-lg"

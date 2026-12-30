@@ -7,6 +7,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.flow.Flow
 import me.meeshy.sdk.model.call.CallHeaderNames
 
 /** #17341 — porte jusqu'à l'écran les noms que la capsule de l'en-tête lit dans la conversation en cache. */
@@ -14,6 +15,9 @@ import me.meeshy.sdk.model.call.CallHeaderNames
 class CallHeaderNamesViewModel @Inject constructor(
     private val resolver: CallFrameTextsResolver,
 ) : ViewModel() {
+    /** Émet aussitôt, puis chaque fois qu'un chat est rangé dans le Kernel ou en sort (#26800). */
+    val changes: Flow<Unit> get() = resolver.nameChanges
+
     suspend fun names(conversationId: String?): CallHeaderNames = resolver.headerNames(conversationId, knownGroupTitle = null)
 }
 
@@ -27,6 +31,6 @@ fun rememberCallHeaderNames(
     viewModel: CallHeaderNamesViewModel = hiltViewModel(),
 ): State<CallHeaderNames> {
     return produceState(CallHeaderNames(givenName = null, groupName = null), conversationId) {
-        value = viewModel.names(conversationId)
+        viewModel.changes.collect { value = viewModel.names(conversationId) }
     }
 }

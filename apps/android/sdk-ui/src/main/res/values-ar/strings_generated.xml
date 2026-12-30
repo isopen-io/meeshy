@@ -397,6 +397,8 @@
     <string name="location_fullscreen_directions">المسار</string>
     <string name="location_fullscreen_mapStyle">نمط الخريطة</string>
     <string name="location_fullscreen_sharedPosition">موقع مشارَك</string>
+    <string name="lock_pin_kept_by_another_account">يحتفظ بها حساب آخر في Kernel الخاص به: يبقى رمزها.</string>
+    <string name="lock_pin_wait">محاولات كثيرة جدًا. حاول مرة أخرى بعد %1$s</string>
     <string name="media_audio_open_fullscreen">فتح بملء الشاشة، التشغيل %1$d%%</string>
     <string name="media_audio_open_fullscreen_hint">يعرض واجهة ملء الشاشة مع خيارات الحفظ</string>
     <string name="media_audio_original">الأصل</string>
@@ -517,6 +519,18 @@
     </plurals>
     <string name="presence_offline">غير متصل</string>
     <string name="presence_online">متصل</string>
+    <string name="protected_chats_code_access">الوصول برمز</string>
+    <string name="protected_chats_code_change">تغيير الرمز</string>
+    <string name="protected_chats_code_confirm">تأكيد</string>
+    <string name="protected_chats_code_done">تم تفعيل الرمز: اكتبه في بحث المحادثات</string>
+    <string name="protected_chats_code_first">رمزك</string>
+    <string name="protected_chats_code_forgotten">نسيت الرمز؟ الإعدادات، الأمان، «إدارة»، ثم رمز PIN الرئيسي.</string>
+    <string name="protected_chats_code_mismatch">الرمزان غير متطابقين</string>
+    <string name="protected_chats_code_not_saved">تعذّر حفظ الرمز. حاول مرة أخرى.</string>
+    <string name="protected_chats_code_off">اسحب القائمة لأسفل مرتين لرؤيتها</string>
+    <string name="protected_chats_code_on">اكتب رمزك في البحث لرؤيتها</string>
+    <string name="protected_chats_code_rule">4 أحرف على الأقل: كلمة أو أرقام لا تبحث عنها أبدًا.</string>
+    <string name="protected_chats_code_second">الرمز نفسه مرة أخرى</string>
     <string name="publication_keeping_allow">السماح بالحفظ في Kernel</string>
     <string name="publication_keeping_error">تعذّر تغيير هذا الإذن</string>
     <string name="pull_refresh_armed">أفلِت للتحديث</string>

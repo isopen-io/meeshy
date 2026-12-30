@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":sdk-ui": {
+      "resDir": "sdk-ui/src/main/res",
+      "entries": [
+        { "catalog": "app", "iosKey": "conversation.protected.code.access", "androidName": "protected_chats_code_access", "status": "adopted" },
+        { "catalog": "app", "iosKey": "conversation.protected.code.on", "androidName": "protected_chats_code_on", "status": "adopted" },
+        { "catalog": "app", "iosKey": "conversation.protected.code.off", "androidName": "protected_chats_code_off", "status": "adopted" },
+        { "catalog": "app", "iosKey": "conversation.protected.code.change", "androidName": "protected_chats_code_change", "status": "adopted" },
+        { "catalog": "app", "iosKey": "conversation.protected.code.first", "androidName": "protected_chats_code_first", "status": "adopted" },
+        { "catalog": "app", "iosKey": "conversation.protected.code.second", "androidName": "protected_chats_code_second", "status": "adopted" },
+        { "catalog": "app", "iosKey": "conversation.protected.code.rule", "androidName": "protected_chats_code_rule", "status": "adopted" },
+        { "catalog": "app", "iosKey": "conversation.protected.code.forgotten", "androidName": "protected_chats_code_forgotten", "status": "adopted" },
+        { "catalog": "app", "iosKey": "conversation.protected.code.done", "androidName": "protected_chats_code_done", "status": "adopted" },
+        { "catalog": "app", "iosKey": "conversation.lock.error.codeMismatch", "androidName": "protected_chats_code_mismatch", "status": "adopted" },
+        { "catalog": "app", "iosKey": "conversation.lock.error.codeNotSaved", "androidName": "protected_chats_code_not_saved", "status": "adopted" },
+        { "catalog": "app", "iosKey": "conversation.lock.error.throttled", "androidName": "lock_pin_wait", "status": "adopted" },
+        { "catalog": "app", "iosKey": "conversation.lock.error.keptByAnotherAccount", "androidName": "lock_pin_kept_by_another_account", "status": "adopted" },
+        { "catalog": "app", "iosKey": "common.confirm", "androidName": "protected_chats_code_confirm", "status": "adopted" }
+      ]
+    }
+  }
+}

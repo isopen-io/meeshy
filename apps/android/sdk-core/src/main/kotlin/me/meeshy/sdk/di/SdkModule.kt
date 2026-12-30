@@ -317,8 +317,18 @@ object SdkModule {
 
     @Provides
     @Singleton
-    fun providesConversationLockStore(@ConversationLockVault store: SecureStore): ConversationLockStore =
-        EncryptedConversationLockStore(store)
+    fun providesConversationLockStore(
+        @ConversationLockVault store: SecureStore,
+        kernel: me.meeshy.sdk.net.ServedKernelMemory,
+        account: me.meeshy.sdk.lock.SessionOpenAccount,
+        keptSessions: dagger.Lazy<me.meeshy.sdk.session.DeviceKeptAccountSessions>,
+    ): ConversationLockStore = EncryptedConversationLockStore(
+        store,
+        kernel.served,
+        account,
+        derivation = Dispatchers.Default,
+        keptSessions = { keptSessions.get().ids() },
+    )
 
     @Provides
     @Singleton
@@ -337,6 +347,7 @@ object SdkModule {
         fence: me.meeshy.sdk.session.AccountFence,
         feedbackToasts: me.meeshy.sdk.feedback.FeedbackToastCenter,
         lostSends: me.meeshy.sdk.session.LostSendsNotifier,
+        keptSessions: me.meeshy.sdk.session.DeviceKeptAccountSessions,
     ): SessionTeardown =
         DefaultSessionTeardown(
             database,
@@ -353,6 +364,7 @@ object SdkModule {
             fence,
             feedbackToasts,
             lostSends,
+            keptSessions,
         )
 
     @Provides

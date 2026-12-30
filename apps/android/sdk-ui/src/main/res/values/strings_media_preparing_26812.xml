@@ -2,4 +2,5 @@
 <resources>
     <string name="media_preparing">Preparing the media…</string>
     <string name="media_unreadable">This media can\'t be opened. Choose another one.</string>
+    <string name="media_sending">Sending the image…</string>
 </resources>

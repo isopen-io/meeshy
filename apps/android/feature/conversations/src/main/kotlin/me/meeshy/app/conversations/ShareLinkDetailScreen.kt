@@ -97,7 +97,7 @@ fun ShareLinkDetailScreen(
     statsViewModel: ShareLinkStatsViewModel = hiltViewModel(),
     toasts: ShareLinkFeedbackToasts = hiltViewModel(),
 ) {
-    val state by viewModel.state.collectAsStateWithLifecycle()
+    val state by viewModel.shown.collectAsStateWithLifecycle()
     val context = LocalContext.current
     var showDeleteConfirm by remember { mutableStateOf(false) }
 

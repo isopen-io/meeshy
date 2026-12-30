@@ -29,7 +29,7 @@ import {
 import { UPLOAD_FORMAT_REFUSED } from '@/lib/media/heif';
 import { PROFILE_IMAGE_ACCEPT } from '@/lib/profile/image-upload';
 import { useEntityImageEdit } from '@/lib/profile/use-entity-image-edit';
-import { useImagesInFlight, type ImagesInFlight } from '@/lib/profile/use-images-in-flight';
+import { useProfileImageUpload } from '@/lib/profile/use-profile-image-upload';
 import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore, type SessionUser } from '@/lib/api/session';
 import { statusMoodsQueryOptions } from '@/lib/api/stories';
@@ -62,7 +62,6 @@ import {
   ProfileOfflineNotice,
   ProfileSectionsSkeleton,
   SavedContentSection,
-  type PendingImages,
   type PrismRank,
 } from '@/routes/profile-sections';
 import { MeeshySegmentedPages } from '@/components/kit/meeshy-segmented';
@@ -166,13 +165,6 @@ const prismOf = (profile: MyProfile | undefined, user: SessionUser | null): Pris
   };
 };
 
-/** W9 (#11315) — sans aperçu lisible (HEIC), l'image servie reste sous le voile
- * jusqu'au JPEG que la passerelle sert une fois la photo posée. */
-const pendingImagesOf = ({ avatar, banner }: ImagesInFlight<ProfileImageKind>, profile: MyProfile | undefined): PendingImages => ({
-  ...(avatar === undefined ? {} : { avatar: avatar.preview ?? profile?.avatar ?? '' }),
-  ...(banner === undefined ? {} : { banner: banner.preview ?? profile?.banner ?? '' }),
-});
-
 const PROFILE_SECTIONS = { [PROFILE_LANGUAGES_SECTION]: 'profile-languages' } as const;
 
 export default function ProfileScreen() {
@@ -203,7 +195,10 @@ export default function ProfileScreen() {
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<{ readonly text: string; readonly bytes?: number } | null>(null);
   const [openRank, setOpenRank] = useState<PrismRank | null>(null);
-  const inFlight = useImagesInFlight<ProfileImageKind>();
+  const imageUploads = useProfileImageUpload({
+    update: (update) => performImageUpdate({ ...update, deps: actionDeps() }),
+    onOutcome: (kind, outcome) => setNotice({ text: imageNotice(language, kind, outcome), ...(outcome.status === 'saved' ? { bytes: outcome.bytesSent } : {}) }),
+  });
   /* LE DÉCOR (#10632) — les entrées « Bannière » et « Contour » n'existent que si le serveur sert `profileDecor` ;
      leurs libellés et les noms des choix se chargent à la demande, une fois. */
   const [decorSide, setDecorSide] = useState<DecorSide | null>(null);
@@ -225,7 +220,6 @@ export default function ProfileScreen() {
   const [decorNames, setDecorNames] = useState<AppearanceNames | null>(null);
   const decorServed = profile?.profileDecor !== undefined;
   const designs = useDecorDesigns(profile?.profileDecor);
-  const controllers = useRef<Partial<Record<ProfileImageKind, AbortController>>>({});
   const inputs = useRef<Partial<Record<ProfileImageKind, HTMLInputElement | null>>>({});
 
   useEffect(() => {
@@ -249,13 +243,6 @@ export default function ProfileScreen() {
       live = false;
     };
   }, [decorServed, language]);
-
-  useEffect(
-    () => () => {
-      Object.values(controllers.current).forEach((controller) => controller?.abort());
-    },
-    [],
-  );
 
   const identity = identityOf(profile, sessionUser);
   /* UNE SEULE COULEUR D'ACCENT DE PROFIL (#10741) : celle que voient les autres. */
@@ -290,18 +277,9 @@ export default function ProfileScreen() {
     void editPrism({ [rank]: code });
   };
 
-  const uploadImage = async (kind: ProfileImageKind, file: File) => {
-    const flight = inFlight.start(kind, file);
-    const controller = new AbortController();
-    controllers.current = { ...controllers.current, [kind]: controller };
-    const outcome = await performImageUpdate({ kind, file, signal: controller.signal, onProgress: flight.report, deps: actionDeps() });
-    flight.land();
-    setNotice({ text: imageNotice(language, kind, outcome), ...(outcome.status === 'saved' ? { bytes: outcome.bytesSent } : {}) });
-  };
-
   /* #17256 — l'image choisie passe par la retouche de la capture, au format
      de sa cible ; seule l'image retouchée part, Annuler ne pose rien. */
-  const retouch = useEntityImageEdit<ProfileImageKind>({ deliver: (kind, file) => void uploadImage(kind, file) });
+  const retouch = useEntityImageEdit<ProfileImageKind>({ deliver: (kind, file) => void imageUploads.upload(kind, file, identity?.[kind] ?? null) });
 
   const equipDecor = async (side: DecorSide, choice: ServedProfileDecorItem | null) => {
     const equipped = profile?.profileDecor?.[side] ?? null;
@@ -344,13 +322,13 @@ export default function ProfileScreen() {
               language={language}
               profile={identity}
               editing={editing && online}
-              pending={pendingImagesOf(inFlight.images, profile)}
-              progress={{ avatar: inFlight.images.avatar?.progress ?? null, banner: inFlight.images.banner?.progress ?? null }}
+              pending={imageUploads.pending}
+              progress={imageUploads.progress}
               onPick={(kind) => {
                 retouch.warm();
                 inputs.current[kind]?.click();
               }}
-              onCancelUpload={(kind) => controllers.current[kind]?.abort()}
+              onCancelUpload={imageUploads.cancel}
               game={
                 <>
                   <GameBannerOwnSlot enabled={enabled} />

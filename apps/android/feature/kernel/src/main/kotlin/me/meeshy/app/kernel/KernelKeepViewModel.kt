@@ -9,7 +9,9 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.meeshy.core.kernel.deposit.KernelDepositPins
@@ -45,6 +47,7 @@ class KernelKeepViewModel @Inject constructor(
     private val account: KernelKeepAccount,
     private val position: KernelPositionSource = KernelPositionSource { null },
     private val password: KernelAccountPassword = KernelAccountPassword { null },
+    private val chats: KernelChatShelf = KernelChatShelf.empty(),
 ) : ViewModel() {
 
     private val batch = coordinator.take()
@@ -107,6 +110,7 @@ class KernelKeepViewModel @Inject constructor(
             onBackground = { if (!background.holds(vault)) vault.wentToBackground() },
             onForeground = vault::becameActive,
         )
+        viewModelScope.launch { vault.state.map { it.phase }.distinctUntilChanged().collect(chats::phaseRead) }
         viewModelScope.launch { stateEvents.events.collect { if (!background.holds(vault)) vault.stateChanged(it) } }
         vault.refresh()
     }

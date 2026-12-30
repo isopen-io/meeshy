@@ -374,7 +374,7 @@ class ChatViewModel @Inject constructor(
             conversationRepository.conversationStream(conversationId).filterNotNull().collect { applyConversation(it) }
         }
 
-        forward.followConversationsWhileOpen { conversationRepository.conversationsStream() }
+        forward.followConversationsWhileOpen { controllers.nameable(conversationRepository.conversationsStream()) }
 
         viewModelScope.launch {
             combine(

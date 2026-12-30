@@ -139612,6 +139612,53 @@
         }
       }
     },
+    "conversation.lock.error.keptByAnotherAccount": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يحتفظ بها حساب آخر في Kernel الخاص به: يبقى رمزها."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein anderes Konto hat sie in seinem Kernel: Ihr Code bleibt."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Another account keeps it in its Kernel: its code stays."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otra cuenta la guarda en su Kernel: su código se mantiene."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un autre compte la range dans son Kernel : son code reste."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un altro account la tiene nel suo Kernel: il codice resta."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outra conta a guarda no Kernel dela: o código continua."
+          }
+        }
+      }
+    },
     "conversation.lock.error.masterPinStillNeeded": {
       "extractionState": "manual",
       "localizations": {
@@ -352463,6 +352510,53 @@
         }
       }
     },
+    "window.detached.kernel": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "محادثة في الـ Kernel. افتحها في النافذة الرئيسية."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unterhaltung im Kernel. Öffne sie im Hauptfenster."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conversation in the Kernel. Open it in the main window."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conversación en el Kernel. Ábrela en la ventana principal."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conversation rangée dans le Kernel. Ouvrez-la dans la fenêtre principale."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conversazione nel Kernel. Aprila nella finestra principale."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conversa no Kernel. Abra na janela principal."
+          }
+        }
+      }
+    },
     "window.detached.signed_out": {
       "extractionState": "manual",
       "localizations": {
@@ -444147,6 +444241,53 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ está em Conversas protegidas: digite seu código na busca."
+          }
+        }
+      }
+    },
+    "conversation.protected.name": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "محادثة محمية"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geschützte Unterhaltung"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Protected conversation"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conversación protegida"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conversation protégée"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conversazione protetta"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conversa protegida"
           }
         }
       }

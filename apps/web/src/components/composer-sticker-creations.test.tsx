@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import type { StickerDefinition } from '@meeshy/shared/types/sticker-definition';
 
 import { apiDeps } from '@/lib/api/deps';
-import type { ApiResult } from '@/lib/api/http';
+import type { ApiResult, HttpRequest } from '@/lib/api/http';
 import { appQueryClient } from '@/lib/api/query-client';
 import { STICKERS_QUERY_KEY } from '@/lib/api/stickers';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
@@ -60,8 +60,10 @@ const sticker = (id: string): StickerDefinition => ({
 
 async function bench() {
   const creations: ((answer: ApiResult<unknown>) => void)[] = [];
+  const requests: HttpRequest[] = [];
   const { transport } = routedTransport((req) => {
     if (req.method !== 'POST' || !pathOf(req).endsWith('/stickers')) return undefined;
+    requests.push(req);
     return new Promise((resolve) => creations.push(resolve));
   });
   restores.push(stubGlobal(apiDeps, 'transport', transport), stubGlobal(apiDeps, 'source', 'gateway'));
@@ -86,8 +88,11 @@ async function bench() {
     await act(async () => creations[at]?.(result));
     await settle();
   };
-  return { host, choose, answer, creations };
+  const sent = (at: number, bytes: number, total: number) => act(async () => requests[at]?.onUploadProgress?.(bytes, total));
+  return { host, choose, answer, sent, creations };
 }
+
+const rings = (host: ParentNode) => pending(host).map((tile) => tile.querySelector('[data-kit-progress-ring-digits]')?.textContent?.replace(/\D/g, '') ?? null);
 
 const pending = (host: ParentNode) => [...host.querySelectorAll('[data-sticker-creating]')];
 const made = (host: ParentNode) => [...host.querySelectorAll('[data-sticker]')].map((cell) => cell.getAttribute('data-sticker'));
@@ -101,6 +106,38 @@ describe('créer des stickers depuis des images', () => {
     expect(pending(host).map((tile) => tile.querySelector('[data-kit-progress-ring]')?.getAttribute('data-form'))).toEqual(['indeterminate', 'indeterminate']);
     await answer(0, { ok: true, data: sticker('neuf') });
     expect(pending(host)).toHaveLength(1);
+    expect(made(host)).toEqual(['neuf', 'ancien']);
+  });
+
+  test('#26814 — le cercle d’une image dit la part montée de CETTE image', async () => {
+    const { host, choose, sent } = await bench();
+    await choose('a.png', 'b.png');
+    expect(rings(host)).toEqual([null, null]);
+    await sent(1, 3, 4);
+    expect(rings(host)).toEqual(['75', null]);
+    await sent(0, 1, 4);
+    expect(rings(host)).toEqual(['75', '25']);
+  });
+
+  test('#26814 — l’image choisie reste jusqu’au décodage de son sticker, et la suivante n’attend pas pour partir', async () => {
+    const decoding: (() => void)[] = [];
+    const modes: (string | null)[] = [];
+    const decode = function (this: HTMLImageElement) {
+      modes.push(this.getAttribute('crossorigin'));
+      return new Promise<void>((done) => decoding.push(done));
+    };
+    restores.push(stubGlobal(window.Image.prototype, 'decode', decode));
+    const { host, choose, answer, creations } = await bench();
+    await choose('a.png', 'b.png', 'c.png', 'd.png');
+    expect(creations).toHaveLength(3);
+    await answer(0, { ok: true, data: sticker('neuf') });
+    expect(pending(host)).toHaveLength(4);
+    expect(made(host)).toEqual(['ancien']);
+    expect(creations).toHaveLength(4);
+    expect(modes).toEqual([null]);
+    await act(async () => decoding[0]?.());
+    await mounter.settle();
+    expect(pending(host)).toHaveLength(3);
     expect(made(host)).toEqual(['neuf', 'ancien']);
   });
 

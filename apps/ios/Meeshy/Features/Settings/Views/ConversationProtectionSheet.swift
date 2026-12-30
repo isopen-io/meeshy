@@ -59,12 +59,12 @@ struct ConversationProtectionSettings: View {
     }
 
     var body: some View {
-        let lockedCount = lockManager.protectedConversationIds.count
+        let lockedCount = lockManager.removableLockIds.count
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: MeeshySpacing.lg) {
                     masterPinCard
-                    if Self.offersChats(lockedCount: lockedCount, asksCode: lockManager.asksProtectedCode) {
+                    if Self.offersChats(lockedCount: lockManager.protectedConversationIds.count, asksCode: lockManager.asksProtectedCode) {
                         chatsCard(lockedCount: lockedCount)
                     }
                     removalCard(lockedCount: lockedCount)

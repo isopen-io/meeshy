@@ -124,13 +124,19 @@ struct WarmImageProbeTests {
         return try String(contentsOf: url, encoding: .utf8)
     }
 
+    private func imageViewSources() throws -> String {
+        try ["CachedAsyncImage", "ProgressiveCachedImage"]
+            .map { try sdkSource("Sources/MeeshyUI/Primitives/\($0).swift") }
+            .joined(separator: "\n")
+    }
+
     /// #4002 a mémoïsé la COUVERTURE, où le symptôme avait été vu ; l'avatar du
     /// même rail, qui fait la même sonde, n'a rien reçu. Garder les deux sites
     /// que la trace a nommés aurait rejoué la même erreur d'un cran : ils sont
     /// DIX dans ce fichier, répartis sur QUATRE composants.
     @Test("aucun composant d'image n'appelle la sonde disque en direct")
     func no_primitive_calls_the_probe_directly() throws {
-        let source = try sdkSource("Sources/MeeshyUI/Primitives/CachedAsyncImage.swift")
+        let source = try imageViewSources()
 
         #expect(
             !source.contains("CacheCoordinator.warmedImage(for:"),
@@ -146,7 +152,7 @@ struct WarmImageProbeTests {
     /// appels la ferait passer au vert en perdant sa protection.
     @Test("les dix sites passent bien par la porte")
     func the_ten_call_sites_go_through_the_door() throws {
-        let source = try sdkSource("Sources/MeeshyUI/Primitives/CachedAsyncImage.swift")
+        let source = try imageViewSources()
         let warmed = source.components(separatedBy: "WarmImageProbe.warmedImage(for:").count - 1
         let resident = source.components(separatedBy: "WarmImageProbe.residentImage(for:").count - 1
 
@@ -161,7 +167,7 @@ struct WarmImageProbeTests {
     /// principal : il sert la mémoire seule, le `.task` lit le disque.
     @Test("les inits des images de média ne lisent que la mémoire")
     func media_image_inits_read_memory_only() throws {
-        let source = try sdkSource("Sources/MeeshyUI/Primitives/CachedAsyncImage.swift")
+        let source = try imageViewSources()
         for header in ["public struct CachedAsyncImage<", "public struct ProgressiveCachedImage<"] {
             let start = try #require(source.range(of: header))
             let initStart = try #require(source.range(of: "    public init(", range: start.upperBound..<source.endIndex))
@@ -177,7 +183,7 @@ struct WarmImageProbeTests {
     /// miniature progressive, qui n'a pas de taille, garde la sonde plein format.
     @Test("une sonde qui connaît la taille affichée la transmet")
     func sized_components_probe_at_their_displayed_size() throws {
-        let source = try sdkSource("Sources/MeeshyUI/Primitives/CachedAsyncImage.swift")
+        let source = try imageViewSources()
         let unsized = source.components(separatedBy: "WarmImageProbe.warmedImage(for: resolved)").count - 1
         let sized = source.components(separatedBy: "WarmImageProbe.warmedImage(for: ")
             .dropFirst()

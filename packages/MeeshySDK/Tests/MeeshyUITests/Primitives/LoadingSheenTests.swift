@@ -84,11 +84,13 @@ final class LoadingSheenSourceGuardTests: XCTestCase {
     }
 
     func test_imageHosts_declareTheirPhaseToThePlaceholder() throws {
-        let code = ComposerSourceGuard.stripComments(try String(
-            contentsOf: ComposerSourceGuard.packageRoot
-                .appendingPathComponent("Sources/MeeshyUI/Primitives/CachedAsyncImage.swift"),
-            encoding: .utf8
-        ))
+        let code = ComposerSourceGuard.stripComments(try ["CachedAsyncImage", "ProgressiveCachedImage"]
+            .map { try String(
+                contentsOf: ComposerSourceGuard.packageRoot
+                    .appendingPathComponent("Sources/MeeshyUI/Primitives/\($0).swift"),
+                encoding: .utf8
+            ) }
+            .joined(separator: "\n"))
         let declarations = code.components(separatedBy: ".loadingSheenPhase(").count - 1
         XCTAssertGreaterThanOrEqual(
             declarations, 2,

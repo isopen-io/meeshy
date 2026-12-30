@@ -3,7 +3,7 @@ package me.meeshy.sdk.model.push
 import com.google.common.truth.Truth.assertThat
 import org.junit.Test
 
-/** Miroir de `NSEAttachmentPolicy.sealingLockedConversation` : la charge scellée ne garde QUE ce qui route et nomme. */
+/** Miroir de `NSEAttachmentPolicy.sealingLockedConversation` : la charge scellée ne garde QUE ce qui route et date (#26800). */
 class PushConversationLockSealTest {
 
     private val rich = mapOf(
@@ -13,6 +13,9 @@ class PushConversationLockSealTest {
         "messageId" to "m1",
         "senderId" to "u1",
         "senderDisplayName" to "Bob",
+        "senderUsername" to "bob",
+        "conversationTitle" to "Famille",
+        "conversationType" to "group",
         "title" to "Bob",
         "createdAt" to "2026-11-17T10:00:00Z",
         "unreadCount" to "3",
@@ -40,6 +43,14 @@ class PushConversationLockSealTest {
     }
 
     @Test
+    fun `la charge scellee ne dit ni qui ecrit ni dans quel groupe`() {
+        val sealed = PushConversationLockSeal.seal(rich)
+
+        assertThat(sealed.filterValues { "bob" in it.lowercase() || "Famille" in it }).isEmpty()
+        assertThat(PushNotificationActions.senderName(PushPayload.decode(sealed))).isNull()
+    }
+
+    @Test
     fun `la charge scellee garde ce qui route et qui date`() {
         val payload = PushPayload.decode(PushConversationLockSeal.seal(rich))
 
@@ -48,7 +59,7 @@ class PushConversationLockSealTest {
         assertThat(payload.conversationId).isEqualTo("c1")
         assertThat(payload.messageId).isEqualTo("m1")
         assertThat(payload.senderId).isEqualTo("u1")
-        assertThat(payload.senderDisplayName).isEqualTo("Bob")
+        assertThat(payload.conversationType).isEqualTo("group")
         assertThat(payload.createdAt).isEqualTo("2026-11-17T10:00:00Z")
         assertThat(payload.unreadCount).isEqualTo(3)
         assertThat(payload.replacesNotificationId).isEqualTo("n0")

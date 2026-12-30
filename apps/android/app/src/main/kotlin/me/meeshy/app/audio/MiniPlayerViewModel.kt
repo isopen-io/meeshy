@@ -17,6 +17,10 @@ import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import me.meeshy.sdk.lock.ConversationLockStore
+import me.meeshy.sdk.lock.InMemoryConversationLockStore
+import me.meeshy.sdk.lock.isInKernel
+import me.meeshy.sdk.lock.nameChanges
 import me.meeshy.sdk.model.playback.MiniPlayerSubject
 import me.meeshy.sdk.model.playback.MiniPlayerVisibility
 import me.meeshy.sdk.model.playback.MiniPlayerVisibilityState
@@ -26,13 +30,17 @@ import me.meeshy.sdk.playback.ActiveAudioContext
 import me.meeshy.sdk.playback.ConversationAudioCoordinator
 import me.meeshy.sdk.theme.DynamicColorGenerator
 
-/** Ce que la barre dit du vocal affiché ; la couleur du visage sans photo voyage en hex, l'écran la convertit. */
+/**
+ * Ce que la barre dit du vocal affiché ; la couleur du visage sans photo voyage en hex, l'écran la convertit. [isUnnamed] : le
+ * chat est rangé dans le Kernel (#26800), la barre ne reçoit ni qui parle ni où, l'écran pose les mots neutres.
+ */
 @Immutable
 data class MiniPlayerBarState(
     val senderName: String,
     val senderAvatarUrl: String?,
     val conversationName: String,
     val avatarAccentHex: String,
+    val isUnnamed: Boolean = false,
 )
 
 /** `bar == null` : rien à montrer. [isPlaying] ne change pas à chaque tic ; la progression a son propre flux. */
@@ -65,6 +73,7 @@ sealed interface MiniPlayerUiEffect {
 class MiniPlayerViewModel @Inject constructor(
     private val coordinator: ConversationAudioCoordinator,
     private val display: MiniPlayerDisplay,
+    private val locks: ConversationLockStore = InMemoryConversationLockStore(),
 ) : ViewModel() {
 
     private data class Shown(val subject: MiniPlayerSubject, val context: ActiveAudioContext)
@@ -101,7 +110,7 @@ class MiniPlayerViewModel @Inject constructor(
         MiniPlayerVisibility.transport(current.shown?.subject?.attachmentId, playback).isPlaying
     }.distinctUntilChanged().stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), false)
 
-    val uiState: StateFlow<MiniPlayerUiState> = combine(visible, isPlaying) { current, playing ->
+    val uiState: StateFlow<MiniPlayerUiState> = combine(visible, isPlaying, locks.nameChanges) { current, playing, _ ->
         MiniPlayerUiState(bar = current.shown?.context?.toBar(), isPlaying = playing)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS), MiniPlayerUiState())
 
@@ -142,12 +151,22 @@ class MiniPlayerViewModel @Inject constructor(
         attachmentId = audio.attachmentId,
     )
 
-    private fun ActiveAudioContext.toBar() = MiniPlayerBarState(
-        senderName = audio.senderName,
-        senderAvatarUrl = audio.senderAvatarUrl,
-        conversationName = conversationName,
-        avatarAccentHex = DynamicColorGenerator.colorForName(audio.senderName),
-    )
+    private fun ActiveAudioContext.toBar(): MiniPlayerBarState = if (locks.isInKernel(audio.conversationId)) {
+        MiniPlayerBarState(
+            senderName = "",
+            senderAvatarUrl = null,
+            conversationName = "",
+            avatarAccentHex = DynamicColorGenerator.colorForName(""),
+            isUnnamed = true,
+        )
+    } else {
+        MiniPlayerBarState(
+            senderName = audio.senderName,
+            senderAvatarUrl = audio.senderAvatarUrl,
+            conversationName = conversationName,
+            avatarAccentHex = DynamicColorGenerator.colorForName(audio.senderName),
+        )
+    }
 
     private companion object {
         const val STOP_TIMEOUT_MS = 5_000L

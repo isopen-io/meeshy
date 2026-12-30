@@ -50,8 +50,10 @@ class CallOngoingController @Inject constructor(
     private val services: CallServiceController,
     private val wording: CallOngoingWording,
     private val clock: CallClock,
+    private val names: CallNamePrivacy = CallNamePrivacy.None,
 ) {
     private var job: Job? = null
+    private var naming: Job? = null
     private var commands: ActiveCallCommands? = null
     private var running: CallActivitySnapshot? = null
     private var connectedSince: Long? = null
@@ -81,11 +83,14 @@ class CallOngoingController @Inject constructor(
         commands = bound
         holder.attach(bound)
         job = scope.launch { ui.collectLatest(::onState) }
+        naming = scope.launch { names.changes.collect { renamed(ui.value) } }
     }
 
     fun detach() {
         job?.cancel()
         job = null
+        naming?.cancel()
+        naming = null
         commands?.let(holder::detach)
         commands = null
         val last = running
@@ -115,10 +120,14 @@ class CallOngoingController @Inject constructor(
         holder.setMicrophoneMuted(ui.isMuted)
         lastStatus = ui.status
         publishIdentity(ui.status)
-        val input = inputOf(ui)
-        val step = CallActivityLaw.step(running, input, wording.current())
+        val step = CallActivityLaw.step(running, inputOf(ui), wording.current())
         if (step.action is CallActivityLaw.Action.Update) delay(DEBOUNCE_MS)
-        commit(CallActivityLaw.step(running, input, wording.current()))
+        commit(CallActivityLaw.step(running, inputOf(ui), wording.current()))
+    }
+
+    /** Le chat de l'appel vient d'être protégé ou rangé : sa notification déjà affichée change sans attendre. */
+    private fun renamed(ui: CallUiState) {
+        if (running != null) commit(CallActivityLaw.step(running, inputOf(ui), wording.current()))
     }
 
     private fun publishIdentity(status: CallStatus) {
@@ -154,15 +163,18 @@ class CallOngoingController @Inject constructor(
             OngoingCallPhase.Ended -> connectedSince
             else -> null
         }
+        val conversationId = callIds().second
+        val title = names.outsideApp(ui.peerName, conversationId)
         return CallActivityLaw.Input(
             phase = phase,
-            title = ui.peerName,
+            title = title,
             isVideo = ui.isVideoCall,
             isMuted = ui.isMuted,
             connectedSinceEpochMs = connectedSince,
             isEndToEndEncrypted = null,
             captionsActive = ui.captionText != null,
-            caption = ui.captionText?.let { CallActivityCaption(speaker = ui.peerName, text = it) },
+            caption = ui.captionText?.takeUnless { names.isProtected(conversationId) }
+                ?.let { CallActivityCaption(speaker = title, text = it) },
         )
     }
 

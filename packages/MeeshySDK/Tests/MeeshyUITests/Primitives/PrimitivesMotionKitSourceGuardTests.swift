@@ -10,6 +10,7 @@ final class PrimitivesMotionKitSourceGuardTests: XCTestCase {
         "Primitives/EmojiFullPickerSheet.swift",
         "Primitives/MeeshyAvatar.swift",
         "Primitives/CachedAsyncImage.swift",
+        "Primitives/ProgressiveCachedImage.swift",
         "Notifications/NotificationListScreen.swift",
         "Conversation/ConversationSettingsView.swift",
     ]
@@ -28,7 +29,7 @@ final class PrimitivesMotionKitSourceGuardTests: XCTestCase {
     }
 
     func test_arriveeDesPixels_passeParLaRecetteReveal() throws {
-        let code = try source("Primitives/CachedAsyncImage.swift")
+        let code = try source("Primitives/CachedAsyncImage.swift") + source("Primitives/ProgressiveCachedImage.swift")
         XCTAssertFalse(code.contains(".easeIn(duration:"))
         XCTAssertFalse(code.contains(".easeInOut(duration:"))
         XCTAssertTrue(code.contains("MeeshyMotion.animation(named: .reveal"))

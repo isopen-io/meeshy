@@ -1,11 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { browserImageDecode } from '@/lib/media/decoded-swap';
 import { needsServedPreview } from '@/lib/media/heif';
 
 /** L'aperçu local d'une image choisie ; `null` quand ce navigateur ne la décode pas (HEIC, #11315). */
 export async function localPreview(file: Blob): Promise<string | null> {
   if (file instanceof File && (await needsServedPreview(file))) return null;
   return URL.createObjectURL(file);
+}
+
+/** Décodé avant de se montrer (#26814) : l'image en place ne cède pas à une case blanche, le temps d'une image. */
+async function paintablePreview(file: Blob): Promise<string | null> {
+  const url = await localPreview(file);
+  if (url !== null) await browserImageDecode(url);
+  return url;
 }
 
 export const releaseLocalPreview = (url: string | null): void => {
@@ -28,7 +36,7 @@ const without = <K extends string>(images: ImagesInFlight<K>, kind: K): ImagesIn
  * dès le choix, avant que son aperçu soit lisible.
  */
 export function useImagesInFlight<K extends string>(
-  preview: (file: Blob) => Promise<string | null> = localPreview,
+  preview: (file: Blob) => Promise<string | null> = paintablePreview,
 ): { readonly images: ImagesInFlight<K>; readonly start: (kind: K, file: Blob) => ImageFlight } {
   const [images, setImages] = useState({} as ImagesInFlight<K>);
   const held = useRef<ReadonlyMap<K, { readonly id: symbol; readonly url: string | null }>>(new Map());

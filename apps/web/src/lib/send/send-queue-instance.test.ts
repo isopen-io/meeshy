@@ -12,6 +12,8 @@ function spyQueue(calls: string[]): SendQueue {
     resume: async () => void calls.push('resume'),
     flush: async () => void calls.push('flush'),
     forget: async () => undefined,
+    unattended: () => [],
+    attend: () => () => undefined,
     jobs: () => [],
     subscribe: () => () => undefined,
   };

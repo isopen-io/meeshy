@@ -118,7 +118,6 @@
     <string name="common_cancel">Cancelar</string>
     <string name="common_delete">Eliminar</string>
     <string name="common_done">Listo</string>
-    <string name="common_edit">Editar</string>
     <string name="crash_kind_cpu">CPU</string>
     <string name="crash_kind_crash">Fallo</string>
     <string name="crash_kind_disk">Disco</string>
@@ -254,6 +253,20 @@
     <string name="security_lock_title_confirm_new">Confirmar el nuevo PIN</string>
     <string name="security_lock_title_unlock_all">Desbloquear todo</string>
     <string name="security_lock_unlock_all">Desbloquear todo</string>
+    <string name="security_protections_cancel">Cancelar</string>
+    <string name="security_protections_change_pin">Cambiar el código</string>
+    <string name="security_protections_chats">Chats protegidos</string>
+    <string name="security_protections_enter_pin">Introduce tu PIN maestro</string>
+    <plurals name="security_protections_locks">
+        <item quantity="one">%1$d bloqueo</item>
+        <item quantity="many">%1$d bloqueos</item>
+        <item quantity="other">%1$d bloqueos</item>
+    </plurals>
+    <string name="security_protections_manage">Gestionar</string>
+    <string name="security_protections_master_pin">PIN maestro</string>
+    <string name="security_protections_pin_still_needed">Algunas conversaciones siguen bloqueadas. Desbloquéalas primero.</string>
+    <string name="security_protections_title">Códigos y protección</string>
+    <string name="security_protections_unlock_all_message">Estos chats pierden su código y vuelven a la lista.</string>
     <string name="sessions_activity_last">Última actividad: %1$s</string>
     <string name="sessions_activity_now">Activa ahora</string>
     <string name="sessions_cancel">Cancelar</string>

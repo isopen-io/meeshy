@@ -275,6 +275,7 @@ struct ConversationLockSheet: View {
         case .unlockConversation:
             return String(format: String(localized: "conversation.lock.subtitle.enterCodeToUnlock", defaultValue: "Saisissez le code de %@ pour le déverrouiller", bundle: .main), conversationName)
         case .openConversation:
+            guard !conversationName.isEmpty else { return nil }
             return String(format: String(localized: "conversation.lock.subtitle.enterCodeToOpen", defaultValue: "Saisissez le code pour accéder à %@", bundle: .main), conversationName)
         }
     }
@@ -293,6 +294,11 @@ struct ConversationLockSheet: View {
     private var errCodeIncorrect: String {
         String(localized: "conversation.lock.error.codeIncorrect", defaultValue: "Code incorrect", bundle: .main)
     }
+    private var errKeptByAnotherAccount: String {
+        String(localized: "conversation.lock.error.keptByAnotherAccount",
+               defaultValue: "Un autre compte la range dans son Kernel : son code reste.", bundle: .main)
+    }
+
     private var errCodeNotSaved: String {
         String(localized: "conversation.lock.error.codeNotSaved", defaultValue: "Le code n'a pas pu être enregistré. Réessayez.", bundle: .main)
     }
@@ -375,7 +381,7 @@ struct ConversationLockSheet: View {
         case .unlockConversation:
             guard let id = conversationId else { return }
             if let message = conversationPinRefusal(id) { return shakeAndReset(message) }
-            lockManager.removeLock(conversationId: id)
+            guard lockManager.removeLock(conversationId: id) else { return shakeAndReset(errKeptByAnotherAccount) }
             succeed()
 
         case .openConversation:
@@ -404,7 +410,7 @@ struct ConversationLockSheet: View {
 
     private func unlockWithBiometrics() async {
         guard let id = conversationId else { return }
-        let reason = String(
+        let reason = conversationName.isEmpty ? titleText : String(
             format: String(localized: "conversation.lock.biometric.reason", defaultValue: "Accéder à %@", bundle: .main),
             conversationName
         )
@@ -438,8 +444,12 @@ struct ConversationLockSheet: View {
 
 /// Présente la feuille du PIN devant l'ouverture que le routeur retient
 /// (`Router.pendingLockedOpening`). Montée par les DEUX racines, via
-/// `RootIntentRoutingLayer` : quel que soit le chemin qui ouvre une
-/// conversation verrouillée, c'est ici que le PIN se demande.
+/// `RootIntentRoutingLayer`, et par la fenêtre détachée : quel que soit le
+/// chemin qui ouvre une conversation verrouillée, c'est ici que le PIN se
+/// demande.
+///
+/// Elle ne nomme pas la conversation : on y arrive par une bannière, une ligne de la cloche, un lien ou une fenêtre
+/// restaurée, qui la disent « protégée » (#26800). Son nom ne se lit qu'après le code.
 struct ConversationLockGateLayer: ViewModifier {
     @ObservedObject var router: Router
 
@@ -453,7 +463,7 @@ struct ConversationLockGateLayer: ViewModifier {
             ConversationLockSheet(
                 mode: .openConversation,
                 conversationId: opening.conversation.id,
-                conversationName: opening.conversation.name,
+                conversationName: "",
                 onSuccess: { router.resumeLockedOpening() }
             )
             .environmentObject(theme)

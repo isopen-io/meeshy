@@ -103,7 +103,7 @@ final class VoicePlaybackLiveActivityCoordinator {
 
     private func input(from player: ConversationAudioCoordinator) -> VoicePlaybackActivityLaw.Input {
         VoicePlaybackActivityLaw.Input(
-            track: track(from: player),
+            track: Self.track(from: player),
             isPlaying: player.isPlaying,
             position: player.currentTime,
             duration: player.duration,
@@ -113,8 +113,8 @@ final class VoicePlaybackLiveActivityCoordinator {
         )
     }
 
-    private func track(from player: ConversationAudioCoordinator) -> VoicePlaybackActivityLaw.Track? {
-        guard let context = player.activeContext else { return nil }
+    static func track(from player: ConversationAudioCoordinator) -> VoicePlaybackActivityLaw.Track? {
+        guard let context = player.activeContext?.onLockScreen(player.conversationLocks) else { return nil }
         let head = player.activeTrack.flatMap { $0.attachmentId == context.attachmentId ? $0 : nil }
         return VoicePlaybackActivityLaw.Track(
             attachmentId: context.attachmentId,

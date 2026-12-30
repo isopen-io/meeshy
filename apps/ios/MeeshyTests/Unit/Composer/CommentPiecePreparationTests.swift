@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import XCTest
+import MeeshyUI
 @testable import Meeshy
 
 /// **La tuile d'abord, le fichier ensuite** (#26812) : dans la zone d'un
@@ -74,6 +75,30 @@ final class CommentPiecePreparationTests: XCTestCase {
         try await wait { zone.pieces.first?.url != nil }
         XCTAssertNil(zone.pieces.first?.preparation, "Une pièce prête ne montre plus d'anneau.")
         XCTAssertEqual(zone.pieces.first?.size, 12)
+    }
+
+    func test_prepare_showsThePartICloudHasSent_andNeverGoesBack() async throws {
+        let zone = Zone()
+        let reading = Reading()
+        var say: PickedMedia.Received?
+        CommentAttachmentIntake.prepare([CommentPieceSource(
+            piece: CommentAttachmentIntake.placeholder(isVideo: true),
+            read: { received in
+                say = received
+                return await reading.run()
+            })], into: zone.binding)
+        try await wait { reading.hasStarted }
+        XCTAssertNil(zone.pieces.first?.preparation?.fraction, "Rien de mesuré : l'anneau tourne.")
+
+        say?(0.42)
+        XCTAssertEqual(zone.pieces.first?.preparation?.fraction, 0.42)
+        say?(0.3)
+        XCTAssertEqual(zone.pieces.first?.preparation?.fraction, 0.42)
+
+        reading.finish((url("film.mov"), 9))
+        try await wait { zone.pieces.first?.url != nil }
+        say?(0.9)
+        XCTAssertNil(zone.pieces.first?.preparation, "Une part en retard ne remet pas un anneau sur une pièce prête.")
     }
 
     func test_prepare_readsSeveralAtOnce_andKeepsTheChosenOrder() async throws {

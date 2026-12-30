@@ -9,6 +9,10 @@ import me.meeshy.sdk.model.ConversationDraft
 import me.meeshy.sdk.model.ConversationFilter
 import me.meeshy.sdk.model.ConversationFilters
 import me.meeshy.sdk.model.conversationlist.ConversationFilterComposition
+import me.meeshy.sdk.lock.ConversationLockStore
+import me.meeshy.sdk.model.conversationlist.ConversationListScope
+import me.meeshy.sdk.model.conversationlist.ConversationShelf
+import me.meeshy.sdk.model.lock.ConversationShelter
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.StatusEntry
 import me.meeshy.sdk.model.StoryGroup
@@ -126,7 +130,17 @@ data class ConversationListUiState(
      * (`status:created/updated/deleted`, #18930) as iOS reads `StatusViewModel` live.
      */
     val moodStatuses: List<StatusEntry> = emptyList(),
+    /** Ce que la liste a le droit de lister (#26785) : ni un chat protégé, ni un chat rangé dans le Kernel. */
+    val scope: ConversationListScope = ConversationListScope(),
+    /** « Kernel » se propose sur un chat protégé. */
+    val offersKernel: Boolean = false,
+    /** Ce que disent les entrées « Archives » et « Chats protégés », sur toute la liste et non sur ce qui est filtré. */
+    val archivedCount: Int = 0,
+    val protectedUnread: Int = 0,
 ) {
+    /** « Kernel » n'existe que dans « Chats protégés ». */
+    val canMoveToKernel: Boolean get() = offersKernel && scope.showsProtected
+
     /** True when [conversationId] currently carries a PIN lock — drives the row's lock glyph. */
     fun isLocked(conversationId: String): Boolean = lockedConversationIds.contains(conversationId)
 
@@ -212,10 +226,13 @@ data class ConversationListUiState(
             statuses = moodStatuses,
         )
 
+    /** L'entrée de rangement ouverte sur rien (#26785) : elle a ses mots, « Aucun résultat » serait faux. */
+    val emptiedShelf: ConversationShelf? = if (conversations.isEmpty()) ConversationShelf.emptied(scope, selectedFilters) else null
+
     /** True when a filter/search is narrowing the list yet nothing matches — distinct from a cold-empty cache. */
     val isFilteredEmpty: Boolean
         get() = conversations.isEmpty() && !showSkeleton && errorMessage == null &&
-            (!ConversationFilterComposition.isNeutral(selectedFilters) || searchText.isNotBlank())
+            (!ConversationFilterComposition.isNeutral(selectedFilters) || searchText.isNotBlank() || scope.showsProtected)
 }
 
 /** Extracts the list carried by a [CacheResult], keeping [fallback] when a sync carries no value yet. */
@@ -239,12 +256,22 @@ internal fun ConversationListUiState.withVisible(raw: List<ApiConversation>): Co
     return copy(
         pendingRemovals = stillPending,
         conversations = DraftAwareOrdering.apply(
-            ConversationFilters.apply(kept, selectedFilters, searchText, currentUserId),
+            ConversationFilters.apply(kept, selectedFilters, searchText, currentUserId, scope),
             drafts,
             currentUserId,
         ),
+        archivedCount = scope.archivedCount(kept),
+        protectedUnread = scope.protectedUnread(kept),
     )
 }
+
+/** À lire HORS d'une mise à jour d'état : une entrée du coffre jamais lue touche l'appareil. */
+internal fun ConversationLockStore.shelterOf(conversations: List<ApiConversation>): ConversationShelter =
+    shelterFor(conversations.map { it.id })
+
+/** Ce qui vient d'être mis à l'abri, ou rendu. « Chats protégés » reste ouvert ou fermé. */
+internal fun ConversationListUiState.sheltering(shelter: ConversationShelter): ConversationListUiState =
+    if (shelter == scope.shelter) this else copy(scope = scope.copy(shelter = shelter))
 
 /**
  * #22174 — the first frame painted from the rows the cache already decoded: no skeleton over them. An empty

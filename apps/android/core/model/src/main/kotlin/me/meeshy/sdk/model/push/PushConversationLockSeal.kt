@@ -1,12 +1,12 @@
 package me.meeshy.sdk.model.push
 
 /**
- * Le verrou PIN protège le CONTENU d'une bannière : miroir de `NSEAttachmentPolicy.sealingLockedConversation` (iOS).
+ * La bannière d'une conversation verrouillée ne dit ni quoi, ni qui, ni où (#26800) : miroir de
+ * `NSEAttachmentPolicy.sealingLockedConversation` et `leaveUnnamed` (iOS).
  *
- * La charge d'une conversation verrouillée ne garde QUE ce qui route (conversation, message, contenu), date, compte et
- * nomme l'expéditeur, et DÉCLARE une protection ([LOCKED_LOC_KEY]) : texte, aperçu, média, avatar et actions la
- * respectent alors par [PushPayload.mediaMayTravel], sans connaître le verrou. Une liste d'ADMISSION, jamais
- * d'exclusion : une clé de contenu qu'une passerelle future ajoutera est refusée par défaut.
+ * Sa charge ne garde QUE ce qui route (conversation, message, contenu), date et compte, et DÉCLARE une protection
+ * ([LOCKED_LOC_KEY]) : noms, texte, aperçu, média, avatar et actions n'existent plus pour ce qui compose la bannière. Une
+ * liste d'ADMISSION, jamais d'exclusion : une clé qu'une passerelle future ajoutera est refusée par défaut.
  */
 public object PushConversationLockSeal {
 
@@ -16,10 +16,9 @@ public object PushConversationLockSeal {
     private const val LOC_KEY = "notificationLocKey"
 
     private val ADMITTED = setOf(
-        "type", "notificationId", "conversationId", "conversationTitle", "conversationType", "messageId",
+        "type", "notificationId", "conversationId", "conversationType", "messageId",
         "postId", "postType", "commentId", "parentCommentId", "route", "communityId", "contentId", "contentType",
-        "senderId", "senderUsername", "senderDisplayName", "title",
-        "unreadCount", "conversationUnread", "createdAt", "ephemeralDuration", "effectFlags",
+        "senderId", "unreadCount", "conversationUnread", "createdAt", "ephemeralDuration", "effectFlags",
         "replacesNotificationId", "replacesActorSubject", "reproduced", "recipientUserId", "conversationEncryptionMode",
     )
 

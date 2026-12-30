@@ -11,6 +11,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import me.meeshy.core.kernel.KernelManifest
@@ -64,6 +66,7 @@ class KernelViewModel @Inject constructor(
     private val password: KernelAccountPassword = KernelAccountPassword { null },
     private val bookmarks: KernelBookmarkSource = KernelBookmarkSource.None,
     private val chats: KernelChatsSource = KernelChatsSource.None,
+    internal val shelf: KernelChatShelf = KernelChatShelf.empty(),
 ) : ViewModel() {
 
     private val mutableHost = MutableStateFlow<KernelHost>(KernelHost.Probing)
@@ -87,6 +90,7 @@ class KernelViewModel @Inject constructor(
         stopObserving = foreground.observe(onBackground = { vault.wentToBackground() }, onForeground = vault::becameActive)
         launch { stateEvents.events.collect { vault.stateChanged(it) } }
         launch { expireGrace(vault) }
+        launch { vault.state.map { it.phase }.distinctUntilChanged().collect(shelf::phaseRead) }
         vault.refresh()
     }
 
@@ -207,6 +211,7 @@ class KernelViewModel @Inject constructor(
     /** « Sortir » : les clés s'effacent avant que l'écran ne parte. */
     fun leave() {
         vault?.leave()
+        shelf.closed()
     }
 
     /** Sort du Kernel pour [open] : il est refermé avant que l'écran suivant ne paraisse. */
@@ -224,6 +229,7 @@ class KernelViewModel @Inject constructor(
         stopObserving?.invoke()
         stopObserving = null
         vault?.leave()
+        shelf.closed()
         super.onCleared()
     }
 

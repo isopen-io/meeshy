@@ -65,7 +65,7 @@ internal class RecentConversationsWidget : GlanceAppWidget() {
         val entryPoint = EntryPointAccessors.fromApplication(context, WidgetEntryPoint::class.java)
         val currentUserId = entryPoint.tokenStore().userId
         val signedIn = !currentUserId.isNullOrBlank()
-        val conversations = if (signedIn) entryPoint.conversationRepository().recentCachedConversations() else emptyList()
+        val conversations = if (signedIn) entryPoint.visibleConversations() else emptyList()
         val shared = entryPoint.unreadBadgeCoordinator().state.value
         val presentation = RecentConversationsWidgetPresentation.from(
             conversations = conversations,

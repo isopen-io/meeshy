@@ -50,7 +50,12 @@ internal fun ComposerPlacedMediaTool.labelRes(): Int = when (this) {
 }
 
 /** Les outils de l'image ou de la vidéo posée, vus de l'hôte (#13973, A-E4, à plat depuis #14047) : ses entrées, dans l'ordre de l'arbre partagé, et ce que fait chacune. */
-internal class PlacedTools(val mediaId: String, val tools: List<ComposerPlacedMediaTool>, val onTool: (ComposerPlacedMediaTool) -> Unit)
+internal class PlacedTools(
+    val mediaId: String,
+    val tools: List<ComposerPlacedMediaTool>,
+    val busyTool: ComposerPlacedMediaTool? = null,
+    val onTool: (ComposerPlacedMediaTool) -> Unit,
+)
 
 /** Ce que la diapo laisse faire du fond au média posé : la barre de la sélection le dit déjà (Mettre en fond, ou Remplacer le fond). */
 private fun SceneSelectionBar.backgroundOffer(): ComposerPlacedBackgroundOffer = when {
@@ -86,12 +91,13 @@ internal fun rememberPlacedTools(
     val id = bar?.ref?.takeIf { it.kind == ComposerObjectKind.MEDIA }?.id?.takeIf { ref -> state.deck.selectedSlide.placedMedia.any { it.id == ref } }
     val lift = rememberStickerLift(state, id, viewModel)
     if (bar == null || id == null) return null
-    return PlacedTools(id, state.placedEditTools(id, bar, stickerServed = lift != null)) { tool ->
+    val busy = ComposerPlacedMediaTool.MAKE_STICKER.takeIf { lift?.busy == true }
+    return PlacedTools(id, state.placedEditTools(id, bar, stickerServed = lift != null), busy) { tool ->
         when (tool) {
             ComposerPlacedMediaTool.ROTATE -> viewModel.onSceneReduce { StoryComposerPlacedMediaReducer.rotated(it, id) }
             ComposerPlacedMediaTool.SET_AS_BACKGROUND -> viewModel.onObjectController(bar.ref, SceneObjectMenu.Action.SET_AS_BACKGROUND)
             ComposerPlacedMediaTool.REPLACE_BACKGROUND -> viewModel.onObjectController(bar.ref, SceneObjectMenu.Action.REPLACE_BACKGROUND)
-            ComposerPlacedMediaTool.MAKE_STICKER -> lift?.invoke()
+            ComposerPlacedMediaTool.MAKE_STICKER -> lift?.run?.invoke()
             ComposerPlacedMediaTool.DESCRIPTION -> onDescribe()
             else -> onBand(tool)
         }
@@ -99,7 +105,8 @@ internal fun rememberPlacedTools(
 }
 
 /** Les outils du média posé, en entrées du rail à plat, avant Dupliquer · Temps · Retirer (#14047). */
-internal fun PlacedTools.railTools(): List<RailTool> = tools.map { tool -> RailTool(tool.glyph(), tool.labelRes()) { onTool(tool) } }
+internal fun PlacedTools.railTools(): List<RailTool> =
+    tools.map { tool -> RailTool(tool.glyph(), tool.labelRes(), busy = tool == busyTool) { onTool(tool) } }
 
 /** Le titre du réglage du média posé dont la bande est posée, au-dessus de son rail. */
 @Composable

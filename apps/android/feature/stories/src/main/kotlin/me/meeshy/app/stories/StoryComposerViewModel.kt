@@ -304,6 +304,8 @@ class StoryComposerViewModel @Inject constructor(
     /** Les répétitions des transitions d'ouverture et de fermeture, rejouées à chaque choix d'effet (#8792). */
     internal val rehearsals = ComposerRehearsals()
 
+    internal val stickerLifts = ComposerStickerLifts()
+
     fun onRehearseTransitions() = _state.value.deck.selectedSlide.frame.let { rehearsals.rehearse(it.opening, it.closing) }
 
     fun onPlayheadMoved(seconds: Float) = _state.update { StoryComposerSceneReducer.playheadMoved(it, seconds) }

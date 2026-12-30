@@ -185,6 +185,7 @@ private fun ChatComposerDock(host: ChatHostContext) {
             closure = host.composerClosure,
             guestAllowance = state.guestAttachmentAllowance,
             conversationTitle = state.conversationTitle.orEmpty(),
+            conversationId = state.conversationId,
             slowMode = rememberComposerSlowMode(state),
             isEndToEnd = state.composerClosedForEndToEnd,
             replyBanner = replyBanner,

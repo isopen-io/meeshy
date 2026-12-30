@@ -1,6 +1,9 @@
 package me.meeshy.app.conversations
 
+import android.app.Activity
 import android.content.Context
+import android.view.Window
+import android.view.WindowManager
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -8,6 +11,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
@@ -24,12 +28,17 @@ import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import me.meeshy.feature.conversations.R
+import me.meeshy.sdk.lock.InMemoryConversationLockStore
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.ApiConversationPreferences
 import me.meeshy.sdk.model.chrome.CollapsibleHeaderMetrics
+import me.meeshy.sdk.model.conversationlist.ConversationListScope
+import me.meeshy.sdk.model.conversationlist.ConversationPullReveal
 import me.meeshy.sdk.model.search.ListMessageSearchState
 import me.meeshy.sdk.model.story.PinnedBandReveal
 import me.meeshy.ui.theme.MeeshyTheme
@@ -76,10 +85,10 @@ class ConversationListScreenScrollTest {
         pinned: Int = 0,
         skeleton: Boolean = false,
         pinnedBand: (@Composable (reveal: Float) -> Unit)? = null,
-    ) {
-        val state = ConversationListUiState(conversations = conversations(count, pinned), showSkeleton = skeleton)
+    ): MutableStateFlow<ConversationListUiState> {
+        val state = MutableStateFlow(ConversationListUiState(conversations = conversations(count, pinned), showSkeleton = skeleton))
         val viewModel = mockk<ConversationListViewModel>(relaxed = true) {
-            every { this@mockk.state } returns MutableStateFlow(state)
+            every { this@mockk.state } returns state
             every { rowSignals } returns MutableStateFlow(ConversationRowSignals())
             every { rememberedSections } returns MutableStateFlow<Set<String>?>(null)
             every { messageSearch } returns MutableStateFlow(ListMessageSearchState.Idle)
@@ -89,8 +98,14 @@ class ConversationListScreenScrollTest {
                 every { dialog } returns MutableStateFlow(null)
                 every { effects } returns emptyFlow()
             }
+            every { shelves } returns mockk<ConversationListShelves>(relaxed = true) {
+                every { reveal } returns MutableStateFlow(ConversationPullReveal())
+                every { notices } returns emptyFlow()
+            }
+            every { protectedSettings } returns ProtectedChatsSettings(CoroutineScope(Dispatchers.Unconfined), InMemoryConversationLockStore())
         }
         compose.setContent {
+            window = (LocalContext.current as Activity).window
             MeeshyTheme {
                 ConversationListScreen(
                     onConversationClick = {},
@@ -101,6 +116,25 @@ class ConversationListScreenScrollTest {
                 )
             }
         }
+        return state
+    }
+
+    private var window: Window? = null
+
+    private fun isOutOfRecents(): Boolean = compose.runOnIdle {
+        (checkNotNull(window).attributes.flags and WindowManager.LayoutParams.FLAG_SECURE) != 0
+    }
+
+    @Test
+    fun `l'etagere des chats proteges reste hors des applications recentes et des captures, et elle seule`() {
+        val state = screen(count = 3)
+        assertThat(isOutOfRecents()).isFalse()
+
+        state.value = state.value.copy(scope = ConversationListScope(showsProtected = true))
+        assertThat(isOutOfRecents()).isTrue()
+
+        state.value = state.value.copy(scope = ConversationListScope())
+        assertThat(isOutOfRecents()).isFalse()
     }
 
     @Test

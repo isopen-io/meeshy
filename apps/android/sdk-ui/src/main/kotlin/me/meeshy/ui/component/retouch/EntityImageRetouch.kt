@@ -34,7 +34,7 @@ import kotlinx.coroutines.withContext
 import me.meeshy.sdk.media.ImageBudgetEncoder
 import me.meeshy.sdk.media.MediaIntake
 import me.meeshy.sdk.media.MediaUploadItem
-import me.meeshy.sdk.media.readMediaUploadItem
+import me.meeshy.sdk.media.takeMediaUploadItem
 import me.meeshy.sdk.model.EntityImageFormat
 import me.meeshy.sdk.model.ImageUploadTarget
 import me.meeshy.sdk.model.call.montage.CallMontageCaption
@@ -138,8 +138,8 @@ public class EntityImageRetouchFlow(
                 val framed = EntityImageCrop.cropped(picture, image.format)
                 ImageBudgetEncoder.encode(framed, ImageByteBudget.forTarget(image.target), checkActive = { ensureActive() })
             }
-            val result = withContext(Dispatchers.IO) {
-                MediaIntake.copy(ByteArrayInputStream(bytes), context.cacheDir, image.target.uploadFileName(), "image/jpeg")
+            val result = MediaIntake.whileWanted(MediaIntake::release) { wanted ->
+                MediaIntake.copy(ByteArrayInputStream(bytes), context.cacheDir, image.target.uploadFileName(), "image/jpeg", wanted = wanted)
             }
             MediaIntake.release(image.item)
             pending = null
@@ -225,7 +225,7 @@ public fun rememberEntityImagePicker(flow: EntityImageRetouchFlow): (ImageUpload
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         uri ?: return@rememberLauncherForActivityResult
         scope.launch {
-            val opened = flow.open(target) { withContext(Dispatchers.IO) { context.readMediaUploadItem(uri) } }
+            val opened = flow.open(target) { context.takeMediaUploadItem(uri) }
             if (!opened) Toast.makeText(context, R.string.media_unreadable, Toast.LENGTH_LONG).show()
         }
     }

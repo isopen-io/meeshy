@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:settings": {
+      "resDir": "feature/settings/src/main/res",
+      "entries": [
+        { "catalog": "app", "iosKey": "settings.security.protection.title", "androidName": "security_protections_title", "status": "adopted" },
+        { "catalog": "app", "iosKey": "settings.security.manage", "androidName": "security_protections_manage", "status": "adopted" },
+        { "catalog": "app", "iosKey": "settings.security.master_pin", "androidName": "security_protections_master_pin", "status": "adopted" },
+        { "catalog": "app", "iosKey": "settings.security.master_pin.change", "androidName": "security_protections_change_pin", "status": "adopted" },
+        { "catalog": "app", "iosKey": "conversation.lock.subtitle.enterMasterPin", "androidName": "security_protections_enter_pin", "status": "adopted" },
+        { "catalog": "app", "iosKey": "conversation.shelf.protected", "androidName": "security_protections_chats", "status": "adopted" },
+        { "catalog": "app", "iosKey": "settings.security.unlock_all.message", "androidName": "security_protections_unlock_all_message", "status": "adopted" },
+        { "catalog": "app", "iosKey": "conversation.lock.error.masterPinStillNeeded", "androidName": "security_protections_pin_still_needed", "status": "adopted" },
+        { "catalog": "app", "iosKey": "common.cancel", "androidName": "security_protections_cancel", "status": "adopted" },
+        { "catalog": "app", "iosKey": "settings.security.locks.count", "androidName": "security_protections_locks", "kind": "plurals", "status": "adopted", "fillMissingQuantities": true },
+        { "androidName": "security_protections_remove_message", "status": "android-only" }
+      ]
+    }
+  }
+}

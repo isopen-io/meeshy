@@ -17,6 +17,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -46,7 +47,7 @@ import me.meeshy.ui.theme.MeeshyTheme
  *
  * `meeshy://call?contactId=…&type=…` n'appelle JAMAIS : il dépose une demande que cet hôte présente en confirmation
  * (« Appeler @x en vidéo ? »), et seul « Appeler » compose. Sans session, le lien ouvre l'app sur la connexion et ne
- * garde rien : [onHandled] le consomme dans tous les cas. Annuler, ou la demande retirée par le ViewModel, laisse la
+ * garde rien : [onHandled] le consomme dans tous les cas. Un chat à code ne se nomme pas : son fil s'ouvre, derrière son code. Annuler, ou la demande retirée par le ViewModel, laisse la
  * feuille redescendre avant de la démonter ([MeeshySheetPresence]).
  */
 @Composable
@@ -61,11 +62,7 @@ fun CallLinkHost(
     val unknownMessage = stringResource(R.string.call_link_refused_unknown)
     val blockedMessage = stringResource(R.string.call_link_refused_blocked)
 
-    LaunchedEffect(request, isAuthenticated) {
-        val asked = request ?: return@LaunchedEffect
-        if (isAuthenticated) viewModel.request(asked)
-        onHandled()
-    }
+    val openConversation by rememberUpdatedState(rememberRootConversationOpener(navController))
     LaunchedEffect(viewModel) {
         viewModel.events.collect { event ->
             when (event) {
@@ -76,8 +73,16 @@ fun CallLinkHost(
                 is CallLinkEvent.Dial -> navController.navigate(
                     CallRoute.path(event.target.conversationId, event.target.displayName, event.target.isVideo),
                 )
+                is CallLinkEvent.OpenChat -> openConversation(event.conversationId)
             }
         }
+    }
+
+    // Après l'écoute ci-dessus : la réponse à un chat à code est immédiate, un lien au démarrage à froid la perdrait.
+    LaunchedEffect(request, isAuthenticated) {
+        val asked = request ?: return@LaunchedEffect
+        if (isAuthenticated) viewModel.request(asked)
+        onHandled()
     }
 
     val pending by viewModel.pending.collectAsStateWithLifecycle()

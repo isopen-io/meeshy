@@ -1,6 +1,7 @@
 package me.meeshy.app.conversations
 
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.model.conversationlist.ConversationShelf
 import me.meeshy.ui.component.kit.MeeshyStateBlockKind
 import me.meeshy.ui.component.kit.MeeshyStateBlockRecipe
 import me.meeshy.ui.component.kit.MeeshyStateBlockSize
@@ -97,6 +98,19 @@ class EmptyStateVisualTest {
     }
 
     @Test
+    fun `an open shelf holding nothing says so in its own words, without a button`() {
+        val archives = EmptyStateVisual.of(ConversationListContent.EmptyShelf(ConversationShelf.ARCHIVES))
+        val protected = EmptyStateVisual.of(ConversationListContent.EmptyShelf(ConversationShelf.PROTECTED))
+
+        assertThat(archives).isEqualTo(
+            EmptyStateVisual(EmptyStateGlyph.NoArchive, EmptyStateCopy.NoArchiveTitle, cta = null, compact = true),
+        )
+        assertThat(protected).isEqualTo(
+            EmptyStateVisual(EmptyStateGlyph.NoProtected, EmptyStateCopy.NoProtectedTitle, cta = null, compact = true),
+        )
+    }
+
+    @Test
     fun `the populated arm has no card`() {
         assertThat(EmptyStateVisual.of(ConversationListContent.Populated)).isNull()
     }
@@ -113,6 +127,8 @@ class EmptyStateVisualTest {
             ConversationListContent.FilteredEmpty,
             ConversationListContent.ColdEmpty,
             ConversationListContent.SearchNoResults,
+            ConversationListContent.EmptyShelf(ConversationShelf.ARCHIVES),
+            ConversationListContent.EmptyShelf(ConversationShelf.PROTECTED),
         )
 
         arms.forEach { arm ->

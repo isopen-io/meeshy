@@ -217,6 +217,7 @@ extension MeeshyApp {
         Task { await FriendshipCache.shared.hydrate() }
         launchSplash.reach(.session)
         await AuthManager.shared.checkExistingSession()
+        if !AuthManager.shared.isAuthenticated { ConversationLockManager.shared.settleExitOwedByAnEarlierLaunch() }
         hasCheckedSession = true
         // #18942 — une déconnexion faite hors ligne (ou app tuée pendant la sortie) se rejoue ici et au retour du réseau.
         PendingSessionClosureReplay.start()

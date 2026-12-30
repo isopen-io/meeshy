@@ -1,8 +1,9 @@
 import { whileHeld } from '@/lib/api/identity-bound';
 
 import { acrossTabs, within, type AcrossTabs, type Turn } from './across-tabs';
-import { idbDeviceLeases, idbDeviceRows, type DeviceLeases } from './device-records';
+import { idbDeviceLeases, idbDeviceRows, type DeviceLeases, type RowState } from './device-records';
 import { retryLater, type Schedule } from './retry-later';
+import { further, revisionOf, type SendProgress } from './send-further';
 import type { SendPayload, SendPlanEntry } from './send-sheet-plan';
 import { createSendRun, pendingKeysOf, type SendEngine, type SendRun, type SendRunSnapshot, type SendSheetPorts } from './send-sheet-run';
 
@@ -21,7 +22,7 @@ import { createSendRun, pendingKeysOf, type SendEngine, type SendRun, type SendR
  *
  * Un envoi dont chaque cible est partie ou a été refusée pour de bon quitte le
  * stockage ; il reste en mémoire le temps que la feuille et le toast le lisent.
- * **Une ligne par envoi** (#8682) : deux onglets partagent la file de
+ * **Une ligne par envoi, et une pour son avancement** (#8682, #26826) : deux onglets partagent la file de
  * l'appareil, et chacun n'écrit que les siens. Un envoi ne se joue que sous SON
  * verrou (`across-tabs.ts`), relu sur l'appareil une fois le verrou pris : ce
  * qu'un autre onglet a fait avancer repart de là, ce qu'il a mené à bout ou
@@ -56,12 +57,7 @@ export type SendQueueStorage = {
   readonly leases?: DeviceLeases;
 };
 
-export type QueuedSend = {
-  readonly id: string;
-  readonly viewerId: string;
-  readonly run: SendRun;
-  readonly labels: Readonly<Record<string, string>>;
-};
+export type QueuedSend = Pick<StoredSendJob, 'id' | 'viewerId' | 'entries' | 'payload' | 'labels'> & { readonly run: SendRun };
 
 /** Un envoi adopté, et le compte pour qui ses ports parlent. */
 type LiveSend = QueuedSend & { readonly owner: SendSheetPorts['owner']; readonly engine: SendEngine };
@@ -77,6 +73,10 @@ export type SendQueue = {
   readonly forget: (viewerId: string) => Promise<void>;
   /** Les envois du compte ACTIF — jamais ceux d'un autre. */
   readonly jobs: () => readonly QueuedSend[];
+  /** Ceux qui partent en ce moment sans qu'une feuille les montre (#26814) — jamais ceux qui attendent le réseau. */
+  readonly unattended: () => readonly QueuedSend[];
+  /** Une feuille montre cet envoi ; à sa fermeture, appeler ce que ceci rend. */
+  readonly attend: (id: string) => () => void;
   readonly subscribe: (listener: () => void) => () => void;
 };
 
@@ -103,8 +103,6 @@ export { SEND_RETRY_DELAYS_MS } from './retry-later';
 
 const randomId = (): string =>
   typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function' ? crypto.randomUUID() : `job-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-
-const revisionOf = (row: StoredSendJob): number => row.revision ?? 0;
 
 const hasOwner = (row: StoredSendJob): boolean => typeof (row as { readonly viewerId?: unknown }).viewerId === 'string' && row.viewerId !== '';
 
@@ -192,12 +190,17 @@ export function createSendQueue(params: {
   const mine = (queued: QueuedSend): boolean => queued.viewerId === params.activeViewer();
   const activeJobs = (): readonly LiveSend[] => [...live.values()].filter(mine);
 
+  let attended: string | null = null;
+  const isUnderway = ({ run }: QueuedSend): boolean => run.getState().phase !== 'done' && pendingKeysOf(run.getState()).length > 0;
+
   const settle = (id: string, engine: SendEngine, snapshot: SendRunSnapshot): void => {
     const job = stored.get(id);
     if (job === undefined || live.get(id)?.engine !== engine) return;
     if (pendingKeysOf(engine.getState()).length === 0) void remove([id]);
     else if (!takenOver.has(id)) {
-      const progressed = { ...job, snapshot, revision: revisionOf(job) + 1 };
+      /* Annuler un fichier ne fait pas avancer l'envoi : l'onglet qui le joue garde le dernier mot sur ce qui est parti. */
+      const steps = snapshot.withdrawn?.length === job.snapshot?.withdrawn?.length ? 1 : 0;
+      const progressed = { ...job, snapshot, revision: revisionOf(job) + steps };
       stored.set(id, progressed);
       void write(() => params.storage.update(progressed));
     }
@@ -227,9 +230,10 @@ export function createSendQueue(params: {
       notify();
       return false;
     }
-    if (row.snapshot !== undefined && (takenOver.has(id) || revisionOf(row) > revisionOf(held))) {
-      stored.set(id, row);
-      queued.engine.restore(row.snapshot);
+    const ahead: SendProgress = takenOver.has(id) ? row : further(held, row);
+    if (ahead !== held && ahead.snapshot !== undefined) {
+      stored.set(id, { ...row, snapshot: ahead.snapshot, revision: revisionOf(ahead) });
+      queued.engine.restore(ahead.snapshot);
     }
     takenOver.delete(id);
     return true;
@@ -289,7 +293,7 @@ export function createSendQueue(params: {
       retry: (key) => playAlone(queued, () => engine.retry(key)),
       retryFailed: () => playAlone(queued, engine.retryFailed),
     };
-    const queued: LiveSend = { id: job.id, viewerId: job.viewerId, run, engine, labels: job.labels, owner: ports.owner };
+    const queued: LiveSend = { id: job.id, viewerId: job.viewerId, entries: job.entries, payload: job.payload, labels: job.labels, run, engine, owner: ports.owner };
     live.set(job.id, queued);
     return queued;
   };
@@ -354,6 +358,16 @@ export function createSendQueue(params: {
       await erased;
     },
     jobs: activeJobs,
+    unattended: () => activeJobs().filter((queued) => queued.id !== attended && isUnderway(queued)),
+    attend: (id) => {
+      attended = id;
+      notify();
+      return () => {
+        if (attended !== id) return;
+        attended = null;
+        notify();
+      };
+    },
     subscribe: (listener) => {
       listeners.add(listener);
       return () => void listeners.delete(listener);
@@ -362,8 +376,11 @@ export function createSendQueue(params: {
 }
 
 const SEND_ROWS_PREFIX = 'send:';
+const SEND_STATES_PREFIX = 'send-state:';
 /** La liste entière sous une seule clé, telle qu'on l'écrivait avant #8682. */
 const LEGACY_LIST_KEY = 'all';
+/** Le rangement de #26826 : les avancements sous une clé, un contenu par envoi. */
+const LEGACY_SPLIT = { listKey: 'send-queue', prefix: 'send-job:' };
 
 export { SEND_QUEUE_DB_NAME, idbDeviceRecords, memoryDeviceRecords, type DeviceRecords } from './device-records';
 
@@ -373,10 +390,26 @@ const isStoredJob = (value: unknown): value is StoredSendJob => {
   return typeof row['id'] === 'string' && typeof row['createdAt'] === 'number' && Array.isArray(row['entries']) && typeof row['payload'] === 'object' && typeof row['language'] === 'string';
 };
 
-/** IndexedDB, un enregistrement par envoi. Indisponible ⇒ rejet, que la file avale. */
+const progressOf = (value: unknown): SendProgress => {
+  const { snapshot, revision } = (typeof value === 'object' && value !== null ? value : {}) as SendProgress;
+  return { ...(snapshot === undefined ? {} : { snapshot }), ...(revision === undefined ? {} : { revision }) };
+};
+
+/** Le contenu d'un envoi — ses fichiers — ne change jamais : il s'écrit une fois, et un progrès n'écrit que l'avancement (#26826). */
+const SEND_STATE: RowState = {
+  prefix: SEND_STATES_PREFIX,
+  split: (row) => {
+    const { snapshot: _snapshot, revision: _revision, ...content } = row as StoredSendJob;
+    return { content, state: progressOf(row) };
+  },
+  join: (content, state) => ({ ...(content as object), ...progressOf(state) }),
+  merge: (held, next) => further(progressOf(held), progressOf(next)),
+};
+
+/** IndexedDB, un enregistrement par envoi et un pour son avancement. Indisponible ⇒ rejet, que la file avale. */
 export function idbSendQueueStorage(factory: IDBFactory | undefined = typeof indexedDB === 'undefined' ? undefined : indexedDB): SendQueueStorage {
   if (factory === undefined) return memorySendQueueStorage();
-  const rows = idbDeviceRows(factory, { prefix: SEND_ROWS_PREFIX, legacyKey: LEGACY_LIST_KEY, idOf: (row) => (isStoredJob(row) ? row.id : null) });
+  const rows = idbDeviceRows(factory, { prefix: SEND_ROWS_PREFIX, legacyKey: LEGACY_LIST_KEY, legacySplit: LEGACY_SPLIT, state: SEND_STATE, idOf: (row) => (isStoredJob(row) ? row.id : null) });
   return {
     load: async () => (await rows.list()).filter(isStoredJob),
     add: (job) => rows.add(job.id, job),

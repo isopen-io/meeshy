@@ -441,7 +441,7 @@ export function ComposerStickerSheet({
             ) : (
               <ul className="grid grid-cols-4 gap-2" aria-busy={library.isPending || creations.length > 0}>
                 {creations.map((creation) => (
-                  <CreatingCell key={`creating-${creation.id}`} url={creation.url} />
+                  <CreatingCell key={`creating-${creation.id}`} url={creation.url} progress={creation.progress} />
                 ))}
                 {stickers.map((sticker) => (
                   <LibraryCell
@@ -482,13 +482,13 @@ const favoriteLibrary = (favorites: readonly StickerFavorite[], stickers: readon
   });
 
 /** La case d'une image qui devient un sticker (#26812) — l'image choisie sous un cercle, à la place que prendra son sticker. */
-function CreatingCell({ url }: { readonly url: string }) {
+function CreatingCell({ url, progress }: { readonly url: string; readonly progress: number | null }) {
   const [unreadable, setUnreadable] = useState(false);
   return (
     <li data-sticker-creating="" className="relative grid aspect-square place-items-center rounded-xl p-1" style={{ backgroundColor: 'var(--color-ios-card)' }}>
       {unreadable ? null : <img src={url} alt="" decoding="async" className="h-full w-full object-contain" onError={() => setUnreadable(true)} />}
       <span className="absolute inset-0 grid place-items-center">
-        <MeeshyProgressRing progress={null} label={null} diameter={40} tone="deep" scrim />
+        <MeeshyProgressRing progress={progress} label={null} diameter={40} tone="deep" scrim />
       </span>
     </li>
   );

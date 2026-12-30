@@ -75,6 +75,7 @@ class SessionTeardownTest {
         feedbackToasts: me.meeshy.sdk.feedback.FeedbackToastCenter? = null,
         lostSends: LostSendsNotifier? = null,
         fence: AccountFence? = null,
+        keptSessions: KeptAccountSessions = KeptAccountSessions { emptySet() },
     ) = DefaultSessionTeardown(
         db,
         categoryStore,
@@ -90,6 +91,7 @@ class SessionTeardownTest {
         fence = fence,
         feedbackToasts = feedbackToasts,
         lostSends = lostSends,
+        keptSessions = keptSessions,
     )
 
     private fun pendingSend() = OutboxMutation(OutboxKind.SEND_MESSAGE, OutboxLanes.forMessage("c1"), "cid_1", "{}", cmid = "m1")
@@ -242,7 +244,7 @@ class SessionTeardownTest {
     }
 
     @Test
-    fun wipe_resetsConversationLockState() = runTest {
+    fun wipe_resetsConversationLockStateOnceTheDeviceKeepsNoSession() = runTest {
         val lockStore = InMemoryConversationLockStore()
         lockStore.setMasterPin("123456")
         lockStore.setLock("c1", "1111")
@@ -251,6 +253,22 @@ class SessionTeardownTest {
 
         assertThat(lockStore.hasMasterPin()).isFalse()
         assertThat(lockStore.lockedConversationIds).isEmpty()
+    }
+
+    @Test
+    fun wipe_keepsEveryConversationLockWhileAnAccountReopensWithoutItsPassword() = runTest {
+        val lockStore = InMemoryConversationLockStore()
+        lockStore.setMasterPin("123456")
+        lockStore.setLock("c1", "1111")
+        val draftStore = InMemoryConversationDraftStore(
+            initial = mapOf("c1" to ConversationDraft(conversationId = "c1", text = "unsent", updatedAt = "2026-08-08T12:00:00Z")),
+        )
+
+        teardown(draftStore = draftStore, lockStore = lockStore, keptSessions = KeptAccountSessions { setOf("ada") }).wipe()
+
+        assertThat(lockStore.verifyMasterPin("123456")).isTrue()
+        assertThat(lockStore.verifyLock("c1", "1111")).isTrue()
+        assertThat(draftStore.observeAll().first()).isEmpty()
     }
 
     @Test
