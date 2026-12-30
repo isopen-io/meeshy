@@ -5,7 +5,7 @@ Meeshy 1.3.3: se corta la red, tus descargas continúan.
 • Historias: reacciona a las historias que ves con el emoji que quieras.
 • Respuestas: la respuesta a un mensaje de voz muestra lo que dice cuando está transcrito, y la respuesta a un archivo muestra su nombre.
 • My Kernel: un elemento cuya adición se interrumpe espera, cifrado, en tu dispositivo. Continúa cuando vuelves a abrir el Kernel con tu código. También puedes guardar ahí tus propias historias.
-• Conversaciones protegidas con un código: un mensaje nuevo se anuncia como «Conversación protegida», sin nombre ni texto.
+• Conversaciones protegidas con un código: un mensaje nuevo se anuncia como «Conversación protegida», sin nombre ni texto. Cerrar sesión ya no borra estos códigos: guárdalos bien, un código olvidado no se puede recuperar.
 • Sonidos: un archivo de sonido publicado conserva su nombre y ya no aparece como mensaje de voz.
 • Fotos de iCloud: un círculo muestra cómo avanza la llegada de una foto o un vídeo guardado en iCloud.
 • Correcciones: se corrigen otros errores.
