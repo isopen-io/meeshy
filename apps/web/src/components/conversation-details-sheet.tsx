@@ -280,7 +280,7 @@ export function ConversationDetailsSheet({
                 onClick={() => setSettling(true)}
                 aria-label={translateConversationManage(language, 'conversationManage.settings.section')}
                 data-conversation-details-settings
-                className="grid shrink-0 place-items-center rounded-chip focus-visible:outline-2 focus-visible:-outline-offset-2"
+                className="btn-press grid shrink-0 place-items-center rounded-chip focus-visible:outline-2 focus-visible:-outline-offset-2"
                 style={{ minHeight: 44, minWidth: 44, color: 'var(--color-ios-ink-2)', outlineColor: 'var(--accent)' }}
               >
                 <GlyphSvg glyph={CONVERSATION_DETAILS_GLYPHS.gear} size={22} />

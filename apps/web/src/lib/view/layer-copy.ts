@@ -41,7 +41,7 @@ export function leaveAsCopy(layer: HTMLElement | null | undefined, options: Leav
   copy.classList.add('layer-leaving-copy');
   copy.setAttribute('aria-hidden', 'true');
   copy.setAttribute('inert', '');
-  copy.style.setProperty('--layer-exit-ms', `${LAYER_MOTION_MS}ms`);
+  copy.style.setProperty('--dialog-fade-ms', `${LAYER_MOTION_MS}ms`);
   document.body.append(copy);
   setTimeout(() => copy.remove(), LAYER_MOTION_MS);
 }
