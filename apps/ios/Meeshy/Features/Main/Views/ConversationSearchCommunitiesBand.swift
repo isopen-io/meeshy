@@ -26,6 +26,22 @@ nonisolated enum ConversationSearchCommunitiesBandLaw {
     }
 }
 
+// MARK: - Toucher ailleurs rend le focus (#10844)
+
+/// **Un toucher hors de la barre de recherche finit la saisie** : le focus se rend, et la bande qui le suit se retire.
+/// Le geste s'ajoute à ceux de la liste sans en prendre aucun — une rangée touchée ouvre toujours sa conversation — et
+/// n'existe que pendant la recherche. La barre n'est pas dessous : toucher le champ ou la bande ne le déclenche pas.
+struct ConversationSearchTapAway: ViewModifier {
+    let isSearching: Bool
+    let onTapAway: () -> Void
+
+    func body(content: Content) -> some View {
+        content.simultaneousGesture(TapGesture().onEnded { onTapAway() }, including: Self.mask(isSearching: isSearching))
+    }
+
+    nonisolated static func mask(isSearching: Bool) -> GestureMask { isSearching ? .all : .subviews }
+}
+
 // MARK: - La recherche se fait petite au repos (#25385)
 
 /// **Au repos, la barre de recherche tient au plus la MOITIÉ de sa largeur** (#25385, directive porteur) ;
