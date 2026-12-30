@@ -306,11 +306,7 @@ export function registerRegistrationRoutes(context: AuthRouteContext) {
         500: errorResponseSchema,
         503: {
           description: 'The phone number could not be checked right now; no account was created (`PHONE_CHECK_UNAVAILABLE`). Retry the same request, or register without a phone number (#26845).',
-          ...errorResponseSchema,
-          properties: {
-            ...errorResponseSchema.properties,
-            field: { type: 'string', description: 'Form field to highlight — "phoneNumber"' }
-          }
+          ...errorResponseSchema
         }
       },
       security: []
@@ -556,13 +552,14 @@ export function registerRegistrationRoutes(context: AuthRouteContext) {
       }
 
       // #26845 — le numéro n'a pas pu être contrôlé : aucun compte n'est créé,
-      // la même demande se rejoue telle quelle, et la tentative est rendue.
+      // la même demande se rejoue telle quelle, et la tentative est rendue. Aucun
+      // `field` : la saisie est juste, et les applications rangent un refus qui
+      // nomme ce champ parmi les numéros invalides.
       if (error instanceof PhoneNumberLockUnavailable) {
         logger.warn('Registration postponed: phone number not checked', { reason: error.name });
         rembourserLaTentative(limiteurs, request);
         return sendError(reply, 503, 'Votre numéro ne peut pas être contrôlé pour le moment. Réessayez dans un instant, ou inscrivez-vous sans numéro.', {
-          code: 'PHONE_CHECK_UNAVAILABLE',
-          details: { field: 'phoneNumber' }
+          code: 'PHONE_CHECK_UNAVAILABLE'
         });
       }
 

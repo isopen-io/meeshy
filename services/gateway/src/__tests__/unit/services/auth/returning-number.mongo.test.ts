@@ -5,10 +5,12 @@
  * @jest-environment node
  */
 import { createHash } from 'crypto';
-import Fastify from 'fastify';
+import Fastify, { type FastifyRequest } from 'fastify';
 import { accountDeletionRoutes } from '../../../../routes/account-deletion';
+import { deleteAccountRoutes } from '../../../../routes/me/delete-account';
 import { returnWithOwnNumber } from '../../../../services/auth/returning-number';
 import { getCacheStore } from '../../../../services/CacheStore';
+import { EmailService } from '../../../../services/EmailService';
 import { describeWithMongod } from '../../../helpers/mongod-suite';
 import { phoneRegistrationWorld, type PhoneRegistrationWorld } from '../../../helpers/phone-registration-world';
 
@@ -46,6 +48,32 @@ describeWithMongod('le numéro d’un compte qui revient, sur un MongoDB réel',
       phoneNumber: null, phoneCountryCode: null, phoneVerifiedAt: null, phoneTransferredAt: expect.any(Date),
     });
     expect(await world.holders('+33611300001')).toEqual(['depuis-suppression']);
+  });
+
+  it('redemander sa suppression après la précédente rend aussi le compte sans le numéro qu’un autre porte', async () => {
+    const back = await world.account('revient-redemande', '+33611300007', { isActive: false, deletedAt: new Date(), emailVerifiedAt: null });
+    await world.account('depuis-redemande', '+33611300007');
+    const past = await world.prisma.accountDeletionRequest.create({
+      data: { userId: back.id, status: 'GRACE_PERIOD_EXPIRED', confirmTokenHash: 'passe', cancelTokenHash: 'passe', tokenExpiresAt: new Date() },
+    });
+    jest.spyOn(EmailService.prototype, 'sendAccountDeletionConfirmEmail').mockResolvedValue({ success: true } as never);
+    const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
+    app.decorate('prisma', world.prisma as never);
+    app.decorate('authenticate', async (request: FastifyRequest) => {
+      Object.assign(request, { authContext: { isAuthenticated: true, userId: back.id, registeredUser: { id: back.id } } });
+    });
+    await app.register(deleteAccountRoutes);
+
+    const response = await app.inject({ method: 'DELETE', url: '/delete-account', payload: { confirmationPhrase: 'SUPPRIMER MON COMPTE' } });
+    await app.close();
+
+    expect(response.statusCode).toBe(200);
+    expect(await world.prisma.accountDeletionRequest.findUnique({ where: { id: past.id }, select: { status: true } })).toEqual({ status: 'CANCELLED' });
+    expect(await world.prisma.user.findUnique({ where: { id: back.id }, select: { isActive: true } })).toEqual({ isActive: true });
+    expect(await world.row('revient-redemande')).toMatchObject({
+      phoneNumber: null, phoneCountryCode: null, phoneVerifiedAt: null, phoneTransferredAt: expect.any(Date),
+    });
+    expect(await world.holders('+33611300007')).toEqual(['depuis-redemande']);
   });
 
   it('un numéro que personne n’a repris revient vérifié', async () => {
