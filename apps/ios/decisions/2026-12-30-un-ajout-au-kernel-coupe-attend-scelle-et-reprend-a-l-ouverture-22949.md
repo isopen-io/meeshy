@@ -15,11 +15,17 @@ L'app quittée, le Kernel efface ses clés et révoque sa session : la garde s'a
 - **La reprise demande le code, jamais autre chose.** L'ouverture suivante du Kernel fait repartir ce qui attend
   (`KernelQueueRunner`), sous les mêmes identifiants, à partir de la dernière part reçue. Un dossier à code propre encore
   fermé garde les siens. Fermer les Réglages pendant l'envoi le laisse finir avec les seules clés de ses dossiers ; quitter
-  l'onglet du panneau ou « Sortir » l'arrête.
+  l'onglet du panneau ou « Sortir » l'arrête. L'accueil du Kernel montre l'avancée, et le dossier à ouvrir pour finir.
+- **Un refus ne retient pas les autres.** Ce qui ne vise qu'un élément (Kernel plein, demande refusée, fichier de la file
+  illisible) laisse partir les suivants, et l'accueil du Kernel offre d'y renoncer. Une panne ou une session finie arrête tout.
+  Un élément trop gros pour le Kernel ne se scelle pas : personne ne pourrait l'envoyer.
 - **Un seul exemplaire.** Un objet déjà là ne se renvoie pas, et « Réessayer » perd ce que la file a gardé.
 - **À un compte.** La déconnexion efface sa file, un Kernel détruit aussi. Un changement de compte qui garde la session la laisse,
-  invisible à l'autre. Un élément scellé pour un ancien Kernel s'oublie : personne ne pourrait l'ouvrir.
-- **Ça se dit au retour.** L'échec survenu en absence se montre au retour, une fois ; ce qui attend se rappelle une fois par lancement.
+  invisible à l'autre ; un compte retiré de l'appareil perd la sienne avec ses autres données. Un élément scellé pour un ancien Kernel s'oublie : personne ne pourrait l'ouvrir.
+- **Ça se dit au retour.** L'échec survenu en absence se montre au retour, une fois ; ce qui attend se rappelle une fois par
+  arrivée sur le compte, au lancement comme au changement de compte, et de nouveau après un envoi coupé.
+- **Une connexion muette se remplace.** L'ouverture du Kernel restait 60 s sur une connexion qui ne répondait plus, et « Réessayer »
+  reprenait la même. L'état du Kernel se demande avec 15 s de patience, puis une seule fois encore sur une connexion neuve.
 - **Sans place, sans file.** Sous 500 Mo libres, l'ajout part de la mémoire comme avant.
 
 ### Conséquences

@@ -130,7 +130,7 @@ final class KernelOpenPresenter {
             let exit = KernelScreenCloser()
             return open(closedBy: exit) {
                 KernelHostedScenePhase { KernelSettingsSheet(onClose: { exit.close() }) }
-                    .environment(\.kernelOpensOn, chip)
+                    .environment(\.kernelOpensOn, KernelHomeOpening(chip: chip))
                     .environment(\.kernelChatRequest, request)
             }
         }
