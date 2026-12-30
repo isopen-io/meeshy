@@ -125,6 +125,9 @@ const RAIL = {
  */
 const RAIL_END_RESERVE = FLOATING_BUTTON + FLOATING_SIDE + RAIL.padding;
 
+/** La réponse d'appui de la tuile, écrite sur chacune de ses trois formes : c'est là que le cliquet d'appui la lit. */
+const TILE_PRESS = 'btn-press flex flex-col items-center gap-1 rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2';
+
 /**
  * LA BANDE ÉPINGLÉE NE PORTE NI LÉGENDE NI BOUTONS — les trois absences sont
  * des décisions iOS explicites, pas des oublis : `PinnedStoryTrailBand` rend
@@ -147,7 +150,7 @@ function StoryTile({
   const label = storyAuthorLabel(group, language);
   const photo = participantAvatarOf(group.author);
   const combien = group.stories.length;
-  const moodOnly = combien === 0;
+  const mood = combien === 0 ? group.moodEmoji : undefined;
   const anneau = railRingBox(size);
   const cellule = railCellWidth(size, showsLabel);
   const humeur = railMoodBadge(size);
@@ -156,7 +159,7 @@ function StoryTile({
   /* LA TUILE À L'ÉCRAN EST VUE (#10483) — la story d'entrée ET l'humeur
      qu'elle porte, chacune une impression par apparition (50 % pendant une
      seconde), jamais à la réception du corpus. Ma tuile ne compte rien. */
-  const storyRef = useImpressionRef(group.isMine || moodOnly ? undefined : group.entryStoryId, 'story', 'story_rail');
+  const storyRef = useImpressionRef(group.isMine || combien === 0 ? undefined : group.entryStoryId, 'story', 'story_rail');
   const moodRef = useImpressionRef(group.isMine || !group.moodEmoji ? undefined : group.moodPostId, 'status', 'story_rail');
   const impressionRef = useMergedRefs(storyRef, moodRef);
   const authorAriaLabel =
@@ -188,7 +191,6 @@ function StoryTile({
      élargissant la case que les gates mesurent. */
   const linkProps = {
     'data-story-author': group.authorId,
-    className: 'btn-press flex flex-col items-center gap-1 rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2',
     style: {
       width: cellule,
       minWidth: MIN_TOUCH_TARGET,
@@ -296,21 +298,22 @@ function StoryTile({
           (`StoryTrayActionResolver.avatarTap`) : « Mes stories », annoncé comme
           tel. Une tuile D'AUTRUI ouvre sa story. */}
       {group.isMine ? (
-        <Link to="storiesMine" aria-label={translate(language, 'storiesMine.manage')} {...linkProps}>
+        <Link to="storiesMine" aria-label={translate(language, 'storiesMine.manage')} {...linkProps} className={TILE_PRESS}>
           {body}
         </Link>
-      ) : moodOnly ? (
+      ) : mood ? (
         /* Sans story, la pastille ouvre ce qu'elle montre : l'humeur (#6182). */
         <button
           type="button"
-          onClick={() => peekMood({ authorId: group.authorId, emoji: group.moodEmoji ?? '', name: label })}
+          onClick={() => peekMood({ authorId: group.authorId, emoji: mood, name: label })}
           aria-label={label}
           {...linkProps}
+          className={TILE_PRESS}
         >
           {body}
         </button>
       ) : (
-        <Link to="story" params={{ post: group.entryStoryId }} {...openLinkProps(group.entryStoryId, 'story_rail')} aria-label={authorAriaLabel} {...linkProps}>
+        <Link to="story" params={{ post: group.entryStoryId }} {...openLinkProps(group.entryStoryId, 'story_rail')} aria-label={authorAriaLabel} {...linkProps} className={TILE_PRESS}>
           {body}
         </Link>
       )}
