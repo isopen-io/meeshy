@@ -17,6 +17,14 @@ public enum ReferralCode {
               trimmed.rangeOfCharacter(from: .whitespacesAndNewlines) == nil else { return nil }
         return trimmed
     }
+
+    /// L'adresse d'inscription où ce code est déjà posé, celle que « Partager » et un QR portent. Même adresse que
+    /// `affiliateLinkUrl` (web).
+    public static func signupLink(code: String, webOrigin: String) -> String {
+        let origin = webOrigin.hasSuffix("/") ? String(webOrigin.dropLast()) : webOrigin
+        let segment = code.addingPercentEncoding(withAllowedCharacters: CommunityLink.componentAllowed) ?? code
+        return "\(origin)/signup/affiliate/\(segment)"
+    }
 }
 
 /// Le code d'invitation, entre l'ouverture du lien et l'inscription (#8075).

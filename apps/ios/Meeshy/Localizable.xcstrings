@@ -400020,96 +400020,96 @@
         }
       }
     },
-    "referral.hero.copied": {
+    "referral.hero.codeCopied": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "تم نسخ رابط الإحالة"
+            "value": "تم نسخ الرمز"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Empfehlungslink kopiert"
+            "value": "Code kopiert"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Referral link copied"
+            "value": "Code copied"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enlace de recomendación copiado"
+            "value": "Código copiado"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lien de parrainage copié"
+            "value": "Code copié"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Link di referral copiato"
+            "value": "Codice copiato"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Link de indicação copiado"
+            "value": "Código copiado"
           }
         }
       }
     },
-    "referral.hero.empty": {
+    "referral.hero.unavailable": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "أنشئ رابط إحالة للحصول على رمزك."
+            "value": "تعذّر تحميل رمزك"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Erstelle einen Empfehlungslink, um deinen Code zu erhalten."
+            "value": "Dein Code konnte nicht geladen werden"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Create a referral link to get your code."
+            "value": "Couldn’t load your code"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Crea un enlace de recomendación para tener tu código."
+            "value": "No se pudo cargar tu código"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Crée un lien de parrainage pour avoir ton code."
+            "value": "Impossible de charger ton code"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Crea un link di referral per avere il tuo codice."
+            "value": "Impossibile caricare il tuo codice"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Crie um link de indicação para ter seu código."
+            "value": "Não foi possível carregar seu código"
           }
         }
       }

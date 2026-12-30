@@ -4,8 +4,8 @@ import Foundation
 enum ReferralCopy {
     static let yourCode = String(localized: "referral.hero.title", defaultValue: "Ton code", bundle: .main)
     static let byEmail = String(localized: "referral.hero.byEmail", defaultValue: "Par e-mail", bundle: .main)
-    static let linkCopied = String(localized: "referral.hero.copied", defaultValue: "Lien de parrainage copié", bundle: .main)
-    static let noCode = String(localized: "referral.hero.empty", defaultValue: "Crée un lien de parrainage pour avoir ton code.", bundle: .main)
+    static let codeCopied = String(localized: "referral.hero.codeCopied", defaultValue: "Code copié", bundle: .main)
+    static let codeUnavailable = String(localized: "referral.hero.unavailable", defaultValue: "Impossible de charger ton code", bundle: .main)
 
     static func heroLabel(code: String, link: String) -> String {
         String(localized: "referral.hero.a11y", defaultValue: "Ton code, \(code), \(link)", bundle: .main)

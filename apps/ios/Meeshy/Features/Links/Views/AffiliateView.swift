@@ -7,6 +7,7 @@ struct AffiliateView: View {
     @StateObject var viewModel = AffiliateViewModel()
     @Environment(\.colorScheme) var colorScheme
     @Environment(\.routerCommands) var router
+    @Environment(\.profileNetworkIsOffline) var networkIsOffline
     @State private var showCreateSheet = false
     @State var showsInviteSheet = false
     @State var showsAllReferrals = false
@@ -49,6 +50,10 @@ struct AffiliateView: View {
         .sheet(item: $qrShareImage) { qr in ShareSheet(activityItems: [qr.image]) }
         .sheet(item: $sharedLink) { shared in ShareSheet(activityItems: shared.activityItems) }
         .task { await viewModel.loadPage() }
+        .adaptiveOnChange(of: networkIsOffline) { _, isOffline in
+            guard isOffline == false, viewModel.codeIsUnavailable else { return }
+            Task { await viewModel.loadReferralCode() }
+        }
     }
 
     // MARK: - Content

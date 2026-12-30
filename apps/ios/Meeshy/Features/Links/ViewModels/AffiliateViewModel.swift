@@ -4,7 +4,7 @@ import os
 import MeeshySDK
 import MeeshyUI
 
-/// La page Parrainage (#19507) : mes jetons (cache d'abord), mes statistiques, mes filleuls et mes invitations
+/// La page Parrainage (#19507) : mon code, mes jetons (cache d'abord), mes statistiques, mes filleuls et mes invitations
 /// envoyées. Ce qui est en cache s'affiche aussitôt ; le réseau revalide ensuite chaque source sans en attendre
 /// une autre, et une source en panne laisse son bloc absent sans retenir les autres.
 @MainActor
@@ -22,7 +22,9 @@ final class AffiliateViewModel: ObservableObject {
     }
 
     @Published var tokens: [AffiliateToken] = []
-    @Published var isLoading = false
+    /// Le code du compte ; `nil` tant qu'il n'a jamais été lu sur cet appareil.
+    @Published private(set) var referralCode: String?
+    @Published private(set) var codeIsUnavailable = false
     @Published private(set) var stats: AffiliateStats?
     @Published private(set) var statsPhase: StatsPhase = .loading
     @Published private(set) var cachedReferrals: [AffiliateReferral] = []
@@ -40,8 +42,8 @@ final class AffiliateViewModel: ObservableObject {
 
     /// Ce que la page montre, composé depuis ce que l'appareil sait à l'instant.
     var page: ReferralPage {
-        ReferralPage.compose(tokens: tokens, stats: stats, cachedReferrals: cachedReferrals,
-                             invitations: invitations, now: now())
+        ReferralPage.compose(code: referralCode, webOrigin: sources.webOrigin, tokens: tokens, stats: stats,
+                             cachedReferrals: cachedReferrals, invitations: invitations)
     }
 
     // MARK: - Les jetons (cache d'abord)
@@ -50,8 +52,6 @@ final class AffiliateViewModel: ObservableObject {
         if let cached = await sources.store.cachedTokens() {
             tokens = cached.tokens
             if cached.isFresh { return }
-        } else {
-            isLoading = tokens.isEmpty
         }
         await refreshFromAPI()
     }
@@ -63,20 +63,39 @@ final class AffiliateViewModel: ObservableObject {
         } catch {
             AffiliateViewModel.logger.error("affiliate tokens refresh failed: \(error.localizedDescription)")
         }
-        isLoading = false
     }
 
     // MARK: - La page entière
 
-    /// Jetons et filleuls en cache d'abord, puis les trois lectures réseau en parallèle.
+    /// Code, jetons et filleuls en cache d'abord, puis les lectures réseau en parallèle.
     func loadPage() async {
         await loadCachedReferrals()
+        async let codeDone: Void = loadReferralCode()
         async let tokensDone: Void = load()
         async let statsDone: Void = refreshStats()
         async let invitationsDone: Void = refreshInvitations()
+        await codeDone
         await tokensDone
         await statsDone
         await invitationsDone
+    }
+
+    /// Le code du compte ne change jamais : gardé, il s'affiche sans se redemander ; sinon il se lit une fois.
+    func loadReferralCode() async {
+        guard referralCode == nil else { return }
+        if let kept = sources.store.cachedReferralCode() {
+            referralCode = kept
+            return
+        }
+        codeIsUnavailable = false
+        do {
+            let code = try await sources.affiliateService.fetchReferralCode()
+            referralCode = code
+            sources.store.saveReferralCode(code)
+        } catch {
+            codeIsUnavailable = !Task.isCancelled
+            AffiliateViewModel.logger.error("referral code read failed: \(error.localizedDescription)")
+        }
     }
 
     private func loadCachedReferrals() async {

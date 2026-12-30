@@ -67,6 +67,27 @@ final class AffiliateServiceTests: XCTestCase {
         }
     }
 
+    // MARK: - Le code du compte (#26882)
+
+    func test_fetchReferralCode_readsTheAccountRoute_andTrimsTheCode() async throws {
+        mock.stubWire("/users/me/referral-code", json: #"{"success":true,"data":{"referralCode":" ref_AISSA "}}"#)
+
+        let code = try await service.fetchReferralCode()
+
+        XCTAssertEqual(code, "ref_AISSA")
+        XCTAssertEqual(mock.lastRequest?.endpoint, "/users/me/referral-code")
+        XCTAssertEqual(mock.lastRequest?.method, "GET")
+    }
+
+    func test_fetchReferralCode_unreadableCode_throws() async {
+        mock.stubWire("/users/me/referral-code", json: #"{"success":true,"data":{"referralCode":"  "}}"#)
+
+        do {
+            let code = try await service.fetchReferralCode()
+            XCTFail("un code vide n'est pas un code : \(code)")
+        } catch {}
+    }
+
     // MARK: - createToken
 
     func test_createToken_callsCorrectEndpoint() async throws {

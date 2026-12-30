@@ -30,22 +30,25 @@ final class ReferralPageTests: XCTestCase {
                             resendsLeft: resendsLeft, canResend: canResend)
     }
 
-    private func page(tokens: [AffiliateToken] = [], stats: AffiliateStats? = nil, cached: [AffiliateReferral] = [],
+    private func page(code: String? = nil, tokens: [AffiliateToken] = [], stats: AffiliateStats? = nil, cached: [AffiliateReferral] = [],
                       invitations: [SentEmailInvitation] = []) -> ReferralPage {
-        ReferralPage.compose(tokens: tokens, stats: stats, cachedReferrals: cached, invitations: invitations, now: now)
+        ReferralPage.compose(code: code, webOrigin: "https://meeshy.test", tokens: tokens, stats: stats,
+                             cachedReferrals: cached, invitations: invitations)
     }
 
-    // MARK: - Ton code
+    // MARK: - Ton code (#26882)
 
-    func test_hero_isTheFirstUsableToken_withItsCodeAndItsLinkWithoutScheme() throws {
-        let hero = try XCTUnwrap(page(tokens: [token(id: "off", code: "OLD", active: false), token()]).hero)
-        XCTAssertEqual(hero.code, "AISSA-7K2")
-        XCTAssertEqual(hero.displayLink, "meeshy.me/signup/affiliate/AISSA-7K2")
-        XCTAssertEqual(hero.url?.absoluteString, "https://meeshy.me/signup/affiliate/AISSA-7K2")
+    /// « Copier » pose le code seul, celui qui se colle à l'inscription ; « Partager » et le QR portent le lien.
+    func test_hero_isTheAccountCode_withItsSignupLink() throws {
+        let hero = try XCTUnwrap(page(code: "ref_AISSA").hero)
+        XCTAssertEqual(hero.code, "ref_AISSA")
+        XCTAssertEqual(hero.url?.absoluteString, "https://meeshy.test/signup/affiliate/ref_AISSA")
+        XCTAssertEqual(hero.displayLink, "meeshy.test/signup/affiliate/ref_AISSA")
     }
 
-    func test_hero_withoutAnyUsableToken_isAbsent() {
-        XCTAssertNil(page(tokens: [token(active: false), token(id: "t2", link: nil)]).hero)
+    func test_hero_withCampaigns_neverShowsTheirCode() {
+        XCTAssertEqual(page(code: "ref_AISSA", tokens: [token(), token(id: "t2", code: "aff_ETE")]).hero, page(code: "ref_AISSA").hero)
+        XCTAssertNil(page(tokens: [token()]).hero, "le code du compte n'est pas encore lu : aucun autre ne prend sa place")
     }
 
     // MARK: - Les chiffres
@@ -184,9 +187,57 @@ final class ReferralPageTests: XCTestCase {
             affiliateService: service, invitationsService: stub,
             deleteToken: { _ in if let deleteError { throw deleteError } },
             sendEmailInvitation: { _ in if let sendError { throw sendError } },
-            conversationCreator: creator, currentUserId: "me", store: store)
+            conversationCreator: creator, currentUserId: "me", webOrigin: "https://meeshy.test", store: store)
         let sut = AffiliateViewModel(sources: sources, now: { [now] in now })
         return (sut, stub, creator)
+    }
+
+    func test_loadPage_withoutAnyCampaign_showsTheAccountCode_andKeepsIt() async {
+        let store = MemoryAffiliateStore()
+        let (sut, _, _) = makeSUT(store: store)
+
+        await sut.loadPage()
+
+        XCTAssertEqual(sut.page.hero?.code, "ref_AISSA")
+        XCTAssertEqual(store.referralCode, "ref_AISSA")
+    }
+
+    /// Le code d'un compte ne change jamais : une fois lu, il s'affiche hors ligne et ne se redemande pas.
+    func test_loadPage_withAKeptCode_showsItAndAsksNothing() async {
+        let service = MockAffiliateService()
+        service.fetchReferralCodeResult = .failure(StubError.refused)
+        let (sut, _, _) = makeSUT(store: MemoryAffiliateStore(referralCode: "ref_KEPT"), service: service)
+
+        await sut.loadPage()
+
+        XCTAssertEqual(sut.page.hero?.code, "ref_KEPT")
+        XCTAssertFalse(sut.codeIsUnavailable)
+        XCTAssertEqual(service.fetchReferralCodeCallCount, 0)
+    }
+
+    func test_loadCode_whenRefused_saysSo_thenShowsTheCodeOnRetry() async {
+        let service = MockAffiliateService()
+        service.fetchReferralCodeResult = .failure(StubError.refused)
+        let (sut, _, _) = makeSUT(service: service)
+
+        await sut.loadReferralCode()
+        XCTAssertNil(sut.page.hero)
+        XCTAssertTrue(sut.codeIsUnavailable)
+
+        service.fetchReferralCodeResult = .success("ref_AISSA")
+        await sut.loadReferralCode()
+        XCTAssertEqual(sut.page.hero?.code, "ref_AISSA")
+        XCTAssertFalse(sut.codeIsUnavailable)
+    }
+
+    func test_pageCache_keepsTheCodeOfEachAccountApart() throws {
+        let suite = "ReferralPageTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        AffiliatePageCache(userId: "aissa", defaults: defaults).saveReferralCode("ref_AISSA")
+
+        XCTAssertEqual(AffiliatePageCache(userId: "aissa", defaults: defaults).cachedReferralCode(), "ref_AISSA")
+        XCTAssertNil(AffiliatePageCache(userId: "koffi", defaults: defaults).cachedReferralCode())
     }
 
     func test_load_whenTheCacheIsFresh_showsItAndAsksNothing() async {
@@ -198,7 +249,6 @@ final class ReferralPageTests: XCTestCase {
 
         XCTAssertEqual(sut.tokens.map(\.id), ["t1"])
         XCTAssertEqual(service.listTokensCallCount, 0)
-        XCTAssertFalse(sut.isLoading)
     }
 
     func test_load_whenTheCacheIsStale_showsItThenRevalidates() async {
@@ -365,8 +415,11 @@ private final class MemoryAffiliateStore: AffiliatePageCacheProviding {
     private let referrals: [AffiliateReferral]
     private(set) var savedTokens: [AffiliateToken]?
     private(set) var savedReferrals: [AffiliateReferral]?
+    private(set) var referralCode: String?
 
-    init(tokens: [AffiliateToken]? = nil, isFresh: Bool = false, referrals: [AffiliateReferral] = []) {
+    init(tokens: [AffiliateToken]? = nil, isFresh: Bool = false, referrals: [AffiliateReferral] = [],
+         referralCode: String? = nil) {
+        self.referralCode = referralCode
         self.tokens = tokens
         self.isFresh = isFresh
         self.referrals = referrals
@@ -387,4 +440,8 @@ private final class MemoryAffiliateStore: AffiliatePageCacheProviding {
     func saveReferrals(_ referrals: [AffiliateReferral]) async {
         savedReferrals = referrals
     }
+
+    func cachedReferralCode() -> String? { referralCode }
+
+    func saveReferralCode(_ code: String) { referralCode = code }
 }

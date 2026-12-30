@@ -672,7 +672,8 @@ const PENDING_CLIENT_ENTRIES = {
 // 326 -> 327 (#26652, #26650) : `AuthEndpoint.me` et `ConversationsEndpoint.byIdMarkRead` perdent leur appelant iOS. Le
 // profil se lit une fois par `/me`, et les accusés partent par `/conversations/:id/receipts` ; les deux routes restent
 // servies aux versions déjà installées. `MeEndpoint.root` gagne le sien.
-const BASELINE_DEAD_ENTRIES = 326;
+// 326 -> 325 (#26882) : `UsersEndpoint.meReferralCode` gagne son appelant, la page Parrainage.
+const BASELINE_DEAD_ENTRIES = 325;
 
 const CATALOG_ENUM_RE = /public enum ([A-Za-z0-9_]+)\s*:\s*MeeshyEndpoint\b/;
 // Une déclaration de cas n'a jamais de point après `case` ; une branche de
