@@ -97,7 +97,7 @@ const revendiquer = async (store: EmailClaimStore, extra: Record<string, unknown
 };
 
 describe('adresse déjà détenue, SANS revendication — le refus montre le détenteur masqué', () => {
-  it('reste un EMAIL_TAKEN, et porte le pseudo et le nom affiché MASQUÉS, avec l’avatar', async () => {
+  it('reste un EMAIL_TAKEN, et porte le pseudo et le nom affiché MASQUÉS, et rien d’autre (#26845)', async () => {
     const store = emailClaimStore([detenteur()]);
     const refus = await registerAccount(deps(store).d, inscription()).catch((e: unknown) => e);
 
@@ -105,8 +105,8 @@ describe('adresse déjà détenue, SANS revendication — le refus montre le dé
     expect(refus).toMatchObject({
       code: 'EMAIL_TAKEN',
       status: 409,
-      emailOwner: { maskedDisplayName: 'M**e D**t', maskedUsername: 'm******e', avatar: 'https://cdn.example/a.png' },
     });
+    expect((refus as { emailOwner: unknown }).emailOwner).toEqual({ maskedDisplayName: 'M**e D**t', maskedUsername: 'm******e' });
   });
 
   it('ne livre ni l’adresse, ni l’identifiant, ni le pseudo en clair', async () => {
