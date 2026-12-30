@@ -1,10 +1,11 @@
-Meeshy 1.3.2 — My Kernel répond mieux, et tout se lit aussi avec les grands textes.
+Meeshy 1.3.3 — Le réseau coupe, vos téléchargements reprennent.
 
-• Médias : une photo, une vidéo ou un fichier choisi apparaît aussitôt, avec un cercle qui montre où en est l'envoi.
-• Stories : posez un lien, une mention ou une publication sur une scène. Un double toucher change la forme du lien ou de la mention.
-• My Kernel : un appui long ouvre la sélection de plusieurs éléments, et le toucher suivant répond aussitôt. Ce que vous envoyez depuis le Kernel arrive dans l'ordre où vous l'avez coché, et se voit tout de suite dans la barre de saisie.
-• Fichiers gardés : un fichier zip montre la liste de ce qu'il contient, et les vocaux au format Ogg s'ouvrent.
-• Code du Kernel : avant le dernier essai, l'app vous prévient toujours.
-• Grands textes : les noms, les boutons et les en-têtes restent lisibles et à leur place, même à la plus grande taille.
-• Conversations : une conversation toute neuve s'ouvre directement sur le fil, et un message gardé dans le Kernel vous ramène à sa place dans la conversation.
+• Téléchargements : une photo, une vidéo, un vocal ou un fichier coupé en route reprend là où il s'était arrêté, même des semaines plus tard, tant que vous n'avez pas vidé le cache de l'app.
+• Documents : à l'ouverture, vous voyez où en est le téléchargement. Vous pouvez l'annuler, puis le reprendre.
+• Stories : réagissez aux stories que vous voyez, avec l'emoji de votre choix.
+• Réponses : la réponse à un vocal montre ce qu'il dit quand il est transcrit, et la réponse à un fichier montre son nom.
+• My Kernel : un ajout interrompu attend, chiffré, sur votre appareil. Il reprend quand vous rouvrez le Kernel avec votre code. Vous pouvez aussi y garder vos propres stories.
+• Conversations protégées par un code : un message reçu s'annonce par « Conversation protégée », sans nom ni texte.
+• Sons : un fichier son publié garde son nom et ne passe plus pour un vocal.
+• Photos iCloud : un cercle montre où en est l'arrivée d'une photo ou d'une vidéo restée sur iCloud.
 • Correctifs : d'autres défauts sont corrigés.

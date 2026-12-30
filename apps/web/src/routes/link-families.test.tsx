@@ -174,7 +174,10 @@ describe('les liens de parrainage', () => {
 
   test('les filleuls disent leur état ; sans filleul, la liste le dit', () => {
     const referrals: readonly Referral[] = [{ id: 'r1', name: 'Awa Ndiaye', username: 'awa', status: 'pending', createdAt: null }];
-    expect(renderToStaticMarkup(<ReferralList language="fr" referrals={referrals} />)).toContain('En attente');
+    const html = renderToStaticMarkup(<ReferralList language="fr" referrals={referrals} />);
+    expect(html).toContain('aria-label="En attente"');
+    expect(html).not.toContain('>En attente<');
+    expect(renderToStaticMarkup(<ReferralList language="fr" referrals={referrals.map((r) => ({ ...r, status: 'expired' as const }))} />)).toContain('>Expiré');
     expect(renderToStaticMarkup(<ReferralList language="fr" referrals={[]} />)).toContain('Personne ne s’est encore inscrit');
   });
 });

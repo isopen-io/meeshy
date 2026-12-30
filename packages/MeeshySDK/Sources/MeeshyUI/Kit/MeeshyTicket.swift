@@ -184,7 +184,7 @@ public struct MeeshyTicket<Stub: View, Leading: View, Trailing: View, Status: Vi
                             .transition(.opacity)
                     }
                 }
-                if size != .mini {
+                if MeeshyTicketRecipe.showsCode(code, size: size) {
                     Text(code)
                         .font(MeeshyFont.relative(CGFloat(recipe.codeFontSize), weight: .regular, design: .monospaced))
                         .foregroundStyle(MeeshyColors.textSecondary(isDark: isDark))

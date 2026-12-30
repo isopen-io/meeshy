@@ -99,9 +99,10 @@ public nonisolated struct MeeshyChartRecipe: Sendable, Equatable {
     public let plotHeight: Double
     public let isEmpty: Bool
 
+    /// `textSize` : le corps SERVI des libellés d'un entonnoir (12 au réglage par défaut), dont ses étages suivent la hauteur.
     public static func resolve(kind: MeeshyChartKind, size: MeeshyChartSize, pointCount: Int,
-                               hopCount: Int = 0) -> MeeshyChartRecipe {
-        MeeshyChartRecipe(plotHeight: height(kind: kind, size: size, pointCount: pointCount, hopCount: hopCount),
+                               hopCount: Int = 0, textSize: Double = 12) -> MeeshyChartRecipe {
+        MeeshyChartRecipe(plotHeight: height(kind: kind, size: size, pointCount: pointCount, hopCount: hopCount, textSize: textSize),
                           isEmpty: pointCount <= 0)
     }
 
@@ -110,11 +111,33 @@ public nonisolated struct MeeshyChartRecipe: Sendable, Equatable {
         hops.enumerated().map { index, hop in index < hops.count - 1 && !(hop ?? "").isEmpty }
     }
 
-    private static func height(kind: MeeshyChartKind, size: MeeshyChartSize, pointCount: Int, hopCount: Int) -> Double {
+    /// La hauteur d'un étage : 52, davantage quand son libellé grandit.
+    public static func stageHeight(textSize: Double) -> Double {
+        max(funnelStageHeight, (textSize * 1.25).rounded(.up) + 16)
+    }
+
+    /// La hauteur d'un passage entre deux étages : 24, davantage quand son texte grandit.
+    public static func hopHeight(textSize: Double) -> Double {
+        max(funnelHopHeight, (textSize * 1.25).rounded(.up) + 8)
+    }
+
+    /// Un étage est plus dense en haut qu'en bas, sans jamais s'effacer.
+    public static func stageDensity(_ index: Int) -> Double {
+        max(1 - Double(index) * 0.2, 0.3)
+    }
+
+    /// L'encre d'un étage : la plus lisible sur sa teinte, telle que sa densité la rend sur le fond clair ou sombre.
+    public static func stageInk(tint: MeeshyKitRGB, index: Int, isDark: Bool) -> MeeshyKitRGB {
+        MeeshyTicketRecipe.ink(onTint: tint.mixed(with: isDark ? .black : .white, share: 1 - stageDensity(index)))
+    }
+
+    private static func height(kind: MeeshyChartKind, size: MeeshyChartSize, pointCount: Int, hopCount: Int,
+                               textSize: Double) -> Double {
         switch kind {
         case .strip: return stripHeight
         case .donut: return donutDiameter
-        case .funnel: return funnelStageHeight * Double(max(pointCount, 1)) + funnelHopHeight * Double(max(hopCount, 0))
+        case .funnel: 
+            return stageHeight(textSize: textSize) * Double(max(pointCount, 1)) + hopHeight(textSize: textSize) * Double(max(hopCount, 0))
         case .bars, .line, .breakdown, .bubbles: return size.height
         }
     }

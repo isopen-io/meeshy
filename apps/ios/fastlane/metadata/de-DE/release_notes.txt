@@ -1,10 +1,11 @@
-Meeshy 1.3.2 – My Kernel reagiert besser, und auch mit großer Schrift bleibt alles lesbar.
+Meeshy 1.3.3 – Das Netz bricht ab, deine Downloads gehen weiter.
 
-• Medien: Ein gewähltes Foto, Video oder eine Datei erscheint sofort, mit einem Kreis für den Sendefortschritt.
-• Storys: Setze einen Link, eine Erwähnung oder einen Beitrag in eine Szene. Doppeltippen ändert die Form des Links oder der Erwähnung.
-• My Kernel: Langes Drücken startet die Auswahl mehrerer Elemente, und das nächste Tippen reagiert sofort. Was du aus dem Kernel sendest, kommt in der Reihenfolge an, in der du es ausgewählt hast, und ist sofort in der Eingabeleiste zu sehen.
-• Aufbewahrte Dateien: Eine ZIP-Datei zeigt die Liste ihres Inhalts, und Sprachnachrichten im Ogg-Format lassen sich öffnen.
-• Kernel-Code: Vor dem letzten Versuch warnt dich die App immer.
-• Große Schrift: Namen, Schaltflächen und Kopfzeilen bleiben auch in der größten Größe lesbar und an ihrem Platz.
-• Unterhaltungen: Eine ganz neue Unterhaltung öffnet sich direkt im Verlauf, und eine im Kernel aufbewahrte Nachricht bringt dich an ihre Stelle in der Unterhaltung zurück.
+• Downloads: Ein unterbrochenes Foto, Video, eine Sprachnachricht oder eine Datei lädt dort weiter, wo es stehen geblieben ist, auch Wochen später, solange du den Cache der App nicht geleert hast.
+• Dokumente: Beim Öffnen siehst du, wie weit der Download ist. Du kannst ihn abbrechen und später fortsetzen.
+• Storys: Reagiere auf die Storys, die du siehst, mit jedem Emoji, das du möchtest.
+• Antworten: Die Antwort auf eine Sprachnachricht zeigt, was darin gesagt wird, wenn sie transkribiert ist, und die Antwort auf eine Datei zeigt deren Namen.
+• My Kernel: Wird das Hinzufügen unterbrochen, wartet das Element verschlüsselt auf deinem Gerät. Es geht weiter, sobald du den Kernel mit deinem Code wieder öffnest. Auch deine eigenen Storys kannst du dort aufbewahren.
+• Mit einem Code geschützte Unterhaltungen: Eine neue Nachricht wird als „Geschützte Unterhaltung“ angezeigt, ohne Namen und ohne Text.
+• Töne: Eine veröffentlichte Audiodatei behält ihren Namen und erscheint nicht mehr als Sprachnachricht.
+• iCloud-Fotos: Ein Kreis zeigt, wie weit ein in iCloud gespeichertes Foto oder Video geladen ist.
 • Fehlerbehebungen: Weitere Fehler sind behoben.

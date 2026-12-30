@@ -10,18 +10,22 @@ import MeeshySDK
 /// `POST /posts/:id/like` and logs it as a post like, emoji included. Only a
 /// server refusal (409 REACTION_LIMIT_REACHED…) or a queue that refuses the
 /// row restores the snapshot taken BEFORE the optimistic append, and only if
-/// the viewer is still on that story (`StoryReactionRecovery.decide(for:)`).
+/// the viewer is still on that story (`StoryReactionRecovery.decide(for:)`);
+/// the toast then says why (`StoryReactionRefusal`, #26885).
 @MainActor
 final class StoryReactionLedger: ObservableObject {
     @Published private(set) var count = 0
     @Published private(set) var userReactions: [String] = []
     private let service: StoryInteractionService
     private let queue: OfflineQueueing
+    private let toasts: FeedbackToastSurfacing
 
     init(service: StoryInteractionService = StoryInteractionService(),
-         queue: OfflineQueueing = OfflineQueue.shared) {
+         queue: OfflineQueueing = OfflineQueue.shared,
+         toasts: FeedbackToastSurfacing = FeedbackToastManager.shared) {
         self.service = service
         self.queue = queue
+        self.toasts = toasts
     }
 
     // iOS 26.1 : deinit synthétisée ISOLÉE (SE-0466) → double-free au
@@ -46,22 +50,27 @@ final class StoryReactionLedger: ObservableObject {
             count += 1
         }
         return Task {
-            guard await !deliver(emoji, storyId: storyId), viewing() == storyId else { return }
+            guard let refusal = await deliver(emoji, storyId: storyId), viewing() == storyId else { return }
             begin(count: snapshot.count, userReactions: snapshot.reactions)
-            HapticFeedback.error()
+            toasts.showError(StoryReactionRefusal.message(for: refusal))
         }
     }
 
-    /// `true` when the reaction reached the server or the durable queue.
-    private func deliver(_ emoji: String, storyId: String) async -> Bool {
+    /// `nil` when the reaction reached the server or the durable queue; the error that kept it out otherwise.
+    private func deliver(_ emoji: String, storyId: String) async -> Error? {
         do {
             try await service.react(storyId: storyId, emoji: emoji)
-            return true
+            return nil
         } catch {
-            guard StoryReactionRecovery.decide(for: error) == .queueForReplay else { return false }
+            guard StoryReactionRecovery.decide(for: error) == .queueForReplay else { return error }
             let payload = ToggleLikePostPayload(clientMutationId: ClientMutationId.generate(),
                                                 postId: storyId, liked: true, emoji: emoji)
-            return (try? await queue.enqueue(.toggleLikePost, payload: payload, conversationId: storyId)) != nil
+            do {
+                _ = try await queue.enqueue(.toggleLikePost, payload: payload, conversationId: storyId)
+                return nil
+            } catch {
+                return error
+            }
         }
     }
 }

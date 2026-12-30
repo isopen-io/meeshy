@@ -13,7 +13,7 @@ extension AffiliateView {
         if let hero {
             MeeshyTicket(
                 title: ReferralCopy.yourCode,
-                code: hero.displayLink,
+                code: "",
                 tint: accent,
                 systemImage: "gift.fill",
                 figure: hero.code,
@@ -21,7 +21,6 @@ extension AffiliateView {
                 isFlipped: false,
                 isSelected: false,
                 isDragging: false,
-                label: ReferralCopy.heroLabel(code: hero.code, link: hero.displayLink),
                 onPress: nil,
                 stub: { heroActions(hero) },
                 leading: { EmptyView() },

@@ -77,7 +77,7 @@ final class EpureReglagesLiensTests: XCTestCase {
         "tracking.link.create.title": "Nouveau lien de suivi",
         "tracking.links.empty.title": "Aucun lien de suivi",
         "tracking.links.orientation": "Un lien de suivi compte les clics et dit d'où ils viennent.",
-        "affiliate.orientation": "Ceux qui s'inscrivent par votre lien de parrainage vous sont rattachés.",
+        "affiliate.orientation": "Ceux qui s'inscrivent par ton lien de parrainage te sont rattachés.",
         "links.row.created": "Créé le %@",
         "tracking.links.row.lastClick": "Dernier clic %@",
     ]

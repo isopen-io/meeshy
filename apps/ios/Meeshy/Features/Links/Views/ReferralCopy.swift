@@ -7,10 +7,6 @@ enum ReferralCopy {
     static let codeCopied = String(localized: "referral.hero.codeCopied", defaultValue: "Code copié", bundle: .main)
     static let codeUnavailable = String(localized: "referral.hero.unavailable", defaultValue: "Impossible de charger ton code", bundle: .main)
 
-    static func heroLabel(code: String, link: String) -> String {
-        String(localized: "referral.hero.a11y", defaultValue: "Ton code, \(code), \(link)", bundle: .main)
-    }
-
     // MARK: - Les chiffres (K34)
 
     static let referralsUnit = String(localized: "referral.figure.referrals", defaultValue: "filleuls", bundle: .main)

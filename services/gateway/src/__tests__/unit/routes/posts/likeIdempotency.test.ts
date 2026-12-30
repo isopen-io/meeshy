@@ -117,7 +117,7 @@ function makePreValidationAuth() {
   };
 }
 
-/** La tranche ACL que `resolveInteractionTarget` lit — avec son `id`, sans
+/** La tranche ACL que `resolveReactionTarget` lit — avec son `id`, sans
  *  lequel la cible résolue n'a pas d'identité et la route 404. */
 const publicAcl = (id: string) => ({
   id,
