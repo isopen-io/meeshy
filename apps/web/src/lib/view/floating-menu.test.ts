@@ -17,6 +17,7 @@ import {
   FLOATING_RUNG_EXIT_MS,
   FLOATING_RUNG_STAGGER_MS,
   floatingLadderExitMs,
+  floatingRungDragScale,
   menuLadderFor,
 } from './floating-menu';
 import { showsFloatingMenus } from './floating-gate';
@@ -310,5 +311,34 @@ describe('l’échelle s’ouvre en rebond et se ferme sans rebond, comme iOS (#
     expect(regle(".floating-disc[aria-expanded='true']")).toContain('var(--motion-morph-duration) var(--motion-morph)');
     const reduit = css.slice(css.lastIndexOf('prefers-reduced-motion: reduce'));
     expect(reduit).toMatch(/\.floating-disc\[aria-expanded='true'\]\s*\{\s*animation: none/u);
+  });
+});
+
+/**
+ * **L'ACCORDÉON DU GLISSER (#18202)** — jumelle web de #18201 : pendant le
+ * glisser, le disque grossit à 1,15 et chaque barreau suit avec une échelle
+ * qui décroît le long de l'échelle, jamais sous le repos. Le SUIVI est
+ * l'information ; l'échelle et la chaîne sont du décor — sous Reduce Motion,
+ * ou au repos, tout retombe à 1.
+ */
+describe('floatingRungDragScale (#18202)', () => {
+  test('le premier barreau partage l’échelle du disque, puis un pas de 0,03 par rang, jamais sous 1', () => {
+    expect([0, 1, 2, 3, 4].map((rung) => Number(floatingRungDragScale(rung, true).toFixed(2)))).toEqual([1.15, 1.12, 1.09, 1.06, 1.03]);
+    expect([5, 6, 40].map((rung) => floatingRungDragScale(rung, true))).toEqual([1, 1, 1]);
+  });
+
+  test('sous Reduce Motion, aucune échelle', () => {
+    expect([0, 3].map((rung) => floatingRungDragScale(rung, false))).toEqual([1, 1]);
+  });
+});
+
+describe('la feuille du glisser (#18202)', () => {
+  const css = readFileSync(new URL('../../styles/floating-menus.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ' ');
+
+  test('la chaîne est une durée qui croît avec le rang, jamais un délai qui figerait les barreaux tant que le doigt bouge', () => {
+    const rule = /\[data-dragging\] > \.floating-rung\s*\{([^}]*)\}/.exec(css)?.[1] ?? '';
+    expect(rule).toContain('transition: transform calc(var(--floating-rung-drag-duration) + var(--rung) * var(--floating-rung-drag-step))');
+    expect(rule).not.toContain('delay');
+    expect(css.slice(0, css.indexOf(rule)).lastIndexOf('no-preference')).toBeGreaterThan(css.slice(0, css.indexOf(rule)).lastIndexOf(': reduce'));
   });
 });
