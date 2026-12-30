@@ -50,6 +50,18 @@ describe('talkieEncodingSupported', () => {
   });
 });
 
+describe('le micro ouvert pendant qu’une voix arrive (#26825)', () => {
+  test('il demande l’annulation d’écho : c’est elle, et elle seule, qui empêche la voix reçue de repartir vers son auteur', async () => {
+    const asked: MediaStreamConstraints[] = [];
+    const refusing = async (constraints: MediaStreamConstraints): Promise<MediaStream> => {
+      asked.push(constraints);
+      throw new Error('NotAllowedError');
+    };
+    await createTalkieCapture({ AudioEncoder: probing(true), MediaStreamTrackProcessor: Processor, getUserMedia: refusing })({ onFrame: () => undefined }).catch(() => undefined);
+    expect(asked).toEqual([{ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } }]);
+  });
+});
+
 describe('le niveau du micro pour l’onde de l’en-tête (#17338)', () => {
   function liveEnv(frames: readonly (readonly number[])[]) {
     let stopped = 0;

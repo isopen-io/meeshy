@@ -42,9 +42,11 @@ import { ThreadHeaderNotice, useTransientNotice } from './thread-header-notice';
  * - **Répondre depuis le bandeau, où qu'on soit** (#18822, jumelle de #18820) :
  *   un micro « Parler » à MAINTENIR, seulement si l'émission vers ce
  *   correspondant est ouverte (même loi que la fiche et l'en-tête : dès Proche,
- *   AAC encodable, pas de `TALKIE_NOT_ALLOWED`) — rien de grisé. Répondre fait
- *   taire la voix reçue (sinon le micro la renverrait) ; le bandeau reste, sans
- *   « Couper », jusqu'à ce que la réponse soit partie (`TalkieBannerLaw` iOS).
+ *   AAC encodable, pas de `TALKIE_NOT_ALLOWED`) — rien de grisé. Répondre ne
+ *   coupe PAS la voix reçue (#26825, #20579) : on reçoit pendant qu'on parle, et
+ *   l'écho est l'affaire du micro, ouvert avec `echoCancellation`
+ *   (`talkie-encoder.ts`). Le bandeau reste jusqu'à ce que la réponse soit
+ *   partie ; « Couper » le quitte dès que la voix a fini.
  * - **Ce qu'on écoutait se tait pendant la voix, puis reprend** : tant que le
  *   bandeau a quelqu'un à montrer, le coordinateur de média est interrompu
  *   (vocal, vidéo, réel, lecteur natif en pause ; séance « Ensemble » muette).
@@ -66,7 +68,7 @@ export function TalkieIncomingView({
   readonly name: string;
   readonly onMute: () => void;
   readonly leaving?: boolean;
-  /** La voix sonne encore : « Couper » a de quoi faire taire. Faux pendant une réponse. */
+  /** La voix sonne encore : « Couper » a de quoi faire taire. Faux quand elle a fini avant la réponse. */
   readonly live?: boolean;
   /** Le micro « Parler », quand l'émission vers ce correspondant est ouverte. */
   readonly talk?: ReactNode;
@@ -245,7 +247,6 @@ export function TalkieHost({
     sink.silence(talkieId);
   };
   const press = (): void => {
-    if (talkie !== null) silence(talkie.talkieId);
     setReplyingTo(shownTalkie);
     replyingRef.current = shownTalkie;
     pressedMode.current = mode;
