@@ -42,6 +42,8 @@ import me.meeshy.core.kernel.vault.KernelKeptContents
 import me.meeshy.core.kernel.vault.KernelKeptEntry
 import me.meeshy.core.kernel.vault.KernelKeptOpening
 import me.meeshy.core.kernel.vault.KernelKeptState
+import me.meeshy.core.kernel.vault.KernelSeparateFolder
+import me.meeshy.core.kernel.vault.KernelUnlockOutcome
 import me.meeshy.feature.kernel.R
 import me.meeshy.ui.component.kit.MeeshyButton
 import me.meeshy.ui.component.kit.MeeshyButtonKind
@@ -74,11 +76,24 @@ internal class KernelKeptActions(
     val chats: suspend (KernelKeptOrigin) -> KernelChatsAnswer = { KernelChatsAnswer.UNREACHABLE },
     /** Le Kernel se referme, puis la conversation s'ouvre sur ce message. */
     val openConversation: (KernelKeptOrigin) -> Unit = {},
+    val apart: KernelApartActions = KernelApartActions(),
+)
+
+/** Les gestes d'un genre gardé à part, sous son propre code (#26896). */
+internal class KernelApartActions(
+    val unlock: suspend (KernelCodeTry, KernelSeparateFolder) -> KernelUnlockOutcome? = { _, _ -> null },
+    /** La puce paraît : rien ne se relit si rien n'a bougé. */
+    val arrive: suspend (KernelSeparateFolder) -> Unit = {},
+    /** Depuis le début, ou la page suivante. */
+    val read: suspend (KernelSeparateFolder, Boolean) -> Unit = { _, _ -> },
+    val entered: (KernelSeparateFolder) -> Unit = {},
+    val left: (KernelSeparateFolder) -> Unit = {},
 )
 
 /**
  * La liste d'une puce du dossier gardé (#26059, #26081, miroir de `KernelKeptShelfView` d'iOS). Elle se relit à l'arrivée sans vider ce
  * qui est montré, et ne se dit vide qu'une fois tout le dossier lu : la suite se demande seule tant que rien n'y paraît.
+ * [apart] : ce genre a son propre dossier, ouvert (#26896) ; [state] est alors le sien, et tout ce qu'il tient se montre, illisible compris.
  */
 @Composable
 internal fun KernelKeptShelfView(
@@ -88,19 +103,21 @@ internal fun KernelKeptShelfView(
     emptyIcon: ImageVector,
     empty: String,
     failed: String,
+    apart: KernelSeparateFolder? = null,
     rows: LazyListScope.(List<KernelKeptEntry>) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val entries = remember(state.entries, chip) { state.entries.filter { KernelHomeChip.holding(it.summary) == chip } }
+    val entries = remember(state.entries, chip, apart) { if (apart != null) state.entries else state.entries.filter { KernelHomeChip.holding(it.summary) == chip } }
+    val loadMore: suspend () -> Unit = { if (apart != null) actions.apart.read(apart, false) else actions.loadMore() }
     val waits = entries.isEmpty() && !state.isComplete && state.problem == null
-    LaunchedEffect(chip) { actions.reload() }
-    LaunchedEffect(waits, state.isLoading, state.entries.size) { if (waits && !state.isLoading && state.entries.isNotEmpty()) actions.loadMore() }
+    LaunchedEffect(chip, apart) { if (apart != null) actions.apart.arrive(apart) else actions.reload() }
+    LaunchedEffect(waits, state.isLoading, state.entries.size) { if (waits && !state.isLoading && state.entries.isNotEmpty()) loadMore() }
     when {
-        entries.isNotEmpty() -> KeptList(entries, state, actions, rows)
+        entries.isNotEmpty() -> KeptList(entries, state, loadMore, rows)
         state.problem != null -> MeeshyStateBlock(
             kind = MeeshyStateBlockKind.Error,
             title = failed,
-            primary = MeeshyStateBlockAction(stringResource(R.string.kernel_retry)) { scope.launch { actions.reload() } },
+            primary = MeeshyStateBlockAction(stringResource(R.string.kernel_retry)) { scope.launch { if (apart != null) actions.apart.read(apart, true) else actions.reload() } },
             art = MeeshyStateArt.None,
             modifier = Modifier.fillMaxSize(),
         )
@@ -110,12 +127,12 @@ internal fun KernelKeptShelfView(
 }
 
 @Composable
-private fun KeptList(entries: List<KernelKeptEntry>, state: KernelKeptState, actions: KernelKeptActions, rows: LazyListScope.(List<KernelKeptEntry>) -> Unit) {
+private fun KeptList(entries: List<KernelKeptEntry>, state: KernelKeptState, loadMore: suspend () -> Unit, rows: LazyListScope.(List<KernelKeptEntry>) -> Unit) {
     val scope = rememberCoroutineScope()
     val list = rememberLazyListState()
     val atEnd by remember { derivedStateOf { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index?.let { it >= list.layoutInfo.totalItemsCount - 1 } ?: false } }
     LaunchedEffect(atEnd, state.isLoading, entries.size) {
-        if (atEnd && !state.isLoading && !state.isComplete && state.problem == null) actions.loadMore()
+        if (atEnd && !state.isLoading && !state.isComplete && state.problem == null) loadMore()
     }
     LazyColumn(state = list, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = MeeshySpacing.md)) {
         rows(entries)
@@ -123,7 +140,7 @@ private fun KeptList(entries: List<KernelKeptEntry>, state: KernelKeptState, act
             item(key = "retry") {
                 MeeshyButton(
                     title = stringResource(R.string.kernel_retry),
-                    onClick = { scope.launch { actions.loadMore() } },
+                    onClick = { scope.launch { loadMore() } },
                     kind = MeeshyButtonKind.Text,
                     modifier = Modifier.fillMaxWidth(),
                 )

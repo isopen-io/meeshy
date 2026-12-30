@@ -123,6 +123,8 @@
     <string name="kernel_keep_unconfirmed">Não foi possível verificar se a mídia está guardada. Veja no seu Kernel.</string>
     <string name="kernel_keep_unreadable">Arquivo não encontrado</string>
     <string name="kernel_kept_already">Já está no seu Kernel</string>
+    <string name="kernel_kept_apartNotEmptied">Alguns itens desta pasta não abrem. Remova-os primeiro ou mantenha este código.</string>
+    <string name="kernel_kept_apartNotice">Os novos itens entram ao abrir. O Meeshy vê então quantos são, não quais.</string>
     <string name="kernel_kept_author_guest">Convidado</string>
     <string name="kernel_kept_author_unknown">Autor desconhecido</string>
     <string name="kernel_kept_conversationGone">Esta conversa não existe mais. Sua cópia continua no Kernel.</string>

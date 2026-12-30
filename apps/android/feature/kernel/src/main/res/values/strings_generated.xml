@@ -123,6 +123,8 @@
     <string name="kernel_keep_unconfirmed">Couldn\'t check whether the item was kept. Look in your Kernel.</string>
     <string name="kernel_keep_unreadable">File not found</string>
     <string name="kernel_kept_already">Already in your Kernel</string>
+    <string name="kernel_kept_apartNotEmptied">Some items in this folder won\'t open. Remove them first, or keep this code.</string>
+    <string name="kernel_kept_apartNotice">New items move in when you open it. Meeshy then sees how many, not what.</string>
     <string name="kernel_kept_author_guest">Guest</string>
     <string name="kernel_kept_author_unknown">Unknown author</string>
     <string name="kernel_kept_conversationGone">This conversation no longer exists. Your copy stays in the Kernel.</string>

@@ -39,8 +39,11 @@ import me.meeshy.core.kernel.vault.KernelLibraryState
 import me.meeshy.core.kernel.vault.KernelLockInfo
 import me.meeshy.core.kernel.vault.KernelPhase
 import me.meeshy.core.kernel.vault.KernelPhases
+import me.meeshy.core.kernel.vault.KernelSeparateFolder
 import me.meeshy.core.kernel.vault.KernelVault
 import me.meeshy.core.kernel.vault.KernelVaultState
+import me.meeshy.core.kernel.vault.hasOwnCode
+import me.meeshy.core.kernel.vault.separates
 import me.meeshy.feature.kernel.R
 import me.meeshy.sdk.lock.KernelOpening
 import me.meeshy.ui.accessibility.LocalReduceMotion
@@ -134,6 +137,7 @@ internal fun KernelVaultContent(
     val state by vault.state.collectAsStateWithLifecycle()
     val library by vault.library.state.collectAsStateWithLifecycle()
     val kept by vault.kept.state.collectAsStateWithLifecycle()
+    val apart by vault.apart.state.collectAsStateWithLifecycle()
     val asked by viewModel.shelf.asked.collectAsStateWithLifecycle()
     var settingUp by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf<KernelSettingsPage?>(null) }
@@ -151,13 +155,13 @@ internal fun KernelVaultContent(
     val flow = remember(viewModel) { kernelFlowActions(viewModel, leave, createPassword) }
     KernelVaultFlow(vault, state, settingUp, onSettingUp = { settingUp = it }, actions = flow) { requestDestroy ->
         val facts = homeFacts(vault, state, library).copy(
-            kept = KernelHomeKept(kept, bookmarks).takeIf { vault.kept.isAvailable },
+            kept = KernelHomeKept(kept, bookmarks, apart, state.ownKeptCodes()).takeIf { vault.kept.isAvailable },
             opensOn = viewModel.shelf.opensOn,
         )
         val actions = remember(viewModel, vault) {
             kernelHomeActions(viewModel, vault, leave, exits, openSettings = { settings = KernelSettingsPage.Main })
         }
-        val settingsActions = remember(viewModel, requestDestroy) { kernelSettingsActions(viewModel, requestDestroy) }
+        val settingsActions = remember(viewModel, vault, requestDestroy) { kernelSettingsActions(viewModel, vault, requestDestroy) }
         if (exits.chat != null && asked is KernelOpening.Chat) {
             // Le chat demandé arrive : l'accueil du Kernel ne passe pas devant lui.
             KernelLoading(stringResource(R.string.kernel_loading))
@@ -217,6 +221,13 @@ private fun kernelHomeActions(viewModel: KernelViewModel, vault: KernelVault, le
         languages = viewModel::readerLanguages,
         chats = viewModel::chats,
         openConversation = exits.conversation,
+        apart = KernelApartActions(
+            unlock = viewModel::unlockKept,
+            arrive = viewModel::arriveKept,
+            read = viewModel::readKept,
+            entered = viewModel::keptEntered,
+            left = viewModel::keptLeft,
+        ),
     ),
     openLink = exits.link,
     chats = exits.chat?.let { open -> kernelChatsActions(viewModel.shelf, vault, open) },
@@ -233,7 +244,7 @@ private fun kernelChatsActions(shelf: KernelChatShelf, vault: KernelVault, open:
     takeOut = shelf::takeOut,
 )
 
-private fun kernelSettingsActions(viewModel: KernelViewModel, requestDestroy: () -> Unit) = KernelSettingsActions(
+private fun kernelSettingsActions(viewModel: KernelViewModel, vault: KernelVault, requestDestroy: () -> Unit) = KernelSettingsActions(
     changeVaultCode = viewModel::changeVaultCode,
     setOwnCode = viewModel::setOwnCode,
     removeOwnCode = viewModel::removeOwnCode,
@@ -241,6 +252,10 @@ private fun kernelSettingsActions(viewModel: KernelViewModel, requestDestroy: ()
     requestDestroy = requestDestroy,
     setCodeOnAdd = viewModel::setCodeOnAdd,
     setAlertPosition = viewModel::setAlertPosition,
+    setKeptCode = viewModel::setKeptCode,
+    removeKeptCode = viewModel::removeKeptCode,
+    unlockKept = viewModel::unlockKept,
+    codePadShown = vault::codePadShown,
 )
 
 private fun kernelSettingsFacts(vault: KernelVault, state: KernelVaultState) = KernelSettingsFacts(
@@ -250,7 +265,14 @@ private fun kernelSettingsFacts(vault: KernelVault, state: KernelVaultState) = K
     codeOnAdd = vault.deposits.requiresCode.takeIf { vault.deposits.isAvailable },
     alertPosition = state.status?.alertPosition,
     codeKind = state.status?.codeKind,
+    separable = KernelSeparateFolder.entries.filterTo(HashSet()) { state.status?.separates(it) == true },
+    keptOwnCodes = state.ownKeptCodes(),
+    lockInfo = state.status?.let(KernelPhases::lockInfo) ?: NO_FAILURE,
+    statusReads = state.statusReads,
+    door = state.door,
 )
+
+private fun KernelVaultState.ownKeptCodes(): Set<KernelSeparateFolder> = KernelSeparateFolder.entries.filterTo(HashSet()) { status?.hasOwnCode(it) == true }
 
 private fun homeFacts(vault: KernelVault, state: KernelVaultState, library: KernelLibraryState): KernelHomeFacts {
     val opened = state.openedCategories

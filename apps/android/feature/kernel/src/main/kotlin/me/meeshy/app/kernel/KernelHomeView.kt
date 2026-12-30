@@ -37,6 +37,7 @@ import me.meeshy.core.kernel.screen.KernelBack
 import me.meeshy.core.kernel.screen.KernelEntryTouch
 import me.meeshy.core.kernel.screen.KernelHomeChip
 import me.meeshy.core.kernel.service.KernelCategory
+import me.meeshy.core.kernel.vault.KernelApartState
 import me.meeshy.core.kernel.vault.KernelDoorState
 import me.meeshy.core.kernel.vault.KernelEntry
 import me.meeshy.core.kernel.vault.KernelFeed
@@ -45,6 +46,7 @@ import me.meeshy.core.kernel.vault.KernelKeptState
 import me.meeshy.core.kernel.vault.KernelLibraryState
 import me.meeshy.core.kernel.vault.KernelLockInfo
 import me.meeshy.core.kernel.vault.KernelSelection
+import me.meeshy.core.kernel.vault.KernelSeparateFolder
 import me.meeshy.core.kernel.vault.KernelUnlockOutcome
 import me.meeshy.feature.kernel.R
 import me.meeshy.ui.component.composer.ComposerConfirmationDialog
@@ -80,7 +82,23 @@ internal data class KernelHomeFacts(
 )
 
 /** Les lignes du dossier gardé, et ce que le serveur sert maintenant de ses liens. */
-internal data class KernelHomeKept(val state: KernelKeptState, val live: KernelLiveBookmarks)
+internal data class KernelHomeKept(
+    val state: KernelKeptState,
+    val live: KernelLiveBookmarks,
+    /** Les genres à part ouverts, et ce qui n'a pas pu revenir au dossier commun (#26896). */
+    val apart: KernelApartState = KernelApartState(),
+    /** Les genres qui ont leur propre code. */
+    val ownCodes: Set<KernelSeparateFolder> = emptySet(),
+) {
+    /** Le dossier à part de cette puce ; `null` : le dossier commun. */
+    fun apart(chip: KernelHomeChip): KernelSeparateFolder? = chip.separate?.takeIf { it in ownCodes }
+
+    /** Ce que cette puce lit ; `null` : son dossier attend son propre code. */
+    fun shelf(chip: KernelHomeChip): KernelKeptState? = when (val folder = apart(chip)) {
+        null -> apart.completing(state)
+        else -> apart.open[folder]
+    }
+}
 
 /** Les gestes de l'accueil, rendus à l'écran racine qui tient le coffre. */
 internal class KernelHomeActions(
@@ -214,12 +232,45 @@ private fun HomeContent(
             if (found.isEmpty()) search.Nothing() else KernelEntryList(found, selection, onTouch, onHold, onDelete = onSweep)
         }
         shown == KernelHomeChip.CHATS && actions.chats != null -> KernelChatList(actions.chats)
-        shown == KernelHomeChip.CONVERSATIONS && kept != null ->
-            KernelKeptConversations(kept.state, actions.kept, kept.live.now, deletes = !picks, onOpen = onRead)
-        shown.showsKept && kept != null ->
-            KernelBookmarkList(shown, kept.state, kept.live, actions.kept, onOpen = actions.openLink.takeUnless { picks })
+        shown.showsKept && kept != null -> KeptContent(shown, kept, facts, actions, picks, onBack, onRead)
         folder == null -> RecentsFeed(facts, selection, thumbnails, search, onTouch, onHold)
         else -> CategoryContent(folder, facts, selection, thumbnails, actions, search, onTouch, onHold, onSweep, onBack)
+    }
+}
+
+/** Une puce du dossier gardé ; un genre à part demande son propre code avant de montrer quoi que ce soit (#26896). */
+@Composable
+private fun KeptContent(
+    chip: KernelHomeChip,
+    kept: KernelHomeKept,
+    facts: KernelHomeFacts,
+    actions: KernelHomeActions,
+    picks: Boolean,
+    onBack: () -> Unit,
+    onRead: (KernelKeptEntry) -> Unit,
+) {
+    val apart = kept.apart(chip)
+    DisposableEffect(apart) {
+        apart?.let(actions.kept.apart.entered)
+        onDispose { apart?.let(actions.kept.apart.left) }
+    }
+    val shelf = kept.shelf(chip)
+    when {
+        shelf == null && apart != null -> KernelUnlockGate(
+            info = facts.lockInfo,
+            statusReads = facts.statusReads,
+            isWorking = facts.isWorking,
+            createdWhileLeaving = false,
+            creationUnconfirmed = false,
+            onUnlock = { attempt -> actions.kept.apart.unlock(attempt, apart) },
+            onCancel = onBack,
+            door = facts.door,
+            onShown = actions.codePadShown,
+            kept = apart,
+        )
+        shelf == null -> Unit
+        chip == KernelHomeChip.CONVERSATIONS -> KernelKeptConversations(shelf, actions.kept, kept.live.now, deletes = !picks, apart = apart, onOpen = onRead)
+        else -> KernelBookmarkList(chip, shelf, kept.live, actions.kept, apart = apart, onRead = onRead, onOpen = actions.openLink.takeUnless { picks })
     }
 }
 

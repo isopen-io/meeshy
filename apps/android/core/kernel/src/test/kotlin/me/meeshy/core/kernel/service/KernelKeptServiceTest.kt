@@ -5,6 +5,9 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import me.meeshy.core.kernel.vault.KernelSeparateFolder
+import me.meeshy.core.kernel.vault.hasOwnCode
+import me.meeshy.core.kernel.vault.separates
 import org.junit.Test
 
 class KernelKeptServiceTest {
@@ -41,6 +44,38 @@ class KernelKeptServiceTest {
         assertThat(transport.request.session).isEqualTo("ks")
         assertThat(transport.sent("folder")).isEqualTo("KEPT")
         assertThat(transport.sent("wrappedKey")).isEqualTo("mienne")
+    }
+
+    @Test
+    fun `un genre a part dit son mode, meme inconnu`() = runTest {
+        fun status(mode: String) = """{"data":{"state":"ACTIVE","categories":[],"supportedFolders":["KEPT","KEPT_MESSAGE"],"folders":[{"folder":"KEPT_MESSAGE","ready":true,"itemCount":2,"mode":"$mode"}]}}"""
+        val served = listOf("OWN_CODE", "INHERITED", "AUTRE").map { KernelService(FakeTransport(body = status(it))).status() }
+        assertThat(served.map { it.hasOwnCode(KernelSeparateFolder.MESSAGES) }).containsExactly(true, false, false).inOrder()
+        assertThat(served.first().separates(KernelSeparateFolder.MESSAGES)).isTrue()
+        assertThat(served.first().separates(KernelSeparateFolder.PUBLICATIONS)).isFalse()
+    }
+
+    @Test
+    fun `la cle d'un dossier a part se pose, et rien ne revient s'il a deja son code`() = runTest {
+        val transport = FakeTransport(body = """{"data":{"folder":"KEPT_POST","wrappedKey":null}}""")
+        assertThat(KernelService(transport).ensureSeparateFolder("KEPT_POST", "mienne", "ks")).isNull()
+        assertThat(transport.request.path).isEqualTo("me/kernel/folders")
+        assertThat(transport.sent("folder")).isEqualTo("KEPT_POST")
+        val placed = FakeTransport(body = """{"data":{"folder":"KEPT_POST","wrappedKey":"tenue"}}""")
+        assertThat(KernelService(placed).ensureSeparateFolder("KEPT_POST", "mienne", "ks")).isEqualTo("tenue")
+    }
+
+    @Test
+    fun `un rangement nomme les deux dossiers et rend ce qui y est`() = runTest {
+        val transport = FakeTransport(body = """{"data":{"moved":["i1"],"already":["i2"]}}""")
+        val ids = KernelService(transport).moveKeptItems(listOf(KernelKeptMove("i1", "d1"), KernelKeptMove("i2", "d2")), "KEPT", "KEPT_POST", "ks")
+        assertThat(ids).containsExactly("i1", "i2").inOrder()
+        assertThat(transport.request.method).isEqualTo("POST")
+        assertThat(transport.request.path).isEqualTo("me/kernel/items/move")
+        assertThat(transport.request.session).isEqualTo("ks")
+        assertThat(Json.parseToJsonElement(transport.request.json!!)).isEqualTo(
+            Json.parseToJsonElement("""{"from":"KEPT","to":"KEPT_POST","items":[{"id":"i1","wrappedDek":"d1"},{"id":"i2","wrappedDek":"d2"}]}"""),
+        )
     }
 
     @Test

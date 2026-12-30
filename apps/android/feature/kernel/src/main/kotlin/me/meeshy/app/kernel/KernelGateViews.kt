@@ -64,6 +64,7 @@ import me.meeshy.core.kernel.vault.KernelDestroyCause
 import me.meeshy.core.kernel.vault.KernelDoorState
 import me.meeshy.core.kernel.vault.KernelLockInfo
 import me.meeshy.core.kernel.vault.KernelProblem
+import me.meeshy.core.kernel.vault.KernelSeparateFolder
 import me.meeshy.core.kernel.vault.KernelUnlockOutcome
 import me.meeshy.core.kernel.vault.KernelVaultDoor
 import me.meeshy.feature.kernel.R
@@ -95,6 +96,7 @@ internal class KernelCodeTry(val code: String, val lastTryAccepted: Boolean)
  * un code refusé : l'avertissement paraît, et le code se retape.
  * [codeKind] : la forme servie est celle du code du COFFRE ; un dossier à code propre s'ouvre sur les touches (#22929).
  * Une ouverture déjà en cours ferme le pavé jusqu'à l'heure que le serveur a dite, lue sur [now] (#26664).
+ * [kept] : le code d'un genre gardé à part (#26896), jamais avec [category].
  */
 @Composable
 internal fun KernelUnlockGate(
@@ -111,6 +113,7 @@ internal fun KernelUnlockGate(
     codeKind: KernelCodeKind? = null,
     onShown: suspend () -> Unit = {},
     now: () -> Long = System::currentTimeMillis,
+    kept: KernelSeparateFolder? = null,
 ) {
     val scope = rememberCoroutineScope()
     var rejection by remember { mutableStateOf(0) }
@@ -134,9 +137,13 @@ internal fun KernelUnlockGate(
     BoxWithConstraints {
         val side = KernelVaultDoorLayout.side(maxHeight.value, fontScale)?.dp
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            if (side != null) UnlockDoor(if (hasSubmitted) door.above(category) else KernelVaultDoor.Closed, side, rejection)
+            if (side != null) UnlockDoor(if (hasSubmitted) door.above(category, kept) else KernelVaultDoor.Closed, side, rejection)
             KernelPinPad(
-                title = category?.let { stringResource(R.string.kernel_unlock_category, categoryTitle(it)) } ?: stringResource(R.string.kernel_unlock_prompt),
+                title = when {
+                    category != null -> stringResource(R.string.kernel_unlock_category, categoryTitle(category))
+                    kept != null -> stringResource(R.string.kernel_unlock_category, stringResource(kept.title))
+                    else -> stringResource(R.string.kernel_unlock_prompt)
+                },
                 subtitle = remainingLine(KernelUnlockLaw.remaining(line))
                     ?: createdLine(KernelUnlockLaw.createdNotice(createdWhileLeaving, creationUnconfirmed))
                     ?: RESERVED_LINE,
@@ -144,7 +151,7 @@ internal fun KernelUnlockGate(
                 isWorking = submitting || isWorking,
                 rejection = rejection,
                 modifier = padModifier,
-                kind = codeKind.takeIf { category == null },
+                kind = codeKind.takeIf { category == null && kept == null },
                 closed = wait != null,
                 onSubmit = { code, _ ->
                     submitting = true
@@ -254,6 +261,7 @@ internal fun problemRes(problem: KernelProblem): Int = when (problem) {
     KernelProblem.OPENING_IN_PROGRESS -> R.string.kernel_error_in_progress
     KernelProblem.NOT_RESPONDING -> me.meeshy.ui.R.string.bubble_failed_kernel_server_unavailable
     KernelProblem.FULL -> R.string.kernel_error_full
+    KernelProblem.APART_NOT_EMPTIED -> R.string.kernel_kept_apartNotEmptied
     KernelProblem.GENERIC -> R.string.kernel_error_generic
 }
 

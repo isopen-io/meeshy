@@ -16,6 +16,7 @@ import me.meeshy.core.kernel.vault.KernelKeptEntry
 import me.meeshy.core.kernel.vault.KernelKeptGroup
 import me.meeshy.core.kernel.vault.KernelKeptState
 import me.meeshy.core.kernel.vault.KernelKeptSummary
+import me.meeshy.core.kernel.vault.KernelSeparateFolder
 import me.meeshy.feature.kernel.R
 import me.meeshy.ui.component.composer.ComposerConfirmationDialog
 import me.meeshy.ui.component.kit.MeeshyMedallion
@@ -29,7 +30,14 @@ import me.meeshy.ui.theme.MeeshySpacing
 
 /** La puce « Conversations » (#26081, miroir de `KernelKeptList` d'iOS) : les messages gardés, rangés par conversation d'origine. */
 @Composable
-internal fun KernelKeptConversations(state: KernelKeptState, actions: KernelKeptActions, now: () -> Long, deletes: Boolean, onOpen: (KernelKeptEntry) -> Unit) {
+internal fun KernelKeptConversations(
+    state: KernelKeptState,
+    actions: KernelKeptActions,
+    now: () -> Long,
+    deletes: Boolean,
+    apart: KernelSeparateFolder? = null,
+    onOpen: (KernelKeptEntry) -> Unit,
+) {
     var asked by remember { mutableStateOf<KernelKeptEntry?>(null) }
     KernelKeptShelfView(
         chip = KernelHomeChip.CONVERSATIONS,
@@ -38,6 +46,7 @@ internal fun KernelKeptConversations(state: KernelKeptState, actions: KernelKept
         emptyIcon = MeeshyIcons.ChatBubble,
         empty = stringResource(R.string.kernel_kept_empty),
         failed = stringResource(R.string.kernel_kept_list_failed),
+        apart = apart,
     ) { entries ->
         KernelKeptGroup.arrange(entries).forEach { group ->
             header(group)
@@ -70,14 +79,14 @@ private fun LazyListScope.header(group: KernelKeptGroup) = item(key = "group-${g
     )
 }
 
-/** Une ligne de l'écran, dite deux fois : à l'œil, puis au lecteur d'écran, le jour en dernier. */
+/** Une ligne de l'écran, dite deux fois : à l'œil, puis au lecteur d'écran, le jour en dernier. Un lien a sa carte ([KernelBookmarkCard]) ; ici, il vient d'une version plus récente. */
 @Composable
-private fun KeptMessageRow(entry: KernelKeptEntry, now: Long, onOpen: (() -> Unit)?) {
+internal fun KeptMessageRow(entry: KernelKeptEntry, now: Long, onOpen: (() -> Unit)?) {
     val message = entry.summary as? KernelKeptSummary.Message
     val day = (message?.sentAtEpochMs ?: entry.createdAtEpochMs)?.let { keptDay(it, now) }
     val title = when {
         message != null -> message.author.ifBlank { stringResource(R.string.kernel_kept_author_unknown) }
-        entry.summary == KernelKeptSummary.Newer -> stringResource(R.string.kernel_kept_newer)
+        entry.summary == KernelKeptSummary.Newer || entry.summary is KernelKeptSummary.Link -> stringResource(R.string.kernel_kept_newer)
         else -> stringResource(R.string.kernel_kept_unreadable)
     }
     val said = message?.let { it.excerpt?.replace('\n', ' ') ?: stringResource(keptKind(it.messageType)) }

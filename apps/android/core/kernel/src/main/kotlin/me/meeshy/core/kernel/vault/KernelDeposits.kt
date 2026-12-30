@@ -237,6 +237,12 @@ public class KernelDeposits internal constructor(
         }
     }
 
+    /** Attend la conversion en vol, ou en fait une : un ajout sans code ne change de dossier qu'une fois sous la clé du sien (#26896). */
+    internal suspend fun converted(startedAt: Int) {
+        if (converting.isEmpty()) convertAfterOpening(startedAt, fromPanel = true)
+        converting.toList().joinAll()
+    }
+
     /** Le coffre se ferme : une conversion en vol, qui tient des clés de dossier, s'arrête et les efface. */
     internal fun closed(): Unit = converting.forEach { it.cancel() }
 

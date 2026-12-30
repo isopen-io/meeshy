@@ -26,7 +26,13 @@ internal class KernelOwedWithdrawals(
         execute(token() ?: return)
     }
 
-    /** Un échec laisse le retrait dû pour la prochaine ouverture. */
+    /** Les éléments dont le retrait reste dû : ils ne se rangent pas ailleurs, et ne se montrent pas. */
+    fun ids(): Set<String> = pins.read().withdrawals.mapTo(HashSet()) { it.id }
+
+    /**
+     * Un échec laisse le retrait dû pour la prochaine ouverture. Un refus 403 ne concerne que cet élément, rangé dans un dossier à part
+     * encore fermé (#26896) : les suivants partent quand même, et le Kernel reste ouvert.
+     */
     private suspend fun execute(token: String): Unit = turn.withLock {
         for (due in pins.read().withdrawals) {
             try {
@@ -34,11 +40,19 @@ internal class KernelOwedWithdrawals(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
+                if (error.isClosedFolder()) continue
                 if ((error as? KernelServiceError.Invalid)?.reason != "not-found") return
             }
             pins.update { it.settled(due.clientItemId) }
         }
     }
 
+    private fun Exception.isClosedFolder(): Boolean =
+        this is KernelServiceError.SessionRequired || (this as? KernelServiceError.Server)?.status == FORBIDDEN
+
     private fun token(): String? = vault.ring.keptKey()?.use { vault.ring.session(vault.now()) }
+
+    private companion object {
+        const val FORBIDDEN = 403
+    }
 }

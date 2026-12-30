@@ -123,6 +123,8 @@
     <string name="kernel_keep_unconfirmed">No se pudo comprobar si el archivo está guardado. Míralo en tu Kernel.</string>
     <string name="kernel_keep_unreadable">Archivo no encontrado</string>
     <string name="kernel_kept_already">Ya está en tu Kernel</string>
+    <string name="kernel_kept_apartNotEmptied">Algunos elementos no se abren. Quítalos primero o conserva este código.</string>
+    <string name="kernel_kept_apartNotice">Lo nuevo entra al abrirla. Meeshy ve entonces cuántos hay, no cuáles.</string>
     <string name="kernel_kept_author_guest">Invitado</string>
     <string name="kernel_kept_author_unknown">Autor desconocido</string>
     <string name="kernel_kept_conversationGone">Esta conversación ya no existe. Tu copia sigue en el Kernel.</string>

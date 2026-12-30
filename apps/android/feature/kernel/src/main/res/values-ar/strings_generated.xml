@@ -123,6 +123,8 @@
     <string name="kernel_keep_unconfirmed">تعذّر التحقق من حفظ الوسيط. تحقّق في Kernel.</string>
     <string name="kernel_keep_unreadable">الملف غير موجود</string>
     <string name="kernel_kept_already">موجود بالفعل في Kernel</string>
+    <string name="kernel_kept_apartNotEmptied">بعض عناصر هذا المجلد لا تُفتح. أزلها أولًا، أو أبقِ هذا الرمز.</string>
+    <string name="kernel_kept_apartNotice">تنضم الإضافات عند فتح المجلد. يرى Meeshy عندها عددها، لا محتواها.</string>
     <string name="kernel_kept_author_guest">ضيف</string>
     <string name="kernel_kept_author_unknown">مؤلف غير معروف</string>
     <string name="kernel_kept_conversationGone">لم تعد هذه المحادثة موجودة. نسختك باقية في Kernel.</string>

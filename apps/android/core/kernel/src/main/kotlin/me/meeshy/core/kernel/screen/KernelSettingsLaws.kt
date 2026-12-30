@@ -2,6 +2,7 @@ package me.meeshy.core.kernel.screen
 
 import java.time.LocalDate
 import me.meeshy.core.kernel.service.KernelCategory
+import me.meeshy.core.kernel.vault.KernelSeparateFolder
 
 /**
  * Les pages des réglages du Kernel ouvert (N12, N13), miroir des feuilles de `KernelSettingsView` (iOS). La destruction
@@ -13,6 +14,10 @@ public sealed interface KernelSettingsPage {
     public data object Main : KernelSettingsPage
     public data object ChangeCode : KernelSettingsPage
     public data class OwnCode(val category: KernelCategory) : KernelSettingsPage
+    /** Le code propre d'un genre gardé (#26896). */
+    public data class KeptCode(val folder: KernelSeparateFolder) : KernelSettingsPage
+    /** Son dossier est refermé : son code se demande avant de le retirer. Revenir y renonce. */
+    public data class KeptCodeRemoval(val folder: KernelSeparateFolder) : KernelSettingsPage
     /** N13 — le journal des tentatives. */
     public data object Journal : KernelSettingsPage
     /** La présentation revue (#23872) : elle se tourne et se referme, elle ne crée rien. */

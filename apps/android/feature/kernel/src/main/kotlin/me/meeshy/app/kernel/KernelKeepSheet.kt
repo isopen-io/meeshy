@@ -46,7 +46,9 @@ import me.meeshy.core.kernel.service.KernelCategoryMode
 import me.meeshy.core.kernel.vault.KernelIncoming
 import me.meeshy.core.kernel.vault.KernelPhase
 import me.meeshy.core.kernel.vault.KernelPhases
+import me.meeshy.core.kernel.vault.KernelSeparateFolder
 import me.meeshy.core.kernel.vault.KernelVault
+import me.meeshy.core.kernel.vault.hasOwnCode
 import me.meeshy.feature.kernel.R
 import me.meeshy.ui.accessibility.AccessibilityAnnouncer
 import me.meeshy.ui.component.chrome.MeeshyBackground
@@ -172,7 +174,9 @@ private fun rememberScreenReaderListens(): Boolean {
 private fun KeepMessage(message: KernelKeptSubject.Message, vault: KernelVault?) {
     if (vault == null) return KernelKeepMessage(message, hasOwnCode = false)
     val state by vault.state.collectAsStateWithLifecycle()
-    KernelKeepMessage(message, hasOwnCode = state.status?.categories.orEmpty().any { it.mode == KernelCategoryMode.OWN_CODE && it.category in message.categories })
+    // Les messages à part ont leur propre code : dire que celui du Kernel les ouvre serait faux (#26896).
+    val isApart = state.status?.hasOwnCode(KernelSeparateFolder.MESSAGES) == true
+    KernelKeepMessage(message, hasOwnCode = !isApart && state.status?.categories.orEmpty().any { it.mode == KernelCategoryMode.OWN_CODE && it.category in message.categories })
 }
 
 @Composable
