@@ -1,5 +1,6 @@
 import XCTest
 import CryptoKit
+import UIKit
 @testable import Meeshy
 
 /// **Le PIN d'une conversation résiste à la force brute** (#11388, audit
@@ -367,6 +368,29 @@ final class ConversationPinHardeningTests: XCTestCase {
         XCTAssertFalse(sut.isLocked(conversationId))
         XCTAssertFalse(sut.masterPinConfigured)
         XCTAssertTrue(vault.items.isEmpty, "restes : \(vault.items.keys.sorted())")
+    }
+
+    /// Un trousseau muet ne dit pas « aucun compte gardé » : rien ne s'efface, et la question se repose quand il répond.
+    func test_sessionDidExit_whileTheVaultIsMute_decidesOnceItAnswers() async throws {
+        for (kept, staysLocked) in [(Set(["alice"]), true), (Set<String>(), false)] {
+            let vault = InMemoryConversationLockVault(), center = NotificationCenter()
+            let sut = ConversationLockManager(
+                vault: vault, defaults: UserDefaults(suiteName: "pin-hardening-\(UUID().uuidString)")!,
+                biometrics: StubBiometricUnlocker(), iterations: 1_000, isProtectedDataAvailable: { true }, hasKernel: { true },
+                notificationCenter: center, keptAccountIds: { vault.sealed ? [] : kept }
+            )
+            sut.setLock(conversationId: conversationId, pin: "4321")
+
+            vault.sealed = true
+            sut.sessionDidExit()
+            XCTAssertTrue(sut.isLocked(conversationId))
+
+            vault.sealed = false
+            center.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+            for _ in 0..<20 where sut.isLocked(conversationId) != staysLocked { try await Task.sleep(for: .milliseconds(20)) }
+            try await Task.sleep(for: .milliseconds(50))
+            XCTAssertEqual(sut.isLocked(conversationId), staysLocked)
+        }
     }
 
     /// Un second compte ajouté puis déconnecté n'emporte rien : le premier se rouvre toujours sans mot de passe.

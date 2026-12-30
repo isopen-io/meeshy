@@ -24,6 +24,8 @@ extension Notification.Name {
     /// notification) se republie sans attendre la prochaine mise à jour de la
     /// liste.
     static let conversationContentLocksDidChange = Notification.Name("meeshy.conversationContentLocksDidChange")
+    /// La session vient de se fermer ou d'être quittée : ce qu'un code avait ouvert se referme, verrous gardés ou non.
+    static let conversationLockSessionDidExit = Notification.Name("meeshy.conversationLockSessionDidExit")
 }
 
 // MARK: - La porte du routeur (#11386)
@@ -81,6 +83,28 @@ nonisolated struct ConversationContentLocks: Equatable, Sendable {
 nonisolated enum ConversationLockExitRule {
     static func wipesLocks(keptAccountIds: Set<String>) -> Bool {
         keptAccountIds.isEmpty
+    }
+}
+
+/// **À qui est un chat rangé dans le Kernel ?** Un Kernel est celui d'un compte, et la liste survit au changement de
+/// compte : un second compte, sans Kernel, la vidait en ouvrant le sien. Sans propriétaire : rangé avant cette version.
+nonisolated enum KernelShelfOwnership {
+    /// Personne n'est connecté : tout chat rangé le reste.
+    static func isKept(owner: String, account: String?) -> Bool {
+        account == nil || belongs(owner: owner, account: account)
+    }
+
+    static func belongs(owner: String, account: String?) -> Bool {
+        owner.isEmpty || owner == account
+    }
+
+    /// Un tableau d'identifiants : la forme d'avant les propriétaires.
+    static func decode(_ stored: String) -> [String: String]? {
+        let data = Data(stored.utf8), decoder = JSONDecoder()
+        if let owners = try? decoder.decode([String: String].self, from: data) { return owners }
+        return (try? decoder.decode([String].self, from: data)).map { ids in
+            Dictionary(ids.map { ($0, "") }, uniquingKeysWith: { first, _ in first })
+        }
     }
 }
 
@@ -148,6 +172,10 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
     private let notificationCenter: NotificationCenter
     /// Les comptes que l'appareil peut rouvrir sans mot de passe.
     private let keptAccountIds: @MainActor () -> Set<String>
+    /// Le compte ouvert.
+    private let account: @MainActor () -> String?
+    /// Une sortie de session survenue trousseau muet : « aucun compte gardé » n'y voudrait rien dire.
+    private var owesExitDecision = false
 
     private let masterPinKey = "meeshy_master_pin"
     private let lockKeyPrefix = "meeshy_lock_"
@@ -160,7 +188,8 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
     private var knownProtectedCode: ConversationPinCredential??
     /// Une app ou un serveur sans Kernel n'y tient aucun chat : ils restent protégés par leur code.
     private let hasKernel: @MainActor () -> Bool
-    private var knownKernelIds: Set<String>?
+    /// Le chat rangé, et le compte qui l'a rangé.
+    private var knownKernelOwners: [String: String]?
 
     private var openingPasses: [String: Date] = [:]
     private var cancellables = Set<AnyCancellable>()
@@ -179,7 +208,8 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
         notificationCenter: NotificationCenter = .default,
         keptAccountIds: @escaping @MainActor () -> Set<String> = {
             Set(AuthManager.shared.savedAccounts.map(\.id).filter { AuthManager.shared.hasPreservedSession(for: $0) })
-        }
+        },
+        account: @escaping @MainActor () -> String? = { AuthManager.shared.currentUser?.id }
     ) {
         self.vault = vault
         self.hasKernel = hasKernel
@@ -193,10 +223,12 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
         self.isProtectedDataAvailable = isProtectedDataAvailable
         self.notificationCenter = notificationCenter
         self.keptAccountIds = keptAccountIds
+        self.account = account
         loadLockedIds()
         wireProtectedDataReload(notificationCenter)
         wireAuthLogoutHook()
         wireForgottenAccountHook()
+        wireOpenedAccountHook()
     }
 
     convenience init(secrets: ConversationLockSecrets) {
@@ -247,6 +279,7 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
 
     private func protectedDataMayBeAvailable() {
         settlePendingVaultWipe()
+        if owesExitDecision { settleSessionExit() }
         guard !hasLoadedLockedIds else { return }
         loadLockedIds()
     }
@@ -291,11 +324,30 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
             .store(in: &cancellables)
     }
 
+    /// Ce que le Kernel range se lit pour le compte ouvert : il change avec lui.
+    private func wireOpenedAccountHook() {
+        AuthManager.shared.$currentUser
+            .map { $0?.id }
+            .removeDuplicates()
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.announceContentLocks() }
+            .store(in: &cancellables)
+    }
+
     /// Une session vient de se fermer ou d'être quittée. Gardés (`ConversationLockExitRule`), les verrous ne laissent
     /// aucune ouverture déjà accordée à la session suivante.
     func sessionDidExit() {
         openingPasses.removeAll()
-        guard ConversationLockExitRule.wipesLocks(keptAccountIds: keptAccountIds()) else { return }
+        notificationCenter.post(name: .conversationLockSessionDidExit, object: nil)
+        settleSessionExit()
+    }
+
+    /// Trousseau muet, les comptes gardés ne se lisent pas plus que les verrous : la question attend qu'il réponde.
+    private func settleSessionExit() {
+        let wipes = ConversationLockExitRule.wipesLocks(keptAccountIds: keptAccountIds())
+        owesExitDecision = wipes && lockedIdsInVault() == nil
+        guard wipes, !owesExitDecision else { return }
         resetForLogout()
     }
 
@@ -450,7 +502,7 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
     }
 
     func removeLock(conversationId: String) {
-        if isInKernel(conversationId) { removeFromKernel(conversationId) }
+        if storedKernelOwners[conversationId] != nil { saveKernelOwners(rangedOwners.filter { $0.key != conversationId }) }
         erase(lockKey(conversationId))
         openingPasses[conversationId] = nil
         lockedConversationIds.remove(conversationId)
@@ -464,19 +516,26 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
         openingPasses.removeAll()
         lockedConversationIds.removeAll()
         vault.delete(kernelIdsKey)
-        knownKernelIds = nil
+        knownKernelOwners = nil
         saveLockedIds(wipingAll: true)
     }
 
     // MARK: - Les chats rangés dans le Kernel (#26777)
 
-    /// Les chats protégés rangés dans le Kernel de CET appareil. La liste vit au trousseau, jamais dans le miroir du
-    /// groupe d'apps, qui se lit sans code, et s'efface avec les verrous à la déconnexion. Un chat rangé garde son code :
-    /// tout ce qui masque un contenu verrouillé le masque donc aussi. Lue au premier besoin.
+    /// Les chats protégés que le compte ouvert a rangés dans le Kernel de CET appareil. Rangé par un autre compte, un chat
+    /// est ici un chat protégé, derrière son code : ce Kernel-ci ne l'ouvrirait pas. La liste vit au trousseau, jamais dans
+    /// le miroir du groupe d'apps, qui se lit sans code, et s'efface avec les verrous (`ConversationLockExitRule`). Un chat
+    /// rangé garde son code : tout ce qui masque un contenu verrouillé le masque donc aussi. Lue au premier besoin.
     var kernelConversationIds: Set<String> {
         let locked = contentLockedConversationIds
-        guard !locked.isEmpty, !storedKernelIds.isEmpty, hasKernel() else { return [] }
-        return storedKernelIds.intersection(locked)
+        guard !locked.isEmpty else { return [] }
+        let ranged = keptKernelIds.intersection(locked)
+        return ranged.isEmpty || !hasKernel() ? [] : ranged
+    }
+
+    /// Les mêmes, plus tout chat à code tant que le trousseau ne dit pas lesquels : ce qui écrit un nom hors de l'app.
+    var possibleKernelConversationIds: Set<String> {
+        contentLockedConversationIds.filter { mayBeInKernel($0) }
     }
 
     /// Les chats protégés que l'on retrouve hors du Kernel, chacun derrière son code.
@@ -495,14 +554,16 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
     /// Un trousseau scellé ne dit pas ce que le Kernel range : un chat protégé peut alors en être (#26800).
     func mayBeInKernel(_ conversationId: String) -> Bool {
         guard mayBeLocked(conversationId) else { return false }
-        let ranged = storedKernelIds
-        return (knownKernelIds == nil || !knowsLockedIds || ranged.contains(conversationId)) && hasKernel()
+        let ranged = keptKernelIds
+        return (knownKernelOwners == nil || !knowsLockedIds || ranged.contains(conversationId)) && hasKernel()
     }
 
     /// `false` : rien n'a bougé. Seul un chat déjà protégé se range.
     @discardableResult
     func moveToKernel(_ conversationId: String) -> Bool {
-        guard hasKernel(), isLocked(conversationId), saveKernelIds(kernelConversationIds.union([conversationId])) else { return false }
+        guard hasKernel(), isLocked(conversationId) else { return false }
+        let owners = rangedOwners.merging([conversationId: account() ?? ""]) { _, mine in mine }
+        guard saveKernelOwners(owners) else { return false }
         openingPasses[conversationId] = nil
         purgeDeliveredBanners(conversationId)
         return true
@@ -511,13 +572,17 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
     /// Le chat redevient un chat protégé, avec le code qu'il avait.
     @discardableResult
     func removeFromKernel(_ conversationId: String) -> Bool {
-        saveKernelIds(kernelConversationIds.subtracting([conversationId]))
+        guard isInKernel(conversationId) else { return false }
+        return saveKernelOwners(rangedOwners.filter { $0.key != conversationId })
     }
 
-    /// Le Kernel de ce compte n'existe plus : ce qu'il rangeait serait introuvable. Les chats redeviennent protégés.
+    /// Le Kernel de ce compte n'existe plus : ce qu'il rangeait serait introuvable. Ses chats redeviennent protégés ; ceux
+    /// d'un autre compte gardé attendent leur Kernel.
     func releaseKernelConversations() {
-        guard !kernelConversationIds.isEmpty else { return }
-        saveKernelIds([])
+        let owners = storedKernelOwners, mine = account()
+        let others = owners.filter { !KernelShelfOwnership.belongs(owner: $0.value, account: mine) }
+        guard others.count != owners.count else { return }
+        saveKernelOwners(others)
     }
 
     /// Le Kernel ouvert vaut le code du chat, pour UNE ouverture.
@@ -526,26 +591,40 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
         openingPasses[conversationId] = now()
     }
 
-    /// « Déverrouiller tout » (Réglages) : le code PIN principal ne sort rien du Kernel, qui a son propre code.
+    /// « Déverrouiller tout » (Réglages) : le code PIN principal ne sort rien d'aucun Kernel, qui a son propre code.
     func removeLocksOutsideKernel() {
-        guard !kernelConversationIds.isEmpty else { return removeAllLocks() }
-        protectedConversationIds.forEach { removeLock(conversationId: $0) }
+        let ranged = hasKernel() ? Set(rangedOwners.keys) : []
+        guard !ranged.isEmpty else { return removeAllLocks() }
+        contentLockedConversationIds.subtracting(ranged).forEach { removeLock(conversationId: $0) }
     }
 
     /// Le trousseau scellé répond « rien » sans le savoir : cette lecture-là ne se retient pas.
-    private var storedKernelIds: Set<String> {
-        if let knownKernelIds { return knownKernelIds }
-        let stored = read(kernelIdsKey).flatMap { try? JSONDecoder().decode([String].self, from: Data($0.utf8)) }
-        if stored != nil || isProtectedDataAvailable() { knownKernelIds = Set(stored ?? []) }
-        return Set(stored ?? [])
+    private var storedKernelOwners: [String: String] {
+        if let knownKernelOwners { return knownKernelOwners }
+        let stored = read(kernelIdsKey).flatMap(KernelShelfOwnership.decode)
+        if stored != nil || isProtectedDataAvailable() { knownKernelOwners = stored ?? [:] }
+        return stored ?? [:]
+    }
+
+    private var keptKernelIds: Set<String> {
+        let mine = account()
+        return Set(storedKernelOwners.filter { KernelShelfOwnership.isKept(owner: $0.value, account: mine) }.keys)
+    }
+
+    /// Ce que tous les comptes ont rangé, moins ce qui n'a plus de code.
+    private var rangedOwners: [String: String] {
+        let locked = contentLockedConversationIds
+        return storedKernelOwners.filter { locked.contains($0.key) }
     }
 
     @discardableResult
-    private func saveKernelIds(_ ids: Set<String>) -> Bool {
-        guard let data = try? JSONEncoder().encode(ids.sorted()),
+    private func saveKernelOwners(_ owners: [String: String]) -> Bool {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        guard let data = try? encoder.encode(owners),
               write(String(decoding: data, as: UTF8.self), for: kernelIdsKey) else { return false }
         objectWillChange.send()
-        knownKernelIds = ids
+        knownKernelOwners = owners
         announceContentLocks()
         return true
     }

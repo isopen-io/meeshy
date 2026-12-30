@@ -143,8 +143,9 @@ final class ConversationShelfModel: ObservableObject {
         codeTyped
             .sink { [weak self] in self?.reveal.protectedCodeTyped() }
             .store(in: &cancellables)
-        // L'app rendue à quelqu'un d'autre ne montre plus ce qui était rangé.
+        // L'app rendue à quelqu'un d'autre, ou à un autre compte, ne montre plus ce qui était rangé.
         center.publisher(for: UIApplication.didEnterBackgroundNotification)
+            .merge(with: center.publisher(for: .conversationLockSessionDidExit))
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.putAway() }
             .store(in: &cancellables)

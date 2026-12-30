@@ -57,30 +57,6 @@ struct ConversationShelfEntries: View {
     }
 }
 
-/// « Chats protégés » dans le sélecteur d'apps (#26800) : iOS y photographie l'écran avant que la liste se referme. Un fond
-/// opaque la couvre dès que l'app n'est plus au premier plan. Posé PAR-DESSUS la liste, jamais comme un effet sur elle.
-struct ProtectedChatsCover: View {
-    @ObservedObject var model: ConversationShelfModel
-    @Environment(\.scenePhase) private var scenePhase
-
-    var body: some View {
-        if Self.hides(showsProtected: model.scope.showsProtected, phase: scenePhase) {
-            ZStack {
-                ThemeManager.shared.backgroundPrimary
-                Image(systemName: "lock.fill")
-                    .font(MeeshyFont.relative(MeeshyFont.titleSize, weight: .semibold))
-                    .foregroundStyle(.secondary)
-            }
-            .ignoresSafeArea()
-            .accessibilityHidden(true)
-        }
-    }
-
-    nonisolated static func hides(showsProtected: Bool, phase: ScenePhase) -> Bool {
-        showsProtected && phase != .active
-    }
-}
-
 /// Une entrée ouverte sur rien. Comment y ranger un chat se lit sur l'entrée elle-même, juste au-dessus.
 struct ConversationShelfEmptyState: View {
     let shelf: ConversationShelf

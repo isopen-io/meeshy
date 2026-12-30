@@ -206,6 +206,20 @@ final class DetachedConversationDoorTests: XCTestCase {
         XCTAssertEqual(door.access, .code)
     }
 
+    /// « Changer de compte » laisse la fenêtre ouverte : au retour, le fil redemande son code (#20761).
+    func test_theSessionExits_theCodeIsAskedAgain() {
+        let fixture = makeFixture()
+        fixture.locks.setLock(conversationId: chat, pin: "1234")
+        let door = fixture.makeDoor()
+        door.watch(chat)
+        door.admit(chat)
+        XCTAssertEqual(door.access, .thread)
+
+        fixture.center.post(name: .conversationLockSessionDidExit, object: nil)
+
+        XCTAssertEqual(door.access, .code)
+    }
+
     /// Une autre conversation glissée dans la même fenêtre ne profite pas du code de la première.
     func test_theWindowChangesConversation_theCodeOfTheFirstIsNotWorthTheSecond() {
         let fixture = makeFixture()

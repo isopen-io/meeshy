@@ -584,7 +584,7 @@ struct DetachedWindowView: View {
                 landsOnMessage: router.landsOnMessage(in: conversation.id)
             )
             .reportsConversationViewing(BloodConversationDirectory.shared.noting(conversation))
-            .id(conversation.id).avatarPersonIn(conversation: conversation)
+            .id(conversation.id).avatarPersonIn(conversation: conversation).modifier(ProtectedThreadCover(conversationId: conversation.id))
         } else if let conversation, door.access == .code {
             DetachedConversationLockedView { askCode(for: conversation) }
         } else if conversationUnavailable {

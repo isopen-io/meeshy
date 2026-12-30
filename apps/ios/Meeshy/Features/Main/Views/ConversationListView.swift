@@ -467,7 +467,7 @@ struct ConversationListView: View {
             .adaptiveOnChange(of: conversationViewModel.selectedFilters) { _, _ in revealSearchBar() }
             .adaptiveOnChange(of: feedIsVisible) { wasVisible, isVisible in if wasVisible && !isVisible { revealSearchBar() } }
             .modifier(BlurredUnderLongPressPeek(presence: .shared))
-            .overlay { conversationContextMenuOverlay; ProtectedChatsCover(model: conversationViewModel.shelves) }
+            .overlay { conversationContextMenuOverlay; ProtectedContentCover { conversationViewModel.shelves.scope.showsProtected } }
             .modifier(ConversationListModalPresentations(
                 sheetTargets: $sheetTargets,
                 lockSheetMode: $lockSheetMode,

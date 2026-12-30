@@ -6,11 +6,15 @@ Un compte gardé se rouvre sans mot de passe. Or toute sortie de session effaça
 ## Décision
 - `ConversationLockExitRule` : les protections ne partent que lorsque l'appareil ne garde plus la session d'aucun compte. Quitter un compte gardé, ou en ajouter un second puis le déconnecter, n'efface rien.
 - Le dernier compte gardé retiré depuis l'écran de connexion les efface aussi : le compte suivant n'hérite pas d'un code qu'il ne connaît pas.
-- Une ouverture déjà accordée ne survit pas à la sortie.
+- Une ouverture déjà accordée ne survit pas à la sortie : laissez-passer, fenêtre détachée et liste « Chats protégés » se referment (`.conversationLockSessionDidExit`).
+- Un trousseau muet ne dit pas « aucun compte gardé » : rien ne s'efface, et la question se repose quand il répond.
+- **Un chat rangé dans le Kernel appartient au compte qui l'a rangé** (`KernelShelfOwnership`). Un autre compte ne le libère pas en ouvrant son propre Kernel, même vide ; il le voit, s'il en est membre, comme un simple chat protégé, derrière son code. Le tenir pour rangé sous tous les comptes ouvrait en boucle un Kernel qui ne pouvait pas l'admettre. « Déverrouiller tout » ne sort rien d'aucun Kernel.
+- Un écran ouvert sur un contenu protégé, liste ou fil, est couvert dans le sélecteur d'apps (`ProtectedContentCover`, #26800).
 - La même loi vaut sur Android.
 
 ## Alternative rejetée
 Donner un propriétaire au coffre et l'effacer à la fin de sa session : avec deux comptes gardés, déconnecter le propriétaire levait les verrous de l'autre.
 
-## Conséquence
-Le coffre reste celui de l'appareil. Tant qu'un compte est gardé, un autre compte ouvert y trouve le code PIN principal déjà posé, et ne peut pas en choisir un à lui. Ranger les verrous par compte est #20764.
+## Conséquences
+- Déconnecter le DERNIER compte lève tous les codes, comme avant. Il faut alors se reconnecter pour relire les conversations.
+- Le coffre reste celui de l'appareil. Tant qu'un compte est gardé, un autre compte ouvert y trouve le code PIN principal déjà posé, et ne peut pas en choisir un à lui. Ranger les verrous par compte est #20764.

@@ -379,13 +379,34 @@ final class ConversationShelvesTests: XCTestCase {
 
     /// Le sélecteur d'apps photographie l'écran avant que la liste se referme : « Chats protégés » y est couverte (#26800).
     func test_theProtectedList_isCoveredOutsideTheForeground() throws {
-        XCTAssertTrue(ProtectedChatsCover.hides(showsProtected: true, phase: .inactive))
-        XCTAssertTrue(ProtectedChatsCover.hides(showsProtected: true, phase: .background))
-        XCTAssertFalse(ProtectedChatsCover.hides(showsProtected: true, phase: .active))
-        XCTAssertFalse(ProtectedChatsCover.hides(showsProtected: false, phase: .inactive), "la liste ordinaire reste telle quelle")
+        XCTAssertTrue(ProtectedContentCover.hides(phase: .inactive, isProtected: true))
+        XCTAssertTrue(ProtectedContentCover.hides(phase: .background, isProtected: true))
+        XCTAssertFalse(ProtectedContentCover.hides(phase: .active, isProtected: true))
+        XCTAssertFalse(ProtectedContentCover.hides(phase: .inactive, isProtected: false), "un écran ordinaire reste tel quel")
 
         let list = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationListView.swift"))
-        XCTAssertTrue(list.contains("ProtectedChatsCover(model: conversationViewModel.shelves)"))
+        XCTAssertTrue(list.contains("ProtectedContentCover { conversationViewModel.shelves.scope.showsProtected }"))
+    }
+
+    /// Un fil protégé, ouvert avec son code, y est couvert aussi, où qu'il soit monté.
+    func test_everyThreadMount_isCoveredOutsideTheForeground() throws {
+        for path in ["RootLayers/RootRouteDestination.swift", "iPadRootView.swift", "AdaptiveRootView.swift"] {
+            let source = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/" + path))
+            XCTAssertEqual(source.components(separatedBy: ".reportsConversationViewing(").count,
+                           source.components(separatedBy: ".modifier(ProtectedThreadCover(conversationId:").count, path)
+        }
+    }
+
+    /// Changer de compte referme « Chats protégés », même dans une fenêtre qui garde sa liste (#20761).
+    func test_theSessionExits_theProtectedListIsPutAway() async throws {
+        let center = NotificationCenter(), chat = "0000000000000000000000e1"
+        let sut = ConversationShelfModel(protectedIds: { [chat] }, kernelIds: { [] }, offersKernel: { true }, asksCode: { false }, center: center)
+        sut.showProtected(true)
+
+        center.post(name: .conversationLockSessionDidExit, object: nil)
+
+        for _ in 0..<100 where sut.scope.showsProtected { try await Task.sleep(for: .milliseconds(20)) }
+        XCTAssertFalse(sut.scope.showsProtected)
     }
 
     /// La roue dentée n'existe que dans « Chats protégés », seule action de leur en-tête ; l'action « Kernel » aussi (#26798).

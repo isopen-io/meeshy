@@ -36,9 +36,10 @@ final class DetachedConversationDoor: ObservableObject {
     private let locks: ConversationLockManager
     private var conversationId: String?
     /// Le code donné vaut tant que CE verrou reste posé, comme pour un fil ouvert dans la fenêtre principale. Levé puis
-    /// reposé, ou remplacé par le Kernel, il se redemande.
+    /// reposé, ou remplacé par le Kernel, il se redemande ; une sortie de session l'oublie aussi (#20761).
     private var isAdmitted = false
     private var lockWatch: AnyCancellable?
+    private var exitWatch: AnyCancellable?
 
     init(locks: ConversationLockManager = .shared, center: NotificationCenter = .default) {
         self.locks = locks
@@ -46,6 +47,10 @@ final class DetachedConversationDoor: ObservableObject {
         lockWatch = center.publisher(for: .conversationContentLocksDidChange)
             .merge(with: center.publisher(for: UIApplication.didBecomeActiveNotification))
             .sink { [weak self] _ in self?.readLocks() }
+        exitWatch = center.publisher(for: .conversationLockSessionDidExit).sink { [weak self] _ in
+            self?.isAdmitted = false
+            self?.readLocks()
+        }
     }
 
     func watch(_ conversationId: String) {
