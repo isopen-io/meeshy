@@ -1,4 +1,4 @@
-import { anonymousSessionsKey, SESSION_STORAGE_KEY, sessionIdentityKey, type SessionState } from './session';
+import { anonymousSessionsKey, heldAccountOf, SESSION_STORAGE_KEY, sessionIdentityKey, sessionStore, type SessionState, type SessionStoreApi } from './session';
 
 /**
  * **QUAND UN INVITÉ FINIT-IL VRAIMENT ?** (#8682) — un compte tient plusieurs
@@ -55,4 +55,19 @@ export function forgetGuest({ sessionToken, participantId }: DeviceGuest): void 
   if (participantId === null) return;
   void import('../send/outbox-durability-instance').then(({ outboxDurability }) => outboxDurability.forget(participantId)).catch(() => undefined);
   void import('../send/send-queue-instance').then(({ sendQueue }) => sendQueue.forget(participantId)).catch(() => undefined);
+}
+
+/**
+ * L'identité anonyme de cette conversation finit : son compte vient de la
+ * rejoindre. Elle n'est pas forcément la session active, qu'un changement de
+ * session annoncerait : ce qu'elle laissait part ici.
+ */
+export function dropHeldGuest(
+  conversationId: string,
+  { store = sessionStore, forget = forgetGuest }: { readonly store?: SessionStoreApi; readonly forget?: (guest: DeviceGuest) => void } = {},
+): void {
+  const account = heldAccountOf(store.getState().session);
+  const before = account === null ? [] : heldGuestsOf(account.user.id);
+  store.getState().dropAnonymous(conversationId);
+  before.filter((guest) => !guestIsHeld(guest.sessionToken)).forEach(forget);
 }

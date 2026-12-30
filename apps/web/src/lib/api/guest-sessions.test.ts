@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, test } from 'bun:tes
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
-import { endedGuestOf, guestIsHeld, heldGuestsOf } from './guest-sessions';
+import { dropHeldGuest, endedGuestOf, guestIsHeld, heldGuestsOf } from './guest-sessions';
 import { createSessionStore, type GuestIdentity, type SessionStoreApi } from './session';
 
 /**
@@ -59,5 +59,24 @@ describe('la fin d’une session d’invité', () => {
     expect(endedDuring(() => store().clearSession())).toEqual([{ sessionToken: 'anon-2', participantId: 'p-c2' }]);
     store().establishGuest({ sessionToken: 'anon-3', guest: guest('c3') });
     expect(endedDuring(signIn)).toEqual([{ sessionToken: 'anon-3', participantId: 'p-c3' }]);
+  });
+
+  test('rejointe sous le compte, la conversation oublie son identité anonyme, même quand elle n’est pas la session active', () => {
+    signIn();
+    store().adoptAnonymous({ sessionToken: 'anon-1', guest: guest('c1') });
+    store().adoptAnonymous({ sessionToken: 'anon-2', guest: guest('c2') });
+    store().scopeAnonymous(null);
+    const forgotten: unknown[] = [];
+    dropHeldGuest('c1', { store: sessionStore, forget: (gone) => forgotten.push(gone) });
+    expect(forgotten).toEqual([{ sessionToken: 'anon-1', participantId: 'p-c1' }]);
+    expect(guestIsHeld('anon-1')).toBe(false);
+    expect(guestIsHeld('anon-2')).toBe(true);
+  });
+
+  test('sans identité tenue pour cette conversation, rien ne s’oublie', () => {
+    signIn();
+    const forgotten: unknown[] = [];
+    dropHeldGuest('c1', { store: sessionStore, forget: (gone) => forgotten.push(gone) });
+    expect(forgotten).toEqual([]);
   });
 });

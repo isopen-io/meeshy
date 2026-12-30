@@ -3,6 +3,8 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { isolateSessionStore } from '@/test-support/session-isolation';
 
+import { httpTransport } from './client';
+import type { HttpRequest } from './http';
 import { anonymousSessionsKey, sessionStore } from './session';
 
 isolateSessionStore();
@@ -20,12 +22,19 @@ afterAll(async () => {
   await releaseHappyDomIfRegistered();
 });
 
-const fetchBefore = globalThis.fetch;
+/* Le transport garde le `fetch` trouvé à son chargement : c'est lui qu'on tait, par remplacement DIRECT rendu en sortie. */
+const transport: { request: (req: HttpRequest) => Promise<never> } = httpTransport as unknown as { request: (req: HttpRequest) => Promise<never> };
+const requestBefore = transport.request;
+const asked: HttpRequest[] = [];
 beforeEach(() => {
-  globalThis.fetch = (() => new Promise<Response>(() => undefined)) as unknown as typeof fetch;
+  asked.length = 0;
+  transport.request = (req) => {
+    asked.push(req);
+    return new Promise<never>(() => undefined);
+  };
 });
 afterEach(() => {
-  globalThis.fetch = fetchBefore;
+  transport.request = requestBefore;
   globalThis.localStorage.clear();
 });
 
@@ -67,5 +76,18 @@ describe('se déconnecter de cet appareil', () => {
       outbox.forget = before.outbox;
       shares.forget = before.shares;
     }
+  });
+
+  test('pendant une lecture anonyme, c’est le compte tenu derrière qui sort : sa session se ferme et ses données partent', async () => {
+    const { signOutOfThisDevice } = await import('./device-accounts');
+    sessionStore.getState().establish({ user: { id: 'u-ada', username: 'ada', displayName: 'Ada' }, token: 'jwt-ada', sessionToken: 'sess-ada', expiresIn: 3_600 });
+    sessionStore.getState().adoptAnonymous({ sessionToken: 'anon-1', guest: { participantId: 'p-1', nickname: 'Invitée', conversationId: 'c1', link: 'lnk', mayWrite: true } });
+    globalThis.localStorage.setItem('meeshy.reaction-replay.u_u-ada', '[]');
+
+    void signOutOfThisDevice();
+
+    expect(sessionStore.getState().session.status).toBe('anonymous');
+    expect(globalThis.localStorage.getItem('meeshy.reaction-replay.u_u-ada')).toBeNull();
+    expect(JSON.stringify(asked[0])).toContain('sess-ada');
   });
 });

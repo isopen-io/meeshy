@@ -110,6 +110,8 @@ export const provenSessions = createProvenSessionGestures({
  * de compte, lui, ne passe jamais ici.
  */
 export async function signOutOfThisDevice(): Promise<void> {
+  /* Lu sous une identité anonyme, le compte est tenu derrière elle (#8816) : c'est lui qui sort. */
+  sessionStore.getState().scopeAnonymous(null);
   const current = sessionStore.getState().session;
   const userId = current.status === 'authenticated' ? current.user.id : null;
   if (current.status === 'authenticated') accountVault.noteActive(current.user);
