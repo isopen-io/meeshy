@@ -246,15 +246,17 @@ describe('ATTAQUE — profile:updated ne converge plus vers la base', () => {
     await app.close();
   });
 
-  it('écriture faite, conclusion du journal en échec (500) : la reprise du même geste n’annonce rien, l’autre appareil garde l’ancienne langue', async () => {
+  it('écriture faite, conclusion du journal en échec : elle se dit faite (200), et l’autre appareil a la nouvelle langue avant et après la reprise', async () => {
     const { io, clients } = await liveSockets([ALICE]);
     const observer = recordProfileUpdates(clients[0]!);
     const store = memoryStore({ failLogConclusionOnce: true });
     const app = await appOver(store, io, 'cmid_8d0f2b8e-5d1c-4b55-9a52-6a1ad0c0b001');
 
     const first = await app.inject({ method: 'PATCH', url: '/users/me', payload: { systemLanguage: 'en' } });
-    expect(first.statusCode).toBe(500);
+    expect(first.statusCode).toBe(200);
     expect(store.current().systemLanguage).toBe('en');
+    await settle(200);
+    expect(displayedBy(observer())?.systemLanguage).toBe('en');
 
     store.ageReservations();
     const retry = await app.inject({ method: 'PATCH', url: '/users/me', payload: { systemLanguage: 'en' } });
