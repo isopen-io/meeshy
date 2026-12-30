@@ -22,7 +22,8 @@ jest.mock('../../../utils/logger-enhanced', () => ({
 
 const ACTOR_ID = '507f1f77bcf86cd799439011';
 const TARGET_ID = '507f1f77bcf86cd799439022';
-const TARGET = { id: TARGET_ID, email: 'cible@meeshy.me', phoneNumber: '+33600000000', username: 'cible' };
+const TARGET = { id: TARGET_ID, email: 'cible@meeshy.me', phoneNumber: '+33600000000', role: 'USER' };
+const ACTOR = { id: ACTOR_ID, email: 'acteur@meeshy.me', phoneNumber: '+33611111111', role: 'ADMIN' };
 
 function memoryStore(keys: readonly string[]) {
   const live = new Set(keys);
@@ -47,7 +48,8 @@ async function buildApp({ role = 'ADMIN', keys = [], storeAbsent = false, auditF
     return { id: 'audit-1' };
   });
   const auditUpdate = jest.fn<(args: unknown) => Promise<unknown>>(async () => ({}));
-  const findUnique = jest.fn<(args: unknown) => Promise<typeof TARGET | null>>(async () => user);
+  const findUnique = jest.fn<(args: unknown) => Promise<typeof TARGET | null>>(async (args) =>
+    (args as { where: { id: string } }).where.id === ACTOR_ID ? { ...ACTOR, role: role ?? 'USER' } : user);
   const app: FastifyInstance = Fastify({ logger: false });
   app.decorate('prisma', { adminAuditLog: { create: auditCreate, update: auditUpdate }, user: { findUnique } } as never);
   app.decorate('authenticate', async (request: FastifyRequest) => {
@@ -117,10 +119,25 @@ describe('POST /users/:userId/reset', () => {
       `ratelimit:password-reset:user:${ACTOR_ID}`,
       `fastify-rate-limit-POST/api/v1/users/me/verify-phone-change-${ACTOR_ID}`,
     ];
-    const { app, live } = await buildApp({ role, keys: [...LIMITS, ...proofs], user: { ...TARGET, id: ACTOR_ID } });
+    const { app, live } = await buildApp({ role, keys: [...LIMITS, ...proofs] });
     const res = await app.inject({ method: 'POST', url: `/users/${ACTOR_ID}/reset`, payload: { ip: '9.9.9.9' } });
     expect(res.json().data).toMatchObject({ deleted: 1, families: { bring: 1 } });
     expect([...live]).toEqual(expect.arrayContaining(proofs));
+  });
+
+  it('une clé d’identité qui porte l’acteur reste, quel que soit le compte visé', async () => {
+    const shared = 'ratelimit:auth:phone-code:verify:phone:+33611111111';
+    const { app, live } = await buildApp({ keys: [shared], user: { ...TARGET, phoneNumber: ACTOR.phoneNumber } });
+    await app.inject({ method: 'POST', url: `/users/${TARGET_ID}/reset`, payload: {} });
+    expect([...live]).toEqual([shared]);
+  });
+
+  it.each([['ADMIN', 'BIGBOSS'], ['ADMIN', 'ADMIN'], ['BIGBOSS', 'BIGBOSS']])('un %s ne remet pas à zéro les limites d’un %s', async (role, targetRole) => {
+    const { app, live, auditCreate } = await buildApp({ role, keys: LIMITS, user: { ...TARGET, role: targetRole } });
+    const res = await app.inject({ method: 'POST', url: `/users/${TARGET_ID}/reset`, payload: {} });
+    expect(res.statusCode).toBe(403);
+    expect(live.size).toBe(LIMITS.length);
+    expect(auditCreate).not.toHaveBeenCalled();
   });
 
   it('les essais du compte de quelqu’un d’autre se remettent toujours à zéro', async () => {

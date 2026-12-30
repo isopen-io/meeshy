@@ -17,6 +17,7 @@ import {
 
 const USER_ID = '507f1f77bcf86cd799439011';
 const OTHER_ID = '507f1f77bcf86cd799439022';
+const ACTOR_ID = '507f1f77bcf86cd799439033';
 
 type ScanCall = { readonly cursor: string; readonly pattern: string; readonly count: number };
 
@@ -111,9 +112,10 @@ describe('resetRateLimits — tout', () => {
 });
 
 describe('resetRateLimits — un utilisateur', () => {
-  const subject = { userId: USER_ID, email: 'Jean@Meeshy.me', phoneNumber: '+33612345678', username: 'jean' };
+  const subject = { userId: USER_ID, email: 'Jean@Meeshy.me', phoneNumber: '+33612345678' };
+  const actor = { userId: ACTOR_ID, email: 'admin@meeshy.me', phoneNumber: '+33699999999' };
 
-  it('efface les clés qui portent son id, son e-mail, son téléphone ou son nom, et celles-là seulement', async () => {
+  it('efface les clés qui portent son id, son e-mail ou son téléphone, et celles-là seulement', async () => {
     const mine = [
       `ratelimit:bring:day:${USER_ID}`,
       `ratelimit:notifications:user:${USER_ID}`,
@@ -124,7 +126,6 @@ describe('resetRateLimits — un utilisateur', () => {
       'ratelimit:account-from-email:email:jean@meeshy.me:2',
       'ratelimit:phone-reset:lookup:+33612345678',
       `fastify-rate-limit-POST/api/v1/posts-social:write:${USER_ID}`,
-      'ratelimit:directory:username:jean',
     ];
     const theirs = [
       `ratelimit:bring:day:${OTHER_ID}`,
@@ -132,10 +133,10 @@ describe('resetRateLimits — un utilisateur', () => {
       'ratelimit:account-from-email:email:jeanne@meeshy.me:2',
       'ratelimit:auth:login:ip:1.2.3.4:jea',
       'fastify-rate-limit-global:1.2.3.4',
-      'ratelimit:directory:username:jeanpierre',
+      'ratelimit:directory:username:jean',
     ];
     const { store, live } = memoryStore([...mine, ...theirs, ...FOREIGN]);
-    const report = await resetRateLimits({ store, scope: { kind: 'user', subject } });
+    const report = await resetRateLimits({ store, scope: { kind: 'user', subject, actor } });
     expect(report.deleted).toBe(mine.length);
     expect([...live].sort()).toEqual([...theirs, ...FOREIGN].sort());
   });
@@ -143,9 +144,9 @@ describe('resetRateLimits — un utilisateur', () => {
   it('n’atteint les clés indexées par adresse que si l’adresse est donnée', async () => {
     const keys = ['ratelimit:auth:login:ip:1.2.3.4:jea', 'fastify-rate-limit-global:1.2.3.4', 'ratelimit:auth:global:ip:1.2.3.40'];
     const without = memoryStore(keys);
-    expect((await resetRateLimits({ store: without.store, scope: { kind: 'user', subject } })).deleted).toBe(0);
+    expect((await resetRateLimits({ store: without.store, scope: { kind: 'user', subject, actor } })).deleted).toBe(0);
     const withIp = memoryStore(keys);
-    const report = await resetRateLimits({ store: withIp.store, scope: { kind: 'user', subject: { ...subject, ip: '1.2.3.4' } } });
+    const report = await resetRateLimits({ store: withIp.store, scope: { kind: 'user', subject: { ...subject, ip: '1.2.3.4' }, actor } });
     expect(report).toEqual({ deleted: 2, families: { auth: 1, http: 1 }, truncated: false });
     expect([...withIp.live]).toEqual(['ratelimit:auth:global:ip:1.2.3.40']);
   });
@@ -158,23 +159,9 @@ describe('keyConcernsSubject', () => {
     expect(keyConcernsSubject('ip:::ffff:1.2.3.4:abc', { userId: USER_ID, ip: '::ffff:1.2.3.4' })).toBe(true);
   });
 
-  it('ne prend un nom d’utilisateur qu’en DERNIER segment : « global » ne vide pas le seau de tout le monde', () => {
-    expect(keyConcernsSubject('global:1.2.3.4', { userId: USER_ID, username: 'global' })).toBe(false);
-    expect(keyConcernsSubject('directory:username:global', { userId: USER_ID, username: 'global' })).toBe(true);
-  });
-
-  it('ne prend jamais un mot du chemin d’une route pour un identifiant', () => {
-    expect(keyConcernsSubject('POST/api/v1/send-with-attachments-user:x', { userId: USER_ID, username: 'with' })).toBe(false);
-  });
 });
 
 describe('resetRateLimits — rien d’autre ne tombe (audit #24173)', () => {
-  it('un nom court ne touche jamais les compteurs de connexion, indexés par adresse et préfixe saisi', () => {
-    const subject = { userId: USER_ID, username: 'bob' };
-    expect(keyConcernsSubject('auth:login:ip:9.9.9.9:bob', subject)).toBe(false);
-    expect(keyConcernsSubject('auth:2fa:user:bob', subject)).toBe(true);
-  });
-
   it('chaque espace de noms a son propre budget de tours : le second est parcouru même si le premier sature', async () => {
     const many = Array.from({ length: 12 }, (_, i) => `ratelimit:auth:login:ip:1.1.1.${i}:abc`);
     const { store, live } = memoryStore([...many, 'fastify-rate-limit-global:1.2.3.4'], { pageSize: 1 });
@@ -183,5 +170,47 @@ describe('resetRateLimits — rien d’autre ne tombe (audit #24173)', () => {
 
     expect(live.has('fastify-rate-limit-global:1.2.3.4')).toBe(false);
     expect(report.truncated).toBe(true);
+  });
+});
+
+describe('resetRateLimits — ce qui prouve l’identité de l’acteur reste (#26844)', () => {
+  const actor = { userId: ACTOR_ID, email: 'admin@meeshy.me', phoneNumber: '+33699999999', ip: '9.9.9.9' };
+  const guarded = [
+    `ratelimit:kernel:destroy-password:user:${ACTOR_ID}`,
+    `ratelimit:auth:password-confirm:user:${ACTOR_ID}`,
+    'ratelimit:password-reset:email:admin@meeshy.me',
+    'ratelimit:auth:phone-code:verify:phone:+33699999999',
+    `ratelimit:un-compteur-inconnu:${ACTOR_ID}`,
+    `fastify-rate-limit-POST/api/v1/users/me/verify-phone-change-${ACTOR_ID}`,
+  ];
+
+  it('sur son propre compte, seul l’usage ordinaire repart', async () => {
+    const { store, live } = memoryStore([...guarded, `ratelimit:bring:day:${ACTOR_ID}`]);
+    const report = await resetRateLimits({ store, scope: { kind: 'user', subject: actor, actor } });
+    expect(report).toEqual({ deleted: 1, families: { bring: 1 }, truncated: false });
+    expect([...live].sort()).toEqual([...guarded].sort());
+  });
+
+  it('le compte visé partageât-il un identifiant avec l’acteur, ses clés d’identité restent', async () => {
+    const { store, live } = memoryStore([...guarded, `ratelimit:auth:password-confirm:user:${USER_ID}`]);
+    const subject = { userId: USER_ID, email: 'admin@meeshy.me', phoneNumber: '+33699999999' };
+    await resetRateLimits({ store, scope: { kind: 'user', subject, actor } });
+    expect([...live].sort()).toEqual([...guarded].sort());
+  });
+});
+
+describe('resetRateLimits — la remise à zéro générale garde les essais de chaque compte (#26844)', () => {
+  it.each([
+    `ratelimit:kernel:destroy-password:user:${USER_ID}`,
+    'ratelimit:auth:phone-code:verify:phone:+33612345678',
+    `ratelimit:phone-reset:identity:3600:account:${USER_ID}`,
+    `fastify-rate-limit-POST/api/v1/users/me/verify-phone-change-${USER_ID}`,
+    `fastify-rate-limit-POST/api/v1/users/me/verify-email-change-${USER_ID}`,
+    `fastify-rate-limit-POST/api/v1/me/kernel/code/trial-kernel:code-change:${USER_ID}`,
+    `ratelimit:un-compteur-inconnu:${USER_ID}`,
+  ])('garde %s', async (key) => {
+    const { store, live } = memoryStore([key]);
+    expect((await resetRateLimits({ store, scope: { kind: 'all' } })).deleted).toBe(0);
+    expect(live.has(key)).toBe(true);
   });
 });
