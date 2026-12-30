@@ -49,7 +49,7 @@ export async function numberTypedByTeam(store: Pick<PrismaClient, 'user'>, userI
 const isInternational = (phoneNumber: string): boolean => readDeclaredPhone({ phoneNumber })?.phoneNumber === phoneNumber;
 
 export async function teamContactChanges(
-  store: Pick<PrismaClient, 'user'>,
+  store: Pick<Prisma.TransactionClient, 'user'>,
   userId: string,
   next: { readonly email?: string; readonly phoneNumber?: string | null },
 ): Promise<TeamContactChanges> {
@@ -75,30 +75,35 @@ type TeamContacts = {
 
 type TeamContactDeps = { readonly prisma: PrismaClient; readonly notifications?: ContactNotifier | null };
 
-async function noticesFor(deps: TeamContactDeps, { userId, changes, email, phoneNumber }: TeamContacts): Promise<() => Promise<void>> {
-  const holder = await deps.prisma.user.findUnique({ where: { id: userId }, select: CONTACT_HOLDER_SELECT });
+async function noticesFor(deps: TeamContactDeps, tx: Prisma.TransactionClient, { userId, changes, email, phoneNumber }: TeamContacts): Promise<() => Promise<void>> {
+  const holder = await tx.user.findUnique({ where: { id: userId }, select: CONTACT_HOLDER_SELECT });
   if (!holder) return async () => undefined;
   const announced = { holder, language: recipientLanguage(holder, 'fr') };
-  return prepareTeamContactNotices(deps, [
+  return prepareTeamContactNotices(deps, tx, [
     ...(changes.email && email ? [{ ...announced, channel: 'email' as const, value: email }] : []),
     ...(changes.phone ? [{ ...announced, channel: 'phone' as const, value: phoneNumber?.trim() || null }] : []),
   ]);
 }
 
+/**
+ * Ce qui change se rejuge DANS la transaction : le même geste fait plusieurs fois
+ * en même temps ne change le contact, ne s'inscrit et ne s'annonce qu'une fois.
+ */
 export async function writeTeamContacts<T>(
   deps: TeamContactDeps,
   contacts: TeamContacts,
   write: (tx: Prisma.TransactionClient, contactFields: Prisma.UserUpdateInput) => Promise<T>,
 ): Promise<T> {
   const { prisma } = deps;
-  const { userId, changes, phoneNumber } = contacts;
-  const { email, phone } = changes;
-  const announce = await noticesFor(deps, contacts);
+  const { userId, changes: requested, email: nextEmail, phoneNumber } = contacts;
   const commit = (phoneStaysVerified: boolean) => withRetry(() => prisma.$transaction(async (tx) => {
+    const changes = await teamContactChanges(tx, userId, { email: nextEmail, phoneNumber });
+    const { email, phone } = changes;
+    const announce = await noticesFor(deps, tx, { ...contacts, changes });
     const now = new Date();
     const written = await write(tx, {
       ...(email ? { emailVerifiedAt: email.wasVerified ? now : null, pendingEmail: null, pendingEmailVerificationToken: null, pendingEmailVerificationExpiry: null } : {}),
-      ...(phone ? { phoneVerifiedAt: phoneStaysVerified ? now : null, pendingPhoneNumber: null, pendingPhoneVerificationCode: null, pendingPhoneVerificationExpiry: null } : {}),
+      ...(phone ? { phoneVerifiedAt: phoneStaysVerified && phone.wasVerified ? now : null, pendingPhoneNumber: null, pendingPhoneVerificationCode: null, pendingPhoneVerificationExpiry: null } : {}),
     });
     if (email) {
       await revokePasswordResetTokensForEmailChange(tx, userId);
@@ -108,10 +113,10 @@ export async function writeTeamContacts<T>(
       await revokeRecoveryForPhoneChange(tx, userId);
       await recordTeamContactChange(tx, { userId, channel: 'phone', now });
     }
-    return written;
+    return { written, announce };
   }));
 
-  const written = !phone?.wasVerified || !phoneNumber || !isInternational(phoneNumber)
+  const { written, announce } = !requested.phone?.wasVerified || !phoneNumber || !isInternational(phoneNumber)
     ? await commit(false)
     : await withPhoneNumberLock(phoneNumber, async () => commit(!(await numberHeldElsewhere(prisma, phoneNumber, userId))));
   await announce();

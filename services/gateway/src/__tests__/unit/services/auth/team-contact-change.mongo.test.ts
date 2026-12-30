@@ -170,6 +170,19 @@ describeWithMongod('un contact changé par l’équipe, sur un MongoDB réel', (
       expect([notices.length, mockAlerts.length]).toEqual([0, 0]);
     });
 
+    it.each([
+      ['la même adresse', { email: NEW_EMAIL }],
+      ['le même numéro', { phoneNumber: NEW_PHONE }],
+      ['un numéro retiré', { phoneNumber: null }],
+    ])('%s, quatre fois en même temps : un changement, un avis', async (_, payload) => {
+      const holder = await account();
+      const answers = await Promise.all([1, 2, 3, 4].map(() => write(holder.id, payload)));
+      await settled();
+      expect(answers.map(({ statusCode }) => statusCode)).toEqual([200, 200, 200, 200]);
+      expect(await stored(holder.id)).toMatchObject(payload);
+      expect([notices.length, mockAlerts.length, await prisma.securityEvent.count({ where: { userId: holder.id } })]).toEqual([1, 1, 1]);
+    });
+
     it('pendant une attente, l’adresse vérifiée d’avant l’apprend aussi', async () => {
       const holder = await account();
       await replacedByHolder(holder.id, new Date());

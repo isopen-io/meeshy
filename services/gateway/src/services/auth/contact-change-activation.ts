@@ -7,7 +7,7 @@
  * s'annonce par ici (`prepareTeamContactNotices`).
  */
 import type { FastifyReply } from 'fastify';
-import type { PrismaClient, User } from '@meeshy/shared/prisma/client';
+import type { Prisma, PrismaClient, User } from '@meeshy/shared/prisma/client';
 import { authUserCacheKey } from '../../middleware/auth';
 import { deferAfterResponse } from '../../utils/after-response';
 import { enhancedLogger } from '../../utils/logger-enhanced';
@@ -168,13 +168,15 @@ export async function settleContactChange({ prisma, notifications }: ContactChan
 /**
  * Un contact changé par l'équipe s'annonce comme celui que la personne change :
  * dans l'app, et à l'adresse vérifiée d'avant. À appeler AVANT l'écriture, qui
- * lève l'attente et son adresse avec elle ; la fonction rendue s'appelle après.
+ * lève l'attente et son adresse avec elle, et dans sa transaction (`tx`) ; la
+ * fonction rendue s'appelle une fois celle-ci validée.
  */
 export async function prepareTeamContactNotices(
   { prisma, notifications }: ContactChangeDeps,
+  tx: Prisma.TransactionClient,
   changes: ReadonlyArray<AnnouncedChange>,
 ): Promise<() => Promise<void>> {
-  const notices = await Promise.all(changes.map(async (change) => ({ change, addresses: await addressesToInform(prisma, change) })));
+  const notices = await Promise.all(changes.map(async (change) => ({ change, addresses: await addressesToInform(tx, change) })));
   return async () => {
     const holders = [...new Set(changes.map(({ holder }) => holder.id))];
     await Promise.all(holders.map(forgetServedIdentity));
@@ -196,7 +198,7 @@ const maskContact = (channel: ContactChannel, value: string): string =>
   (channel === 'email' ? maskEmail(value) : `${'•'.repeat(6)}${value.slice(-2)}`).replace(/[^\p{L}\p{N}@.•*_+-]/gu, '*');
 
 /** Les adresses à prévenir : la vérifiée d'avant CE changement, et celle d'avant l'attente en cours. Jamais la nouvelle. */
-async function addressesToInform(prisma: PrismaClient, { channel, holder, value }: AnnouncedChange): Promise<readonly string[]> {
+async function addressesToInform(prisma: Pick<PrismaClient, 'securityEvent'>, { channel, holder, value }: AnnouncedChange): Promise<readonly string[]> {
   const current = holder.emailVerifiedAt ? holder.email : null;
   const before = await emailBeforeHold(prisma, { channel, holder }).catch((error: unknown) => {
     logger.error('adresse d’avant l’attente illisible', error as Error);
