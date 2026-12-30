@@ -3131,7 +3131,7 @@ class ChatViewModelTest {
         }
 
     @Test
-    fun reopening_an_already_downloaded_file_attachment_reuses_it_instead_of_downloading_again() =
+    fun reopening_a_file_attachment_asks_the_downloader_again_which_serves_the_kept_copy() =
         runTest(dispatcher) {
             val h = harness(fileConversation(), currentUser = me)
             every { h.fileDownloader.download(any(), any(), any()) } returns flowOf(
@@ -3144,7 +3144,7 @@ class ChatViewModelTest {
             h.vm.onFileAttachmentOpen("m1")
             advanceUntilIdle()
 
-            verify(exactly = 1) { h.fileDownloader.download(any(), any(), any()) }
+            verify(exactly = 2) { h.fileDownloader.download(any(), any(), any()) }
             assertThat(h.vm.state.value.fileDownload?.state).isEqualTo(
                 FileAttachmentDownloadState.Completed(localUri = "content://downloads/1", mimeType = "application/pdf"),
             )

@@ -49,11 +49,12 @@ class MediaAttributionLedgerTest {
     @Test
     fun `oublier retire les fichiers purges`() = runTest(dataStores.dispatcher) {
         val ledger = ledger()
-        ledger.record(CacheDomain.POSTS, CacheMediaIndex(images = setOf("a", "b")))
+        ledger.record(CacheDomain.POSTS, CacheMediaIndex(images = setOf("a", "b"), documents = setOf("c", "d")))
 
-        ledger.forget(setOf("a"))
+        ledger.forget(setOf("a", "c"))
 
         assertThat(ledger.index(CacheDomain.POSTS).images).containsExactly("b")
+        assertThat(ledger.index(CacheDomain.POSTS).documents).containsExactly("d")
     }
 
     @Test

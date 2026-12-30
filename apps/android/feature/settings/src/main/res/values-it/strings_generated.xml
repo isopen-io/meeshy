@@ -238,7 +238,6 @@
     <string name="purge_kind_videos">Video</string>
     <string name="purge_limitation_embedded">Incluse nel contenuto che le contiene.</string>
     <string name="purge_limitation_indivisible">Stesso archivio dei Post: svuota la riga Post.</string>
-    <string name="purge_limitation_no_store">I documenti non vengono memorizzati nella cache: non c\'è nulla da liberare.</string>
     <string name="purge_limitation_not_applicable">Non applicabile a questo ambito.</string>
     <string name="purge_select_all">Seleziona tutto</string>
     <string name="purge_unattributed_title">Non attribuito</string>

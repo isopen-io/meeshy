@@ -1,6 +1,7 @@
 package me.meeshy.app.chat
 
 import com.google.common.truth.Truth.assertThat
+import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -41,9 +42,10 @@ class ChatFileDownloadControllerTest {
         val download: FileAttachmentDownloadUiState? get() = flow.value.fileDownload
     }
 
-    private fun TestScope.rig(loaded: List<LocalMessage>, encryptionMode: String? = null): Rig {
+    private fun TestScope.rig(loaded: List<LocalMessage>, encryptionMode: String? = null, here: Set<String> = emptySet()): Rig {
         val flow = MutableStateFlow(ChatUiState(conversationId = "c1", encryptionMode = encryptionMode))
         val downloader = mockk<FileAttachmentDownloader>()
+        coEvery { downloader.isHere(any(), any()) } answers { firstArg<String>() in here }
         every { downloader.download(any(), any(), any()) } returns emptyFlow()
         every { downloader.save(any(), any(), any()) } returns emptyFlow()
         every { downloader.copyForShare(any(), any(), any()) } returns emptyFlow()
@@ -112,7 +114,7 @@ class ChatFileDownloadControllerTest {
     }
 
     @Test
-    fun `progress and completion stream into the state, and a finished file is served from memory the next time`() = runTest {
+    fun `progress and completion stream into the state, and a finished file is asked again to the device cache`() = runTest {
         val r = rig(listOf(message(attachment("a1", "application/pdf"))))
         val done = FileAttachmentDownloadState.Completed(localUri = "content://dl/1", mimeType = "application/pdf")
         every { r.downloader.download(any(), any(), any()) } returns flowOf(
@@ -128,9 +130,22 @@ class ChatFileDownloadControllerTest {
         assertThat(r.download).isNull()
 
         r.controller.share("m1", attachmentId = "a1")
+        advanceUntilIdle()
         assertThat(r.download?.state).isEqualTo(done)
         assertThat(r.download?.openWhenDone).isFalse()
-        verify(exactly = 1) { r.downloader.download(any(), any(), any()) }
+        assertThat(r.controller.localUriOf("a1")).isEqualTo("content://dl/1")
+        verify(exactly = 2) { r.downloader.download(any(), any(), any()) }
+    }
+
+    @Test
+    fun `a document received in an earlier session is said ready as soon as the thread shows`() = runTest {
+        val here = attachment("a1", "application/pdf")
+        val r = rig(listOf(message(here, attachment("a2", "application/zip"), attachment("p1", "image/png"))), here = setOf("https://cdn/a1", "https://cdn/p1"))
+
+        advanceUntilIdle()
+
+        assertThat(r.controller.downloadedIds.value).containsExactly("a1")
+        verify(exactly = 0) { r.downloader.download(any(), any(), any()) }
     }
 
     @Test

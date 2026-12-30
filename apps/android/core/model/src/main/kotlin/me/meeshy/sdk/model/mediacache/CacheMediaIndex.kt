@@ -1,7 +1,7 @@
 package me.meeshy.sdk.model.mediacache
 
 /** Nature d'un fichier, c'est-à-dire le stockage disque qui le détient (miroir de `CacheMediaKind`, iOS). */
-public enum class CacheMediaKind { IMAGES, VIDEOS, AUDIO }
+public enum class CacheMediaKind { IMAGES, VIDEOS, AUDIO, DOCUMENTS }
 
 /** Type déclaré d'un média par l'entité qui le porte ; l'extension de l'URL a le dernier mot. */
 public enum class DeclaredMediaType { IMAGE, VIDEO, AUDIO, DOCUMENT }
@@ -54,32 +54,35 @@ public data class CacheMediaIndex(
     val images: Set<String> = emptySet(),
     val videos: Set<String> = emptySet(),
     val audio: Set<String> = emptySet(),
+    val documents: Set<String> = emptySet(),
 ) {
-    public val isEmpty: Boolean get() = images.isEmpty() && videos.isEmpty() && audio.isEmpty()
+    public val isEmpty: Boolean get() = CacheMediaKind.entries.all { urls(it).isEmpty() }
 
     public fun urls(kind: CacheMediaKind): Set<String> = when (kind) {
         CacheMediaKind.IMAGES -> images
         CacheMediaKind.VIDEOS -> videos
         CacheMediaKind.AUDIO -> audio
+        CacheMediaKind.DOCUMENTS -> documents
     }
 
     public operator fun plus(other: CacheMediaIndex): CacheMediaIndex =
-        CacheMediaIndex(images + other.images, videos + other.videos, audio + other.audio)
+        CacheMediaIndex(images + other.images, videos + other.videos, audio + other.audio, documents + other.documents)
 
     /** Builder mutable local à une dérivation ; l'index rendu est immuable. */
     public class Builder {
         private val images = linkedSetOf<String>()
         private val videos = linkedSetOf<String>()
         private val audio = linkedSetOf<String>()
+        private val documents = linkedSetOf<String>()
 
-        /** Route [url] vers son stockage par [MediaStoreRouter] ; un document n'a aucun stockage et est ignoré. */
+        /** Route [url] vers son stockage par [MediaStoreRouter]. */
         public fun add(url: String?, declared: DeclaredMediaType?) {
             if (url.isNullOrBlank()) return
             when (MediaStoreRouter.effectiveType(declared, url)) {
                 DeclaredMediaType.VIDEO -> videos.add(url)
                 DeclaredMediaType.AUDIO -> audio.add(url)
                 DeclaredMediaType.IMAGE -> images.add(url)
-                DeclaredMediaType.DOCUMENT -> Unit
+                DeclaredMediaType.DOCUMENT -> documents.add(url)
             }
         }
 
@@ -92,6 +95,6 @@ public data class CacheMediaIndex(
             if (!url.isNullOrBlank()) audio.add(url)
         }
 
-        public fun build(): CacheMediaIndex = CacheMediaIndex(images.toSet(), videos.toSet(), audio.toSet())
+        public fun build(): CacheMediaIndex = CacheMediaIndex(images.toSet(), videos.toSet(), audio.toSet(), documents.toSet())
     }
 }

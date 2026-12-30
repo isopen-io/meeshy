@@ -37,6 +37,7 @@ class MediaCacheKeyTest {
         assertThat(MediaCacheBudget.of(MediaCacheCategory.IMAGES).diskMaxBytes).isEqualTo(300_000_000L)
         assertThat(MediaCacheBudget.of(MediaCacheCategory.AUDIO).diskMaxBytes).isEqualTo(200_000_000L)
         assertThat(MediaCacheBudget.of(MediaCacheCategory.VIDEO).diskMaxBytes).isEqualTo(1_000_000_000L)
+        assertThat(MediaCacheBudget.of(MediaCacheCategory.DOCUMENTS).diskMaxBytes).isEqualTo(500_000_000L)
         assertThat(MediaCacheBudget.of(MediaCacheCategory.THUMBNAILS).diskMaxBytes).isEqualTo(150_000_000L)
         assertThat(MediaCacheBudget.of(MediaCacheCategory.IMAGES).memoryMaxBytes).isEqualTo(80L * 1024 * 1024)
         assertThat(MediaCacheBudget.of(MediaCacheCategory.VIDEO).memoryMaxBytes).isEqualTo(8L * 1024 * 1024)

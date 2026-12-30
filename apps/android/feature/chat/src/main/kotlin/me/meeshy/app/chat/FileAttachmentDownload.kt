@@ -111,6 +111,6 @@ object FileAttachmentDownloadProgress {
         else -> FileAttachmentDownloadFailure.ServerError
     }
 
-    private fun percentOf(bytesDownloaded: Long, bytesTotal: Long): Int? =
+    fun percentOf(bytesDownloaded: Long, bytesTotal: Long): Int? =
         if (bytesTotal > 0) ((bytesDownloaded * 100) / bytesTotal).toInt().coerceIn(0, 100) else null
 }

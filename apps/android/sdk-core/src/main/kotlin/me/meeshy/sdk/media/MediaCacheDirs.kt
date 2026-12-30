@@ -20,6 +20,7 @@ class MediaCacheDirs(
         MediaCacheCategory.IMAGES -> "Images"
         MediaCacheCategory.AUDIO -> "Audio"
         MediaCacheCategory.VIDEO -> "Video"
+        MediaCacheCategory.DOCUMENTS -> "Documents"
         MediaCacheCategory.THUMBNAILS -> "Thumbnails"
     }
 
@@ -29,4 +30,7 @@ class MediaCacheDirs(
      * possède seul et nettoie à l'initialisation.
      */
     fun spansDirFor(category: MediaCacheCategory): File = File(dirFor(category), "spans")
+
+    /** Les téléchargements interrompus d'une catégorie, repris au suivant ([PartialDownloads]). */
+    fun partialsDirFor(category: MediaCacheCategory): File = File(dirFor(category), ".partials")
 }

@@ -238,7 +238,6 @@
     <string name="purge_kind_videos">Videos</string>
     <string name="purge_limitation_embedded">Included in the content that carries them.</string>
     <string name="purge_limitation_indivisible">Same storage as Posts: clear the Posts row.</string>
-    <string name="purge_limitation_no_store">Documents are not kept in the cache — there is nothing to free up.</string>
     <string name="purge_limitation_not_applicable">Not applicable to this domain.</string>
     <string name="purge_select_all">Select all</string>
     <string name="purge_unattributed_title">Unattributed</string>

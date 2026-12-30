@@ -168,9 +168,13 @@ class AttachmentDownloadCenter(
         val task = synchronized(lock) { tasks[key] } ?: return false
         task.job.cancel()
         fetcher.cancel(key)
+        withdraw(key)
+        return true
+    }
+
+    private fun withdraw(key: String) {
         synchronized(lock) { origins.remove(key) }
         publish(key, AttachmentDownloadEvent.Cancelled)
-        return true
     }
 
     private fun launch(
@@ -213,8 +217,9 @@ class AttachmentDownloadCenter(
             if (!fetched.persisted) fetched.file.delete()
             finish(key, gen, fetched.bytes)
         } catch (cancelled: CancellationException) {
-            // `abort` a déjà publié l'annulation pour cette clé ; un transfert partagé annulé ailleurs sort en échec.
-            if (cancelled is SharedTransferCancelledException && isCurrent(key, gen)) fail(key, gen, gone = false)
+            // `abort` a déjà publié l'annulation pour cette clé ; arrêté ailleurs (cache vidé, compte changé), le média redevient
+            // « à télécharger » : ce n'est pas un échec.
+            if (cancelled is SharedTransferCancelledException && isCurrent(key, gen)) withdraw(key)
         } catch (gone: MediaGoneException) {
             fail(key, gen, gone = true)
         } catch (failure: Exception) {

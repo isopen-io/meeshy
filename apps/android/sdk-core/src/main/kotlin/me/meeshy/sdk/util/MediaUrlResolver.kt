@@ -1,5 +1,7 @@
 package me.meeshy.sdk.util
 
+import me.meeshy.sdk.model.net.MediaPathEncoding
+
 /**
  * Le site UNIQUE qui compose l'adresse d'un média (#4324).
  *
@@ -74,7 +76,7 @@ fun resolveMediaUrl(url: String, apiBaseUrl: String?): String = when {
         staticOriginOf(apiBaseUrl)
             ?.let { origine ->
                 val cle = url.removePrefix(STATIC_STORE_SCHEME).trimStart('/')
-                if (cle.isEmpty()) url else origine + "/" + encodePathSegments(cle)
+                if (cle.isEmpty()) url else origine + "/" + MediaPathEncoding.encode(cle)
             }
             ?: url
 
@@ -93,7 +95,7 @@ fun resolveMediaUrl(url: String, apiBaseUrl: String?): String = when {
     url.isEmpty() -> originOf(apiBaseUrl) + "/"
 
     // Ce qui reste est une CLÉ DE STOCKAGE : le SDK pose la route.
-    else -> apiBaseUrl.trimEnd('/') + "/" + ATTACHMENT_FILE_ROUTE + encodePathSegments(url)
+    else -> apiBaseUrl.trimEnd('/') + "/" + ATTACHMENT_FILE_ROUTE + MediaPathEncoding.encode(url)
 }
 
 /**
@@ -130,22 +132,6 @@ private fun originOf(apiBaseUrl: String): String {
     val schema = apiBaseUrl.substringBefore("://")
     return schema + "://" + sansSchema.substringBefore('/')
 }
-
-/**
- * Encode ce qu'une URL ne peut pas porter tel quel, SANS toucher aux barres
- * obliques : ce sont les séparateurs du chemin, pas des caractères à échapper.
- * Le serveur décode ensuite (`decodeURIComponent`), donc les deux formes lui
- * conviennent — mais un espace non encodé casse l'URL avant d'y arriver.
- */
-private fun encodePathSegments(chemin: String): String =
-    chemin.split('/').joinToString("/") { segment ->
-        segment.flatMap { c ->
-            if (c.isLetterOrDigit() || c in "-._~!$&'()*+,;=:@") listOf(c)
-            else c.toString().toByteArray(Charsets.UTF_8).flatMap { b ->
-                "%%%02X".format(b.toInt() and 0xFF).toList()
-            }
-        }.joinToString("")
-    }
 
 /**
  * Comme [resolveMediaUrl], mais refuse (`null`) toute adresse que [MediaUrlPolicy] n'accepte pas :

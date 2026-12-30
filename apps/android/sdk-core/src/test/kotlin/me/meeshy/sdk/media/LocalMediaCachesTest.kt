@@ -28,6 +28,14 @@ class LocalMediaCachesTest {
     }
 
     @Test
+    fun `a known file that is neither picture, video nor sound is a document`() {
+        assertThat(LocalMediaCaches.categoryOf("https://a/contrat.pdf", "application/pdf")).isEqualTo(MediaCacheCategory.DOCUMENTS)
+        assertThat(LocalMediaCaches.categoryOf("https://a/contrat.pdf", null)).isEqualTo(MediaCacheCategory.DOCUMENTS)
+        assertThat(LocalMediaCaches.categoryOf("https://a/archive", "application/octet-stream")).isEqualTo(MediaCacheCategory.DOCUMENTS)
+        assertThat(LocalMediaCaches.categoryOf("https://a/photo.jpg", "application/octet-stream")).isEqualTo(MediaCacheCategory.IMAGES)
+    }
+
+    @Test
     fun `a cached media is copied whole, then given back to its cache`() {
         var released = 0
         val target = File(folder.root, "copy")

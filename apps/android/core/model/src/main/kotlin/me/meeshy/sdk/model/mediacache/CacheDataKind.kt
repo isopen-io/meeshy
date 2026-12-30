@@ -11,7 +11,7 @@ public enum class CacheDataKind {
     PAYLOADS,
     ;
 
-    /** Vrai pour les trois types portés par un store disque de médias. */
+    /** Vrai pour les quatre types portés par un store disque de médias. */
     public val isMedia: Boolean
-        get() = this == IMAGES || this == VIDEOS || this == AUDIO
+        get() = this == IMAGES || this == VIDEOS || this == AUDIO || this == DOCUMENTS
 }
