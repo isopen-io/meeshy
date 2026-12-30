@@ -124,10 +124,10 @@ final class BoundedLaneTests: XCTestCase {
         nonisolated deinit {}
     }
 
-    func test_run_neverExceedsItsPlaces_andServesInOrder() async {
-        let lane = BoundedLane(limit: 2)
+    private func run(_ count: Int, places: Int) async -> Trace {
+        let lane = BoundedLane(limit: places)
         let trace = Trace()
-        let tasks = (0..<6).map { index in
+        let tasks = (0..<count).map { index in
             Task { @MainActor in
                 await lane.run {
                     trace.started.append(index)
@@ -139,8 +139,22 @@ final class BoundedLaneTests: XCTestCase {
             }
         }
         for task in tasks { await task.value }
+        return trace
+    }
+
+    func test_run_neverExceedsItsPlaces_andServesEveryone() async {
+        let trace = await run(6, places: 2)
 
         XCTAssertEqual(trace.peak, 2)
+        XCTAssertEqual(Set(trace.started), Set(0..<6))
+    }
+
+    /// L'ordre se juge avec UNE place : deux places libérées au même instant laissent partir les deux suivants
+    /// ensemble, et rien ne dit lequel des deux passe le premier.
+    func test_run_withOnePlace_servesInOrderOfArrival() async {
+        let trace = await run(6, places: 1)
+
+        XCTAssertEqual(trace.peak, 1)
         XCTAssertEqual(trace.started, Array(0..<6))
     }
 }
