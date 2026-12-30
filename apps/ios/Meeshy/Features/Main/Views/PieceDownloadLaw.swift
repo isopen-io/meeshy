@@ -1,5 +1,6 @@
 import Foundation
 import MeeshySDK
+import MeeshyUI
 
 // MARK: - La loi du téléchargement d'UNE pièce (#25139)
 //
@@ -39,6 +40,22 @@ nonisolated enum PieceDownloadLaw {
     /// celui-ci a FINI : un échec ou une annulation ne se rattrapent pas par un second réseau.
     static func saveMayProceed(afterDownloadEnded finished: Bool?) -> Bool {
         finished ?? true
+    }
+
+    /// Ce que la fiche d'un document montre avant lui (#26860) : l'avancée de sa copie, ou son
+    /// arrêt ; `nil` : le document lui-même. Un téléchargement pas encore demandé n'est pas un arrêt.
+    static func documentArrival(
+        readsFromDevice: Bool,
+        isOnDevice: Bool,
+        hasAsked: Bool,
+        isDownloading: Bool,
+        bytes: TransferBytes,
+        locale: Locale = .current
+    ) -> DocumentArrival? {
+        guard readsFromDevice, !isOnDevice else { return nil }
+        guard isDownloading || !hasAsked else { return .interrupted }
+        guard bytes.total > 0 else { return .arriving(fraction: nil, detail: nil) }
+        return .arriving(fraction: bytes.fraction, detail: PieceTransferCopy.bytes(bytes, locale: locale))
     }
 }
 

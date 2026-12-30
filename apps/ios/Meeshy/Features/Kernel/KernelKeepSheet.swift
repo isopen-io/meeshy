@@ -470,7 +470,7 @@ struct KernelKeepableDocument: View {
     @Environment(\.contentExitGate) private var exitGate
 
     var body: some View {
-        sheet.offering(action).mediaSaveFlow(coordinator).environment(\.composerPanelTint, Color(hex: sheet.accentColor))
+        ArrivingDocument(sheet: sheet.offering(action)).mediaSaveFlow(coordinator).environment(\.composerPanelTint, Color(hex: sheet.accentColor))
     }
 
     /// Ce qui se garde de ce document ; `nil` : rien ne s'offre.

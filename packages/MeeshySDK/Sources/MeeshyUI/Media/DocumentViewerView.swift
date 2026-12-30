@@ -223,6 +223,8 @@ public struct DocumentFullSheet: View {
     /// #7362 — voir `DocumentViewerView.isMe`.
     public var isMe: Bool = false
     private var hostAction: DocumentHostAction?
+    private var arrival: DocumentArrival?
+    private var resumeArrival: () -> Void = {}
 
     @Environment(\.dismiss) private var dismiss
     // Do not @ObservedObject the ThemeManager singleton (Zero Unnecessary
@@ -250,12 +252,37 @@ public struct DocumentFullSheet: View {
         return sheet
     }
 
+    /// La même fiche pendant que l'hôte rapatrie la copie de l'appareil (#26860) ; `nil` : elle montre le document.
+    public func awaiting(_ arrival: DocumentArrival?, resume: @escaping () -> Void) -> DocumentFullSheet {
+        var sheet = self
+        sheet.arrival = arrival
+        sheet.resumeArrival = resume
+        return sheet
+    }
+
+    /// Vrai si l'aperçu lira la copie de l'appareil : la vue web n'a rien à télécharger de son côté.
+    public var readsFromDevice: Bool { DocumentPreviewLaw.readsFromDevice(attachment) }
+
+    nonisolated enum Stage: Equatable {
+        case arriving(DocumentArrival)
+        case document(URL)
+        case noPreview
+    }
+
+    var stage: Stage {
+        if let arrival, readsFromDevice { return .arriving(arrival) }
+        return DocumentPreviewLaw.previewURL(for: attachment).map(Stage.document) ?? .noPreview
+    }
+
     public var body: some View {
         NavigationStack {
             Group {
-                if let url = DocumentPreviewLaw.previewURL(for: attachment) {
+                switch stage {
+                case .arriving(let arrival):
+                    DocumentArrivalView(arrival: arrival, accentColor: accentColor, resume: resumeArrival)
+                case .document(let url):
                     DocumentWebView(url: url, mayLeave: exitGate.mayLeave(attachment.id))
-                } else {
+                case .noPreview:
                     noPreviewView
                 }
             }

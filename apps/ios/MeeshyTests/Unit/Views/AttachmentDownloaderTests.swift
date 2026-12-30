@@ -670,3 +670,41 @@ final class AttachmentDownloadCenterResumeTests: XCTestCase {
         XCTAssertEqual(seen, [0])
     }
 }
+
+/// #26860 — la fiche plein écran d'un document attend sa copie : ce qu'elle montre pendant ce temps.
+final class DocumentArrivalLawTests: XCTestCase {
+
+    private func arrival(
+        readsFromDevice: Bool = true, isOnDevice: Bool = false, hasAsked: Bool = true, isDownloading: Bool = true,
+        done: Int64 = 25_200_000, total: Int64 = 83_900_000
+    ) -> DocumentArrival? {
+        PieceDownloadLaw.documentArrival(
+            readsFromDevice: readsFromDevice, isOnDevice: isOnDevice, hasAsked: hasAsked, isDownloading: isDownloading,
+            bytes: TransferBytes(done: done, total: total), locale: Locale(identifier: "fr_FR")
+        )
+    }
+
+    func test_documentArrival_downloading_showsFractionAndBytes() {
+        guard case .arriving(let fraction?, let detail?) = arrival() else { return XCTFail("La fiche doit montrer l'avancée") }
+        XCTAssertEqual(fraction, 25.2 / 83.9, accuracy: 0.001)
+        XCTAssertEqual(detail, PieceTransferCopy.bytes(TransferBytes(done: 25_200_000, total: 83_900_000), locale: Locale(identifier: "fr_FR")))
+    }
+
+    func test_documentArrival_beforeTheDownloadIsAsked_isNotAnInterruption() {
+        XCTAssertEqual(arrival(hasAsked: false, isDownloading: false, done: 0, total: 0), .arriving(fraction: nil, detail: nil))
+    }
+
+    func test_documentArrival_downloadStoppedWithoutACopy_isInterrupted() {
+        XCTAssertEqual(arrival(isDownloading: false), .interrupted)
+    }
+
+    func test_documentArrival_copyOnDevice_showsTheDocument() {
+        XCTAssertNil(arrival(isOnDevice: true, isDownloading: false))
+        XCTAssertNil(arrival(isOnDevice: true, hasAsked: false, isDownloading: false))
+    }
+
+    func test_documentArrival_documentNotReadFromTheDevice_neverWaits() {
+        XCTAssertNil(arrival(readsFromDevice: false, isDownloading: false))
+        XCTAssertNil(arrival(readsFromDevice: false, hasAsked: false, isDownloading: false))
+    }
+}
