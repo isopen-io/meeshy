@@ -273,48 +273,9 @@ extension PostDetailView {
             )
         }
         guard let reply = viewModel.replyingTo else { return nil }
-        return AnyView(
-            HStack(spacing: MeeshySpacing.sm) {
-                RoundedRectangle(cornerRadius: 2)
-                    .fill(Color(hex: reply.authorColor))
-                    .frame(width: 3, height: 36)
-
-                VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
-                    Text(reply.author)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(Color(hex: reply.authorColor))
-
-                    Text(CommentVeilRules.quoted(reply))
-                        .font(.caption)
-                        .foregroundStyle(theme.textSecondary)
-                        .lineLimit(1)
-                }
-
-                Spacer()
-
-                Button {
-                    meeshyWithMotion(.morph, reduceMotion: reduceMotion) { viewModel.clearReply() }
-                } label: {
-                    Image(systemName: "xmark")
-                        .font(.caption2.bold())
-                        .foregroundStyle(theme.textMuted)
-                        .frame(width: 24, height: 24)
-                        .background(Circle().fill(theme.mode.isDark ? Color.white.opacity(0.1) : Color.black.opacity(0.05)))
-                }
-                .accessibilityLabel(String(localized: "a11y.comment.cancel_reply", defaultValue: "Annuler la réponse", bundle: .main))
-                .meeshyTapTarget(MeeshyControlSize.tapTarget)
-            }
-            .padding(.horizontal, MeeshySpacing.md)
-            .padding(.vertical, MeeshySpacing.sm)
-            .background(
-                RoundedRectangle(cornerRadius: MeeshyRadius.md)
-                    .fill(theme.surfaceGradient(tint: accentColor))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: MeeshyRadius.md)
-                            .stroke(theme.border(tint: accentColor, intensity: 0.3), lineWidth: 1)
-                    )
-            )
-        )
+        return AnyView(CommentReplyBanner(reply: reply, ground: .sheet(tint: accentColor)) {
+            meeshyWithMotion(.morph, reduceMotion: reduceMotion) { viewModel.clearReply() }
+        })
     }
 }
 

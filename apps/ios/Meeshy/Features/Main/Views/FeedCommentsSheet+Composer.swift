@@ -9,7 +9,7 @@ extension CommentsSheetView {
     // MARK: - Comment Reply Banner
 
     func commentReplyBanner(_ reply: FeedComment) -> some View {
-        CommentReplyBanner(reply: reply, accentColor: accentColor) {
+        CommentReplyBanner(reply: reply, ground: .sheet(tint: accentColor)) {
             meeshyWithMotion(.morph, reduceMotion: reduceMotion) { replyingTo = nil }
         }
     }
