@@ -60,6 +60,8 @@ struct CallDetailSheet: View {
             networkJournal = await CallNetworkJournalStore.shared.journal(for: record.callId)
                 .map { CallNetworkJournalPresentation(journal: $0) }
                 .flatMap { $0.isEmpty ? nil : $0 }
+            // Ce qui s'est dit est le contenu d'une conversation à code : il se lit chez elle, après son code.
+            guard !ConversationLockManager.shared.mayBeLocked(record.conversationId) else { return }
             transcript = await CallTranscriptLoader.load(callId: record.callId)
         }
     }

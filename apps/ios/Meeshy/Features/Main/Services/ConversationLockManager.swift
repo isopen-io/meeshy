@@ -2,6 +2,7 @@ import Foundation
 import Combine
 import CommonCrypto
 import CryptoKit
+import Intents
 import LocalAuthentication
 import Security
 import UIKit
@@ -75,7 +76,7 @@ nonisolated struct ConversationContentLocks: Equatable, Sendable {
 // MARK: - Le gestionnaire
 
 @MainActor
-final class ConversationLockManager: ObservableObject, ConversationLockGating, ConversationLockProbing {
+final class ConversationLockManager: ObservableObject, ConversationLockGating, ConversationLockProbing, KernelConversationProbing {
     // iOS 26.1 : deinit synthétisée ISOLÉE (SE-0466, isolation MainActor par
     // défaut) → double-free `pointer being freed was not allocated` (abrt)
     // au démontage hors d'une tâche (test XCTest synchrone, vue démontée).
@@ -90,6 +91,8 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
         ),
         purgeDeliveredBanners: { conversationId in
             NotificationActionHandler.removeDeliveredBanners(forThreadOf: .conversation(id: conversationId))
+            INInteraction.delete(with: conversationId, completion: nil)
+            DetachedWindowOpener.refreshBackgroundSnapshots()
         }
     )
 
@@ -440,6 +443,13 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
 
     func opensThroughKernel(_ conversationId: String) -> Bool {
         isInKernel(conversationId)
+    }
+
+    /// Un trousseau scellé ne dit pas ce que le Kernel range : un chat protégé peut alors en être (#26800).
+    func mayBeInKernel(_ conversationId: String) -> Bool {
+        guard mayBeLocked(conversationId) else { return false }
+        let ranged = storedKernelIds
+        return (knownKernelIds == nil || !knowsLockedIds || ranged.contains(conversationId)) && hasKernel()
     }
 
     /// `false` : rien n'a bougé. Seul un chat déjà protégé se range.

@@ -275,6 +275,7 @@ struct ConversationLockSheet: View {
         case .unlockConversation:
             return String(format: String(localized: "conversation.lock.subtitle.enterCodeToUnlock", defaultValue: "Saisissez le code de %@ pour le déverrouiller", bundle: .main), conversationName)
         case .openConversation:
+            guard !conversationName.isEmpty else { return nil }
             return String(format: String(localized: "conversation.lock.subtitle.enterCodeToOpen", defaultValue: "Saisissez le code pour accéder à %@", bundle: .main), conversationName)
         }
     }
@@ -404,7 +405,7 @@ struct ConversationLockSheet: View {
 
     private func unlockWithBiometrics() async {
         guard let id = conversationId else { return }
-        let reason = String(
+        let reason = conversationName.isEmpty ? titleText : String(
             format: String(localized: "conversation.lock.biometric.reason", defaultValue: "Accéder à %@", bundle: .main),
             conversationName
         )
@@ -438,10 +439,13 @@ struct ConversationLockSheet: View {
 
 /// Présente la feuille du PIN devant l'ouverture que le routeur retient
 /// (`Router.pendingLockedOpening`). Montée par les DEUX racines, via
-/// `RootIntentRoutingLayer` : quel que soit le chemin qui ouvre une
-/// conversation verrouillée, c'est ici que le PIN se demande.
+/// `RootIntentRoutingLayer`, et par la fenêtre détachée : quel que soit le
+/// chemin qui ouvre une conversation verrouillée, c'est ici que le PIN se
+/// demande.
 struct ConversationLockGateLayer: ViewModifier {
     @ObservedObject var router: Router
+    /// La conversation d'une fenêtre restaurée : personne ne vient de la choisir, son nom ne se dit qu'après le code.
+    var unnamedConversationId: String?
 
     private var theme: ThemeManager { ThemeManager.shared }
 
@@ -453,7 +457,7 @@ struct ConversationLockGateLayer: ViewModifier {
             ConversationLockSheet(
                 mode: .openConversation,
                 conversationId: opening.conversation.id,
-                conversationName: opening.conversation.name,
+                conversationName: opening.conversation.id == unnamedConversationId ? "" : opening.conversation.name,
                 onSuccess: { router.resumeLockedOpening() }
             )
             .environmentObject(theme)

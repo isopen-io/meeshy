@@ -456,19 +456,21 @@ final class WidgetDataManager: NotificationWidgetSink {
         let snapshots: [String: ConversationSnapshotPayload] = conversations
             .prefix(snapshotsCap)
             .reduce(into: [:]) { acc, conv in
-                let categoryName = conv.userState.sectionId.flatMap { categoryNamesById[$0] }
+                let isLocked = conv.userState.isLocked || hidesContent(of: conv.id, lockedIds: lockedIds)
+                // #26800 — une conversation protégée ne laisse au groupe d'apps que son verrou et ses compteurs.
+                let categoryName = isLocked ? nil : conv.userState.sectionId.flatMap { categoryNamesById[$0] }
                 acc[conv.id] = ConversationSnapshotPayload(
                     id: conv.id,
                     type: conv.type.rawValue,
-                    title: conv.title,
-                    customName: conv.userState.customName,
+                    title: isLocked ? nil : conv.title,
+                    customName: isLocked ? nil : conv.userState.customName,
                     isPinned: conv.userState.isPinned,
                     isMuted: conv.userState.isMuted,
                     isArchived: conv.userState.isArchived,
-                    isLocked: conv.userState.isLocked || hidesContent(of: conv.id, lockedIds: lockedIds),
-                    favoriteEmoji: conv.userState.reaction,
+                    isLocked: isLocked,
+                    favoriteEmoji: isLocked ? nil : conv.userState.reaction,
                     categoryName: categoryName,
-                    accentColor: conv.accentColor,
+                    accentColor: isLocked ? nil : conv.accentColor,
                     unreadCount: conv.userState.unreadCount
                 )
             }

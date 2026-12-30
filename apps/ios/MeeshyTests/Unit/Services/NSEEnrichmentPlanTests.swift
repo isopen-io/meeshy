@@ -31,6 +31,14 @@ final class NSEEnrichmentPlanTests: XCTestCase {
         XCTAssertNotNil(makeRequest(mediaPayload()).media)
     }
 
+    /// #26800 — le visage de l'expéditeur désigne la conversation autant que son nom : scellée, il ne se télécharge pas.
+    func test_aSealedConversation_plansNoPicture() {
+        let payload: [AnyHashable: Any] = ["type": "new_message", "conversationId": "c1", "imageURL": "/api/v1/attachments/file/avatar.png"]
+
+        XCTAssertNotNil(makeRequest(payload).avatarURL)
+        XCTAssertNil(makeRequest(NSEAttachmentPolicy.sealingLockedConversation(payload, isLocked: true)).avatarURL)
+    }
+
     private func talkieVoice(_ url: String) -> [AnyHashable: Any] {
         ["type": "talkie_incoming", "talkieId": "t", "fromUserId": "bob", "attachmentUrl": url, "attachmentMimeType": "audio/mp4"]
     }

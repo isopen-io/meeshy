@@ -218,7 +218,8 @@ public struct NotificationListScreen<ViewModel: NotificationListModeling>: View 
                 { action in runQuickAction(action, on: notification, perform: perform) }
             },
             isConnectRequested: notification.senderId.map(connectRequestedIds.contains) ?? false,
-            isFriend: notification.senderId.map { FriendshipCache.shared.isFriend($0) } ?? false
+            isFriend: notification.senderId.map { FriendshipCache.shared.isFriend($0) } ?? false,
+            protectedTitle: viewModel.protectedTitle(for: notification)
         )
         .equatable()
         .notificationListRow()

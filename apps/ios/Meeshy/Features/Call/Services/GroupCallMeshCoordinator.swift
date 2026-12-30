@@ -49,6 +49,8 @@ final class GroupCallMeshCoordinator: ObservableObject, GroupCallMeshProviding {
     private let primaryVideoCeiling: @MainActor (CallVideoBudget?) -> Void
     /// #19650 — le nom que CallKit montre de l'appel (écran verrouillé, Récents).
     private let systemCallName: @MainActor (String) -> Void
+    /// #26800 — un chat rangé dans le Kernel ne se nomme sur aucun écran d'appel.
+    private let isInKernel: @MainActor (String) -> Bool
 
     private var links: [String: any GroupPeerLinkProviding] = [:]
     private var iceServers: [IceServer] = []
@@ -80,7 +82,8 @@ final class GroupCallMeshCoordinator: ObservableObject, GroupCallMeshProviding {
         now: @escaping () -> Date = Date.init,
         samplingInterval: Duration = .milliseconds(400),
         primaryVideoCeiling: @escaping @MainActor (CallVideoBudget?) -> Void = { CallManagerHost.shared.manager?.builtWebRTCService?.setGroupVideoCeiling($0) },
-        systemCallName: @escaping @MainActor (String) -> Void = { name in CallManagerHost.shared.manager.map { CallKitCallName.report(name, on: $0) } }
+        systemCallName: @escaping @MainActor (String) -> Void = { name in CallManagerHost.shared.manager.map { CallKitCallName.report(name, on: $0) } },
+        isInKernel: @escaping @MainActor (String) -> Bool = { ConversationLockManager.shared.mayBeInKernel($0) }
     ) {
         self.linkFactory = linkFactory
         self.signaling = signaling
@@ -89,6 +92,7 @@ final class GroupCallMeshCoordinator: ObservableObject, GroupCallMeshProviding {
         self.samplingInterval = samplingInterval
         self.primaryVideoCeiling = primaryVideoCeiling
         self.systemCallName = systemCallName
+        self.isInKernel = isInKernel
         self.roster = GroupCallRoster(localUserId: "")
     }
 
@@ -113,9 +117,33 @@ final class GroupCallMeshCoordinator: ObservableObject, GroupCallMeshProviding {
         return groupConversations[conversationId] != nil
     }
 
+    /// Le nom du groupe tel que l'appel le montre : écran, bannière réduite, montages, Live Activity, écran verrouillé.
     func groupTitle(for conversationId: String?) -> String? {
         guard let conversationId, let title = groupConversations[conversationId] else { return nil }
-        return title
+        return isInKernel(conversationId) ? ProtectedConversationName.neutral : title
+    }
+
+    /// Le nom reçu de l'écran qui lance ou rejoint l'appel : celui d'un groupe se tait, celui d'une personne reste.
+    func screenName(_ name: String, in conversationId: String) -> String {
+        isGroupConversation(conversationId) && isInKernel(conversationId) ? ProtectedConversationName.neutral : name
+    }
+
+    /// Le nom d'un appel que je lance, pour l'écran verrouillé et les Récents du téléphone, qui se lisent sans code.
+    func systemName(_ name: String, in conversationId: String) -> String {
+        isInKernel(conversationId) ? ProtectedConversationName.neutral : name
+    }
+
+    /// Le groupe entre dans le Kernel, ou en sort, pendant son appel : l'appel qui portait son nom en change.
+    func conversationNamesDidChange() {
+        guard let host, isGroupCall, let conversationId = host.groupConversationId else { return }
+        retitleIfVacated()
+        let served = groupConversations[conversationId] ?? nil
+        let isSilent = isInKernel(conversationId)
+        guard let former = isSilent ? served : ProtectedConversationName.neutral,
+              let current = isSilent ? ProtectedConversationName.neutral : served,
+              host.groupPrimaryDisplayName == former else { return }
+        host.groupCallTitleDidChange(current)
+        systemCallName(current)
     }
 
     private var isGroupCall: Bool { isGroupConversation(host?.groupConversationId) }
@@ -131,7 +159,7 @@ final class GroupCallMeshCoordinator: ObservableObject, GroupCallMeshProviding {
         markGroupConversation(event.conversationId, title: event.conversationTitle)
         host.groupConversationId = event.conversationId
         syncWithHost()
-        systemCallName(roster.callTitle(groupTitle: event.conversationTitle))
+        systemCallName(roster.callTitle(groupTitle: groupTitle(for: event.conversationId)))
     }
 
     /// #9085 — le principal a quitté un groupe qui continue. Son siège reste

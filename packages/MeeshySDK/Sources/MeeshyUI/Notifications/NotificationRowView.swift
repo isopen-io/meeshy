@@ -14,6 +14,8 @@ public struct NotificationRowView: View, Equatable {
     public var isConnectRequested: Bool
     /// L'acteur est déjà un ami : « Se connecter » ne se propose pas (#8724).
     public var isFriend: Bool
+    /// La conversation de cette ligne est protégée : ce titre remplace tout ce que la ligne disait (#26800).
+    public let protectedTitle: String?
 
     /// Les closures capturent la notification par valeur : à contenu égal
     /// (`APINotification` Equatable synthétisé), leur comportement est
@@ -26,7 +28,8 @@ public struct NotificationRowView: View, Equatable {
         (lhs.onDelete == nil) == (rhs.onDelete == nil) &&
         (lhs.onQuickAction == nil) == (rhs.onQuickAction == nil) &&
         lhs.isConnectRequested == rhs.isConnectRequested &&
-        lhs.isFriend == rhs.isFriend
+        lhs.isFriend == rhs.isFriend &&
+        lhs.protectedTitle == rhs.protectedTitle
     }
 
     private var theme: ThemeManager { ThemeManager.shared }
@@ -35,7 +38,7 @@ public struct NotificationRowView: View, Equatable {
 
     /// STOCKÉE à la construction (#8724) : la règle de la ligne
     /// (`APINotification.rowPresentation`) ne se rejoue pas à chaque rendu.
-    private let presentation: NotificationRowPresentation
+    let presentation: NotificationRowPresentation
 
     public init(
         notification: APINotification,
@@ -45,6 +48,7 @@ public struct NotificationRowView: View, Equatable {
         onQuickAction: ((NotificationQuickAction) -> Void)? = nil,
         isConnectRequested: Bool = false,
         isFriend: Bool = false,
+        protectedTitle: String? = nil,
         copy: @escaping NotificationCopyLookup = NotificationCopy.appCatalog
     ) {
         self.notification = notification
@@ -54,11 +58,16 @@ public struct NotificationRowView: View, Equatable {
         self.onQuickAction = onQuickAction
         self.isConnectRequested = isConnectRequested
         self.isFriend = isFriend
-        self.presentation = notification.rowPresentation(copy: copy)
+        self.protectedTitle = protectedTitle
+        self.presentation = protectedTitle.map(NotificationRowPresentation.protected(title:)) ?? notification.rowPresentation(copy: copy)
     }
 
     private var notifType: MeeshyNotificationType { notification.notificationType }
-    private var accentColor: Color { Color(hex: notifType.accentHex) }
+    private var isProtected: Bool { protectedTitle != nil }
+    var thumbnailURL: String? { isProtected ? nil : notification.postThumbnailURLString }
+    var quickActions: [NotificationQuickAction] { isProtected ? [] : notification.quickActions(isFriend: isFriend) }
+    /// La couleur du type dit s'il s'agit d'un message, d'un appel ou d'une réaction : une ligne protégée prend celle de la marque.
+    private var accentColor: Color { isProtected ? MeeshyColors.indigo500 : Color(hex: notifType.accentHex) }
     private var isDark: Bool { colorScheme == .dark }
 
     public var body: some View {
@@ -75,7 +84,7 @@ public struct NotificationRowView: View, Equatable {
                 leadingView
                 contentView
                 Spacer(minLength: 4)
-                if let thumb = notification.postThumbnailURLString {
+                if let thumb = thumbnailURL {
                     postThumbnail(thumb)
                 }
                 timestampView
@@ -98,10 +107,9 @@ public struct NotificationRowView: View, Equatable {
     /// ses touches. Aligné sur le texte, sous l'avatar.
     @ViewBuilder
     private var quickActionsRow: some View {
-        let actions = notification.quickActions(isFriend: isFriend)
-        if let onQuickAction, !actions.isEmpty {
+        if let onQuickAction, !quickActions.isEmpty {
             HStack(spacing: MeeshySpacing.sm) {
-                ForEach(actions, id: \.self) { action in
+                ForEach(quickActions, id: \.self) { action in
                     quickActionButton(action, perform: onQuickAction)
                 }
             }
@@ -166,6 +174,8 @@ public struct NotificationRowView: View, Equatable {
                 milestoneMedallion(symbol)
             case .signature:
                 signatureMedallion
+            case .locked:
+                milestoneMedallion("lock.fill")
             }
 
             if !notification.isRead {
@@ -177,7 +187,7 @@ public struct NotificationRowView: View, Equatable {
         }
     }
 
-    /// Le médaillon d'un palier : l'icône du badge sur un disque en relief,
+    /// Le médaillon d'un palier ou d'une ligne protégée : l'icône sur un disque en relief,
     /// teinté de l'accent du type — la ligne dit QUEL badge avant de le lire.
     private func milestoneMedallion(_ symbol: String) -> some View {
         Circle()
@@ -326,7 +336,7 @@ public struct NotificationRowView: View, Equatable {
 
     /// Ce que VoiceOver lit : les mêmes textes que l'œil, dans le même ordre,
     /// sans répétition — la règle qui les a dédoublonnés vaut pour l'oreille.
-    private var accessibilityDescription: String {
+    var accessibilityDescription: String {
         let readState = notification.isRead
             ? ""
             : String(localized: "notifications.a11y.unread", defaultValue: "Non lu.", bundle: .module) + " "
