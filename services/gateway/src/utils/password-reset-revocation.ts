@@ -14,10 +14,35 @@ import type { Prisma } from '@meeshy/shared/prisma/client';
 import { unsetOrNull } from './prisma-unset';
 
 export const EMAIL_CHANGED_REVOKE_REASON = 'EMAIL_CHANGED';
+export const PHONE_CHANGED_REVOKE_REASON = 'PHONE_CHANGED';
 
 export async function revokePasswordResetTokensForEmailChange(
   tx: Pick<Prisma.TransactionClient, 'passwordResetToken'>,
   userId: string
+): Promise<void> {
+  await revokeResetTokens(tx, userId, EMAIL_CHANGED_REVOKE_REASON);
+}
+
+/**
+ * La même règle pour le numéro (#26844) : le code parti sur l'ancien ne sert
+ * plus, ni le jeton de réinitialisation qu'il a pu ouvrir. Dans la même
+ * transaction que l'écriture de `phoneNumber`.
+ */
+export async function revokeRecoveryForPhoneChange(
+  tx: Pick<Prisma.TransactionClient, 'passwordResetToken' | 'phonePasswordResetToken'>,
+  userId: string
+): Promise<void> {
+  await tx.phonePasswordResetToken.updateMany({
+    where: { userId, isRevoked: false, expiresAt: { gt: new Date() }, ...unsetOrNull('usedAt') },
+    data: { isRevoked: true }
+  });
+  await revokeResetTokens(tx, userId, PHONE_CHANGED_REVOKE_REASON);
+}
+
+async function revokeResetTokens(
+  tx: Pick<Prisma.TransactionClient, 'passwordResetToken'>,
+  userId: string,
+  revokedReason: string
 ): Promise<void> {
   await tx.passwordResetToken.updateMany({
     where: {
@@ -28,7 +53,7 @@ export async function revokePasswordResetTokensForEmailChange(
     },
     data: {
       isRevoked: true,
-      revokedReason: EMAIL_CHANGED_REVOKE_REASON
+      revokedReason
     }
   });
 }

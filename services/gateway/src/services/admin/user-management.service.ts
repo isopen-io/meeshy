@@ -25,7 +25,7 @@ import {
   type GlobalMembershipSocketManager,
 } from '../conversations/ensureGlobalConversationMembership';
 import { returnWithOwnNumber, type ReturningNumber } from '../auth/returning-number';
-import { teamContactChanges, writeTeamContacts } from './team-contact-change';
+import { teamContactChanges, typedByTeam, writeTeamContacts } from './team-contact-change';
 import { cutTogetherWhere } from '../together/togetherDeps';
 import type { AccountExitFinish } from '../relations/accountExitLive';
 import { sharedFormerEmitters, type FormerEmitters } from '../battery/batteryAccess';
@@ -348,7 +348,8 @@ export class UserManagementService {
       data.lastName !== undefined;
 
     const email = data.email === undefined ? undefined : normalizeEmail(data.email);
-    const contactChanges = await teamContactChanges(this.prisma, userId, { email, phoneNumber: data.phoneNumber });
+    const phoneNumber = data.phoneNumber ? typedByTeam(data.phoneNumber, data.phoneCountryCode) : data.phoneNumber;
+    const contactChanges = await teamContactChanges(this.prisma, userId, { email, phoneNumber });
     if (email !== undefined && contactChanges.email) assertEmailDomainAllowed(email);
     if (email !== undefined) await this.assertEmailAvailable(email, userId);
     if (data.username !== undefined) await this.assertUsernameAvailable(data.username, userId);
@@ -362,6 +363,7 @@ export class UserManagementService {
       data: {
         ...data,
         ...(email !== undefined ? { email } : {}),
+        ...(phoneNumber !== undefined ? { phoneNumber } : {}),
         ...(searchTokens ? { searchTokens } : {}),
         // #19395 : une bio réécrite par l'administration porte SA langue, jamais celle de l'ancienne.
         ...(data.bio !== undefined ? bioWrittenFields(data.bio ?? '') : {}),
@@ -373,7 +375,7 @@ export class UserManagementService {
     // Une coordonnée CHANGÉE emporte son état vérifié, la demande en attente et
     // les liens déjà émis, dans la MÊME écriture (`team-contact-change`).
     const user = await (contactChanges.email || contactChanges.phone
-      ? writeTeamContacts(this.prisma, { userId, changes: contactChanges, phoneNumber: data.phoneNumber }, (tx, contactFields) => tx.user.update(write(contactFields)))
+      ? writeTeamContacts(this.prisma, { userId, changes: contactChanges, phoneNumber }, (tx, contactFields) => tx.user.update(write(contactFields)))
       : this.prisma.user.update(write())
     ).catch(rethrowIdentifierTaken);
 
