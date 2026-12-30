@@ -51,15 +51,14 @@ internal const val TALKIE_TALK_TAG = "talkie.incoming.talk"
  * l'en-tête (maintenir, relâcher), seulement si l'émission vers ce correspondant est ouverte — dès Proche, retirée sans
  * un mot sur `TALKIE_NOT_ALLOWED`. Rien de grisé. Le serveur rejuge chaque prise de parole (blocage, cercle, E2EE).
  *
- * Répondre fait taire la voix reçue de ce correspondant ([TalkieBannerLaw.silencedByReply]), et le bandeau reste, sans
- * « Couper », jusqu'à ce que la réponse soit partie.
+ * Répondre ne coupe pas la voix reçue (#26825) : elle sonne toujours dans des écouteurs, et se tait d'elle-même sur le
+ * téléphone tant que mon micro est ouvert (#20583). Le bandeau reste jusqu'à ce que la réponse soit partie.
  */
 @Composable
 internal fun TalkieBannerTalk(
     speaker: TalkieSpeaker,
     live: TalkieSpeaker?,
     replying: MutableState<TalkieSpeaker?>,
-    onMute: (String) -> Unit,
 ) {
     val peer = speaker.fromUserId
     val viewModel: ChatHeaderTalkieViewModel = hiltViewModel(key = "talkie-banner-$peer")
@@ -81,9 +80,7 @@ internal fun TalkieBannerTalk(
     }
     val sending = phase != TalkieSendPhase.Idle
     LaunchedEffect(pressed.value, sending, live) {
-        val next = TalkieBannerLaw.replyingTo(pressed = pressed.value, live = live, current = replying.value, sending = sending)
-        replying.value = next
-        if (pressed.value) TalkieBannerLaw.silencedByReply(replyingTo = next, live = live)?.let(onMute)
+        replying.value = TalkieBannerLaw.replyingTo(pressed = pressed.value, live = live, current = replying.value, sending = sending)
     }
     PermissionFlowHost(permissions)
     if (!offered || withdrawn) return

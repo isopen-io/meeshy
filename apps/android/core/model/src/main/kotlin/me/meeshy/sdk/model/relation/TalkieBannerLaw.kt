@@ -23,19 +23,11 @@ public object TalkieBannerLaw {
 
     /**
      * Celui à qui le bandeau répond pendant que je maintiens « Parler », ou après : on répond à la voix qui sonne, et le
-     * bandeau reste tant que ma réponse part.
+     * bandeau reste tant que ma réponse part. Répondre ne coupe pas la voix reçue (#26825, iso #20579) : dans des
+     * écouteurs on s'entend à deux, et sur le téléphone c'est [TalkieMicSessionLaw] qui la fait taire, elle seule.
      */
     public fun replyingTo(pressed: Boolean, live: TalkieSpeaker?, current: TalkieSpeaker?, sending: Boolean): TalkieSpeaker? {
         if (!pressed) return if (sending) current else null
         return live ?: current
-    }
-
-    /**
-     * La prise de parole que répondre fait taire : celle de la personne à qui l'on répond, sans quoi le micro la
-     * renverrait à son expéditeur (même choix que le web, #18822). Jamais la voix d'un autre.
-     */
-    public fun silencedByReply(replyingTo: TalkieSpeaker?, live: TalkieSpeaker?): String? {
-        if (replyingTo == null || live == null) return null
-        return live.talkieId.takeIf { live.fromUserId == replyingTo.fromUserId }
     }
 }

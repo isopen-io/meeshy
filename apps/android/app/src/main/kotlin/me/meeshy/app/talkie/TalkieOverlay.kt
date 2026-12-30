@@ -93,7 +93,7 @@ internal fun TalkieBannerHost(live: TalkieSpeaker?, onMute: (String) -> Unit) {
         speaker = speaker,
         isLive = speaker != null && live?.talkieId == speaker.talkieId,
         onMute = onMute,
-        talk = { shown -> TalkieBannerTalk(shown, live, replying, onMute) },
+        talk = { shown -> TalkieBannerTalk(shown, live, replying) },
     )
 }
 
