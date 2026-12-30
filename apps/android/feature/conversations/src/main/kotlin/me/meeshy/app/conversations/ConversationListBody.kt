@@ -63,14 +63,7 @@ internal fun ConversationListBody(
 ) {
     val signals by viewModel.rowSignals.collectAsStateWithLifecycle()
     MeeshyRefreshableBox(
-        onRefresh = {
-            // Seul le premier tirage de la suite va chercher ; les suivants montrent une entrée de plus (#26785).
-            if (viewModel.shelves.notePull()) {
-                viewModel.refresh()
-                onRefresh()
-                viewModel.state.first { !it.isUserRefreshing }
-            }
-        },
+        onRefresh = { viewModel.pulled(onRefresh) },
         modifier = Modifier.fillMaxSize(),
     ) {
         // Sections (parity iOS): Épingles first, then Mes conversations. The split is the
@@ -128,6 +121,14 @@ internal fun ConversationListBody(
             if (content == ConversationListContent.ColdEmpty) friendSuggestionBandItem(suggestionBand)
         }
     }
+}
+
+/** Seul le premier tirage de la suite va chercher ; les suivants montrent une entrée de plus (#26785). */
+private suspend fun ConversationListViewModel.pulled(onRefresh: () -> Unit) {
+    if (!shelves.notePull()) return
+    refresh()
+    onRefresh()
+    state.first { !it.isUserRefreshing }
 }
 
 /** La bande de suggestions du nouvel arrivant (#21316) : sous les lignes d'une liste peuplée, sous la carte d'une liste vide. */

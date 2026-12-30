@@ -155,18 +155,27 @@ class PushNotificationPipeline @Inject constructor(
         enrich(builder, request)
         addressee?.let { addressTo(builder, it) }
 
-        // Un code posé pendant la composition : la bannière qui nomme encore ce chat ne paraît pas, ou ne reste pas.
-        fun isProtectedSince() = !isLocked && payload.conversationId?.let(lockStore::sealsContentOf) == true
-        if (isProtectedSince()) return false
-        payload.replacesNotificationId?.let { manager.cancel(MessageNotificationId.forNotification(it)) }
-        manager.notify(notificationId, builder.build())
-        if (isProtectedSince()) {
-            manager.cancel(notificationId)
-            return false
-        }
+        if (!posts(builder, notificationId, manager, payload, wasSealed = isLocked)) return false
         interactions.emit(PushInteraction.Displayed(payload.notificationId))
         groupKey?.let { summaryNotifier.post(it, channelId) }
         return true
+    }
+
+    /** `false` : un code posé pendant la composition. La bannière qui nomme encore ce chat ne paraît pas, ou ne reste pas. */
+    private fun posts(
+        builder: NotificationCompat.Builder,
+        notificationId: Int,
+        manager: NotificationManager,
+        payload: PushPayload,
+        wasSealed: Boolean,
+    ): Boolean {
+        fun isProtectedSince() = !wasSealed && payload.conversationId?.let(lockStore::sealsContentOf) == true
+        if (isProtectedSince()) return false
+        payload.replacesNotificationId?.let { manager.cancel(MessageNotificationId.forNotification(it)) }
+        manager.notify(notificationId, builder.build())
+        if (!isProtectedSince()) return true
+        manager.cancel(notificationId)
+        return false
     }
 
     /** Ce qui retrouve cette bannière plus tard : le fil qu'elle annonce, et le chat dont elle parle quel que soit son type. */
