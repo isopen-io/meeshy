@@ -172,6 +172,37 @@ describe('MeeshyFigureBand — un seul élément', () => {
     expect(container.querySelector('[data-stat]')?.hasAttribute('size')).toBe(false);
   });
 
+  test('un chiffre emballé par un écran NON-contents prend la taille de la bande, et son emballage partage la largeur au lieu de la couper (#26874)', () => {
+    const container = mount(
+      <MeeshyFigureBand size="compact">
+        <div data-stat="messages">
+          <MeeshyFigure value="1204" unit="Messages" size="hero" />
+        </div>
+        <MeeshyFigure value="18" unit="Conversations" />
+      </MeeshyFigureBand>,
+    );
+    expect(Array.from(container.querySelectorAll('[data-kit-figure]')).map((node) => node.getAttribute('data-size'))).toEqual(['compact', 'compact']);
+    expect(container.querySelector('[data-stat="messages"] [data-kit-figure-value]')?.textContent).toBe('1204');
+    expect(container.querySelector('[data-stat="messages"]')?.hasAttribute('size')).toBe(false);
+    /* L’emballage est l’enfant direct de la bande : sans part de flex, il
+       prend sa largeur de contenu (le chiffre en taille pleine) et pousse
+       son voisin hors de la colonne. La feuille doit donc donner à tout
+       enfant direct — sauf le filet — la même part que `flex: 1 1 0`, pour
+       que le conteneur de `.kit-figure` rétrécisse le chiffre au lieu de
+       le couper. */
+    const css = readFileSync(fileURLToPath(new URL('../../styles/kit-figures.css', import.meta.url)), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const sharesWidth = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].some(
+      ([, selector = '', declarations = '']) =>
+        selector.includes('.kit-figure-band') &&
+        selector.includes('>') &&
+        (/[*]/.test(selector) || selector.includes(':not') || selector.includes('div')) &&
+        !selector.trim().endsWith('.kit-figure-band__rule') &&
+        /flex:\s*1\s+1\s*0/.test(declarations) &&
+        /(min-inline-size|min-width):\s*0/.test(declarations),
+    );
+    expect(sharesWidth).toBe(true);
+  });
+
   test('un chiffre dit sa longueur au style, qui le rétrécit au lieu de le couper', () => {
     const container = mount(
       <MeeshyFigureBand size="compact">

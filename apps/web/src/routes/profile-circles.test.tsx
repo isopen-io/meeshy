@@ -18,7 +18,9 @@ import { ProfileCirclesSection } from './profile-circles';
 
 beforeAll(async () => {
   ensureHappyDomRegistered();
-  await Promise.all([loadInterfaceCatalog('fr'), loadCirclesCatalog('fr')]);
+  await Promise.all(
+    (['fr', 'en', 'es', 'pt', 'de', 'it', 'ar'] as const).flatMap((language) => [loadInterfaceCatalog(language), loadCirclesCatalog(language)]),
+  );
 });
 
 afterAll(async () => {
@@ -106,5 +108,63 @@ describe('mes cercles sur ma fiche', () => {
   test('pendant la relecture des cercles, « Réessayer » attend et le dit', () => {
     const host = render({ phase: 'error', retrying: true, summary: profileCirclesSummary({ links: [], pending: null }) });
     expect(host.querySelector('[data-profile-circles-retry]')?.getAttribute('aria-busy')).toBe('true');
+  });
+});
+
+/**
+ * À 320 POINTS, LES CINQ PASTILLES PARTAGENT LA LARGEUR (#26874) — un plancher
+ * de 48 px par pastille, et 44 px sur le lien, ne laisse pas cinq colonnes
+ * partager 320 px : le dernier cercle (« Sang », « Blut ») sort de sa carte.
+ * La structure rendue doit donc libérer ce plancher — chaque `li` prend sa
+ * part (`flex: 1 1 0`, `min-w-0`) — sans tronquer les libellés ni descendre
+ * sous 44 px de haut. Le rendu en allemand porte les libellés longs
+ * (« Bekannter », « Vertrauter ») et un compte à deux chiffres.
+ */
+describe('à 320 points, dans les sept langues (#26874)', () => {
+  const minWidthFloor = (element: Element): number => {
+    const match = /min-width:\s*(\d+(?:\.\d+)?)px/.exec(element.getAttribute('style') ?? '');
+    return match === null ? 0 : Number(match[1]);
+  };
+  const minHeightOf = (element: Element): number => {
+    const match = /min-height:\s*(\d+(?:\.\d+)?)px/.exec(element.getAttribute('style') ?? '');
+    return match === null ? 0 : Number(match[1]);
+  };
+  const sharesFlexSpace = (element: Element): boolean =>
+    element.classList.contains('flex-1') ||
+    /flex-\[1_1_0\]/.test(element.className) ||
+    /flex:\s*1\s+1\s+0/.test(element.getAttribute('style') ?? '');
+
+  test('chaque pastille partage la largeur, sans plancher de largeur ni troncature, hauteur ≥ 44', () => {
+    for (const language of ['fr', 'en', 'es', 'pt', 'de', 'it', 'ar'] as const) {
+      const host = render({ language });
+      const pills = [...host.querySelectorAll<HTMLAnchorElement>('[data-profile-circle]')];
+      expect(pills).toHaveLength(5);
+      for (const pill of pills) {
+        const li = pill.closest('li');
+        expect(li).not.toBeNull();
+        if (li === null) continue;
+        expect(sharesFlexSpace(li)).toBe(true);
+        expect(minWidthFloor(li)).toBe(0);
+        expect(minWidthFloor(pill)).toBe(0);
+        expect(minHeightOf(pill)).toBeGreaterThanOrEqual(44);
+        expect(pill.querySelector('[data-circle-label]')?.className ?? '').not.toContain('truncate');
+      }
+    }
+  });
+
+  test('en allemand : les cinq libellés entiers, un compte à deux chiffres, et les demandes nommées par leur compte', () => {
+    const links = [...Array.from({ length: 12 }, (_, index) => link(`f${index}`, 'FRIEND' as const)), link('blood', 'BLOOD')];
+    const host = render({ language: 'de', summary: profileCirclesSummary({ links, pending: { count: 3, more: false } }) });
+    const pills = [...host.querySelectorAll<HTMLAnchorElement>('[data-profile-circle]')];
+    expect(pills.map((pill) => pill.querySelector('[data-circle-label]')?.textContent)).toEqual(['Community', 'Bekannter', 'Freund', 'Vertrauter', 'Blut']);
+    expect(pills.map((pill) => pill.querySelector('[data-circle-count]')?.textContent)).toEqual(['0', '0', '12', '0', '1']);
+    expect(pills[4]?.getAttribute('aria-label')).toBe('Blut, 1: Meine Kreise öffnen');
+    const bloodColumn = pills[4]?.closest('li');
+    expect(bloodColumn === null ? false : sharesFlexSpace(bloodColumn)).toBe(true);
+    expect(bloodColumn === null ? -1 : minWidthFloor(bloodColumn)).toBe(0);
+    const requests = host.querySelector<HTMLAnchorElement>('[data-profile-circle-requests]');
+    expect(requests?.textContent).toBe('3');
+    expect(requests?.getAttribute('aria-label')).toBe('3 Anfragen zu beantworten');
+    expect(requests === null ? 0 : minHeightOf(requests)).toBeGreaterThanOrEqual(44);
   });
 });

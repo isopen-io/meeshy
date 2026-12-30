@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import type { MyProfile } from '@/lib/api/profile';
+import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { registerMoodPeekHost } from '@/lib/view/mood-peek';
 
 import {
@@ -405,6 +406,41 @@ describe('les langues du Prisme', () => {
       />,
     );
     expect(html.match(/disabled=""/g)?.length).toBe(3);
+  });
+});
+
+/**
+ * À 320 POINTS, EN ALLEMAND (#26874) — le titre du rang personnalisé
+ * (« Benutzerdefinierte Sprache », 27 caractères) et la valeur « Deutsch »
+ * ne doivent pas se couper l’une l’autre : le titre cède (il passe à la
+ * ligne), la valeur se lit entière, jamais tronquée, et « Retirer » garde
+ * 44 px. La rangée est un élément de grille : sans `min-w-0`, elle ne peut
+ * pas céder sous son contenu minimal à 320 px.
+ */
+describe('les langues à 320 points, en allemand (#26874)', () => {
+  test('le titre long passe à la ligne, « Deutsch » se lit entier, « Retirer » garde 44 px', async () => {
+    await loadInterfaceCatalog('de');
+    const html = renderToStaticMarkup(
+      <LanguagesSection
+        language="de"
+        systemLanguage="de"
+        regionalLanguage={null}
+        customDestinationLanguage="de"
+        disabled={false}
+        onOpen={noop}
+        onClear={noop}
+      />,
+    );
+    const customStart = html.lastIndexOf('<li', html.indexOf('data-prism-rank="customDestinationLanguage"'));
+    const custom = html.slice(customStart, html.indexOf('</li>', customStart));
+    expect(custom).toContain('Benutzerdefinierte Sprache');
+    expect(custom).toContain('lang="de"');
+    expect(custom).toContain('>Deutsch<');
+    expect(custom).not.toContain('truncate');
+    expect(custom).not.toContain('text-overflow:ellipsis');
+    expect(custom).toMatch(/<li[^>]*data-prism-rank="customDestinationLanguage"[^>]*class="[^"]*min-w-0/);
+    expect(custom).toMatch(/class="[^"]*break-words[^"]*"[^>]*>\s*Benutzerdefinierte Sprache/);
+    expect(custom).toMatch(/<button[^>]*data-prism-clear="customDestinationLanguage"[^>]*aria-label="Benutzerdefinierte Sprache entfernen"[^>]*style="[^"]*min-width:44px[^"]*min-height:44px/);
   });
 });
 
