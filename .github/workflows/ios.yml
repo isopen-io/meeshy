@@ -630,7 +630,11 @@ jobs:
     # Depuis #9692 ce job ne porte plus ni runtime ni tests : 30 min en
     # compilation seule comme avant, 40 en mode tests (la même compilation
     # plus l'archivage et le téléversement des produits).
-    timeout-minutes: ${{ needs.scope.outputs.run_tests == 'true' && 40 || 30 }}
+    #
+    # 55 depuis #26901 : sans cache, un Mac lent compile en 33 min ; à 40, le
+    # travail tombait entre le retrait de l'ancien cache et l'envoi du nouveau,
+    # donc sans produits, et le run suivant repartait sans cache.
+    timeout-minutes: ${{ needs.scope.outputs.run_tests == 'true' && 55 || 30 }}
     steps:
       - uses: actions/checkout@v7
 
