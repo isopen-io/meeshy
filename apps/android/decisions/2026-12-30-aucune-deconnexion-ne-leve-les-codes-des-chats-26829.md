@@ -9,7 +9,9 @@
 
 **Conséquences.**
 - Un code PIN principal oublié ne se retire plus en se déconnectant. Sur Android, effacer les données de l'application le retire encore.
-- Un autre compte ouvert ensuite sur le même appareil trouve le code PIN principal du premier, et ne peut pas poser le sien (#20764).
+- Chaque chat s'ouvre et se lève encore avec son propre code. L'écran qui crée le code PIN principal dit qu'un code oublié ne se récupère pas.
+- Un autre compte ouvert ensuite sur le même appareil hérite des verrous du premier, qu'une déconnexion complète levait avant. Il ne peut pas choisir son code PIN principal. Un chat commun aux deux comptes, protégé par le premier, quitte sa liste et demande un code qu'il n'a pas ; un code de recherche déjà posé lui cache même « Chats protégés ». Rien ne fuit. Ranger les verrous par compte (#20764) en devient prioritaire.
+- Ranger un chat protégé dans le Kernel ne demande pas son code, et le Kernel l'ouvre ensuite sans lui (#26897).
 
 **Ce qui reste.** Désinstaller puis réinstaller efface toujours le coffre, alors que la sauvegarde des sessions (#14058, #14079) peut ramener le compte sans mot de passe. Fermer ce chemin ferme aussi la seule issue d'un code oublié : c'est une décision à part, #26891.
 

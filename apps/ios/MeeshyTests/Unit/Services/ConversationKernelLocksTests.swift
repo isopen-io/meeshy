@@ -378,7 +378,9 @@ final class ConversationKernelLocksTests: XCTestCase {
     /// #26829 — la dernière déconnexion ne rend pas un chat rangé : il attend le compte qui l'a rangé.
     func test_loggingOut_leavesTheKeptChatsInTheKernel() {
         let vault = InMemoryConversationLockVault()
-        let sut = makeSUT(vault: vault)
+        let capability = Capability()
+        capability.keptAccounts = []
+        let sut = makeSUT(vault: vault, capability: capability)
         protect(chat, in: sut)
         sut.moveToKernel(chat)
 

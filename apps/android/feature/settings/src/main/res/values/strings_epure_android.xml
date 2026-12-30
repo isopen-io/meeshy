@@ -31,7 +31,7 @@
     <string name="security_lock_subtitle_change_verify">Enter your current master PIN</string>
     <string name="security_lock_subtitle_confirm_master">Re-enter your master PIN to confirm</string>
     <string name="security_lock_subtitle_confirm_new">Confirm your new master PIN</string>
-    <string name="security_lock_subtitle_create_master">Choose a 6-digit master PIN to secure your locks</string>
+    <string name="security_lock_subtitle_create_master">Choose a 6-digit master PIN. If you forget it, it cannot be recovered.</string>
     <string name="security_lock_subtitle_new_master">Choose a new 6-digit master PIN</string>
     <string name="security_lock_subtitle_remove_master">Enter your master PIN to confirm removal</string>
     <string name="security_lock_subtitle_unlock_all">Enter your master PIN to unlock all conversations</string>

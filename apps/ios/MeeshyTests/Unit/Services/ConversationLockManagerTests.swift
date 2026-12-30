@@ -588,15 +588,18 @@ final class ConversationLockManagerTests: XCTestCase {
         let fixture = try makeLaunchFixture()
         let vault = InMemoryConversationLockVault(items: ["meeshy_master_pin": "pin-maître", "meeshy_lock_coffre": "code"])
         vault.sealed = true
-        let sut = makeLaunchedManager(fixture, protectedData: ProtectedData(available: false), vault: vault)
+        let protectedData = ProtectedData(available: false)
+        let sut = makeLaunchedManager(fixture, protectedData: protectedData, vault: vault)
 
         sut.sessionDidExit()
-
         vault.sealed = false
+        protectedData.available = true
+        fixture.center.post(name: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil)
+        drainMainQueue()
+
         XCTAssertEqual(vault.items.count, 2)
-        let next = makeLaunchedManager(try makeLaunchFixture(), protectedData: ProtectedData(available: true), vault: vault)
-        XCTAssertTrue(next.isLocked("coffre"))
-        XCTAssertTrue(next.masterPinConfigured)
+        XCTAssertTrue(sut.isLocked("coffre"))
+        XCTAssertTrue(sut.masterPinConfigured)
     }
 
     // MARK: - #12655 : un PIN maître qui ne s'écrit pas le dit

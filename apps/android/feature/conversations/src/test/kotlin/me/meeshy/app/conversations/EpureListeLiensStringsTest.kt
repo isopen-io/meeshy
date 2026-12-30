@@ -212,6 +212,7 @@ class EpureListeLiensStringsTest {
             assertWithMessage(it.name).that(it.subtitleRes()).isNotNull()
         }
         assertThat(all("values-fr")["conversations_lock_subtitle_create_master"]).contains("6 chiffres")
+        assertThat(all("values-fr")["conversations_lock_subtitle_create_master"]).contains("il ne se récupère pas")
     }
 
     @Test

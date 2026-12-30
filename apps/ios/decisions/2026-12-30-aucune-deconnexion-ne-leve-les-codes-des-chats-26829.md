@@ -14,8 +14,10 @@ Depuis #20761, les verrous restaient tant que l'appareil gardait la session d'un
 - **Ranger côté serveur la liste des chats protégés, sans les codes** : plus sûr, plus gros ; à voir avec #20764.
 
 ### Conséquences
-- **Un code PIN principal oublié bloque pour de bon les chats qu'il garde sur cet iPhone** : ni la déconnexion ni la réinstallation ne le retirent (le trousseau y survit). Le porteur l'a accepté en tranchant.
-- Un autre compte ouvert ensuite sur le même iPhone trouve le code PIN principal du premier, et ne peut pas poser le sien. Avant, une déconnexion complète l'en débarrassait. Ranger les verrous par compte (#20764) en devient plus utile.
+- **Un code PIN principal oublié est perdu pour de bon sur cet iPhone** : ni la déconnexion ni la réinstallation ne le retirent (le trousseau y survit). Le porteur l'a accepté en tranchant.
+- Chaque chat s'ouvre et se lève encore avec son propre code à 4 chiffres. L'écran qui crée le code PIN principal dit qu'un code oublié ne se récupère pas.
+- **Un autre compte ouvert ensuite sur le même iPhone hérite des verrous du premier**, qu'une déconnexion complète levait avant. Il trouve un code PIN principal déjà posé et ne peut pas choisir le sien. Un chat commun aux deux comptes, protégé par le premier, quitte sa liste ordinaire et demande un code qu'il n'a pas ; si le premier avait posé un code de recherche, « Chats protégés » ne lui est même pas proposé. Rien ne fuit. Ranger les verrous par compte (#20764) en devient prioritaire.
+- **Ce lot ne ferme pas tout** : ranger un chat protégé dans le Kernel ne demande pas son code, et le Kernel l'ouvre ensuite sans lui (#26897).
 
 ### Témoins
 `ConversationPinHardeningTests`, `ConversationLockManagerTests`, `ConversationKernelLocksTests`, `ProtectedChatsCodeTests`, `ConversationPreviewLockTests`, `AuthAccountSwitchingTests.test_noSignOut_wipesTheCodes_notEvenTheLastOne`.

@@ -140699,43 +140699,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "اختر رمز PIN رئيسيًا من 6 أرقام لتأمين أقفالك"
+            "value": "اختر رمز PIN رئيسيًا من 6 أرقام. إذا نسيته فلا يمكن استعادته."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wählen Sie eine 6-stellige Master-PIN, um Ihre Sperren zu sichern"
+            "value": "Wählen Sie eine 6-stellige Master-PIN. Eine vergessene PIN ist verloren."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose a 6-digit master PIN to secure your locks"
+            "value": "Choose a 6-digit master PIN. If you forget it, it cannot be recovered."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Elige un PIN maestro de 6 dígitos para proteger tus bloqueos"
+            "value": "Elige un PIN maestro de 6 dígitos. Si lo olvidas, no se puede recuperar."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choisissez un code PIN principal à 6 chiffres pour sécuriser vos verrous"
+            "value": "Choisissez un code PIN principal à 6 chiffres. Oublié, il ne se récupère pas."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Scegli un PIN principale di 6 cifre per proteggere i tuoi blocchi"
+            "value": "Scegli un PIN principale di 6 cifre. Se lo dimentichi, non si può recuperare."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Escolha um PIN mestre de 6 dígitos para proteger seus bloqueios"
+            "value": "Escolha um PIN mestre de 6 dígitos. Se esquecer, não dá para recuperar."
           }
         }
       }

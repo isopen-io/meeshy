@@ -33,8 +33,8 @@ interface ConversationLockStore {
 
     /**
      * Reactive mirror of [hasMasterPin] — emits on every mutation of the master PIN (set, guarded
-     * remove that did remove, force remove, logout wipe), so a Settings row or a gate can follow it
-     * without re-reading the vault.
+     * remove that did remove, force remove), so a Settings row or a gate can follow it without
+     * re-reading the vault.
      */
     val masterPinConfigured: StateFlow<Boolean>
 
