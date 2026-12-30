@@ -67,10 +67,10 @@ export type KernelProgress = (fraction: number) => void;
 type OpenedRow = { readonly entry: KernelEntry; readonly json: string };
 /** Un ajout en route. `check` lève dès qu'on est sorti du Kernel ou que l'élément est écarté. */
 type Adding = { readonly startedAt: number; readonly signal: AbortSignal | undefined; readonly check: () => void; readonly progress: KernelProgress };
-/** Ce que la recherche a lu. `twin` : la ligne qui tient déjà ce même objet. `isListed` : le dossier s'est lu en entier. */
+/** Ce que la recherche a lu. `twin` : la ligne qui tient déjà ce même objet. `isListed` : le dossier s'est lu en entier, et sa propre ligne n'y est pas. */
 type Sought = Pick<KernelIdentified, 'manifest' | 'contentDigest'> & { readonly isListed: boolean; readonly twin: string | null };
 /** Une recherche dans un dossier : elle en voit toutes les lignes, jusqu'à ce que `signal` l'arrête. */
-type Searching = { readonly see: KernelLookup['see']; /** Une page de tant de lignes, celles qui ne s'ouvrent pas comprises. */ readonly page: (rows: number) => void; readonly signal: AbortSignal | undefined };
+type Searching = { readonly see: KernelLookup['see']; /** Une page de lignes, celles qui ne s'ouvrent pas comprises. */ readonly page: (rows: readonly KernelItemRow[]) => void; readonly signal: AbortSignal | undefined };
 /**
  * Un dossier lu en entier par un lot (#26631) : ses éléments suivants y cherchent sans le relire, tant que la passerelle y
  * compte autant de lignes. Une ligne lue ne prouve toujours rien : son contenu se rouvre avant de se dire « déjà ».
@@ -194,7 +194,7 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
       cursor = isWhole ? page.nextCursor : null;
       if (cursor !== null) turned.add(cursor);
       const lines = opened.filter((line) => line !== null);
-      search?.page(rows.length);
+      search?.page(rows);
       lines.forEach(({ entry, json }) => search?.see(entry, json));
       if (isFull()) continue;
       collected = [...collected, ...lines.map(({ entry }) => entry)];
@@ -294,11 +294,14 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
     return digest;
   };
 
-  /** Lit le dossier pour cette recherche, et le retient pour la suite de son lot s'il s'est lu en entier. */
-  const readForLot = async (category: KernelFolder, search: KernelLookup, { startedAt, signal }: Adding, lot: symbol | undefined): Promise<boolean> => {
+  /** Lit le dossier pour cette recherche, et le retient pour la suite de son lot s'il s'est lu en entier. `isOwn` voit chaque ligne. */
+  const readForLot = async (category: KernelFolder, search: KernelLookup, isOwn: (row: KernelItemRow) => void, { startedAt, signal }: Adding, lot: symbol | undefined): Promise<boolean> => {
     const lines: OpenedRow[] = [];
     let count = 0;
-    const page = (rows: number): void => void (count += rows);
+    const page: Searching['page'] = (rows) => {
+      count += rows.length;
+      rows.forEach(isOwn);
+    };
     const see: KernelLookup['see'] = (entry, json) => {
       search.see(entry, json);
       if (lot !== undefined && count <= LISTING_CEILING) lines.push({ entry, json });
@@ -308,9 +311,9 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
     return isWhole;
   };
 
-  /** Est-il déjà là ? Il se cherche à chaque essai, tant que sa validation n'a pas pu partir. */
+  /** Est-il déjà là ? Il se cherche à chaque essai. Sa propre ligne n'est pas un jumeau : y est-elle, `store` la reprend. */
   const seek = async (incoming: KernelIncoming, adding: Adding, lot: symbol | undefined): Promise<Sought> => {
-    const { source, category, provenance, message } = incoming;
+    const { source, category, clientItemId, provenance, message } = incoming;
     const { startedAt, signal, check } = adding;
     if (source.size > MAX_PLAIN_SIZE) throw new KernelTooLarge();
     // Commencé, il a laissé une ligne à retirer : `ensureKeepable` s'en charge, ou `leaveBegun` s'il est déjà là.
@@ -319,17 +322,24 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
     if (category === KERNEL_KEPT_FOLDER) await host.ensureKept();
     check();
     const { manifest, contentDigest, lookup } = await identified(incoming, host.now(), check);
-    const search = provenance.mayBeKept() ? null : lookup((entry, edge) => digestIn(entry, adding, edge));
+    const search = lookup((entry, edge) => digestIn(entry, adding, edge));
     if (search === null) return { manifest, contentDigest, isListed: false, twin: null };
     provenance.seeks();
     const wasRead = host.state().entries[category] !== undefined;
+    let hasOwn = false;
+    const isOwn = (row: KernelItemRow): void => void (hasOwn ||= row.clientItemId === clientItemId);
     const known = readingOf(lot, category);
     const isKnown = known !== null && (await isCurrent(category, known));
-    if (isKnown) known.lines.forEach(({ entry, json }) => search.see(entry, json));
-    const isListed = isKnown || (await readForLot(category, search, adding, lot));
+    if (isKnown)
+      known.lines.forEach(({ entry, json }) => {
+        search.see(entry, json);
+        isOwn(entry.row);
+      });
+    const isWhole = isKnown || (await readForLot(category, search, isOwn, adding, lot));
     // Écarté pendant la première lecture du dossier : l'écran, lui, l'attend encore.
     if (signal?.aborted === true && !wasRead && inside(startedAt, category)) void loadEntries(category);
     check();
+    const isListed = isWhole && !hasOwn;
     return { manifest, contentDigest, isListed, twin: isListed ? await search.find() : null };
   };
 
@@ -372,7 +382,7 @@ export function createKernelLibrary(service: KernelService, host: KernelLibraryH
       provenance.validates({ itemId: created.id, sealed: digest });
       await service.commitItem(created.id, session);
     }
-    return isListed ? { ...sealed, id: created.id, createdAt: host.now(), isDeposit: false, depositSeal: null, depositKeyId: null, unreadable: false } : null;
+    return isListed && !created.kept ? { ...sealed, id: created.id, createdAt: host.now(), isDeposit: false, depositSeal: null, depositKeyId: null, unreadable: false } : null;
   };
 
   /**

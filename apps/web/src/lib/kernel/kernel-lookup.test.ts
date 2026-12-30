@@ -341,6 +341,46 @@ describe('un fichier qui change pendant qu’on le garde', () => {
     expect(committed(gateway)).toHaveLength(2);
   });
 
+  /** Sa validation n'atteint pas la passerelle, un même contenu y étant déjà gardé ou non. */
+  const unsentCommit = async (hasTwin: boolean) => {
+    const { vault, gateway } = await opened();
+    const incoming = media(PHOTO);
+    onceCreated(gateway, (path) => gateway.answer(`${path}/commit`, unreachable));
+    expect(await vault.library.add(incoming)).toEqual({ kept: false, problem: 'offline' });
+    gateway.restore();
+    if (hasTwin) expect(await vault.library.add(media(PHOTO, { name: 'jumelle.jpg' }))).toEqual({ kept: true });
+    return { vault, gateway, incoming };
+  };
+
+  test('après une validation sans réponse, sa ligne n’y est pas : un jumeau vaut « déjà » (#26489)', async () => {
+    const { vault, gateway, incoming } = await unsentCommit(true);
+    expect(await vault.library.add(incoming)).toEqual(ALREADY);
+    expect([committed(gateway).length, isHeld(incoming), incoming.provenance.isUnconfirmed()]).toEqual([1, false, false]);
+  });
+
+  test('après une validation sans réponse, ni sa ligne ni un jumeau : il se garde (#26489)', async () => {
+    const { vault, gateway, incoming } = await unsentCommit(false);
+    expect(await vault.library.add(incoming)).toEqual({ kept: true });
+    expect([committed(gateway).length, namesIn(vault)]).toEqual([1, ['plage.jpg']]);
+  });
+
+  test('après une validation sans réponse, un dossier lu à moitié ne prouve rien : il se garde (#26489)', async () => {
+    const { vault, gateway, incoming } = await unsentCommit(true);
+    gateway.answer(ITEMS, () => (gateway.seen.at(-1)?.method === 'GET' ? down(gateway)() : honest(gateway)));
+    expect(await vault.library.add(incoming)).toEqual({ kept: true });
+    expect(committed(gateway)).toHaveLength(2);
+  });
+
+  test('après une validation sans réponse, sa ligne est là : il ne se prend pas pour son jumeau, ni un jumeau pour lui (#26489)', async () => {
+    const incoming = media(PHOTO);
+    const { vault, gateway } = await lostCommit(incoming);
+    const { id, json } = rowOf(gateway, incoming);
+    gateway.items.set('jumelle', { ...rowOf(gateway, incoming), id: 'jumelle', json: { ...json, clientItemId: 'jumelle' } });
+    const since = sentSince(gateway);
+    expect(await vault.library.add(incoming)).toEqual({ kept: true });
+    expect([downloads(since()), committed(gateway).map((row) => row.id)]).toEqual([[], [id, 'jumelle']]);
+  });
+
   test('gardé sans que la réponse arrive, puis illisible : rien ne dit que c’est le même, il ne se dit pas gardé', async () => {
     let isGone = false;
     const incoming = mediaIn(
@@ -585,7 +625,7 @@ describe('la recherche ne perd jamais un ajout (C4)', () => {
     expect(heldRuns.map(({ outcome }) => outcome)).toEqual(heldRuns.map(() => ({ kept: false, problem: 'locked' })));
   }, 30_000);
 
-  test('un essai dont la validation a pu partir garde son chemin : il se retrouverait lui-même', async () => {
+  test('un essai dont la validation a pu partir se cherche, et ne se prend pas pour un autre : il garde son chemin', async () => {
     const { vault, gateway } = await opened();
     const begun = media(PHOTO);
     onceCreated(gateway, (path) => gateway.answer(`${path}/commit`, () => (honest(gateway), unreachable())));
@@ -594,7 +634,7 @@ describe('la recherche ne perd jamais un ajout (C4)', () => {
     gateway.restore();
     const since = sentSince(gateway);
     expect(await vault.library.add(begun)).toEqual({ kept: true });
-    expect(since()[0]).toBe('POST /items');
+    expect([since().slice(0, 2), downloads(since())]).toEqual([['GET /items', 'POST /items'], []]);
     expect(gateway.items.size).toBe(1);
   });
 

@@ -5,6 +5,7 @@ import { CODE, kernelBench } from '@/test-support/kernel-bench';
 import { randomKey, sealKey, sealText } from './kernel-crypto';
 import { kernelLink } from './kernel-incoming';
 import { linkOf, type KernelLinkTarget } from './kernel-kept';
+import { KernelRefused } from './kernel-refusal';
 
 const POST: KernelLinkTarget = { kind: 'post', id: '64f0c0ffee0000000000b001', type: 'REEL' };
 const COMMUNITY: KernelLinkTarget = { kind: 'community', id: '64f0c0ffee0000000000c001' };
@@ -70,13 +71,35 @@ describe('une publication, une story, un réel ou une communauté se garde par s
     expect([listing.times, gateway.items.size]).toEqual([1, 2]);
   });
 
-  test('repris après une réponse perdue, le même élément ne se cherche pas lui-même', async () => {
+  test('repris après une réponse perdue, un lien ne se trouve pas lui-même ; sa ligne absente, un jumeau vaut « déjà » (#26489)', async () => {
     const { vault, gateway } = await opened();
-    await vault.library.add(kernelLink(POST, TITLE));
     const link = kernelLink(POST, TITLE);
-    link.provenance.validates();
+    const items = '/api/v1/me/kernel/items';
+    const lose = (isApplied: boolean) =>
+      gateway.answer(items, () => {
+        const created = gateway.respond(gateway.seen.at(-1)!);
+        if (gateway.seen.at(-1)?.method !== 'POST') return created;
+        gateway.answer(`${items}/${String([...gateway.items.keys()].at(-1))}/commit`, () => {
+          if (isApplied) gateway.respond(gateway.seen.at(-1)!);
+          return Promise.reject(new KernelRefused({ kind: 'unreachable' }));
+        });
+        return created;
+      });
+    lose(true);
+    expect(await vault.library.add(link)).toEqual({ kept: false, problem: 'offline' });
+    gateway.restore();
     expect(await vault.library.add(link)).toEqual({ kept: true });
-    expect(gateway.items.size).toBe(2);
+    expect(gateway.items.size).toBe(1);
+
+    const [entry] = vault.store.getState().library.entries.KEPT ?? [];
+    expect(await vault.library.remove(entry!)).toBeNull();
+    const unsent = kernelLink(POST, TITLE);
+    lose(false);
+    expect(await vault.library.add(unsent)).toEqual({ kept: false, problem: 'offline' });
+    gateway.restore();
+    expect(await vault.library.add(kernelLink(POST, TITLE))).toEqual({ kept: true });
+    expect(await vault.library.add(unsent)).toEqual({ kept: true, already: true });
+    expect([...gateway.items.values()].filter(({ state }) => state === 'COMMITTED')).toHaveLength(1);
   });
 
   test('retiré du Kernel, il n’y est plus', async () => {
