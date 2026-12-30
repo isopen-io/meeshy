@@ -33,6 +33,8 @@ afterAll(async () => {
 let container: HTMLDivElement;
 let root: Root;
 
+const feedbackBefore = callStore.getState().feedback;
+afterAll(() => callStore.setState({ feedback: feedbackBefore }));
 afterEach(() => {
   act(() => root.unmount());
   container.remove();

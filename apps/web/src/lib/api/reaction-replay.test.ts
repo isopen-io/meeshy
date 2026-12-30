@@ -1,5 +1,5 @@
 import { QueryClient } from '@tanstack/react-query';
-import { beforeEach, describe, expect, test } from 'bun:test';
+import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
 
 import type { SafeStorage } from '@/lib/storage';
 
@@ -19,6 +19,8 @@ import type { Message } from './types';
  * POST déjà posé ⇒ 200, DELETE déjà absent ⇒ 200/404).
  */
 
+const mineBefore = reactionStore.getState().mine;
+afterAll(() => reactionStore.setState({ mine: mineBefore }));
 beforeEach(() => {
   reactionStore.setState({ mine: {} });
 });
