@@ -22,11 +22,16 @@ struct ConversationKernelMove {
         return status.state == .active && status.ready != false ? .asksCode : .needsKernel
     }
 
-    /// Le geste : la feuille du code se présente, seulement s'il y a un Kernel où ranger.
-    static func begin(_ conversation: Conversation, mode: Binding<ConversationLockSheet.Mode>, sheet: Binding<Conversation?>) {
+    /// Le geste : la feuille du code se présente, seulement s'il y a un Kernel où ranger. Rien ne se présente si, le temps de
+    /// la réponse, une autre feuille s'est ouverte ou « Chats protégés » s'est refermé (`isShown`).
+    static func begin(
+        _ conversation: Conversation, mode: Binding<ConversationLockSheet.Mode>, sheet: Binding<Conversation?>,
+        isShown: @escaping @MainActor () -> Bool
+    ) {
         Task {
             switch await ConversationKernelMove().readiness() {
             case .asksCode:
+                guard sheet.wrappedValue == nil, isShown() else { return }
                 mode.wrappedValue = .moveToKernel
                 sheet.wrappedValue = conversation
             case .needsKernel:

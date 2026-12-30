@@ -141,7 +141,7 @@ internal class ConversationListShelves(
         if (conversationId !in state.value.scope.shelter.protectedIds) return
         scope.launch {
             when (deps.gate.readiness()) {
-                KernelReadiness.READY -> askKernelCode(conversationId)
+                KernelReadiness.READY -> if (state.value.scope.showsProtected) askKernelCode(conversationId)
                 KernelReadiness.NEEDS_KERNEL -> {
                     noticeChannel.trySend(ConversationShelfNotice.NeedsKernel)
                     openKernel()
@@ -153,8 +153,8 @@ internal class ConversationListShelves(
 
     /** Le code du chat vient d'être accepté. */
     fun moveToKernel(conversationId: String) {
-        val name = titleOf(conversationId) ?: return
-        val notice = if (kernel.moveIn(conversationId)) ConversationShelfNotice.MovedToKernel(name) else ConversationShelfNotice.KernelRefused
+        val name = titleOf(conversationId)
+        val notice = if (name != null && kernel.moveIn(conversationId)) ConversationShelfNotice.MovedToKernel(name) else ConversationShelfNotice.KernelRefused
         noticeChannel.trySend(notice)
     }
 

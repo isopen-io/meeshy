@@ -37,12 +37,19 @@ struct ReinstalledSessionGate {
         defaults.set(true, forKey: unsettledKey)
     }
 
-    /// Avant que la session gardée ne soit relue. Un coffre illisible laisse la question ouverte, et rien ne se rouvre
+    /// Avant qu'un jeton ne soit lu, écran ou réveil en arrière-plan. Un coffre illisible laisse la question ouverte, et rien ne se rouvre
     /// d'ici là : sur une installation neuve, redemander la connexion ne perd rien.
     func settle() {
         guard defaults.bool(forKey: Self.unsettledKey) else { return }
         let held = holdsCodes()
         if held != false { closeSessions() }
         if held != nil { defaults.removeObject(forKey: Self.unsettledKey) }
+    }
+
+    /// Une connexion vient d'aboutir : la session ouverte n'est plus celle d'avant la réinstallation, et la question
+    /// restée ouverte ne la referme pas au lancement suivant.
+    func noteSessionOpened() {
+        guard defaults.bool(forKey: Self.unsettledKey) else { return }
+        defaults.removeObject(forKey: Self.unsettledKey)
     }
 }

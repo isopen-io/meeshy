@@ -97,6 +97,17 @@ class ConversationListLockCoordinatorTest {
     }
 
     @Test
+    fun `une reponse tardive du Kernel ne remplace pas un code en cours de saisie`() {
+        val h = harness(InMemoryConversationLockStore().apply { setLock("c1", "4321"); setLock("c2", "1111") })
+        h.coordinator.onConversationTap("c2")
+
+        h.coordinator.askKernelCode("c1")
+
+        assertThat(h.prompt?.mode).isEqualTo(LockPinMode.OPEN_CONVERSATION)
+        assertThat(h.prompt?.conversationId).isEqualTo("c2")
+    }
+
+    @Test
     fun `un chat sans code n'en demande aucun pour le Kernel`() {
         val h = harness()
 

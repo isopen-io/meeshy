@@ -15,8 +15,8 @@ Le trousseau de l'iPhone survit à la désinstallation. Réinstaller l'app rouvr
 ## Comment
 
 - `ReinstalledSessionGate.noteLaunch` regarde, à l'entrée du processus et avant toute écriture, si le fichier des préférences de l'app existe. Il naît au premier lancement et part avec l'app : absent, l'installation est neuve. Sa présence suffit, lisible ou non, pour reconnaître une mise à jour, quelle que soit la version d'avant.
-- `settle` tranche avant la première lecture d'un compte. `StoredSessions.close` retire les jetons de tous les comptes, qui restent dans la liste. Les codes restent au trousseau et continuent de protéger les chats après la reconnexion.
-- Un lancement interrompu, ou un coffre qui ne se lit pas, laisse la question ouverte pour le lancement suivant ; d'ici là, rien ne se rouvre.
+- `settle` tranche juste après, avant la première lecture d'un jeton : un réveil en arrière-plan ne monte aucune fenêtre. Il est rejoué au premier écran. `StoredSessions.close` retire les jetons de tous les comptes, qui restent dans la liste. Les codes restent au trousseau et continuent de protéger les chats après la reconnexion.
+- Un lancement interrompu, ou un coffre qui ne se lit pas, laisse la question ouverte pour le lancement suivant ; d'ici là, rien ne se rouvre. Une connexion y répond : la session ouverte ensuite ne se referme pas.
 - Les extensions lisent le compte actif dans le groupe d'app, que la désinstallation efface : elles n'ouvrent rien avant l'app.
 
 ## Limite

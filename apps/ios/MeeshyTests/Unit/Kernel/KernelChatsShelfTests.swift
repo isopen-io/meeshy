@@ -114,12 +114,13 @@ final class KernelChatsShelfTests: XCTestCase {
     /// Du balayage au rangement : la feuille du code entre les deux, dont seul le succès range.
     func test_theSwipe_presentsTheCodeSheet_andOnlyItsSuccessMoves() throws {
         let rows = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationListView+RowBuilder.swift"))
-        XCTAssertTrue(rows.contains("keepInKernel: { ConversationKernelMove.begin($0, mode: $lockSheetMode, sheet: $sheetTargets.lockSheet) }"))
+        XCTAssertTrue(rows.contains("keepInKernel: { ConversationKernelMove.begin($0, mode: $lockSheetMode, sheet: $sheetTargets.lockSheet) { conversationViewModel.shelves.scope.showsProtected } }"))
 
         let sheets = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationListView+Presentations.swift"))
         XCTAssertTrue(sheets.contains("if case .moveToKernel = lockSheetMode { return ConversationKernelMove.finish("))
 
         let move = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Kernel/ConversationKernelMove.swift"))
+        XCTAssertTrue(move.contains("guard sheet.wrappedValue == nil, isShown() else { return }"))
         XCTAssertTrue(move.contains("mode.wrappedValue = .moveToKernel"))
         XCTAssertTrue(move.contains("ConversationLockManager.shared.moveToKernelBehindCode($0)"))
     }

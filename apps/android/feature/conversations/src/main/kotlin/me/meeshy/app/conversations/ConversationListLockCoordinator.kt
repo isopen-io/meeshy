@@ -90,7 +90,7 @@ internal class ConversationListLockCoordinator(
 
     /** « Kernel » : le code du chat, avant de l'y ranger. */
     fun askKernelCode(id: String) {
-        if (!lockStore.isLocked(id)) return
+        if (!lockStore.isLocked(id) || state.value.lockPrompt != null) return
         pendingLockConversationId = null
         pendingInfoAfterUnlock = null
         state.update { it.copy(lockPrompt = LockPinState(LockPinMode.MOVE_TO_KERNEL, id)) }

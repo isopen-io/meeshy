@@ -19,6 +19,10 @@ Android efface les codes avec l'app, mais Block Store rendait la session des com
 - Un code illisible compte comme posé.
 - Une mise à jour garde la session locale et efface, à son premier lancement, ce que la version précédente avait sauvegardé.
 
-## Limite
+## Limites
 
 Désinstaller une version antérieure sans avoir jamais lancé celle-ci garde l'ancienne sauvegarde : la session revient cette fois-là.
+
+Un effacement que les services Google refusent (panne, services absents) n'est rejoué qu'au lancement suivant de l'app : désinstaller entre les deux garde la sauvegarde.
+
+Avec un code posé, un coffre à jetons perdu sans réinstallation mène à la connexion : la sauvegarde qui le réparait n'existe plus.

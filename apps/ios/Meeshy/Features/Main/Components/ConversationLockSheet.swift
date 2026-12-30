@@ -283,6 +283,7 @@ struct ConversationLockSheet: View {
             guard !conversationName.isEmpty else { return nil }
             return String(format: String(localized: "conversation.lock.subtitle.enterCodeToOpen", defaultValue: "Saisissez le code pour accéder à %@", bundle: .main), conversationName)
         case .moveToKernel:
+            guard !conversationName.isEmpty else { return nil }
             return ConversationKernelCopy.enterCode(conversationName)
         }
     }

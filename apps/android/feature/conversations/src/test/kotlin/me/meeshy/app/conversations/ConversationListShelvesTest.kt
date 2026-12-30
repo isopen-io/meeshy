@@ -274,6 +274,7 @@ class ConversationListShelvesTest {
         val bench = bench(offersKernel = true)
         bench.locks.setLock("secret", "1234")
         runCurrent()
+        bench.shelves.onTap(ConversationShelf.PROTECTED)
 
         bench.shelves.requestKernel("secret")
         runCurrent()
@@ -281,6 +282,30 @@ class ConversationListShelvesTest {
         assertThat(bench.codesAsked).containsExactly("secret")
         assertThat(bench.locks.shelter.protectedIds).containsExactly("secret")
         assertThat(bench.notices).isEmpty()
+    }
+
+    @Test
+    fun `a late answer names no chat once the protected ones are put away`() = runTest {
+        val bench = bench(offersKernel = true)
+        bench.locks.setLock("secret", "1234")
+        runCurrent()
+        bench.shelves.onTap(ConversationShelf.PROTECTED)
+
+        bench.shelves.requestKernel("secret")
+        bench.shelves.putAway()
+        runCurrent()
+
+        assertThat(bench.codesAsked).isEmpty()
+    }
+
+    @Test
+    fun `a chat gone from the list by the time its code is accepted says it was not put away`() = runTest {
+        val bench = bench(offersKernel = true)
+
+        bench.shelves.moveToKernel("gone")
+        runCurrent()
+
+        assertThat(bench.notices).containsExactly(ConversationShelfNotice.KernelRefused)
     }
 
     @Test

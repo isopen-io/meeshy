@@ -73,6 +73,15 @@ final class ReinstalledSessionGateTests: XCTestCase {
         XCTAssertFalse(settle(defaults: defaults, codes: true))
     }
 
+    func test_aSessionOpenedWhileTheCodesCouldNotBeRead_isNeverClosedLater() throws {
+        let defaults = try makeDefaults()
+        XCTAssertTrue(launch(preferences: try makePreferences(written: false), defaults: defaults, codes: nil))
+
+        ReinstalledSessionGate(defaults: defaults, holdsCodes: { nil }, closeSessions: {}).noteSessionOpened()
+
+        XCTAssertFalse(settle(defaults: defaults, codes: true))
+    }
+
     func test_underTheTestHarness_nothingIsNoted() throws {
         let defaults = try makeDefaults()
         ReinstalledSessionGate.noteLaunch(preferences: try makePreferences(written: false), defaults: defaults)
@@ -109,12 +118,19 @@ final class ReinstalledSessionGateTests: XCTestCase {
     func test_theInstallationIsNoted_beforeAnythingWritesAPreference() throws {
         let entry = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/MeeshyLaunch.swift"))
         let noted = try XCTUnwrap(entry.range(of: "ReinstalledSessionGate.noteLaunch()"))
+        let settled = try XCTUnwrap(entry.range(of: "ReinstalledSessionGate().settle()"), "un réveil en arrière-plan ne monte aucune fenêtre")
+        XCTAssertLessThan(noted.lowerBound, settled.lowerBound)
         for writer in ["LaunchPrefetch.start()", "UILanguageOverride.applyIfNeeded()", "MeeshyApp.main()"] {
-            XCTAssertLessThan(noted.lowerBound, try XCTUnwrap(entry.range(of: writer)).lowerBound, writer)
+            XCTAssertLessThan(settled.lowerBound, try XCTUnwrap(entry.range(of: writer)).lowerBound, writer)
         }
     }
 
-    func test_theQuestionIsSettled_beforeAnyAccountIsRead() throws {
+    func test_everyOpenedSession_answersTheQuestion() throws {
+        let lifecycle = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/MeeshyApp+Lifecycle.swift"))
+        XCTAssertTrue(lifecycle.contains("if isAuth {\n            ReinstalledSessionGate().noteSessionOpened()"))
+    }
+
+    func test_theQuestionIsAskedAgain_beforeTheFirstScreenReadsAnAccount() throws {
         let sequence = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/MeeshyApp+LaunchSequence.swift"))
         let settled = try XCTUnwrap(sequence.range(of: "ReinstalledSessionGate().settle()"))
         for reader in ["await wireNotificationToasts()", "await bootCaches()", "await resolveStoredSession()"] {
