@@ -68,6 +68,11 @@ const ProfileTeamShares = lazy(() => import('@/routes/profile-team-shares').then
 /* SES ADRESSES (#19177) ET SES COMMUNAUTÉS OUVERTES (#19340) : à la demande, quand la fiche en sert. */
 const ProfileReachSection = lazy(() => import('@/routes/user-profile-reach').then((m) => ({ default: m.ProfileReachSection })));
 
+/* SES PUCES, EN DIRECT, SA VOIX (#19337) : les sections de la planche que ma fiche partage, hors du chunk de l'écran. */
+const ProfileFacts = lazy(() => import('@/routes/profile-vitrine-parts').then((m) => ({ default: m.ProfileFacts })));
+const ProfileVoiceSection = lazy(() => import('@/routes/profile-vitrine-parts').then((m) => ({ default: m.ProfileVoiceSection })));
+const ProfileLiveSection = lazy(() => import('@/routes/profile-live-section').then((m) => ({ default: m.ProfileLiveSection })));
+
 /* « NOTRE CERCLE » (#19339) : la feuille se charge au toucher de la pilule ou de sa rangée. */
 const UserProfileCircleSheet = lazy(() => import('@/routes/user-profile-circle-sheet').then((m) => ({ default: m.UserProfileCircleSheet })));
 
@@ -337,6 +342,11 @@ export function UserProfileView({ username }: { readonly username: string }) {
                 ) : null
               }
             />
+            {relation.kind === 'blocked' ? null : (
+              <Suspense fallback={null}>
+                <ProfileFacts language={language} languages={person.languages} city={person.city} timezone={person.timezone} />
+              </Suspense>
+            )}
             {relation.kind === 'blocked' ? (
               <ProfileBlockedCard language={language} username={person.username} online={online} busy={busy} pending={pending} onAction={onAction} onCopied={announce}>
                 <ProfileBlockedSharedRow language={language} conversations={shared.data ?? []} viewerId={rowViewerId} />
@@ -353,6 +363,18 @@ export function UserProfileView({ username }: { readonly username: string }) {
                       {isSelf ? <ProfileSelfSection language={language} /> : null}
                       {isSelf && signedIn ? <ProfileCardSection language={language} username={person.username} name={name} own onSend={onSendProfile} onCopied={announce} /> : null}
                       {isSelf && signedIn ? <ProfileOwnPositionHero language={language} name={name} sharing={sharedLocationSharingCenter()?.store ?? null} /> : null}
+                      <Suspense fallback={null}>
+                        {isSelf || !signedIn ? null : <ProfileLiveSection language={language} userId={person.id} />}
+                        {person.voiceSampleUrl === undefined ? null : (
+                          <ProfileVoiceSection
+                            language={language}
+                            ownerId={person.id}
+                            accent={accent}
+                            voiceSampleUrl={person.voiceSampleUrl}
+                            {...(person.voiceSampleDurationMs === undefined ? {} : { voiceSampleDurationMs: person.voiceSampleDurationMs })}
+                          />
+                        )}
+                      </Suspense>
                       <ProfileStatsSection language={language} stats={stats} loading={statsLoading} />
                       {isSelf || !signedIn ? null : (
                         <ProfileInCommonSection language={language} digest={inCommonDigest}>
