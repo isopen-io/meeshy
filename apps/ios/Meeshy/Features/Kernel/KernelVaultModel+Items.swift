@@ -220,7 +220,8 @@ extension KernelVaultModel {
             }
             return await loadEntries(category, pageLimit: pageLimit)
         } catch {
-            guard epoch == startedAt, !KernelErrorWords.isCancellation(error) else { return false }
+            // Le dossier s'est refermé avant sa lecture (une garde ne tient que les siens) : personne n'a rien raté.
+            guard epoch == startedAt, !(error is KernelCategoryClosed), !KernelErrorWords.isCancellation(error) else { return false }
             handle(error)
             return false
         }
