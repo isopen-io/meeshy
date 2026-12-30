@@ -73,6 +73,7 @@ const f = {
   'admin.kit.entity.open': 'Open the record of {name}',
   'admin.kit.hub.signedAs': 'Signed in as {role}',
   'admin.kit.refused.permission': 'You are not allowed to perform this action.',
+  'admin.kit.refused.ownAccount': 'This is your own account: make this change in your settings.',
   'admin.kit.refused.invalid': 'The action was refused: the information is invalid.',
   'admin.kit.close': 'Close',
   'admin.kit.more': 'More actions',

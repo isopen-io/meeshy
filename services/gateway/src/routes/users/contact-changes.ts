@@ -24,6 +24,7 @@ import {
   verifierPlafondValeurCible,
 } from './contact-change';
 import { currentSessionOf } from '../../services/auth/current-session';
+import { phoneCheckUnavailableSchema } from '../../services/auth/phone-check-unavailable';
 import { activateContactChange, renewContactRequest, sendContactRequestRefusal, type ContactActivation } from '../../services/auth/contact-change-activation';
 import {
   CONTACT_HOLDER_SELECT,
@@ -310,6 +311,7 @@ export async function verifyContactChange(fastify: FastifyInstance) {
           }
         },
         500: errorResponseSchema,
+        503: phoneCheckUnavailableSchema,
       }
     }
   }, async (request, reply: FastifyReply) => {
@@ -404,7 +406,7 @@ export async function verifyContactChange(fastify: FastifyInstance) {
         activation = await activateContactChange(deps, { channel, holder: user, value: user.pendingPhoneNumber, storedSecret: user.pendingPhoneVerificationCode, proof: verdict.proof, language });
         if (activation.kind === 'activated') await oublierEssais(userId);
       }
-      if (activation.kind !== 'activated') return sendContactRequestRefusal(reply, channel, activation.kind);
+      if (activation.kind !== 'activated') return sendContactRequestRefusal(reply, channel, activation.kind, language);
       const updatedUser = activation.user;
       logger.info(`[CONTACT_CHANGE] ${channel} changed successfully for user ${userId}`);
 

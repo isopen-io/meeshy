@@ -2,7 +2,9 @@ import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import { normalizeEmail } from '../../utils/normalize';
 import { revokePasswordResetTokensForEmailChange, revokeRecoveryForPhoneChange } from '../../utils/password-reset-revocation';
 import { withRetry } from '../../utils/write-conflict-retry';
-import { recordTeamContactChange, type ContactChannel } from '../auth/contact-replacement';
+import { recipientLanguage } from '../../utils/recipient-language';
+import { prepareTeamContactNotices, type ContactNotifier } from '../auth/contact-change-activation';
+import { CONTACT_HOLDER_SELECT, recordTeamContactChange, type ContactChannel } from '../auth/contact-replacement';
 import { readDeclaredPhone } from '../auth/declared-phone';
 import { numberHeldElsewhere, withPhoneNumberLock } from '../auth/phone-number-lock';
 
@@ -18,6 +20,9 @@ import { numberHeldElsewhere, withPhoneNumberLock } from '../auth/phone-number-l
  * il ne le devient pas, l'équipe ne l'a pas prouvé (spec 2026-10-04 § 7). Un
  * numéro vérifié n'a qu'un titulaire (#26845) : déjà vérifié ailleurs, il est
  * posé sans l'être.
+ *
+ * Le titulaire l'apprend dans l'app et à son adresse vérifiée d'avant, comme d'un
+ * changement qu'il fait lui-même (`prepareTeamContactNotices`).
  *
  * Resoumettre la même valeur ne touche à rien.
  */
@@ -61,12 +66,34 @@ export async function teamContactChanges(
   };
 }
 
+type TeamContacts = {
+  readonly userId: string;
+  readonly changes: TeamContactChanges;
+  readonly email?: string;
+  readonly phoneNumber?: string | null;
+};
+
+type TeamContactDeps = { readonly prisma: PrismaClient; readonly notifications?: ContactNotifier | null };
+
+async function noticesFor(deps: TeamContactDeps, { userId, changes, email, phoneNumber }: TeamContacts): Promise<() => Promise<void>> {
+  const holder = await deps.prisma.user.findUnique({ where: { id: userId }, select: CONTACT_HOLDER_SELECT });
+  if (!holder) return async () => undefined;
+  const announced = { holder, language: recipientLanguage(holder, 'fr') };
+  return prepareTeamContactNotices(deps, [
+    ...(changes.email && email ? [{ ...announced, channel: 'email' as const, value: email }] : []),
+    ...(changes.phone ? [{ ...announced, channel: 'phone' as const, value: phoneNumber?.trim() || null }] : []),
+  ]);
+}
+
 export async function writeTeamContacts<T>(
-  prisma: PrismaClient,
-  { userId, changes, phoneNumber }: { readonly userId: string; readonly changes: TeamContactChanges; readonly phoneNumber?: string | null },
+  deps: TeamContactDeps,
+  contacts: TeamContacts,
   write: (tx: Prisma.TransactionClient, contactFields: Prisma.UserUpdateInput) => Promise<T>,
 ): Promise<T> {
+  const { prisma } = deps;
+  const { userId, changes, phoneNumber } = contacts;
   const { email, phone } = changes;
+  const announce = await noticesFor(deps, contacts);
   const commit = (phoneStaysVerified: boolean) => withRetry(() => prisma.$transaction(async (tx) => {
     const now = new Date();
     const written = await write(tx, {
@@ -84,6 +111,9 @@ export async function writeTeamContacts<T>(
     return written;
   }));
 
-  if (!phone?.wasVerified || !phoneNumber || !isInternational(phoneNumber)) return commit(false);
-  return withPhoneNumberLock(phoneNumber, async () => commit(!(await numberHeldElsewhere(prisma, phoneNumber, userId))));
+  const written = !phone?.wasVerified || !phoneNumber || !isInternational(phoneNumber)
+    ? await commit(false)
+    : await withPhoneNumberLock(phoneNumber, async () => commit(!(await numberHeldElsewhere(prisma, phoneNumber, userId))));
+  await announce();
+  return written;
 }

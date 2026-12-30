@@ -28,6 +28,9 @@ export type AdminGesture<Result> = {
  */
 const TRANSLATED_REFUSAL = 'ADMIN_TRANSLATED_REFUSAL';
 
+/** Sur son propre compte, un contact, une preuve, le second facteur ou la fermeture du compte se fait dans ses réglages (#26844). */
+export const OWN_ACCOUNT_REFUSAL = 'OWN_ACCOUNT_USE_SETTINGS';
+
 /**
  * Un refus que l'écran a reconnu et DIT lui-même, dans la langue du lecteur : `message` est une phrase
  * traduite par `translateAdmin`, jamais un texte de passerelle.
@@ -36,7 +39,8 @@ export const translatedRefusal = (message: string): ApiFailure => ({ ok: false, 
 
 /**
  * **REFUS TRADUITS** (#8876) — un refus se dit en mots, jamais par son code ni
- * par un message d'infrastructure : 403 → « vous n'avez pas le droit » ; 400 →
+ * par un message d'infrastructure : 403 → « vous n'avez pas le droit », ou « dans
+ * vos réglages » sur son propre compte (#26844) ; 400 →
  * « informations invalides » ; 409 → conflit avec l'état courant ; échec réseau
  * (statut 0) → « réessayez » ; tout le reste → le serveur n'a pas pu.
  *
@@ -47,6 +51,7 @@ export const translatedRefusal = (message: string): ApiFailure => ({ ok: false, 
  * refus précis le dit lui-même par {@link translatedRefusal}.
  */
 function refusal(failure: ApiFailure, language: AdminLanguage): string {
+  if (failure.code === OWN_ACCOUNT_REFUSAL) return translateAdmin(language, 'admin.kit.refused.ownAccount');
   if (failure.status === 403) return translateAdmin(language, 'admin.kit.refused.permission');
   if (failure.status === 400) return failure.code === TRANSLATED_REFUSAL ? failure.error : translateAdmin(language, 'admin.kit.refused.invalid');
   if (failure.status === 409) return translateAdmin(language, 'admin.kit.refused.conflict');

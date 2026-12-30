@@ -19,6 +19,7 @@ import { logError } from '../../utils/logger.js';
 import { replyIdentifierTaken } from '../../services/admin/admin-identifier-taken';
 import { AccountRemovedError, replyAccountRemoved } from '../../services/admin/admin-account-removed';
 import { replyEmailDomainRefused } from '../../services/auth/email-domain-guard';
+import { replyPhoneCheckUnavailable } from '../../services/auth/phone-check-unavailable';
 import { refreshParticipantNameSnapshots, type AccountNameFields } from '../../services/participantNameSnapshots';
 import { evictFromAdminRooms, isAdminRank } from '../../socketio/evictFromAdminRooms';
 import { announcePlatformRoleCapabilities } from '../../services/conversations/obsoleteCapability';
@@ -245,6 +246,7 @@ function rendreErreur(
   if (replyIdentifierTaken(reply, error)) return;
   if (replyAccountRemoved(reply, error)) return;
   if (replyEmailDomainRefused(reply, error)) return;
+  if (replyPhoneCheckUnavailable(reply, error)) return;
   logError(fastify.log, message, error);
   sendInternalError(reply, 'Internal server error', { message });
 }

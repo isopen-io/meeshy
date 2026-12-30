@@ -156,6 +156,7 @@ export async function userAdminRoutes(fastify: FastifyInstance): Promise<void> {
     // (#3876) quand `createUser` ajoute le compte au salon global.
     resolveSocketManager: () => fastify.socketIOHandler?.getManager(),
     notifyPasswordReset: passwordResetNotifier(emailService),
+    resolveNotifications: () => fastify.notificationService,
     ...userDepartureDepsOf(fastify),
   });
   const userAuditService = new UserAuditService(fastify.prisma);

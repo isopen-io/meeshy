@@ -25,6 +25,7 @@ import {
   type GlobalMembershipSocketManager,
 } from '../conversations/ensureGlobalConversationMembership';
 import { returnWithOwnNumber, type ReturningNumber } from '../auth/returning-number';
+import type { ContactNotifier } from '../auth/contact-change-activation';
 import { numberTypedByTeam, teamContactChanges, writeTeamContacts } from './team-contact-change';
 import { cutTogetherWhere } from '../together/togetherDeps';
 import type { AccountExitFinish } from '../relations/accountExitLive';
@@ -96,6 +97,8 @@ export type UserManagementServiceDeps = {
    */
   readonly resolveSocketManager?: () => GlobalMembershipSocketManager | null | undefined;
   readonly notifyPasswordReset?: PasswordResetNotifier;
+  /** Le titulaire d'un contact changé par l'équipe l'apprend dans l'app (#26844). Résolu à l'appel. */
+  readonly resolveNotifications?: () => ContactNotifier | null | undefined;
   /**
    * Oublie les cercles de l'équipe après une écriture qui change ce que la loi d'accès
    * lit d'un compte — rôle, actif, désactivé, supprimé, date de naissance (#16623) : sans
@@ -375,7 +378,7 @@ export class UserManagementService {
     // Une coordonnée CHANGÉE emporte son état vérifié, la demande en attente et
     // les liens déjà émis, dans la MÊME écriture (`team-contact-change`).
     const user = await (contactChanges.email || contactChanges.phone
-      ? writeTeamContacts(this.prisma, { userId, changes: contactChanges, phoneNumber: phone.phoneNumber }, (tx, contactFields) => tx.user.update(write(contactFields)))
+      ? writeTeamContacts({ prisma: this.prisma, notifications: this.deps.resolveNotifications?.() }, { userId, changes: contactChanges, email, phoneNumber: phone.phoneNumber }, (tx, contactFields) => tx.user.update(write(contactFields)))
       : this.prisma.user.update(write())
     ).catch(rethrowIdentifierTaken);
 
