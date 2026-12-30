@@ -1,5 +1,5 @@
 import * as z from 'zod/mini';
-import { meReferralCode } from '@meeshy/shared/api/endpoints/users';
+import * as usersEndpoints from '@meeshy/shared/api/endpoints/users';
 
 import type { AffiliateTokensDeps } from './affiliate-tokens';
 import { unwrap } from './client';
@@ -20,7 +20,7 @@ export async function loadMyReferralCode(params: AffiliateTokensDeps & { readonl
     const { FIXTURE_REFERRAL_CODE } = await import('./fixtures-link-families');
     return { ok: true, data: FIXTURE_REFERRAL_CODE };
   }
-  const result = await params.transport.request<unknown>({ method: 'GET', path: meReferralCode, ...(params.signal === undefined ? {} : { signal: params.signal }) });
+  const result = await params.transport.request<unknown>({ method: 'GET', path: usersEndpoints.meReferralCode, ...(params.signal === undefined ? {} : { signal: params.signal }) });
   if (!result.ok) return result;
   const parsed = WireReferralCode.safeParse(result.data);
   return parsed.success ? { ok: true, data: parsed.data.referralCode } : { ok: false, status: 0, error: 'Code de parrainage illisible' };
