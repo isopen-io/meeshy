@@ -10,7 +10,6 @@ import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import com.google.common.truth.Truth.assertThat
-import java.io.ByteArrayInputStream
 import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -23,6 +22,7 @@ import me.meeshy.sdk.model.InMemoryMediaSaveLedgerStore
 import me.meeshy.sdk.model.MediaSaveLedger
 import me.meeshy.sdk.model.MediaStorePresence
 import me.meeshy.sdk.model.MediaStoreProbe
+import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -61,6 +61,12 @@ class FileAttachmentSaverTest {
 
     private val context: Context = RuntimeEnvironment.getApplication()
 
+    private val rig = FileTransferRig(context.cacheDir)
+    private val piece = rig.url("a1.pdf")
+
+    @After
+    fun tearDown() = rig.close()
+
     private fun freshLedger() = MediaSaveLedger(InMemoryMediaSaveLedgerStore(), MediaStoreProbe { MediaStorePresence.PRESENT })
 
     private fun provider(): FakeDownloadsProvider {
@@ -72,12 +78,12 @@ class FileAttachmentSaverTest {
     @Config(sdk = [29])
     fun `from android 10 a piece is written through MediaStore Downloads under a cleaned name and ends completed`() = runTest {
         val media = provider()
-        val downloader = FileAttachmentDownloader(context).apply {
-            openStream = { ByteArrayInputStream(byteArrayOf(1, 2, 3)) }
+        val downloader = FileAttachmentDownloader(context, rig.media).apply {
             ledger = { freshLedger() }
         }
 
-        val states = downloader.save("https://cdn/a1", "../../contrat‮.pdf", "application/pdf").toList()
+        rig.serve(byteArrayOf(1, 2, 3))
+        val states = downloader.save(piece, "../../contrat‮.pdf", "application/pdf").toList()
 
         val completed = states.last() as FileAttachmentDownloadState.Completed
         assertThat(completed.localUri).isEqualTo("content://media/external/downloads/7")
@@ -94,12 +100,12 @@ class FileAttachmentSaverTest {
     @Config(sdk = [29])
     fun `a stream that breaks leaves no half entry and reports a failed save, never a completed one`() = runTest {
         val media = provider()
-        val downloader = FileAttachmentDownloader(context).apply {
-            openStream = { error("connection reset") }
+        val downloader = FileAttachmentDownloader(context, rig.media).apply {
             ledger = { freshLedger() }
         }
 
-        val states = downloader.save("https://cdn/a1", "contrat.pdf", "application/pdf").toList()
+        rig.cut(ByteArray(200_000))
+        val states = downloader.save(piece, "contrat.pdf", "application/pdf").toList()
 
         assertThat(states.last()).isEqualTo(FileAttachmentDownloadState.Failed(FileAttachmentDownloadFailure.SaveFailed))
         assertThat(states.filterIsInstance<FileAttachmentDownloadState.Completed>()).isEmpty()
@@ -111,13 +117,13 @@ class FileAttachmentSaverTest {
     fun `a piece already in the phone is not written again and says so instead of a nom (1)`() = runTest {
         val media = provider()
         val ledger = freshLedger()
-        val downloader = FileAttachmentDownloader(context).apply {
-            openStream = { ByteArrayInputStream(byteArrayOf(1, 2, 3)) }
+        val downloader = FileAttachmentDownloader(context, rig.media).apply {
             this.ledger = { ledger }
         }
 
-        val first = downloader.save("https://cdn/a1", "contrat.pdf", "application/pdf").toList().last()
-        val second = downloader.save("https://cdn/a1", "contrat.pdf", "application/pdf").toList().last()
+        rig.serve(byteArrayOf(1, 2, 3))
+        val first = downloader.save(piece, "contrat.pdf", "application/pdf").toList().last()
+        val second = downloader.save(piece, "contrat.pdf", "application/pdf").toList().last()
 
         assertThat(first).isInstanceOf(FileAttachmentDownloadState.Completed::class.java)
         val present = second as FileAttachmentDownloadState.AlreadyPresent
@@ -130,22 +136,23 @@ class FileAttachmentSaverTest {
     fun `a copy asked for explicitly is the only way a duplicate is written`() = runTest {
         val media = provider()
         val ledger = freshLedger()
-        val downloader = FileAttachmentDownloader(context).apply {
-            openStream = { ByteArrayInputStream(byteArrayOf(1, 2, 3)) }
+        val downloader = FileAttachmentDownloader(context, rig.media).apply {
             this.ledger = { ledger }
         }
-        downloader.save("https://cdn/a1", "contrat.pdf", "application/pdf").toList()
-        val present = downloader.save("https://cdn/a1", "contrat.pdf", "application/pdf").toList().last()
+        rig.serve(byteArrayOf(1, 2, 3))
+        downloader.save(piece, "contrat.pdf", "application/pdf").toList()
+        val present = downloader.save(piece, "contrat.pdf", "application/pdf").toList().last()
             as FileAttachmentDownloadState.AlreadyPresent
 
         assertThat(present.saveCopy()).isTrue()
 
         assertThat(media.inserted).hasSize(2)
+        assertThat(rig.server.requestCount).isEqualTo(1)
     }
 
     private fun TestScope.destinationOfSave(name: String): String {
         val system = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-        val collecting = launch { FileAttachmentDownloader(context).save("https://cdn/a1", name, "application/pdf").collect {} }
+        val collecting = launch { FileAttachmentDownloader(context, rig.media).save("https://cdn/a1", name, "application/pdf").collect {} }
         runCurrent()
         val request = shadowOf(system).getRequest(0L)
         val destination = shadowOf(request).destination.toString()

@@ -40,11 +40,18 @@ public object LocalMediaCaches {
 
     public fun open(url: String, mimeHint: String?): CachedMedia? = source?.open(url, mimeHint)
 
-    /** Le cache où chercher [url] : la nature annoncée d'abord, sinon l'extension, sinon une image. */
-    public fun categoryOf(url: String, mimeHint: String?): MediaCacheCategory =
-        category(mimeHint)
-            ?: category(MimeTypeResolver.mimeTypeForFilename(url.substringBefore('?').substringBefore('#').substringAfterLast('/')))
-            ?: MediaCacheCategory.IMAGES
+    /** Copie dans [target] le média de [url] s'il est déjà là, entier. */
+    public fun copyInto(url: String, mimeHint: String?, target: File): Boolean = source?.copyInto(url, mimeHint, target) == true
+
+    /**
+     * Le cache où chercher [url] : la nature annoncée d'abord, sinon l'extension. Une nature connue qui n'est ni image, ni
+     * vidéo, ni son est un document ; sans aucun indice, une image.
+     */
+    public fun categoryOf(url: String, mimeHint: String?): MediaCacheCategory {
+        val named = MimeTypeResolver.mimeTypeForFilename(url.substringBefore('?').substringBefore('#').substringAfterLast('/'))
+        val isDocument = !mimeHint.isNullOrBlank() || named != MimeTypeResolver.OCTET_STREAM
+        return category(mimeHint) ?: category(named) ?: if (isDocument) MediaCacheCategory.DOCUMENTS else MediaCacheCategory.IMAGES
+    }
 
     private fun category(mimeType: String?): MediaCacheCategory? = when (mimeType?.trim()?.substringBefore('/')?.lowercase()) {
         "image" -> MediaCacheCategory.IMAGES

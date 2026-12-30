@@ -113,6 +113,7 @@ public class CachePurgeService(
         CacheDataKind.IMAGES -> CacheMediaKind.IMAGES
         CacheDataKind.VIDEOS -> CacheMediaKind.VIDEOS
         CacheDataKind.AUDIO -> CacheMediaKind.AUDIO
+        CacheDataKind.DOCUMENTS -> CacheMediaKind.DOCUMENTS
         else -> null
     }
 
@@ -120,6 +121,7 @@ public class CachePurgeService(
         CacheMediaKind.IMAGES -> CacheDataKind.IMAGES
         CacheMediaKind.VIDEOS -> CacheDataKind.VIDEOS
         CacheMediaKind.AUDIO -> CacheDataKind.AUDIO
+        CacheMediaKind.DOCUMENTS -> CacheDataKind.DOCUMENTS
     }
 
     /** Une erreur d'E/S ne compte que pour zéro ; l'annulation, elle, traverse. */

@@ -18,8 +18,8 @@ import me.meeshy.sdk.util.resolveMediaUrl
 /**
  * "Ouvrir" / "Partager" on a FILE attachment (document, code, archive): tap → download →
  * hand the local file to `ACTION_VIEW` or a share sheet. One active download at a time,
- * surfaced as [ChatUiState.fileDownload]; a file already downloaded this session is served
- * straight from memory instead of re-enqueueing a system `DownloadManager` transfer.
+ * surfaced as [ChatUiState.fileDownload]. A file already received is served by the downloader
+ * from the device cache, without network, for as long as that cache keeps it.
  */
 internal class ChatFileDownloadController(
     private val scope: CoroutineScope,
@@ -33,7 +33,7 @@ internal class ChatFileDownloadController(
 
     private val _downloadedIds = MutableStateFlow<Set<String>>(emptySet())
 
-    /** Les pièces-fichiers déjà reçues pendant la session : leur rangée dit « prêt » (#13492). */
+    /** Les pièces-fichiers que l'appareil a déjà, reçues à l'instant ou lors d'une autre session : leur rangée dit « prêt » (#13492). */
     val downloadedIds: StateFlow<Set<String>> = _downloadedIds
 
     /** L'adresse locale d'une pièce reçue pendant la session, ou `null` : la seule qu'une carte de visite lit sans réseau. */
@@ -41,7 +41,8 @@ internal class ChatFileDownloadController(
 
     /**
      * Attachments already downloaded this session, by [ApiMessageAttachment.id] — a completed
-     * transfer's terminal [FileAttachmentDownloadState.Completed] (the reusable `localUri`).
+     * transfer's terminal [FileAttachmentDownloadState.Completed]. Read by [localUriOf] only: opening or
+     * sharing again asks the downloader, because the cache may have let the file go since.
      */
     private val completedDownloads = mutableMapOf<String, FileAttachmentDownloadState.Completed>()
 
@@ -54,6 +55,24 @@ internal class ChatFileDownloadController(
      * « Réessayer » de l'overlay.
      */
     private val provided = mutableMapOf<String, ApiMessageAttachment>()
+
+    init {
+        scope.launch { markFilesAlreadyHere() }
+    }
+
+    /** Un document reçu la semaine dernière se rouvre hors ligne : sa rangée le dit dès que le fil paraît (#26861). */
+    private suspend fun markFilesAlreadyHere() {
+        val looked = mutableSetOf<String>()
+        messages.collect { loaded ->
+            val here = loaded.flatMap { it.message.attachments }
+                .filter { !it.isVisual && !it.isLocation && !it.isAudio && !it.fileUrl.isNullOrBlank() && looked.add(it.id) }
+                .filter { downloader.isHere(resolveMediaUrl(it.fileUrl.orEmpty(), config.apiBaseUrl), mimeTypeOf(it)) }
+            if (here.isNotEmpty()) _downloadedIds.updateFlow { known -> known + here.map { it.id } }
+        }
+    }
+
+    private fun mimeTypeOf(attachment: ApiMessageAttachment): String =
+        MimeTypeResolver.resolve(attachment.mimeType, attachment.originalName ?: attachment.fileName.orEmpty())
 
     /** "Ouvrir" une pièce que le hub fournit : même téléchargement, même overlay, même ouverture que le fil. */
     fun openProvided(messageId: String, attachment: ApiMessageAttachment) {
@@ -154,7 +173,7 @@ internal class ChatFileDownloadController(
             lendsCopy -> null
             else -> completedDownloads
         }
-        val alreadyLocal = received?.get(attachment.id)
+        val alreadyLocal = savedDownloads[attachment.id].takeIf { purpose.saveOnly }
         if (alreadyLocal != null) {
             show(messageId, attachment, fileName, purpose, alreadyLocal)
             return

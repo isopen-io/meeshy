@@ -7,13 +7,12 @@ package me.meeshy.sdk.model.mediacache
 public object CachePurgeStructuralLimits {
 
     public fun limitation(kind: CacheDataKind, domain: CacheDomain): CachePurgeLimitation? = when (kind) {
-        CacheDataKind.DOCUMENTS -> CachePurgeLimitation.NO_DEDICATED_STORE
         CacheDataKind.REACTIONS -> CachePurgeLimitation.EMBEDDED_IN_PAYLOAD
         CacheDataKind.MESSAGES ->
             if (domain == CacheDomain.CONVERSATIONS) null else CachePurgeLimitation.NOT_APPLICABLE
         CacheDataKind.PAYLOADS ->
             if (domain == CacheDomain.REELS) CachePurgeLimitation.INDIVISIBLE_FROM_POSTS else null
-        CacheDataKind.IMAGES, CacheDataKind.VIDEOS, CacheDataKind.AUDIO -> null
+        CacheDataKind.IMAGES, CacheDataKind.VIDEOS, CacheDataKind.AUDIO, CacheDataKind.DOCUMENTS -> null
     }
 
     public fun isMeasurable(kind: CacheDataKind, domain: CacheDomain): Boolean =

@@ -13,7 +13,7 @@ package me.meeshy.sdk.model
  */
 object MimeTypeResolver {
 
-    private const val OCTET_STREAM = "application/octet-stream"
+    const val OCTET_STREAM = "application/octet-stream"
 
     /**
      * Converts a file extension (with or without a leading `.`, case-insensitive)

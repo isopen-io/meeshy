@@ -67,6 +67,8 @@ class MessageDeltaApplier internal constructor(
     private val mediaIndex: ConversationMediaHubIndex? = null,
     /** Les conversations apprises chiffrées de bout en bout : leurs lignes, même écrites avant l'activation, sont scellées (#24493). */
     private val regime: EndToEndRegimeLedger? = null,
+    /** Les fichiers des pièces d'un message parti quittent les caches de l'appareil (#26863). */
+    files: DeletedAttachmentFilePurger = DeletedAttachmentFilePurger.None,
 ) {
     @Inject
     constructor(
@@ -78,9 +80,11 @@ class MessageDeltaApplier internal constructor(
         erasures: PlaintextErasureLedger,
         mediaIndex: ConversationMediaHubIndex,
         regime: EndToEndRegimeLedger,
-    ) : this(database, CachedMessageUpdater(database, messageDao, fence), clock, events, erasures, mediaIndex, regime)
+        files: DeletedAttachmentFilePurger,
+    ) : this(database, CachedMessageUpdater(database, messageDao, fence), clock, events, erasures, mediaIndex, regime, files)
 
     private val tombstones = MessageTombstoneWriter(updater, null, events, mediaIndex)
+    private val departed = DepartedMessageFiles(updater, files)
 
     /**
      * Applique [event] s'il est un delta local et rend `true` ; rend `false` pour un événement qui
@@ -247,10 +251,10 @@ class MessageDeltaApplier internal constructor(
      * Inscrit l'effacement dans la file durable DANS la transaction de [change], et AVANT lui : une expiration retire la
      * ligne, et avec elle le `cid_` et l'auteur de mon envoi. Le coffre se vide ensuite pour le compte de la session
      * (`EndToEndPlaintextJanitor`), fil ouvert ou non, coffre verrouillé ou non. Sans [authenticated], rien ne s'inscrit :
-     * [change] masque la ligne, le clair reste au coffre (#24341).
+     * [change] masque la ligne, le clair reste au coffre (#24341). Les fichiers des pièces retirées partent ensuite.
      */
-    private suspend fun erasing(messageIds: List<String>, authenticated: Boolean, change: suspend () -> Unit) {
-        val ledger = erasures?.takeIf { authenticated } ?: return change()
+    private suspend fun erasing(messageIds: List<String>, authenticated: Boolean, change: suspend () -> Unit) = departed.after(messageIds) {
+        val ledger = erasures?.takeIf { authenticated } ?: return@after change()
         database.withTransaction {
             ledger.recordNamed(messageIds)
             change()

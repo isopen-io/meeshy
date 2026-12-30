@@ -17,10 +17,9 @@ class CachePurgeStructuralLimitsTest {
     }
 
     @Test
-    fun `documents n ont aucun stockage dedie`() {
+    fun `les documents se vident comme les autres fichiers`() {
         CacheDomain.entries.forEach {
-            assertThat(CachePurgeStructuralLimits.limitation(CacheDataKind.DOCUMENTS, it))
-                .isEqualTo(CachePurgeLimitation.NO_DEDICATED_STORE)
+            assertThat(CachePurgeStructuralLimits.isMeasurable(CacheDataKind.DOCUMENTS, it)).isTrue()
         }
     }
 
@@ -57,7 +56,7 @@ class CachePurgeStructuralLimitsTest {
 
     @Test
     fun `une limite ne porte aucun octet et n est jamais purgeable`() {
-        val a = CachePurgeStructuralLimits.availability(CacheDataKind.DOCUMENTS, CacheDomain.POSTS, 999L)
+        val a = CachePurgeStructuralLimits.availability(CacheDataKind.REACTIONS, CacheDomain.POSTS, 999L)
         assertThat(a.bytes).isEqualTo(0L)
         assertThat(a.isPurgeable).isFalse()
     }

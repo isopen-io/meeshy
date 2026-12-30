@@ -238,7 +238,6 @@
     <string name="purge_kind_videos">مقاطع الفيديو</string>
     <string name="purge_limitation_embedded">مضمَّنة في المحتوى الذي يحملها.</string>
     <string name="purge_limitation_indivisible">نفس تخزين المنشورات: أفرغ صف المنشورات.</string>
-    <string name="purge_limitation_no_store">لا يتم الاحتفاظ بالمستندات في ذاكرة التخزين المؤقت: لا يوجد ما يمكن تحريره.</string>
     <string name="purge_limitation_not_applicable">لا ينطبق على هذا المجال.</string>
     <string name="purge_select_all">تحديد الكل</string>
     <string name="purge_unattributed_title">غير منسوب</string>

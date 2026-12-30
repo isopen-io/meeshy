@@ -10,14 +10,23 @@ import dagger.multibindings.IntoSet
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import me.meeshy.sdk.media.TypedMediaCache
+import me.meeshy.sdk.model.mediacache.MediaCacheCategory
 import me.meeshy.sdk.session.PerAccountCache
 import me.meeshy.ui.component.media.AccountMediaWipe
 
-/** À la déconnexion ou au changement de compte, l'audio obtenu avec le jeton du compte quitté quitte le disque. */
+/**
+ * À la déconnexion ou au changement de compte, ce qui a été reçu avec le jeton du compte quitté quitte le disque : tronçons
+ * audio et vidéo, fichiers entiers, documents, et débuts d'un téléchargement interrompu.
+ */
 class AccountMediaTeardown @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val files: TypedMediaCache,
 ) : PerAccountCache {
-    override suspend fun clear() = withContext(Dispatchers.IO) { AccountMediaWipe.wipe(context) }
+    override suspend fun clear() = withContext(Dispatchers.IO) {
+        AccountMediaWipe.wipe(context)
+        MediaCacheCategory.entries.forEach(files::clear)
+    }
 }
 
 @Module

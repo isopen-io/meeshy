@@ -4,6 +4,7 @@ import androidx.media3.datasource.cache.Cache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import me.meeshy.sdk.cache.purge.MediaDiskStore
+import me.meeshy.sdk.media.PartialDownloads
 import me.meeshy.sdk.model.mediacache.MediaCacheKey
 import me.meeshy.ui.component.media.MeeshyMediaCacheKey
 import java.io.File
@@ -62,8 +63,14 @@ internal class DirectoryMediaDiskStore(
         /** Cache typé : UN fichier entier par média sous sa clé canonique ; `.pins.json` n'est pas un média. */
         fun typed(directory: File): DirectoryMediaDiskStore = DirectoryMediaDiskStore(
             directory = directory,
-            namesFor = { listOf(MediaCacheKey.of(it)) },
+            namesFor = MediaCacheKey::all,
             isContent = { !it.name.startsWith(".") },
+        )
+
+        /** Débuts laissés par un téléchargement interrompu : les octets reçus, et la note de la version dont ils viennent. */
+        fun partials(directory: File): DirectoryMediaDiskStore = DirectoryMediaDiskStore(
+            directory = directory,
+            namesFor = { url -> MediaCacheKey.all(url).flatMap(PartialDownloads::namesOf) },
         )
 
         private fun sha256Hex(value: String): String =

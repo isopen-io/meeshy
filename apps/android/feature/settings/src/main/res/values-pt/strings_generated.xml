@@ -238,7 +238,6 @@
     <string name="purge_kind_videos">Vídeos</string>
     <string name="purge_limitation_embedded">Incluídas no conteúdo que as contém.</string>
     <string name="purge_limitation_indivisible">Mesmo armazenamento que Publicações: limpe a linha Publicações.</string>
-    <string name="purge_limitation_no_store">Os documentos não são mantidos em cache: não há nada a liberar.</string>
     <string name="purge_limitation_not_applicable">Não se aplica a este domínio.</string>
     <string name="purge_select_all">Selecionar tudo</string>
     <string name="purge_unattributed_title">Não atribuído</string>

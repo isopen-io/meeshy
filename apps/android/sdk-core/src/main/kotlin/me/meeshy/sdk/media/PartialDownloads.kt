@@ -25,6 +25,18 @@ internal object MediaResumeLaw {
     fun startOf(response: Response): Long? =
         response.header("Content-Range")?.trim()?.removePrefix("bytes ")?.substringBefore('-')?.trim()?.toLongOrNull()
 
+    /**
+     * [response] est-elle la suite de [resume] ? Elle commence où l'on s'était arrêté, et ni sa version ni sa taille ne
+     * contredisent ce qu'on avait noté : deux versions d'un fichier ne se recollent jamais.
+     */
+    fun continues(response: Response, resume: ResumePoint): Boolean {
+        val etag = response.header("ETag")?.trim()
+        val total = response.header("Content-Range")?.substringAfterLast('/')?.trim()?.toLongOrNull()
+        return startOf(response) == resume.offset &&
+            (etag == null || etag == resume.validator) &&
+            (total == null || resume.totalBytes == null || total == resume.totalBytes)
+    }
+
     const val PARTIAL_CONTENT = 206
     const val RANGE_NOT_SATISFIABLE = 416
 }
@@ -48,12 +60,15 @@ class PartialDownload(val file: File, private val note: File) {
         return ResumePoint(if (total == null) received else minOf(received, total - 1), validator, total)
     }
 
-    /** Repart d'un fichier vide. La note s'écrit en DERNIER : jamais un début sous le validateur d'une autre version. */
-    fun begin(validator: String, totalBytes: Long?) {
+    /**
+     * Repart d'un fichier vide. La note s'écrit en DERNIER : jamais un début sous le validateur d'une autre version. Sans
+     * [validator], aucune note : ce qui descend ne se reprendra pas.
+     */
+    fun begin(validator: String?, totalBytes: Long?) {
         forget()
         file.parentFile?.mkdirs()
         if (!file.createNewFile()) throw IOException("Partial download already there")
-        note.writeText("${totalBytes ?: 0L}\n$validator")
+        if (validator != null) note.writeText("${totalBytes ?: 0L}\n$validator")
     }
 
     fun forget() {
@@ -85,7 +100,10 @@ class PartialDownloads(private val dir: File) {
         dir.listFiles()?.forEach { it.delete() }
     }
 
-    private companion object {
-        const val NOTE_SUFFIX = ".note"
+    companion object {
+        private const val NOTE_SUFFIX = ".note"
+
+        /** Les fichiers que pose un début, sous la clé de son média. */
+        fun namesOf(key: String): List<String> = listOf(key, key + NOTE_SUFFIX)
     }
 }

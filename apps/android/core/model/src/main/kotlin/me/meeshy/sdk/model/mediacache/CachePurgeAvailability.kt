@@ -2,9 +2,6 @@ package me.meeshy.sdk.model.mediacache
 
 /** Pourquoi une case n'est pas purgeable : limite STRUCTURELLE du cache, jamais une fonction manquante. */
 public enum class CachePurgeLimitation {
-    /** Aucun stockage dédié : rien n'est conservé localement. */
-    NO_DEDICATED_STORE,
-
     /** Champ du contenu qui le porte : le retirer ne libère rien. */
     EMBEDDED_IN_PAYLOAD,
 

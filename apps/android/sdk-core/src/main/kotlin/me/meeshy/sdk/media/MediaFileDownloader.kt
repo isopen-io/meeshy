@@ -68,6 +68,22 @@ class MediaFileDownloader(
         }
     }
 
+    /** Un texte court, lu d'un coup : la fiche d'une pièce. */
+    suspend fun text(url: String): String {
+        val call = client.newCall(Request.Builder().url(url).get().build())
+        return stoppingWithCaller(call) {
+            call.await().use { response ->
+                refuse(response)
+                withContext(io) { response.body?.string().orEmpty() }
+            }
+        }
+    }
+
+    private fun refuse(response: Response) {
+        if (MediaCacheDirective.meansGone(response.code)) throw MediaGoneException(response.code)
+        if (!response.isSuccessful) throw MediaHttpException(response.code)
+    }
+
     /** `identity` : un corps recodé en route n'a ni la taille ni les octets du fichier, sa suite ne se demande pas. */
     private fun request(url: String, resume: ResumePoint?): Request {
         val builder = Request.Builder().url(url).get().header("Accept-Encoding", "identity")
@@ -95,7 +111,12 @@ class MediaFileDownloader(
     }
 
     /** Où s'écrivent les octets d'une réponse : à partir d'[offset] dans [file], qui survit à une coupure si [isKept]. */
-    private class Destination(val file: File, val offset: Long, val expected: Long, val isKept: Boolean)
+    private class Destination(val file: File, val offset: Long, val expected: Long, val isKept: Boolean) {
+        /** Cache vidé ou compte changé pendant le transfert : ce qui descend n'a plus de place, et ne se signale pas en échec. */
+        fun ensureStillThere() {
+            if (!file.exists()) throw SharedTransferCancelledException()
+        }
+    }
 
     private fun destination(
         response: Response,
@@ -104,18 +125,12 @@ class MediaFileDownloader(
         partial: PartialDownload?,
         resume: ResumePoint?,
     ): Destination {
-        if (MediaCacheDirective.meansGone(response.code)) {
-            partial?.forget()
-            throw MediaGoneException(response.code)
-        }
-        if (!response.isSuccessful) {
-            if (response.code == MediaResumeLaw.RANGE_NOT_SATISFIABLE) partial?.forget()
-            throw MediaHttpException(response.code)
-        }
+        if (response.code == MediaResumeLaw.RANGE_NOT_SATISFIABLE) partial?.forget()
+        refuse(response)
         val declared = response.body?.contentLength() ?: throw IOException("Empty media body")
         val mayPersist = directive(response).mayPersist
         if (partial != null && resume != null && response.code == MediaResumeLaw.PARTIAL_CONTENT) {
-            if (MediaResumeLaw.startOf(response) != resume.offset) {
+            if (!MediaResumeLaw.continues(response, resume)) {
                 partial.forget()
                 throw IOException("Range not honored")
             }
@@ -162,10 +177,14 @@ class MediaFileDownloader(
                     out.write(buffer, 0, read)
                     received += read
                     val whole = target.offset + received
-                    if (cadence.admits(whole, target.expected, clock())) onProgress(whole, target.expected)
+                    if (cadence.admits(whole, target.expected, clock())) {
+                        target.ensureStillThere()
+                        onProgress(whole, target.expected)
+                    }
                 }
             }
             if (received == 0L || (declared > 0 && received != declared)) throw IOException("Truncated media ($received/$declared)")
+            target.ensureStillThere()
         } catch (failure: Throwable) {
             if (!target.isKept) target.file.delete()
             throw failure

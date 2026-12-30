@@ -28,6 +28,7 @@ public class MediaAttributionLedger(private val dataStore: DataStore<Preferences
         val images: List<String> = emptyList(),
         val videos: List<String> = emptyList(),
         val audio: List<String> = emptyList(),
+        val documents: List<String> = emptyList(),
     )
 
     @Serializable
@@ -48,6 +49,7 @@ public class MediaAttributionLedger(private val dataStore: DataStore<Preferences
                 images = merge(current.images, index.images),
                 videos = merge(current.videos, index.videos),
                 audio = merge(current.audio, index.audio),
+                documents = merge(current.documents, index.documents),
             )
             prefs[KEY] = json.encodeToString(Document.serializer(), Document(document.domains + (domain.name to merged)))
         }
@@ -55,7 +57,7 @@ public class MediaAttributionLedger(private val dataStore: DataStore<Preferences
 
     public suspend fun index(domain: CacheDomain): CacheMediaIndex {
         val entry = decode(dataStore.data.first()[KEY]).domains[domain.name] ?: return CacheMediaIndex()
-        return CacheMediaIndex(entry.images.toSet(), entry.videos.toSet(), entry.audio.toSet())
+        return CacheMediaIndex(entry.images.toSet(), entry.videos.toSet(), entry.audio.toSet(), entry.documents.toSet())
     }
 
     /** Oublie [urls] (fichiers purgés) de tous les domaines. */
@@ -65,7 +67,7 @@ public class MediaAttributionLedger(private val dataStore: DataStore<Preferences
             val document = decode(prefs[KEY])
             if (document.domains.isEmpty()) return@edit
             val pruned = document.domains.mapValues { (_, e) ->
-                Entry(e.images - urls, e.videos - urls, e.audio - urls)
+                Entry(e.images - urls, e.videos - urls, e.audio - urls, e.documents - urls)
             }
             prefs[KEY] = json.encodeToString(Document.serializer(), Document(pruned))
         }

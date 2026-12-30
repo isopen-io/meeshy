@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -98,6 +99,21 @@ class AttachmentDownloadCenterTest {
         delay(300)
         assertThat(cache.contains(category, url)).isFalse()
         assertThat(haptics).containsExactly(DownloadHaptic.LIGHT, DownloadHaptic.LIGHT).inOrder()
+    }
+
+    @Test
+    fun `le cache vide pendant un telechargement le rend a telecharger, sans annoncer d'echec`() = blocking {
+        server.enqueue(slow())
+        val key = center.key(url)
+        center.start(url, body.size.toLong(), category, DownloadOrigin.MANUAL)
+        val end = scope.async(start = CoroutineStart.UNDISPATCHED) { center.awaitEnd(key) }
+        eventually { cache.stagingDir(category).list().orEmpty().isNotEmpty() }
+
+        cache.clear(category)
+
+        assertThat(end.await()).isEqualTo(AttachmentDownloadEvent.Cancelled)
+        assertThat(center.progress(key)).isNull()
+        assertThat(haptics).doesNotContain(DownloadHaptic.ERROR)
     }
 
     @Test

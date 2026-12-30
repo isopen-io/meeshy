@@ -6,10 +6,14 @@ import android.net.Uri
 import com.google.common.truth.Truth.assertThat
 import java.io.ByteArrayInputStream
 import java.io.File
-import java.io.FileNotFoundException
-import java.net.UnknownHostException
 import kotlinx.coroutines.flow.toList
-import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import me.meeshy.sdk.media.CachedMedia
+import me.meeshy.sdk.media.CachedMediaSource
+import me.meeshy.sdk.media.LocalMediaCaches
+import me.meeshy.sdk.model.mediacache.MediaCacheCategory
+import org.junit.After
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -25,18 +29,28 @@ class FileAttachmentShareCopyTest {
     private val context: Context = RuntimeEnvironment.getApplication()
     private val folder = File(context.cacheDir, "shared-media")
 
-    private fun downloader(openStream: (String) -> java.io.InputStream) = FileAttachmentDownloader(context).apply {
-        this.openStream = openStream
-        lend = { file -> Uri.parse("content://lent/${file.name}") }
+    private val rig = FileTransferRig(context.cacheDir)
+    private val downloader = FileAttachmentDownloader(context, rig.media).apply {
+        lend = { _, name -> Uri.parse("content://lent/$name") }
+    }
+
+    @After
+    fun tearDown() {
+        LocalMediaCaches.source = null
+        rig.close()
+    }
+
+    private fun share(url: String, name: String = "plage.jpg") = runBlocking {
+        withTimeout(15_000) { downloader.copyForShare(url, name, "image/jpeg").toList() }
     }
 
     @Test
-    fun `the copy is written in the shared cache under a cleaned name, replaces the last one, and enters no download`() = runTest {
+    fun `the copy is written in the shared cache under a cleaned name, replaces the last one, and enters no download`() {
         folder.mkdirs()
         File(folder, "ancienne.jpg").writeText("x")
+        rig.serve(byteArrayOf(1, 2, 3))
 
-        val states = downloader { ByteArrayInputStream(byteArrayOf(1, 2, 3)) }
-            .copyForShare("https://cdn/p1", "../../plage.jpg", "image/jpeg").toList()
+        val states = share(rig.url("p1.jpg"), "../../plage.jpg")
 
         assertThat(states.first()).isEqualTo(FileAttachmentDownloadState.InProgress(progressPercent = null))
         assertThat(states.last()).isEqualTo(FileAttachmentDownloadState.Completed("content://lent/plage.jpg", "image/jpeg"))
@@ -47,19 +61,38 @@ class FileAttachmentShareCopyTest {
     }
 
     @Test
-    fun `without a network the failure is said and no half copy stays`() = runTest {
-        val states = downloader { throw UnknownHostException("cdn") }.copyForShare("https://cdn/p1", "plage.jpg", "image/jpeg").toList()
+    fun `a photo already shown is shared without network`() {
+        LocalMediaCaches.source = CachedMediaSource { _, _ -> CachedMedia(ByteArrayInputStream(byteArrayOf(4, 5)), 2) }
 
-        assertThat(states.last()).isEqualTo(FileAttachmentDownloadState.Failed(FileAttachmentDownloadFailure.NetworkError))
-        assertThat(folder.listFiles().orEmpty()).isEmpty()
+        val states = share(rig.url("p1.jpg"))
+
+        assertThat(states.last()).isInstanceOf(FileAttachmentDownloadState.Completed::class.java)
+        assertThat(checkNotNull(folder.listFiles()).single().readBytes()).isEqualTo(byteArrayOf(4, 5))
+        assertThat(rig.server.requestCount).isEqualTo(0)
+        assertThat(File(context.cacheDir, "file-save").listFiles().orEmpty()).isEmpty()
     }
 
     @Test
-    fun `a server that refuses is a server failure, a piece that is gone is expired`() = runTest {
-        val refused = downloader { throw FileNotFoundException("500") }.copyForShare("https://cdn/p1", "plage.jpg", "image/jpeg").toList()
-        val gone = downloader { throw PieceGoneException() }.copyForShare("https://cdn/p1", "plage.jpg", "image/jpeg").toList()
+    fun `a cut share says it and leaves no half copy, and the next one resumes`() {
+        val photo = ByteArray(200_000) { (it % 251).toByte() }
+        val url = rig.url("p1.jpg")
+        rig.cut(photo)
 
-        assertThat(refused.last()).isEqualTo(FileAttachmentDownloadState.Failed(FileAttachmentDownloadFailure.ServerError))
-        assertThat(gone.last()).isEqualTo(FileAttachmentDownloadState.Failed(FileAttachmentDownloadFailure.Expired))
+        assertThat(share(url).last()).isEqualTo(FileAttachmentDownloadState.Failed(FileAttachmentDownloadFailure.NetworkError))
+        assertThat(folder.listFiles().orEmpty()).isEmpty()
+
+        val received = rig.files.interruptedBytes(MediaCacheCategory.IMAGES, url)
+        rig.serveRest(photo, from = received.toInt())
+        assertThat(share(url).last()).isInstanceOf(FileAttachmentDownloadState.Completed::class.java)
+        assertThat(checkNotNull(folder.listFiles()).single().readBytes()).isEqualTo(photo)
+    }
+
+    @Test
+    fun `a server that refuses is a server failure, a piece that is gone is expired`() {
+        rig.refuse(500)
+        rig.refuse(410)
+
+        assertThat(share(rig.url("p1.jpg")).last()).isEqualTo(FileAttachmentDownloadState.Failed(FileAttachmentDownloadFailure.ServerError))
+        assertThat(share(rig.url("p2.jpg")).last()).isEqualTo(FileAttachmentDownloadState.Failed(FileAttachmentDownloadFailure.Expired))
     }
 }
