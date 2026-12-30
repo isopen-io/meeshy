@@ -44,9 +44,14 @@ public enum ContactCardFile {
     /// « 👤 Zoé », ou « 👤 Contact partagé » sans nom — jamais le fichier.
     /// `nil` quand la pièce n'est pas une carte de visite.
     public static func mediaLabel(mimeType: String, fileName: String) -> String? {
+        guard let kind = kindLabel(mimeType: mimeType, fileName: fileName) else { return nil }
+        return displayName(fromFileName: fileName).map { "👤 \($0)" } ?? kind
+    }
+
+    /// Le genre d'une carte de visite, sans son contact : « 👤 Contact partagé ». C'est tout ce qui se dit d'une carte
+    /// RETENUE (elle disparaît, elle est à vue unique ou floutée), dont le nom est le contenu (#6122).
+    public static func kindLabel(mimeType: String, fileName: String) -> String? {
         guard isContactCard(mimeType: mimeType, fileName: fileName) else { return nil }
-        let name = displayName(fromFileName: fileName)
-            ?? NSLocalizedString("contact-card.shared", value: "Contact partagé", comment: "")
-        return "👤 \(name)"
+        return "👤 " + NSLocalizedString("contact-card.shared", value: "Contact partagé", comment: "")
     }
 }

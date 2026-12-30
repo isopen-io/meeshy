@@ -29,6 +29,7 @@ enum QuotedReferenceFactory {
         let messageIsProtected = quoted.isViewOnce || quoted.isBlurred || quoted.isEncrypted
         let representativeIsProtected = representative.map { $0.declaresViewOnce || $0.declaresBlur } ?? false
         let mediaMayTravel = !messageIsProtected && !representativeIsProtected
+        let nature = quoted.contentExitLaw.nature
         var reference = ReplyReference(
             messageId: quoted.id,
             authorName: quoted.senderName ?? String(localized: "common.unknown_user", defaultValue: "Utilisateur", bundle: .main),
@@ -36,6 +37,7 @@ enum QuotedReferenceFactory {
                 ? protectedPlaceholder(for: quoted, representative: representative)
                 : noticeText(of: quoted, viewerId: viewerId)
                     ?? previewText(for: quoted, representative: representative,
+                                   isRetained: nature != .ordinary || representativeIsProtected,
                                    servedTranscript: servedTranscript, servedText: servedText),
             isMe: quoted.isMe,
             authorColor: quoted.senderColor,
@@ -43,11 +45,12 @@ enum QuotedReferenceFactory {
             attachmentType: representative?.type.rawValue,
             attachmentId: representative?.id,
             attachmentThumbnailUrl: mediaMayTravel ? thumbnailUrl(of: representative) : nil,
-            attachmentFileUrl: mediaMayTravel ? representative.flatMap { $0.fileUrl.isEmpty ? nil : $0.fileUrl } : nil,
+            attachmentFileUrl: mediaMayTravel
+                ? QuotedPieceText.address(representative?.fileUrl, mimeType: representative?.mimeType ?? "", nature: nature) : nil,
             attachmentIsProtected: messageIsProtected ? true : representative.map { $0.declaresViewOnce || $0.declaresBlur },
             attachmentFacts: representative.map { facts(of: $0, mediaMayTravel: mediaMayTravel) }
         )
-        reference.quotedExitNature = quoted.contentExitLaw.nature
+        reference.quotedExitNature = nature
         reference.quotedBring = messageIsProtected ? nil : quoted.bringMark
         if mediaMayTravel, representative?.type == .audio {
             reference.quotedAudioKindWire = representative?.audioKind?.rawValue
@@ -68,8 +71,10 @@ enum QuotedReferenceFactory {
         return notice?.text(viewerId: viewerId, strings: ConversationPreviewCatalog.strings())
     }
 
+    /// Une pièce RETENUE (elle disparaît, elle est à vue unique ou floutée) ne dit que son genre : une transcription, un
+    /// nom de fichier, le contact d'une carte de visite sont son contenu.
     private static func previewText(
-        for quoted: Message, representative: MessageAttachment?,
+        for quoted: Message, representative: MessageAttachment?, isRetained: Bool,
         servedTranscript: (MessageAttachment) -> String?, servedText: () -> String?
     ) -> String {
         if !quoted.content.isEmpty {
@@ -78,10 +83,7 @@ enum QuotedReferenceFactory {
         guard let first = representative else { return "" }
         let name = first.originalName.isEmpty ? first.fileName : first.originalName
         let kind = MediaKindLabel.summary(MediaKindLabel.kind(for: first.type))
-        guard quoted.contentExitLaw.nature == .ordinary else { return kind }
-        guard !first.declaresViewOnce, !first.declaresBlur else {
-            return ContactCardFile.mediaLabel(mimeType: first.mimeType, fileName: name) ?? kind
-        }
+        guard !isRetained else { return ContactCardFile.kindLabel(mimeType: first.mimeType, fileName: name) ?? kind }
         return QuotedPieceText.of(
             mimeType: first.mimeType, fileName: name, audioKind: first.audioKind,
             transcript: first.type == .audio ? servedTranscript(first) : nil

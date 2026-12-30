@@ -354,7 +354,7 @@ struct APIMessageReplyToPrismTests {
     @Test("une carte de visite citée sans texte se dit « 👤 nom », jamais par son fichier")
     func quotedContactCardSaysTheContactName() throws {
         let card = """
-        {"id":"a2","mimeType":"text/vcard","fileSize":255,
+        {"id":"a2","mimeType":"text/vcard","fileSize":255,"isViewOnce":false,"isBlurred":false,
          "originalName":"contact_80140BD0-3D81-42CA-B339-E67D81528456_Zoé Sanscompte.vcf"}
         """
         let reference = try Self.decodeReplyTo(Self.quoted(content: "", attachments: "[\(card)]"))
@@ -396,7 +396,7 @@ struct APIMessageReplyToPrismTests {
     }
 
     private static let contactCard = """
-    [{"id":"a-card","mimeType":"text/vcard","originalName":"Zoé.vcf"}]
+    [{"id":"a-card","mimeType":"text/vcard","isViewOnce":false,"isBlurred":false,"originalName":"Zoé.vcf"}]
     """
 
     private static func preview(
@@ -470,7 +470,7 @@ struct APIMessageReplyToPrismTests {
     func ephemeralMessageSaysNothingOfItsPiece(protection: String) throws {
         #expect(try Self.preview(Self.voice(), languages: ["fr"], protection: protection) == "")
         #expect(try Self.preview(Self.file("secret.pdf"), languages: ["fr"], protection: protection) == "")
-        #expect(try Self.preview(Self.contactCard, languages: ["fr"], protection: protection) == "", "ni le nom du contact")
+        #expect(try Self.preview(Self.contactCard, languages: ["fr"], protection: protection) == Self.sharedContact)
     }
 
     @Test("les bits éphémères de la seule pièce suffisent à la faire taire", arguments: [1, 8, 9])
@@ -479,6 +479,80 @@ struct APIMessageReplyToPrismTests {
         let ordinary = "\"effectFlags\":0,"
         #expect(try Self.preview(Self.voice(protection: own), languages: ["fr"], protection: ordinary) == "")
         #expect(try Self.preview(Self.file("secret.pdf", protection: own), languages: ["fr"], protection: ordinary) == "")
+    }
+
+    // MARK: - #6122 — une carte de visite retenue ne nomme pas son contact
+
+    private static let open = "\"isViewOnce\":false,\"isBlurred\":false,\"effectFlags\":0,"
+    /// Le genre d'une carte, sans son contact, dans la langue du poste.
+    private static let sharedContact = ContactCardFile.mediaLabel(mimeType: "text/vcard", fileName: "") ?? "absent"
+
+    /// Le nom du contact est le contenu de sa carte, et l'adresse du fichier le porte aussi.
+    private static func namedCard(_ protection: String) -> String {
+        """
+        [{"id":"a-card","mimeType":"text/vcard","fileSize":255,\(protection)"originalName":"Zoé Sanscompte.vcf",
+          "fileUrl":"https://cdn.meeshy.me/2026/12/u-bob/Zo__Sanscompte_1f0c.vcf"}]
+        """
+    }
+
+    /// Le texte affiché, puis le blob que la base garde.
+    private static func citedCard(message: String, piece: String) throws -> (preview: String, blob: String) {
+        let json = """
+        {"id":"m1","conversationId":"c1","senderId":"p-me","content":"ma réponse","createdAt":"2026-09-03T10:00:00Z","replyToId":"q1",
+         "replyTo":\(quoted(content: "", protection: message, attachments: namedCard(piece)))}
+        """
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let api = try decoder.decode(APIMessage.self, from: Data(json.utf8))
+        let blob = try #require(MessagePersistenceActor.replyToJson(
+            for: api, currentUserId: "u-me", preferredLanguages: ["fr"], encoder: JSONEncoder()))
+        let reference = try #require(api.toMessage(currentUserId: "u-me", preferredLanguages: ["fr"]).replyTo)
+        return (reference.previewText, String(decoding: blob, as: UTF8.self))
+    }
+
+    @Test("une carte retenue par sa seule pièce ne nomme le contact ni à l'écran ni dans la base", arguments: [
+        "\"isViewOnce\":true,\"isBlurred\":false,", "\"isViewOnce\":false,\"isBlurred\":true,",
+        "\"isViewOnce\":false,\"isBlurred\":false,\"effectFlags\":4,", "\"isViewOnce\":false,\"isBlurred\":false,\"effectFlags\":2,",
+        "\"effectFlags\":4,", "\"effectFlags\":2,",
+        "\"isViewOnce\":false,\"isBlurred\":false,\"effectFlags\":1,", "\"isViewOnce\":false,\"isBlurred\":false,\"effectFlags\":8,",
+    ])
+    func cardRetainedByItsPieceNamesNobody(piece: String) throws {
+        let cited = try Self.citedCard(message: "\"effectFlags\":0,", piece: piece)
+        #expect(cited.preview == Self.sharedContact)
+        #expect(!cited.blob.contains("Sanscompte"))
+    }
+
+    @Test("une carte retenue par son message ne nomme le contact ni à l'écran ni dans la base", arguments: [
+        ["\"effectFlags\":1,", nil], ["\"effectFlags\":8,", nil], ["\"effectFlags\":0,\"ephemeralDuration\":30,", nil],
+        ["\"isViewOnce\":true,", "👁️ 📎"], ["\"effectFlags\":4,", "👁️ 📎"],
+        ["\"isBlurred\":true,", "🌫️ 📎"], ["\"effectFlags\":2,", "🌫️ 📎"],
+    ])
+    func cardRetainedByItsMessageNamesNobody(retention: [String?]) throws {
+        let cited = try Self.citedCard(message: #require(retention[0]), piece: Self.open)
+        #expect(cited.preview == retention[1] ?? Self.sharedContact)
+        #expect(!cited.blob.contains("Sanscompte"))
+    }
+
+    @Test("une pièce qui tait sa protection ne nomme pas son contact ; déclarée ouverte, elle le nomme")
+    func cardNamesItsContactOnlyWhenDeclaredOpen() throws {
+        #expect(try Self.citedCard(message: "\"effectFlags\":0,", piece: "").preview == Self.sharedContact)
+        let ordinary = try Self.citedCard(message: "\"effectFlags\":0,", piece: Self.open)
+        #expect(ordinary.preview == "👤 Zoé Sanscompte")
+        #expect(ordinary.blob.contains("Sanscompte"))
+    }
+
+    @Test("un éphémère garde l'adresse du son et de la vidéo que la citation joue, jamais celle d'un document")
+    func ephemeralQuoteKeepsOnlyPlayableAddresses() throws {
+        func address(_ mimeType: String, _ protection: String) throws -> String? {
+            let piece = "[{\"id\":\"a1\",\"mimeType\":\"\(mimeType)\",\(Self.open)\"fileUrl\":\"https://cdn.meeshy.me/a1\"}]"
+            return try Self.decodeReplyTo(Self.quoted(content: "", protection: protection, attachments: piece))
+                .toReplyReference(currentUserId: "u-me", preferredLanguages: ["fr"]).attachmentFileUrl
+        }
+        for mimeType in ["audio/mp4", "video/mp4", "image/jpeg"] {
+            #expect(try address(mimeType, "\"effectFlags\":1,") == "https://cdn.meeshy.me/a1", "\(mimeType)")
+        }
+        #expect(try address("application/pdf", "\"effectFlags\":1,") == nil)
+        #expect(try address("application/pdf", "\"effectFlags\":0,") == "https://cdn.meeshy.me/a1")
     }
 
     @Test("un message ordinaire dit sa transcription et son nom, champs éphémères servis à vide compris", arguments: [

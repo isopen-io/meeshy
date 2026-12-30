@@ -212,6 +212,87 @@ final class QuotedReferenceFactoryTests: XCTestCase {
         }
     }
 
+    // MARK: - #6122 — une carte de visite retenue ne nomme pas son contact
+
+    /// Le nom du contact est le contenu de sa carte, et l'adresse du fichier le porte aussi.
+    private func makeCard(_ retain: (inout MessageAttachment) -> Void = { _ in }) -> MessageAttachment {
+        var card = MessageAttachment(id: "a-card", originalName: "Zoé Sanscompte.vcf", mimeType: "text/vcard", fileSize: 255,
+                                     fileUrl: "https://cdn.meeshy.me/2026/12/u-bob/Zo__Sanscompte_1f0c.vcf")
+        retain(&card)
+        return card
+    }
+
+    private func retainedCards() -> [(name: String, quoted: Message, text: String)] {
+        let kind = ContactCardFile.mediaLabel(mimeType: "text/vcard", fileName: "") ?? "absent"
+        let byMessage: [(String, (inout Message) -> Void, String)] = [
+            ("message éphémère", { $0.effects = MessageEffects(flags: .ephemeral) }, kind),
+            ("message après lecture", { $0.effects = MessageEffects(flags: .ephemeralAfterRead) }, kind),
+            ("message à échéance", { $0.expiresAt = Date(timeIntervalSinceNow: 60) }, kind),
+            ("message à vue unique", { $0.isViewOnce = true }, "👁️ 📎"),
+            ("message flouté", { $0.isBlurred = true }, "🌫️ 📎"),
+        ]
+        let byPiece: [(String, (inout MessageAttachment) -> Void)] = [
+            ("pièce éphémère", { $0.effectFlags = MessageEffectFlags.ephemeral.rawValue }),
+            ("pièce après lecture", { $0.effectFlags = MessageEffectFlags.ephemeralAfterRead.rawValue }),
+            ("pièce à vue unique", { $0.isViewOnce = true }),
+            ("pièce à vue unique par ses bits", { $0.effectFlags = MessageEffectFlags.viewOnce.rawValue }),
+            ("pièce floutée", { $0.isBlurred = true }),
+            ("pièce floutée par ses bits", { $0.effectFlags = MessageEffectFlags.blurred.rawValue }),
+        ]
+        var cards: [(name: String, quoted: Message, text: String)] = []
+        for (name, retain, text) in byMessage {
+            var quoted = makeQuoted(content: "", attachments: [makeCard()])
+            retain(&quoted)
+            cards.append((name: name, quoted: quoted, text: text))
+        }
+        for (name, retain) in byPiece {
+            cards.append((name: name, quoted: makeQuoted(content: "", attachments: [makeCard(retain)]), text: kind))
+        }
+        return cards
+    }
+
+    private func reference(to quoted: Message) -> ReplyReference {
+        QuotedReferenceFactory.reference(quoting: quoted, citing: nil, servedText: { nil })
+    }
+
+    /// Le bandeau de réponse, puis la rangée du fil.
+    private func spokenLabels(_ reference: ReplyReference) -> [String] {
+        [
+            QuotedReplyPresentation.spokenPreview(
+                preview: reference.previewText, details: QuotedReplyPresentation.detailsLabel(for: reference)),
+            MessageAccessibilityLabelComposer.replyAccessibilityLabel(reference, isVeiled: false) ?? "",
+        ]
+    }
+
+    func test_retainedContactCard_saysItsKindOnly() {
+        for (name, quoted, text) in retainedCards() {
+            XCTAssertEqual(reference(to: quoted).previewText, text, name)
+        }
+    }
+
+    func test_retainedContactCard_voiceOverNamesNobody() {
+        for (name, quoted, _) in retainedCards() {
+            for label in spokenLabels(reference(to: quoted)) {
+                XCTAssertFalse(label.contains("Sanscompte"), "\(name) : \(label)")
+            }
+        }
+    }
+
+    func test_retainedContactCard_leavesNoNameInTheStoredQuote() throws {
+        for (name, quoted, _) in retainedCards() {
+            let stored = String(decoding: try JSONEncoder().encode(reference(to: quoted)), as: UTF8.self)
+            XCTAssertFalse(stored.contains("Sanscompte"), "\(name) : \(stored)")
+        }
+    }
+
+    func test_ordinaryContactCard_stillNamesItsContact() throws {
+        let ordinary = reference(to: makeQuoted(content: "", attachments: [makeCard()]))
+
+        XCTAssertEqual(ordinary.previewText, "👤 Zoé Sanscompte")
+        XCTAssertTrue(spokenLabels(ordinary).allSatisfy { $0.contains("Zoé Sanscompte") })
+        XCTAssertNotNil(ordinary.attachmentFileUrl)
+    }
+
     func test_citedPiece_winsOverTheRepresentative_andDropsThePieceCount() {
         let quoted = makeQuoted(attachments: [makePhoto(id: "p1"), makePhoto(id: "p2"), makePhoto(id: "p3")])
 

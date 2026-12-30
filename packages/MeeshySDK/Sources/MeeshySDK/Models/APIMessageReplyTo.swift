@@ -231,10 +231,12 @@ public extension APIMessageReplyTo {
             ? attachments?.quotedRepresentative
             : attachments?.first { $0.id == attachmentReplyTo?.attachmentId }
         let placeholder = isProtected ? protectedPlaceholder(for: representative) : nil
+        let nature = ContentExitLaw.of(contentExitSubject).nature
         var reference = ReplyReference(
             messageId: id,
             authorName: sender?.name ?? "?",
-            previewText: placeholder ?? noticeText ?? servedPreviewText(preferredLanguages: preferredLanguages, representative: representative),
+            previewText: placeholder ?? noticeText
+                ?? servedPreviewText(preferredLanguages: preferredLanguages, representative: representative, nature: nature),
             isMe: currentUserId.map { (sender?.resolvedUserId ?? senderId) == $0 } ?? false,
             authorAvatarUrl: sender?.resolvedAvatar,
             attachmentType: representative?.mimeType.map { AttachmentKind(mimeType: $0).rawValue }
@@ -242,7 +244,8 @@ public extension APIMessageReplyTo {
             attachmentId: attachmentReplyTo?.attachmentId,
             attachmentThumbnailUrl: representative?.thumbnailUrl,
             // Retenue par l'init dès que la citation est déclarée protégée.
-            attachmentFileUrl: representative?.fileUrl,
+            attachmentFileUrl: QuotedPieceText.address(
+                representative?.fileUrl, mimeType: representative?.mimeType ?? "", nature: nature),
             attachmentIsProtected: isProtected ? true : representative?.declaredProtection,
             attachmentFacts: representative.map { ReplyReference.QuotedAttachmentFacts($0) },
             // #9371 — la PERSONNE citée, pour que `user:updated` la repeigne.
@@ -258,7 +261,7 @@ public extension APIMessageReplyTo {
         // #9573 — la nature de disparition du cité, lue par la loi de sortie
         // sur ce que le fil déclare. Sans `effectFlags`, rien n'est déclaré :
         // la citation reste illisible, et son contenu ne sortira pas.
-        reference.quotedExitNature = effectFlags.map { _ in ContentExitLaw.of(contentExitSubject).nature }
+        reference.quotedExitNature = effectFlags.map { _ in nature }
         // #9911 — le compte des tuiles d'une citation du message ENTIER. La
         // passerelle sert au plus quatre pièces du cité, et leur compte TOTAL
         // à côté (#9915) ; sans lui, les pièces servies sont un plancher.
@@ -287,15 +290,16 @@ public extension APIMessageReplyTo {
     /// déclare pas ouverte, ni d'un contenu qui DISPARAÎT : une transcription est
     /// une copie durable. Sa nature vient de `ContentExitLaw`, jamais de la seule
     /// échéance, absente tant que le décompte du lecteur n'a pas démarré. Le
-    /// genre suffit alors ; une carte de visite qui reste dans le fil garde son
-    /// contact (« 👤 Zoé », #8122).
-    private func servedPreviewText(preferredLanguages: [String], representative: APIMessageAttachment?) -> String {
+    /// genre suffit alors, carte de visite comprise : le nom du contact EST son
+    /// contenu (« 👤 Contact partagé »).
+    private func servedPreviewText(
+        preferredLanguages: [String], representative: APIMessageAttachment?, nature: ContentExitLaw.Nature
+    ) -> String {
         let text = prismPreviewText(preferredLanguages: preferredLanguages)
         guard text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let representative else { return text }
         let mimeType = representative.mimeType ?? ""
-        guard ContentExitLaw.of(contentExitSubject).nature == .ordinary else { return text }
-        guard representative.declaresItselfOpen else {
-            return ContactCardFile.mediaLabel(mimeType: mimeType, fileName: representative.quotedFileName) ?? text
+        guard nature == .ordinary, representative.declaresItselfOpen else {
+            return ContactCardFile.kindLabel(mimeType: mimeType, fileName: representative.quotedFileName) ?? text
         }
         return QuotedPieceText.of(
             mimeType: mimeType, fileName: representative.quotedFileName, audioKind: representative.audioKind,

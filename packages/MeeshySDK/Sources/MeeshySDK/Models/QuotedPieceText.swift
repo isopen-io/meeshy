@@ -16,6 +16,13 @@ public enum QuotedPieceText {
         return (audioKind == .talkie ? nil : said(transcript)) ?? (audioKind == .file ? said(fileName) : nil)
     }
 
+    /// L'adresse du fichier, que la base garde avec la citation. Elle porte le nom que son auteur lui a donné : d'un
+    /// contenu qui disparaît, seul ce que la citation joue ou peint (photo, vidéo, son) garde la sienne.
+    public static func address(_ url: String?, mimeType: String, nature: ContentExitLaw.Nature) -> String? {
+        guard let url, !url.isEmpty else { return nil }
+        return nature == .ordinary || AttachmentKind(mimeType: mimeType).isMedia ? url : nil
+    }
+
     private static func said(_ text: String?) -> String? {
         let trimmed = (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
@@ -41,9 +48,6 @@ public extension APIMessageAttachment {
         )?.text ?? transcription?.resolvedText
     }
 
-    /// La pièce DIT qu'elle n'est pas protégée. Un silence n'est pas une permission : sa transcription et son nom restent tus.
-    var declaresItselfOpen: Bool {
-        let flags = MessageEffectFlags(rawValue: effectFlags ?? 0)
-        return declaredProtection == false && !flags.contains(.viewOnce) && !flags.contains(.blurred)
-    }
+    /// La pièce DIT qu'elle n'est pas protégée. Un silence n'est pas une permission : rien d'elle ne se dit alors.
+    var declaresItselfOpen: Bool { declaredProtection == false }
 }
