@@ -106,6 +106,10 @@
     align-items: center;
     gap: 12px;
     padding: 14px 16px;
+  }
+
+  /* Le corps ne laisse passer l'appui que s'il y a un bouton dessous : sans lui, son texte se touche et se sélectionne. */
+  .kit-ticket__hit ~ .kit-ticket__body {
     pointer-events: none;
   }
 
