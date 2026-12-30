@@ -1,6 +1,8 @@
 import { afterAll, afterEach, beforeAll, describe, expect, jest, test } from 'bun:test';
 import { act } from 'react';
 
+import { apiDeps } from '@/lib/api/deps';
+import type { HttpTransport } from '@/lib/api/http';
 import { sessionStore, type AuthenticatedSession } from '@/lib/api/session';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadLinkFamiliesCatalog } from '@/lib/i18n-link-families-catalog';
@@ -15,8 +17,15 @@ const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: b
 const { mount, unmountAll } = createActMounter();
 const copied: string[] = [];
 
+/* LA SOURCE RÉELLE, réseau muet : celle des fixtures sert un lecteur constant (`VIEWER_HANDLE`), et ce témoin prouve
+   que le lien copié porte le pseudo du compte CONNECTÉ. */
+const deps = apiDeps as { source: typeof apiDeps.source; transport: HttpTransport };
+const FIXTURES = { source: apiDeps.source, transport: apiDeps.transport };
+
 beforeAll(async () => {
   await Promise.all([loadInterfaceCatalog('fr'), loadLinkFamiliesCatalog('fr')]);
+  deps.source = 'gateway';
+  deps.transport = () => new Promise<never>(() => undefined);
   ensureHappyDomRegistered({ url: 'http://localhost/links' });
   globals.IS_REACT_ACT_ENVIRONMENT = true;
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (text: string) => void copied.push(text) } });
@@ -25,6 +34,7 @@ beforeAll(async () => {
   });
 });
 afterAll(async () => {
+  Object.assign(deps, FIXTURES);
   sessionStore.setState({ session: { status: 'anonymous' } });
   delete globals.IS_REACT_ACT_ENVIRONMENT;
   await releaseHappyDomIfRegistered();
@@ -52,6 +62,18 @@ describe('copier mon lien de profil depuis la face Liens', () => {
     act(() => jest.advanceTimersByTime(LINK_ANNOUNCE_MS + 50));
     act(() => jest.advanceTimersByTime(ANNOUNCE_EXIT_WAIT_MS));
     expect(announcement(host)).toBe('');
+  });
+
+  test('le lien suit le compte connecté, jamais une constante', async () => {
+    const before = sessionStore.getState().session;
+    sessionStore.setState({ session: { ...before, user: { id: 'u2', username: 'noor', displayName: 'Noor' } } as unknown as AuthenticatedSession });
+    const host = await mount(<LinksScreen />);
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>('[data-links-profile-action="copy"] button')?.click();
+      for (let turn = 0; turn < 10; turn += 1) await Promise.resolve();
+    });
+    sessionStore.setState({ session: before });
+    expect(copied.at(-1)).toBe('https://meeshy.me/@noor');
   });
 });
 

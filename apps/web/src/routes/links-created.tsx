@@ -35,23 +35,24 @@ const captionOf = (language: InterfaceLanguage, family: CreatedFamily, count: nu
 
 const isFilter = (value: string | undefined): value is CreatedFamily => CREATED_FAMILIES.some((family) => family === value);
 
+const TICKET_LINK = 'block rounded-card focus-visible:outline-2 focus-visible:outline-offset-2';
+
 function TicketLink({ target, label, children }: { readonly target: CreatedLinkTarget; readonly label: string; readonly children: ReactNode }) {
   const common = {
     'aria-label': label,
     onClick: () => impact('light'),
-    className: 'btn-press block rounded-card focus-visible:outline-2 focus-visible:outline-offset-2',
     style: { outlineColor: 'var(--color-ios-brand)' },
     children,
   } as const;
   switch (target.to) {
     case 'shareLink':
-      return <Link to="shareLink" params={target.params} {...common} />;
+      return <Link to="shareLink" params={target.params} {...common} className={`btn-press ${TICKET_LINK}`} />;
     case 'myTrackingLink':
-      return <Link to="myTrackingLink" params={target.params} {...common} />;
+      return <Link to="myTrackingLink" params={target.params} {...common} className={`btn-press ${TICKET_LINK}`} />;
     case 'communityLink':
-      return <Link to="communityLink" params={target.params} {...common} />;
+      return <Link to="communityLink" params={target.params} {...common} className={`btn-press ${TICKET_LINK}`} />;
     case 'affiliateLinks':
-      return <Link to="affiliateLinks" {...common} />;
+      return <Link to="affiliateLinks" {...common} className={`btn-press ${TICKET_LINK}`} />;
   }
 }
 
