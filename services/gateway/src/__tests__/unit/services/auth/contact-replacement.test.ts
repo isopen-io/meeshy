@@ -14,6 +14,7 @@ import { getAlertTypeLabel, type SupportedLanguage } from '../../../../services/
 
 const LANGUAGES: readonly SupportedLanguage[] = ['fr', 'en', 'es', 'pt', 'it', 'de'];
 const CHANNELS = ['email', 'phone'] as const;
+const KINDS = ['replaced', 'added'] as const;
 
 type Reading = Parameters<typeof isContactRecoveryHeld>[0];
 const reading = (findFirst: () => Promise<unknown>) => ({ securityEvent: { findFirst } }) as unknown as Reading;
@@ -56,12 +57,15 @@ describe('ce que la personne lit', () => {
       const text = contactReplacementText(language, channel);
       expect(text.tooRecent).toContain('48 h');
       expect(text.tooRecent).toContain('meeshy.me');
-      expect(text.notice).toContain('{value}');
-      expect(getAlertTypeLabel(`${channel}_replaced`, language)).toEqual(
-        expect.objectContaining({ label: text.title, isInfo: false }),
-      );
+      KINDS.forEach((kind) => {
+        expect(text[kind].notice).toContain('{value}');
+        expect(getAlertTypeLabel(`${channel}_${kind}`, language)).toEqual(
+          expect.objectContaining({ label: text[kind].title, isInfo: false }),
+        );
+      });
     });
-    expect(new Set(CHANNELS.map((channel) => contactReplacementText(language, channel).title)).size).toBe(2);
+    const titles = CHANNELS.flatMap((channel) => KINDS.map((kind) => contactReplacementText(language, channel)[kind].title));
+    expect(new Set(titles).size).toBe(4);
   });
 
   it('une langue sans texte lit le français, comme les e-mails', () => {

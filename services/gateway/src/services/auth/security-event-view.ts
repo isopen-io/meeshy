@@ -85,9 +85,11 @@ export const SECURITY_EVENT_ACTORS: Readonly<Record<string, SecurityEventActor>>
   PHONE_TRANSFER_INITIATED: 'third_party',
   PHONE_TRANSFER_REGISTRATION_INITIATED: 'third_party',
   PHONE_TRANSFERRED_OUT: 'third_party',
-  // Remplacement d'un contact vérifié (services/auth/contact-replacement.ts, #26844)
+  // Changement d'un contact du compte (services/auth/contact-replacement.ts, #26844)
   EMAIL_REPLACED: 'unproven',
+  EMAIL_ADDED: 'unproven',
   PHONE_REPLACED: 'unproven',
+  PHONE_ADDED: 'unproven',
   // Revendication d'adresse e-mail (services/auth/email-claim.ts)
   EMAIL_RELEASED_BY_CLAIM: 'third_party',
   /**

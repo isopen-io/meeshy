@@ -27,7 +27,7 @@
  * @module services/email/translations
  */
 
-import { contactReplacedLabel } from '../auth/contact-replacement-texts';
+import { contactAlertLabel } from '../auth/contact-replacement-texts';
 
 export type SupportedLanguage = 'fr' | 'en' | 'es' | 'pt' | 'it' | 'de';
 
@@ -588,7 +588,7 @@ export function getAlertTypeLabel(alertType: string, language: string): { label:
   // Unknown types fall back to a neutral notification label — NEVER to
   // login_new_device, which would mislabel any social notification (a
   // mention, a missed call, …) as a "new login detected" security alert.
-  return labels[lang][alertType] ?? contactReplacedLabel(alertType, lang) ?? labels[lang]['generic_notification'];
+  return labels[lang][alertType] ?? contactAlertLabel(alertType, lang) ?? labels[lang]['generic_notification'];
 }
 
 export function getAccountDeletionConfirmTranslations(language: string): Record<string, string> {

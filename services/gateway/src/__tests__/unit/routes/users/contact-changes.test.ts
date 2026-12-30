@@ -115,6 +115,7 @@ function makePrisma(overrides: Record<string, any> = {}) {
       findFirst: jest.fn<any>().mockResolvedValue(null),
       update: jest.fn<any>().mockResolvedValue(BASE_USER),
     },
+    securityEvent: { create: jest.fn<any>().mockResolvedValue({}) },
     passwordResetToken: {
       updateMany: jest.fn<any>().mockResolvedValue({ count: 0 }),
     },

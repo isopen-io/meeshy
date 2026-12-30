@@ -20,6 +20,7 @@ const mockCache = {
   get: async (key: string) => mockStore.get(key) ?? null,
   set: async (key: string, value: string) => { mockStore.set(key, value); },
   setnx: async (key: string, value: string) => (mockStore.has(key) ? false : (mockStore.set(key, value), true)),
+  setnxStrict: async (key: string, value: string) => mockCache.setnx(key, value),
   del: async (key: string) => { mockStore.delete(key); },
 };
 jest.mock('../../../../services/CacheStore', () => ({ getCacheStore: () => mockCache }));
@@ -57,6 +58,7 @@ import { PasswordResetService } from '../../../../services/PasswordResetService'
 import { PhonePasswordResetService } from '../../../../services/PhonePasswordResetService';
 import { startAccountFromEmail } from '../../../../services/auth/account-from-email';
 import { verifyEmailProof } from '../../../../services/auth/email-proof.service';
+import { sendPhoneVerificationCode, verifyPhoneCode } from '../../../../services/auth/phone-verification';
 import { hashPassword, verifyPassword } from '../../../../utils/password-hash';
 
 jest.setTimeout(120_000);
@@ -238,11 +240,15 @@ describeWithMongod('remplacer un contact vérifié, sur un MongoDB réel', () =>
     });
 
     it('un premier contact, ou un contact jamais vérifié, se pose sans preuve depuis un appareil récent', async () => {
-      const account = await signedIn(1, { emailVerifiedAt: null, phoneNumber: null, phoneVerifiedAt: null });
-
+      const bare = { emailVerifiedAt: null, phoneNumber: null, phoneVerifiedAt: null };
+      const account = await signedIn(1, bare);
       expect((await replacePhone()).statusCode).toBe(200);
+      expect(await contacts(account.id)).toMatchObject({ phoneNumber: NEW_PHONE });
+      await prisma.user.deleteMany({});
+
+      const other = await signedIn(1, bare);
       expect((await replaceEmail()).statusCode).toBe(200);
-      expect(await contacts(account.id)).toMatchObject({ email: NEW_EMAIL, phoneNumber: NEW_PHONE });
+      expect(await contacts(other.id)).toMatchObject({ email: NEW_EMAIL });
       await settled();
       expect(notices).toEqual([]);
       expect(mockMails.filter(({ kind }) => kind === 'alert')).toEqual([]);
@@ -319,6 +325,36 @@ describeWithMongod('remplacer un contact vérifié, sur un MongoDB réel', () =>
       expect(notices).toHaveLength(1);
       expect(mockTexts.map(({ to }) => to)).toEqual([NEW_PHONE]);
       expect(cached(account)).toBeNull();
+    });
+
+    it('un numéro ajouté sans mot de passe s’annonce à l’adresse vérifiée et dans l’app', async () => {
+      const account = await signedIn(0, { phoneNumber: null, phoneVerifiedAt: null });
+      expect((await replacePhone()).statusCode).toBe(200);
+      await settled();
+
+      const alerts = mockMails.filter(({ kind }) => kind === 'alert');
+      expect(alerts.map(({ to, alertType, language }) => [to, alertType, language])).toEqual([[OLD_EMAIL, 'phone_added', 'fr']]);
+      expect(notices).toHaveLength(1);
+      expect(notices[0]).toMatchObject({ userId: account.id, type: 'security_alert', title: 'Un numéro a été ajouté à votre compte' });
+      expect(JSON.stringify([alerts, notices])).not.toContain(NEW_PHONE);
+      expect(mockTexts.map(({ to }) => to)).toEqual([NEW_PHONE]);
+    });
+
+    it('une adresse ajoutée à un compte dont seul le numéro est vérifié s’annonce dans l’app, sans SMS', async () => {
+      await signedIn(0, { emailVerifiedAt: null });
+      expect((await replaceEmail()).statusCode).toBe(200);
+      await settled();
+
+      expect(notices.map(({ title }) => title)).toEqual(['Une adresse e-mail a été ajoutée à votre compte']);
+      expect(mockMails.filter(({ kind }) => kind === 'alert')).toEqual([]);
+      expect(mockTexts).toEqual([]);
+    });
+
+    it('un contact ajouté avec le mot de passe ne s’annonce pas', async () => {
+      await signedIn(0, { phoneNumber: null, phoneVerifiedAt: null });
+      expect((await replacePhone({ currentPassword: PASSWORD })).statusCode).toBe(200);
+      await settled();
+      expect([notices, mockMails.filter(({ kind }) => kind === 'alert')]).toEqual([[], []]);
     });
 
     it('la famille actuelle prévient et oublie de la même façon', async () => {
@@ -401,8 +437,89 @@ describeWithMongod('remplacer un contact vérifié, sur un MongoDB réel', () =>
       expect(await resetByEmail(account, third)).toBe(true);
     });
 
-    it('un compte sans mot de passe rentre aussitôt par le code envoyé à sa nouvelle adresse', async () => {
+    it('une inscription puis un numéro ajouté dans la foulée : l’adresse récupère, le SMS attend, les réponses ne changent pas', async () => {
+      const account = await signedIn(0, { phoneNumber: null, phoneVerifiedAt: null });
+      const added = await replacePhone();
+      expect([added.statusCode, added.json()]).toEqual([200, { success: true, data: { message: 'Phone number changed successfully', newPhoneNumber: NEW_PHONE } }]);
+
+      const service = new PhonePasswordResetService(prisma, mockCache as never, mockSms as never, { lookup: async () => null } as never);
+      const lookup = (phoneNumber: string) => service.lookupByPhone({ phoneNumber, countryCode: 'FR', ...REQUEST });
+      expect(await lookup(NEW_PHONE)).toEqual(await lookup('+33611112222'));
+      expect(await resetBySms(account, OLD_EMAIL, NEW_PHONE)).toBe(false);
+      expect(await openByCode(OLD_EMAIL)).toBe(true);
+      expect(await resetByEmail(account, OLD_EMAIL)).toBe(true);
+
+      await later(49);
+      expect(await lookup(NEW_PHONE)).toMatchObject({ success: true });
+    });
+
+    it('une adresse posée à la place d’une adresse jamais vérifiée attend aussi', async () => {
+      const account = await signedIn(0, { emailVerifiedAt: null, phoneNumber: null, phoneVerifiedAt: null });
+      expect((await replaceEmail()).statusCode).toBe(200);
+      expect(await resetByEmail(account, NEW_EMAIL)).toBe(false);
+      expect(await openByCode(NEW_EMAIL)).toBe(false);
+
+      await later(49);
+      expect(await resetByEmail(account, NEW_EMAIL)).toBe(true);
+    });
+
+    it('un premier contact posé avec le mot de passe n’attend pas', async () => {
+      const account = await signedIn(0, { phoneNumber: null, phoneVerifiedAt: null });
+      expect((await replacePhone({ currentPassword: PASSWORD })).statusCode).toBe(200);
+      expect(await resetBySms(account, OLD_EMAIL, NEW_PHONE)).toBe(true);
+    });
+
+    it('un contact vérifié pendant l’inscription n’attend pas', async () => {
+      const account = await signedIn(0, { emailVerifiedAt: null, phoneVerifiedAt: null });
+
+      expect((await sendPhoneVerificationCode(prisma, OLD_PHONE)).success).toBe(true);
+      expect((await verifyPhoneCode(prisma, OLD_PHONE, mockTexts.at(-1)?.code ?? '')).success).toBe(true);
+      await startAccountFromEmail(
+        { prisma, throttle: mockCache as never, mailer: mockMailer as never, frontendUrl: 'https://meeshy.test', register: async () => { throw new Error('aucune création attendue'); } },
+        { email: OLD_EMAIL, door: 'email-only' },
+      );
+      expect((await verifyEmailProof(prisma, { email: OLD_EMAIL, code: String(mockMails.at(-1)?.verificationCode) })).success).toBe(true);
+
+      expect(await resetBySms(account, OLD_EMAIL, OLD_PHONE)).toBe(true);
+      mockStore.clear();
+      expect(await resetByEmail(account, OLD_EMAIL)).toBe(true);
+    });
+
+    it('tant qu’une nouvelle adresse n’est pas validée, l’ancienne récupère le compte', async () => {
+      const account = await signedIn(500);
+      expect((await post('/users/me/change-email', { newEmail: NEW_EMAIL })).statusCode).toBe(200);
+      expect(await resetByEmail(account, OLD_EMAIL)).toBe(true);
+    });
+
+    it('deux contacts posés à la suite : le second n’efface pas l’attente du premier', async () => {
+      const account = await signedIn(500);
+      expect((await replacePhone()).statusCode).toBe(200);
+      expect((await replaceEmail({ currentPassword: PASSWORD })).statusCode).toBe(200);
+
+      expect(await resetBySms(account, NEW_EMAIL, NEW_PHONE)).toBe(false);
+      expect(await openByCode(NEW_EMAIL)).toBe(true);
+    });
+
+    it('deux contacts posés à la suite sans mot de passe attendent tous les deux', async () => {
+      const account = await signedIn(500);
+      expect((await replacePhone()).statusCode).toBe(200);
+      expect((await replaceEmail()).statusCode).toBe(200);
+
+      expect(await resetBySms(account, NEW_EMAIL, NEW_PHONE)).toBe(false);
+      expect(await resetByEmail(account, NEW_EMAIL)).toBe(false);
+      expect(await openByCode(NEW_EMAIL)).toBe(false);
+    });
+
+    it('un compte sans mot de passe qui garde un autre contact vérifié rentre par lui, le nouveau attend', async () => {
       const account = await signedIn(500, { password: null });
+      expect((await replaceEmail()).statusCode).toBe(200);
+
+      expect(await openByCode(NEW_EMAIL)).toBe(false);
+      expect(await resetBySms(account, NEW_EMAIL, OLD_PHONE)).toBe(true);
+    });
+
+    it('un compte sans mot de passe et sans autre contact vérifié rentre aussitôt par le code envoyé à sa nouvelle adresse', async () => {
+      const account = await signedIn(500, { password: null, phoneNumber: null, phoneVerifiedAt: null });
       expect((await replaceEmail()).statusCode).toBe(200);
 
       expect(await openByCode(NEW_EMAIL)).toBe(true);

@@ -60,6 +60,7 @@ async function confirmer(url: string, payload: Record<string, string>) {
       findFirst: jest.fn<any>().mockResolvedValue(null),
       update: jest.fn<any>().mockResolvedValue(EN_ATTENTE),
     },
+    securityEvent: { create: jest.fn<any>().mockResolvedValue({}) },
     passwordResetToken: { updateMany: jest.fn<any>().mockResolvedValue({ count: 0 }) },
   };
   prisma.$transaction = jest.fn<any>((cb: (tx: unknown) => unknown) => cb(prisma));

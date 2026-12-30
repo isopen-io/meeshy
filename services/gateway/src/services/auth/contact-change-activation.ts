@@ -1,8 +1,8 @@
 /**
  * L'ACTIVATION d'un nouveau contact prouvé (#26844) : le site unique où les deux
  * familles de routes écrivent `User.email` et `User.phoneNumber`, avec tout ce
- * qui part à côté — l'événement de sécurité, le cache d'identité, l'avis à
- * l'ancien contact, l'arrivée annoncée et l'engagement crédité.
+ * qui part à côté — l'événement de sécurité, le cache d'identité, l'avis au
+ * contact déjà vérifié, l'arrivée annoncée et l'engagement crédité.
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { authUserCacheKey } from '../../middleware/auth';
@@ -14,8 +14,8 @@ import { maskEmail } from '../PhonePasswordResetService';
 import { scheduleContactJoinedAnnouncement } from '../notifications/contact-joined';
 import type { NotificationService } from '../notifications/NotificationService';
 import { creditContactProof } from './contact-proof-engagement';
-import { recordContactReplacement, replacesVerifiedContact, type ContactHolder, type ContactProof } from './contact-replacement';
-import { CONTACT_REPLACED_ALERT, contactReplacementText, type ContactChannel } from './contact-replacement-texts';
+import { contactChangeToAnnounce, recordContactReplacement, type ContactHolder, type ContactProof } from './contact-replacement';
+import { contactReplacementText, type ContactAlertType, type ContactChangeKind, type ContactChannel } from './contact-replacement-texts';
 
 const logger = enhancedLogger.child({ module: 'ContactChangeActivation' });
 
@@ -36,31 +36,36 @@ const activatedFields = (channel: ContactChannel, value: string, now: Date) =>
     ? { email: value, emailVerifiedAt: now, pendingEmail: null, pendingEmailVerificationToken: null, pendingEmailVerificationExpiry: null }
     : { phoneNumber: value, phoneVerifiedAt: now, pendingPhoneNumber: null, pendingPhoneVerificationCode: null, pendingPhoneVerificationExpiry: null };
 
-export async function activateContactChange(
-  deps: { readonly prisma: PrismaClient; readonly notifications?: ContactNotifier | null },
-  change: ContactChange,
-) {
-  const { prisma, notifications } = deps;
+type ContactChangeDeps = { readonly prisma: PrismaClient; readonly notifications?: ContactNotifier | null };
+
+export async function activateContactChange(deps: ContactChangeDeps, change: ContactChange) {
   const { channel, holder, value, proof } = change;
   const now = new Date();
 
   // Dans la MÊME écriture, révoquer les liens de réinitialisation encore
   // valides de l'ancienne adresse (#6661).
-  const updated = await prisma.$transaction(async (tx) => {
+  const updated = await deps.prisma.$transaction(async (tx) => {
     const user = await tx.user.update({ where: { id: holder.id }, data: activatedFields(channel, value, now) });
     if (channel === 'email') await revokePasswordResetTokensForEmailChange(tx, holder.id);
     await recordContactReplacement(tx, { channel, holder, proof, now });
     return user;
   });
 
+  await settleContactChange(deps, change);
+  return updated;
+}
+
+/** Ce qui SUIT l'écriture du contact, une fois la transaction validée. Rien ici ne fait échouer le changement. */
+export async function settleContactChange({ prisma, notifications }: ContactChangeDeps, change: ContactChange): Promise<void> {
+  const { channel, holder } = change;
   await forgetServedIdentity(holder.id);
-  if (replacesVerifiedContact(channel, holder)) {
-    deferAfterResponse(() => informOfContactReplacement(notifications, change), 'contact-replaced-notice');
+  const kind = contactChangeToAnnounce(change);
+  if (kind) {
+    deferAfterResponse(() => informOfContactChange(notifications, change, kind), 'contact-change-notice');
   }
   // « X a rejoint Meeshy » (#8105) : un identifiant NEUVEMENT vérifié.
   scheduleContactJoinedAnnouncement(prisma, holder.id);
   creditContactProof({ prisma }, holder.id, channel === 'email' ? 'profile.email_verified' : 'profile.phone_verified');
-  return updated;
 }
 
 async function forgetServedIdentity(userId: string): Promise<void> {
@@ -75,16 +80,17 @@ const maskContact = (channel: ContactChannel, value: string): string =>
   (channel === 'email' ? maskEmail(value) : `${'•'.repeat(6)}${value.slice(-2)}`).replace(/[^\p{L}\p{N}@.•*_+-]/gu, '*');
 
 /**
- * L'ancien contact l'apprend : un e-mail à l'adresse vérifiée d'AVANT le
+ * Le contact déjà vérifié l'apprend : un e-mail à l'adresse vérifiée d'AVANT le
  * changement et une alerte dans l'app, jamais de SMS. Les deux envois ne
  * dépendent pas l'un de l'autre, et aucun ne dépend du changement.
  *
  * L'alerte part en priorité `normal` : `high` enverrait en plus l'e-mail
  * immédiat des notifications, à l'adresse ACTUELLE du compte.
  */
-async function informOfContactReplacement(notifications: ContactNotifier | null | undefined, change: ContactChange): Promise<void> {
+async function informOfContactChange(notifications: ContactNotifier | null | undefined, change: ContactChange, kind: ContactChangeKind): Promise<void> {
   const { channel, holder, value, language } = change;
-  const text = contactReplacementText(language, channel);
+  const text = contactReplacementText(language, channel)[kind];
+  const alertType: ContactAlertType = `${channel}_${kind}`;
   const details = text.notice.replace('{value}', () => maskContact(channel, value));
 
   const sendMail = async () => {
@@ -93,7 +99,7 @@ async function informOfContactReplacement(notifications: ContactNotifier | null 
     const sent = await new EmailService().sendSecurityAlertEmail({
       to: holder.email,
       name: holder.username,
-      alertType: CONTACT_REPLACED_ALERT[channel],
+      alertType,
       details,
       language,
     });
@@ -114,6 +120,6 @@ async function informOfContactReplacement(notifications: ContactNotifier | null 
 
   const outcomes = await Promise.allSettled([sendMail(), notify()]);
   outcomes.forEach((outcome) => {
-    if (outcome.status === 'rejected') logger.error('avis de remplacement non envoyé', { channel, error: outcome.reason });
+    if (outcome.status === 'rejected') logger.error('avis de changement de contact non envoyé', { channel, kind, error: outcome.reason });
   });
 }
