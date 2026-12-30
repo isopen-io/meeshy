@@ -242,16 +242,25 @@ describeWithMongod('un numéro vérifié n’a qu’un titulaire, sur un MongoDB
     expect(await world.row(`relu-${rank}`)).toMatchObject({ phoneVerifiedAt: null });
   });
 
-  it('un compte qui attend la preuve de son adresse apprend qu’il doit la confirmer d’abord, et rien n’est écrit', async () => {
-    const phoneVerificationCode = createHash('sha256').update('123456').digest('hex');
-    await world.account('attente', '+33611009931', {
-      isActive: false, claimedEmail: 'attente@example.com', phoneVerifiedAt: null, phoneVerificationCode, phoneVerificationExpiry: new Date(Date.now() + 60_000),
-    });
+  it('quand le numéro ne peut pas être contrôlé, l’inscription dit de réessayer sans rien créer, et aboutit sans numéro', async () => {
+    jest.spyOn(getCacheStore(), 'setnxStrict').mockRejectedValue(new Error('magasin muet'));
 
-    expect(await verifyPhoneCode(world.prisma as never, '+33611009931', '123456')).toEqual({
-      success: false, error: 'Confirmez d’abord votre adresse e-mail, puis vérifiez votre numéro.',
-    });
-    const row = await world.prisma.user.findUniqueOrThrow({ where: { username: 'attente' }, select: { phoneVerifiedAt: true, phoneVerificationCode: true } });
-    expect(row).toEqual({ phoneVerifiedAt: null, phoneVerificationCode });
+    const withNumber = await world.register('muet-numero', { phoneNumber: '0611009941' });
+    const without = await world.register('muet-sans');
+
+    expect(withNumber.statusCode).toBe(503);
+    expect(withNumber.json()).toMatchObject({ success: false, code: 'PHONE_CHECK_UNAVAILABLE', field: 'phoneNumber', error: expect.stringContaining('Réessayez') });
+    expect(await world.row('muet-numero')).toBeNull();
+    expect(without.statusCode).toBe(200);
+    expect(without.json().data.token).toEqual(expect.any(String));
+  });
+
+  it('quand un autre compte tient le numéro trop longtemps, l’inscription dit aussi de réessayer', async () => {
+    jest.spyOn(getCacheStore(), 'setnxStrict').mockResolvedValue(false);
+
+    const response = await world.register('occupe', { phoneNumber: '0611009942' });
+
+    expect([response.statusCode, response.json().code]).toEqual([503, 'PHONE_CHECK_UNAVAILABLE']);
+    expect(await world.row('occupe')).toBeNull();
   });
 });

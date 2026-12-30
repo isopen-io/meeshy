@@ -51,7 +51,7 @@ export type ActivationSubject = {
   readonly emailVerifiedAt: Date | null;
   readonly phoneNumber: string | null;
   readonly emailReleasedAt?: Date | null;
-  readonly phoneTransferredAt?: Date | null;
+  readonly phoneTransferredAt: Date | null;
 };
 
 /** Les colonnes Prisma à sélectionner pour pouvoir appliquer la loi. */

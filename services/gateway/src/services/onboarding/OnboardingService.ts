@@ -224,7 +224,7 @@ type UserStateRow = {
   emailVerifiedAt: Date | null;
   phoneNumber: string | null;
   emailReleasedAt: Date | null;
-  phoneTransferredAt?: Date | null;
+  phoneTransferredAt: Date | null;
 };
 
 type OnboardingPrisma = Pick<

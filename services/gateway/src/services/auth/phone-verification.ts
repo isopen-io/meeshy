@@ -132,12 +132,6 @@ export async function verifyPhoneCode(
       return { success: true }; // Already verified
     }
 
-    // Une adresse revendiquée se prouve d'abord : jusque-là, le compte n'est pas
-    // ouvert et son numéro ne se vérifie pas (`email-claim`).
-    if (!user.isActive && user.claimedEmail) {
-      return { success: false, error: 'Confirmez d’abord votre adresse e-mail, puis vérifiez votre numéro.' };
-    }
-
     // Un numéro vérifié n'a qu'un titulaire, et le code ne vérifie que le compte
     // tel qu'il l'a reçu : même numéro, même code, actif (#26845).
     const provenNumber = user.phoneNumber;

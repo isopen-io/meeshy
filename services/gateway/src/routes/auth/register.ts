@@ -18,6 +18,7 @@ import { getRequestContext, lookupGeoIp, isPrivateIp } from '../../services/GeoI
 import { AffiliateTrackingService } from '../../services/AffiliateTrackingService';
 import { openSession } from './open-session';
 import { isRegistrationRefusal } from '../../services/auth/registration-refusal';
+import { PhoneNumberLockUnavailable } from '../../services/auth/phone-number-lock';
 import { createRegisterRateLimiter, createAuthGlobalRateLimiter, type RateLimiter } from '../../utils/rate-limiter.js';
 import { deferAfterResponse, type AfterResponse } from '../../utils/after-response';
 import { localeDeLaRequete } from './request-locale';
@@ -302,7 +303,15 @@ export function registerRegistrationRoutes(context: AuthRouteContext) {
             retryAfter: { type: 'number' },
           }
         },
-        500: errorResponseSchema
+        500: errorResponseSchema,
+        503: {
+          description: 'The phone number could not be checked right now; no account was created (`PHONE_CHECK_UNAVAILABLE`). Retry the same request, or register without a phone number (#26845).',
+          ...errorResponseSchema,
+          properties: {
+            ...errorResponseSchema.properties,
+            field: { type: 'string', description: 'Form field to highlight — "phoneNumber"' }
+          }
+        }
       },
       security: []
     },
@@ -544,6 +553,17 @@ export function registerRegistrationRoutes(context: AuthRouteContext) {
             ...(error.suggestions ? { suggestions: [...error.suggestions] } : {}),
             ...(error.emailOwner ? { emailOwner: { ...error.emailOwner } } : {})
           }
+        });
+      }
+
+      // #26845 — le numéro n'a pas pu être contrôlé : aucun compte n'est créé,
+      // la même demande se rejoue telle quelle, et la tentative est rendue.
+      if (error instanceof PhoneNumberLockUnavailable) {
+        logger.warn('Registration postponed: phone number not checked', { reason: error.name });
+        rembourserLaTentative(limiteurs, request);
+        return sendError(reply, 503, 'Votre numéro ne peut pas être contrôlé pour le moment. Réessayez dans un instant, ou inscrivez-vous sans numéro.', {
+          code: 'PHONE_CHECK_UNAVAILABLE',
+          details: { field: 'phoneNumber' }
         });
       }
 

@@ -197,6 +197,7 @@ export class MagicLinkService {
               updatedAt: true,
               emailVerifiedAt: true,
               emailReleasedAt: true,
+              phoneTransferredAt: true,
               phoneVerifiedAt: true,
               twoFactorEnabledAt: true,
               ...AUTO_TRANSLATE_PREFERENCE_SELECT

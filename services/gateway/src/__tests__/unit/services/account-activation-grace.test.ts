@@ -29,6 +29,7 @@ const emailOnly = (overrides: Partial<ActivationSubject> = {}): ActivationSubjec
   emailVerifiedAt: null,
   phoneNumber: null,
   emailReleasedAt: null,
+  phoneTransferredAt: null,
   ...overrides,
 });
 

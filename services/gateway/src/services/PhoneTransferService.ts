@@ -256,6 +256,10 @@ export class PhoneTransferService {
         logger.info('[PhoneTransfer] ❌ No verified owner found for this phone');
         return { success: false, error: 'phone_not_found' };
       }
+      if (currentOwner.id === newUserId) {
+        logger.info('[PhoneTransfer] le demandeur porte déjà ce numéro', { newUserId });
+        return { success: false, error: 'phone_not_found' };
+      }
 
       // Note: Rate limiting is handled by middleware (phoneTransferRateLimiter)
       // No need for internal rate limiting here
@@ -759,14 +763,14 @@ export class PhoneTransferService {
    * En une transaction, sous le verrou du numéro : l'ancien titulaire perd CE
    * numéro — pas un autre qu'il aurait posé depuis —, le nouveau le reçoit vérifié.
    * Rend le compte qui le reçoit tel qu'il était AVANT et si l'ancien titulaire
-   * portait encore ce numéro. Rend `null` sans rien écrire quand un troisième
-   * compte porte ce numéro, ou quand le receveur porte un numéro vérifié qu'aucune
-   * preuve ne permet de remplacer.
+   * portait encore ce numéro. Rend `null` sans rien écrire quand le titulaire est
+   * déjà le receveur, quand un troisième compte porte ce numéro, ou quand le
+   * receveur porte un numéro vérifié qu'aucune preuve ne permet de remplacer.
    */
   private writeNumberMove(move: NumberMove) {
     const { fromUserId, toUserId, phoneNumber, phoneCountryCode, method, ipAddress, contactChange } = move;
     return this.prisma.$transaction(async (tx) => {
-      if (await numberHeldElsewhere(tx, phoneNumber, fromUserId, toUserId)) return null;
+      if (fromUserId === toUserId || await numberHeldElsewhere(tx, phoneNumber, fromUserId, toUserId)) return null;
       const receiver = await tx.user.findUniqueOrThrow({
         where: { id: toUserId },
         select: { ...CONTACT_HOLDER_SELECT, avatar: true, bio: true },

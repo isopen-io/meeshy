@@ -14,6 +14,7 @@ jest.mock('../../../../services/EmailService', () => ({
   },
 }));
 
+import { createHash } from 'crypto';
 import { authUserCacheKey } from '../../../../middleware/auth';
 import { getCacheStore } from '../../../../services/CacheStore';
 import { isContactRecoveryHeld } from '../../../../services/auth/contact-replacement';
@@ -113,6 +114,44 @@ describeWithMongod('recevoir un numéro sur un compte existant, sur un MongoDB r
     expect(await world.holders('+33611200011')).toEqual(['relecture-ancien']);
     expect(await world.holders('+33611200012')).toEqual(['relecture-receveur']);
     expect(await contactEvents(receiver.id)).toEqual([]);
+  });
+
+  describe('le titulaire d’un numéro ne se le transfère pas', () => {
+    const untouched = async (username: string, phoneNumber: string) => {
+      const row = await world.row(username);
+      expect(row).toMatchObject({ phoneNumber, phoneTransferredAt: null });
+      expect(await world.prisma.securityEvent.count({ where: { userId: row?.id } })).toBe(0);
+      expect(world.alerts.filter(({ userId }) => userId === row?.id)).toEqual([]);
+      expect([...world.mails, ...mockMails].filter(({ to }) => to === `${username}@example.com`)).toEqual([]);
+    };
+
+    it('la demande est refusée, sans SMS, sans avis et sans événement', async () => {
+      const holder = await world.account('soi-demande', '+33611200013', { emailVerifiedAt: new Date(0) });
+      const sent = world.codes.length;
+
+      const refused = await initiate('0611200013', await world.signedIn(holder.id, 72));
+      await world.settled();
+
+      expect(refused.json()).toMatchObject({ success: false, error: 'phone_not_found' });
+      expect(world.codes).toHaveLength(sent);
+      await untouched('soi-demande', '+33611200013');
+    });
+
+    it('un transfert déjà ouvert n’écrit rien', async () => {
+      const holder = await world.account('soi-ouvert', '+33611200014', { emailVerifiedAt: new Date(0) });
+      await getCacheStore().set('phone-transfer:deja-ouvert', JSON.stringify({
+        fromUserId: holder.id, toUserId: holder.id, phoneNumber: '+33611200014', phoneCountryCode: 'FR',
+        codeHash: createHash('sha256').update('123456').digest('hex'),
+      }), 600);
+
+      const result = await world.phoneTransferService.verifyAndTransfer({
+        transferId: 'deja-ouvert', code: '123456', ipAddress: '127.0.0.1', callerUserId: holder.id, proof: 'seniority', language: 'fr',
+      });
+      await world.settled();
+
+      expect(result).toEqual({ success: false, error: 'transfer_expired' });
+      await untouched('soi-ouvert', '+33611200014');
+    });
   });
 
   it('un compte qui naît avec un numéro prouvé n’attend rien', async () => {
