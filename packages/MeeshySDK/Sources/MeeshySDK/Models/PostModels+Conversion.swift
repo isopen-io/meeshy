@@ -85,7 +85,8 @@ extension APIPostMedia {
             translatedAudios: translatedAudios,
             imageVariants: imageVariants,
             mimeType: mimeType,
-            byteCount: fileSize
+            byteCount: fileSize,
+            audioKind: audioKind
         )
     }
 }
@@ -260,7 +261,8 @@ extension APIRepostOf {
                 fileName: m.originalName ?? m.fileName,
                 fileSize: m.fileSize.map { MediaFormat.bytes(Int64($0)) },
                 mimeType: m.mimeType,
-                byteCount: m.fileSize
+                byteCount: m.fileSize,
+                audioKind: m.audioKind
             )
         }
         let repostTranslations: [String: PostTranslation]? = translations?.mapValues { entry in

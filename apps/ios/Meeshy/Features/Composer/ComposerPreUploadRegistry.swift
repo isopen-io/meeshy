@@ -224,7 +224,8 @@ struct ComposerTusPreUploader: ComposerPreUploadProviding {
             // Le MÊME contexte que la publication : c'est lui qui range l'asset
             // côté serveur, et deux contextes pour un même asset le feraient
             // ranger deux fois.
-            uploadContext: "story"
+            uploadContext: "story",
+            provenance: .published(fileURL: fileURL, mimeType: mimeType)
         )
         return (result.id, result.fileUrl)
     }

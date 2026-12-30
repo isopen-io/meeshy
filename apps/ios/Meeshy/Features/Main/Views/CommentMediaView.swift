@@ -329,7 +329,7 @@ struct CommentMediaView: View {
             ) { external, onPlay in
                 AudioPlayerView(
                     attachment: attachment,
-                    context: .feedPost,
+                    context: .feedPost, progressOnly: media.audioKind == .talkie, animatesWaveWithLevel: media.audioKind == .talkie,
                     accentColor: accentColor,
                     transcription: media.transcription,
                     translatedAudios: media.translatedAudios,
@@ -350,10 +350,10 @@ struct CommentMediaView: View {
         .modifier(SocialVoiceTranslated(voice: voice, place: .post(postId: gallery?.voiceTranscriptionPostId ?? commentId, commentId: commentId), tint: Color(hex: accentColor)))
     }
 
-    /// « Transcrire » sur une voix pas encore transcrite (#24200). Le post est
+    /// « Transcrire » sur une voix pas encore transcrite (#24200), jamais sur une note talkie (#21810). Le post est
     /// lu au TAP dans la galerie de l'hôte, jamais pendant le rendu.
     private var transcribeVoice: (() -> Void)? {
-        guard CommentVoiceTranscribeOffer.isOffered(
+        guard media.audioKind != .talkie, CommentVoiceTranscribeOffer.isOffered(
             transcription: media.transcription, hostDeclaresThread: gallery != nil
         ), let gallery else { return nil }
         let commentId = commentId

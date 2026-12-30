@@ -57,7 +57,8 @@ extension OutboxDispatcher {
             let declared = payload.localMediaMimeTypes.flatMap { $0.indices.contains(index) ? $0[index] : nil }
             return CommentPublisher.Piece(
                 sourceIndex: index, fileURL: url,
-                mimeType: declared ?? MimeTypeResolver.mimeType(forExtension: url.pathExtension))
+                mimeType: declared ?? MimeTypeResolver.mimeType(forExtension: url.pathExtension),
+                chosenName: payload.originalMediaName(at: index))
         }
         let outboxId = record.id
         do {

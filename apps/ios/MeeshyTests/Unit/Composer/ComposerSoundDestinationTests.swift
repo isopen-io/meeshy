@@ -190,6 +190,26 @@ final class ComposerSoundDestinationWiringGuardTests: XCTestCase {
         XCTAssertEqual(ImportedCopyName.chosenName(in: copie.lastPathComponent), "On fait comme ça.m4a")
     }
 
+    /// #21810 — rogner un fichier importé n'en fait pas une prise du micro : la découpe reprend son nom.
+    func test_unSonImportePuisRogne_garde_leNomChoisi() throws {
+        let copie = AudioPostComposerView.importedCopyURL(of: URL(fileURLWithPath: "/tmp/On fait comme ça.mp3"))
+        let decoupe = FileManager.default.temporaryDirectory.appendingPathComponent("meeshy-trim-\(UUID().uuidString).m4a")
+        try Data("son".utf8).write(to: decoupe)
+
+        let publie = AudioPostComposerView.keepingChosenName(decoupe, of: copie)
+        defer { try? FileManager.default.removeItem(at: publie) }
+
+        XCTAssertEqual(ImportedCopyName.chosenName(in: publie.lastPathComponent), "On fait comme ça.m4a")
+        XCTAssertEqual(try Data(contentsOf: publie), Data("son".utf8))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: decoupe.path))
+    }
+
+    func test_unePriseRognee_garde_leNomDeSaDecoupe() {
+        let decoupe = URL(fileURLWithPath: "/tmp/meeshy-trim-1.m4a")
+
+        XCTAssertEqual(AudioPostComposerView.keepingChosenName(decoupe, of: URL(fileURLWithPath: "/tmp/voice_1.m4a")), decoupe)
+    }
+
     func test_unSonImporteSansExtension_devientUnM4aNomme() {
         let copie = AudioPostComposerView.importedCopyURL(of: URL(fileURLWithPath: "/tmp/Mémo"))
 

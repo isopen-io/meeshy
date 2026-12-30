@@ -438,6 +438,9 @@ public struct CreateCommentPayload: Codable, Sendable, Equatable {
     public let localMediaPaths: [String]?
     /// Le MIME DÉCLARÉ de chaque pièce, aligné par index sur `localMediaPaths`.
     public let localMediaMimeTypes: [String]?
+    /// Le nom choisi de chaque pièce importée, aligné par index : en file, le fichier s'appelle `0.mp3`, et c'est ce
+    /// nom qui dit qu'un son est un FICHIER, pas une prise du micro (#21810). `nil` pour une ligne d'avant le champ.
+    public let localMediaOriginalNames: [String?]?
     /// Ce qu'une tentative précédente a déjà monté, par index d'origine.
     public let uploadedMedia: [UploadedCommentMedia]?
     /// Transcription produite sur l'appareil pour une pièce audio.
@@ -471,6 +474,7 @@ public struct CreateCommentPayload: Codable, Sendable, Equatable {
         quotedPostMediaId: String? = nil,
         localMediaPaths: [String]? = nil,
         localMediaMimeTypes: [String]? = nil,
+        localMediaOriginalNames: [String?]? = nil,
         uploadedMedia: [UploadedCommentMedia]? = nil,
         mobileTranscription: MobileTranscriptionPayload? = nil,
         sticker: MessageSticker? = nil
@@ -485,6 +489,7 @@ public struct CreateCommentPayload: Codable, Sendable, Equatable {
         self.quotedPostMediaId = quotedPostMediaId
         self.localMediaPaths = localMediaPaths
         self.localMediaMimeTypes = localMediaMimeTypes
+        self.localMediaOriginalNames = localMediaOriginalNames
         self.uploadedMedia = uploadedMedia
         self.mobileTranscription = mobileTranscription
         self.authorId = authorId
@@ -504,9 +509,16 @@ public struct CreateCommentPayload: Codable, Sendable, Equatable {
         quotedPostMediaId = try c.decodeIfPresent(String.self, forKey: .quotedPostMediaId)
         localMediaPaths = try c.decodeIfPresent([String].self, forKey: .localMediaPaths)
         localMediaMimeTypes = try c.decodeIfPresent([String].self, forKey: .localMediaMimeTypes)
+        localMediaOriginalNames = (try? c.decodeIfPresent([String?].self, forKey: .localMediaOriginalNames)) ?? nil
         uploadedMedia = try c.decodeIfPresent([UploadedCommentMedia].self, forKey: .uploadedMedia)
         mobileTranscription = try c.decodeIfPresent(MobileTranscriptionPayload.self, forKey: .mobileTranscription)
         sticker = (try? c.decodeIfPresent(MessageSticker.self, forKey: .sticker))?.ifWireWorthy
+    }
+
+    /// Le nom choisi de la pièce `index`, ou `nil` si elle n'en a pas.
+    public func originalMediaName(at index: Int) -> String? {
+        guard let names = localMediaOriginalNames, names.indices.contains(index) else { return nil }
+        return names[index]
     }
 }
 

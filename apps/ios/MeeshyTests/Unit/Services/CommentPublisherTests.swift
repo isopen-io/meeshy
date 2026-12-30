@@ -32,6 +32,7 @@ final class CommentPublisherSpy {
     private(set) var createTokens: [String] = []
     private(set) var createAttachmentIds: [[String]] = []
     private(set) var uploadTokens: [String] = []
+    private(set) var uploadedNames: [String?] = []
     var createFailure: Error?
     var uploadFailureAtIndex: Int?
     /// Joué juste APRÈS chaque téléversement — pour faire changer le compte
@@ -50,6 +51,7 @@ final class CommentPublisherSpy {
                 guard let self else { throw TestFailure.gone }
                 if self.uploadFailureAtIndex == piece.sourceIndex { throw TestFailure.upload }
                 self.uploadTokens.append(token)
+                self.uploadedNames.append(piece.chosenName)
                 self.afterUpload?()
                 return "media\(piece.sourceIndex)"
             },
@@ -112,6 +114,19 @@ final class CommentPublisherTests: XCTestCase {
 
         XCTAssertEqual(spy.uploadTokens.count, 1)
         XCTAssertEqual(spy.createAttachmentIds, [["déjà", "media1"]])
+    }
+
+    /// #21810 — un fichier son importé part avec son nom, une prise du micro sans : c'est ce qui dit ce qu'il est.
+    func test_pieces_keepTheChosenNameOfAnImportedFile_andNoneForATake() {
+        let song = URL(fileURLWithPath: "/tmp/" + ImportedCopyName.copyName(of: "Podcast.mp3", through: .commentFile))
+        let take = URL(fileURLWithPath: "/tmp/voice_1.m4a")
+
+        let pieces = CommentPublisher.pieces([
+            PendingCommentMedia(fileURL: song, mimeType: "audio/mpeg", optimistic: FeedMedia(type: .audio, url: song.absoluteString)),
+            PendingCommentMedia(fileURL: take, mimeType: "audio/mp4", optimistic: FeedMedia(type: .audio, url: take.absoluteString))
+        ])
+
+        XCTAssertEqual(pieces.map(\.chosenName), ["Podcast.mp3", nil])
     }
 
     // MARK: Le compte change PENDANT l'envoi

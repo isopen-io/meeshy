@@ -44,11 +44,18 @@ extension ContentCard {
         public let attachmentId: String
         public let url: String
         public let durationSeconds: Int?
+        /// Ce que le son est (#21810) ; un son de fond n'en déclare rien.
+        public let audioKind: AudioKind?
+        /// Le nom d'un fichier son, que son lecteur écrit en titre.
+        public let fileName: String?
 
-        public init(attachmentId: String, url: String, durationSeconds: Int?) {
+        public init(attachmentId: String, url: String, durationSeconds: Int?,
+                    audioKind: AudioKind? = nil, fileName: String? = nil) {
             self.attachmentId = attachmentId
             self.url = url
             self.durationSeconds = durationSeconds
+            self.audioKind = audioKind
+            self.fileName = fileName
         }
     }
 
@@ -98,7 +105,9 @@ extension ContentCard.Sound {
     init?(shown: ShownContent) {
         if let audio = shown.media.first(where: { $0.mediaType == .audio }),
            let url = ContentCard.nonBlank(audio.fileUrl) {
-            self.init(attachmentId: audio.id, url: url, durationSeconds: audio.duration.map { $0 / 1000 })
+            self.init(attachmentId: audio.id, url: url, durationSeconds: audio.duration.map { $0 / 1000 },
+                      audioKind: audio.audioKind,
+                      fileName: audio.audioKind == .file ? ContentCard.nonBlank(audio.originalName ?? audio.fileName) : nil)
             return
         }
         guard let url = ContentCard.nonBlank(shown.audioUrl) else { return nil }

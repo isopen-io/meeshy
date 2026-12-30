@@ -66,6 +66,21 @@ final class SocialAudioTrackTests: XCTestCase {
         XCTAssertEqual(queued.durationMs, 12_000)
     }
 
+    /// #21810 — en file, un fichier son publié garde son titre ; un vocal n'en a pas.
+    @MainActor
+    func test_voice_enFile_garde_laNatureEtLeNomDuFichierSon() {
+        let file = FeedMedia(id: "att-2", type: .audio, url: "https://cdn.test/p.mp3", duration: 12,
+                             fileName: "Podcast.mp3", audioKind: .file)
+        let sut = SocialVoiceSelection(media: file, carrierOriginalLanguage: "en", choices: .constant([:]))
+        let queued = sut.queued(entityId: "p-1", senderName: "Ana", senderAvatarURL: nil, receivedAt: Date())
+        XCTAssertEqual(queued.audioKind, .file)
+        XCTAssertEqual(queued.title, "Podcast.mp3")
+
+        let undeclared = voice().0.queued(entityId: "c-1", senderName: "Ana", senderAvatarURL: nil, receivedAt: Date())
+        XCTAssertNil(undeclared.audioKind)
+        XCTAssertNil(undeclared.title)
+    }
+
     /// Le vocal d'un commentaire ou d'un post s'écoute par-dessus le post, le
     /// réel ou la story : ils se figent pendant qu'il parle (#24148).
     @MainActor

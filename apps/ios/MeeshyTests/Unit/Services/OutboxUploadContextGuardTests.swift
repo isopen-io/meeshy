@@ -311,6 +311,27 @@ final class OutboxUploadContextGuardTests: XCTestCase {
         }
     }
 
+    /// #21810 — un son publié dit ce qu'il est : sans `provenance:`, un fichier son arrive au serveur sans nature et se
+    /// lit comme un vocal, chez tout le monde.
+    func test_chaquePublication_declareLaNatureDeCeQuElleTeleverse() throws {
+        let sources = try sourcesDeProduction()
+        let publications = ["OutboxDispatcher+Publications.swift", "CommentPublisher.swift", "PostEditMediaUpload.swift",
+                            "ComposerPreUploadRegistry.swift", "StoryViewModel+PublicationUpload.swift",
+                            "StoryViewModel+PublicationUpdate.swift"]
+        // Un sticker et une vidéo de story ne sont jamais un son : rien à déclarer.
+        let horsSon = ["mimeType: payload.mimeType", "mimeType: video.mimeType"]
+
+        for fichier in publications {
+            let code = try XCTUnwrap(sources.first { $0.fichier == fichier }?.code, "\(fichier) introuvable")
+            let appels = try ["uploadFile(", "upload("].flatMap { try argumentsDesAppels(de: $0, dans: code) }
+                .filter { appel in appel.contains("uploadContext:") && !horsSon.contains { appel.contains($0) } }
+            XCTAssertFalse(appels.isEmpty, "\(fichier) ne téléverse plus rien : la garde ne mesurerait RIEN")
+            for appel in appels {
+                XCTAssertTrue(appel.contains("provenance:"), "\(fichier) téléverse sans dire ce que le son est : \(appel)")
+            }
+        }
+    }
+
     /// Le nom d'une copie temporaire s'écrit à UN endroit, celui qui sait le
     /// relire : un préfixe écrit à la main repartirait en `originalName`.
     func test_aucuneCopieImporteeNeFabriqueSonNomALaMain() throws {

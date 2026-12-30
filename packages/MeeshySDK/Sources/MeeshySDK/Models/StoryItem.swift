@@ -458,7 +458,8 @@ extension Array where Element == APIPost {
             FeedMedia(id: m.id, type: m.mediaType, url: m.fileUrl,
                       thumbnailUrl: m.thumbnailUrl, thumbHash: m.thumbHash,
                       thumbnailColor: "4ECDC4",
-                      width: m.width, height: m.height, duration: m.duration.map { $0 / 1000 })
+                      width: m.width, height: m.height, duration: m.duration.map { $0 / 1000 },
+                      audioKind: m.audioKind)
         }
     }
 }
