@@ -10,6 +10,14 @@ import MeeshyUI
 // sa miniature (`FeedImageSource`, #26656) : l'original n'est demandé qu'à
 // l'ouverture, ou quand rien de plus léger n'est servi.
 
+/// La trame d'une grille de médias : trois colonnes, d'un bord à l'autre. Les médias d'une conversation et ceux du
+/// Kernel la partagent (#26894).
+nonisolated enum MediaHubGridLayout {
+    static let spacing: CGFloat = MeeshySpacing.xxs
+    static let margin: CGFloat = MeeshySpacing.xxs
+    static let columns = Array(repeating: GridItem(.flexible(), spacing: spacing), count: 3)
+}
+
 /// Une tuile de la grille des médias.
 struct MediaHubVisualTile: View, Equatable {
     let item: ConversationMediaHubItem
@@ -47,19 +55,8 @@ struct MediaHubVisualTile: View, Equatable {
             }
             .overlay(alignment: .bottomLeading) {
                 if attachment.type == .video {
-                    HStack(spacing: MeeshySpacing.xxs) {
-                        Image(systemName: "play.fill")
-                        if let duration = attachment.duration, duration > 0 {
-                            Text(Self.durationLabel(milliseconds: duration))
-                                .monospacedDigit()
-                        }
-                    }
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(MeeshyColors.mediaChromeForeground)
-                    .padding(.horizontal, MeeshySpacing.xsPlus)
-                    .padding(.vertical, MeeshySpacing.xxs)
-                    .background(Capsule().fill(MeeshyColors.mediaScrim))
-                    .padding(MeeshySpacing.xs)
+                    MediaDurationPill(seconds: attachment.duration.map { Double($0) / 1000 })
+                        .padding(MediaDurationPill.inset)
                 }
             }
             .clipped()
@@ -67,10 +64,6 @@ struct MediaHubVisualTile: View, Equatable {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(accessibilityText)
             .accessibilityAddTraits(.isButton)
-    }
-
-    static func durationLabel(milliseconds: Int) -> String {
-        MediaFormat.duration(max(0, milliseconds / 1000))
     }
 }
 
@@ -178,7 +171,7 @@ struct MediaHubSkeleton: View {
     var body: some View {
         Group {
             if kind == .visual {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: MeeshySpacing.xxs), count: 3), spacing: 2) {
+                LazyVGrid(columns: MediaHubGridLayout.columns, spacing: MediaHubGridLayout.spacing) {
                     ForEach(0..<9, id: \.self) { _ in
                         Color.clear
                             .aspectRatio(1, contentMode: .fit)

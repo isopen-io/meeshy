@@ -52,6 +52,7 @@ public enum class KernelRoute(public val template: String) {
     ITEM("me/kernel/items/{id}"),
     ITEM_COMMIT("me/kernel/items/{id}/commit"),
     ITEM_PART("me/kernel/items/{id}/parts/{n}"),
+    ITEMS_MOVE("me/kernel/items/move"),
     DEPOSIT_KEYS("me/kernel/deposit-keys"),
     DEPOSIT_SETTING("me/kernel/deposit-setting"),
     DEPOSITS("me/kernel/deposits"),

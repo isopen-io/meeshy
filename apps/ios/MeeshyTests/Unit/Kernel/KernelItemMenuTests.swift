@@ -1,0 +1,93 @@
+import XCTest
+@testable import Meeshy
+import MeeshySDK
+@testable import MeeshyUI
+
+/// #26895 — ce que l'appui long propose sur un élément du Kernel.
+@MainActor
+final class KernelItemMenuTests: XCTestCase {
+
+    func test_managing_aPhoto_isEditedSentPosedSelectedSavedExportedOrDeleted() {
+        XCTAssertEqual(KernelItemMenuLaw.actions(picking: false, mimeType: "image/jpeg"),
+                       [.edit, .send, .scene, .select, .savePhotos, .export, .delete])
+    }
+
+    func test_picking_posesWhereThePanelIsOpen_insteadOfAskingWhere() {
+        XCTAssertEqual(KernelItemMenuLaw.actions(picking: true, mimeType: "video/mp4"),
+                       [.place, .edit, .select, .savePhotos, .export, .delete])
+    }
+
+    func test_aDocument_isNeitherEditedNorPosedNorSavedToTheGallery() {
+        XCTAssertEqual(KernelItemMenuLaw.actions(picking: false, mimeType: "application/pdf"), [.send, .select, .export, .delete])
+    }
+
+    func test_anAnimatedImage_isNotRetouched_butStaysSavable() {
+        let actions = KernelItemMenuLaw.actions(picking: false, mimeType: "image/gif")
+        XCTAssertFalse(actions.contains(.edit))
+        XCTAssertTrue(actions.contains(.savePhotos))
+    }
+
+    /// Comme dans la galerie : trois ou quatre actions en rangée, puis le menu, et rien deux fois.
+    func test_theMainActions_leadTheMenu_andNothingIsLost() {
+        for picking in [true, false] {
+            for type in ["image/jpeg", "image/gif", "video/mp4", "audio/m4a", "application/pdf"] {
+                let (head, items) = KernelItemMenuLaw.arranged(picking: picking, mimeType: type)
+                XCTAssertTrue((3...4).contains(head.count), "\(type) \(head)")
+                XCTAssertEqual(Set(head + items), Set(KernelItemMenuLaw.actions(picking: picking, mimeType: type)))
+                XCTAssertEqual(Set(head + items).count, head.count + items.count)
+                XCTAssertEqual(items.last, .delete, "ce qui détruit reste en bas")
+            }
+        }
+        XCTAssertEqual(KernelItemMenuLaw.arranged(picking: false, mimeType: "image/jpeg").head, [.edit, .send, .scene, .select])
+        XCTAssertEqual(KernelItemMenuLaw.arranged(picking: true, mimeType: "image/jpeg").head, [.place, .edit, .select])
+    }
+
+    func test_place_saysWhereItGoes() {
+        let said = [ComposerAddPanelSeed.Destination.conversation, .comment, .scene, .publication].map { KernelItemCopy.label(.place, place: $0) }
+        XCTAssertEqual(Set(said).count, 4)
+    }
+
+    /// Ce qui peut appartenir à quelqu'un d'autre s'enlève du Kernel, et ne se supprime pas.
+    func test_takingOut_isNotSaidLikeDeleting() {
+        XCTAssertNotEqual(KernelItemCopy.takeOut, KernelHomeCopy.delete)
+    }
+
+    func test_retouchedImage_leavesAsAJPEG_underItsName() throws {
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4)).image { $0.fill(CGRect(x: 0, y: 0, width: 4, height: 4)) }
+        let retouched = try XCTUnwrap(KernelRetouched(.image(image), name: "plage.heic"))
+        XCTAssertEqual(retouched.name, "plage.jpg")
+        XCTAssertEqual(retouched.mimeType, "image/jpeg")
+    }
+
+    func test_copies_areErased_unlessHandedOver() throws {
+        let copies = KernelItemCopies()
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let kept = folder.appendingPathComponent("a"), gone = folder.appendingPathComponent("b")
+        for url in [kept, gone] {
+            try Data("x".utf8).write(to: url)
+            copies.adopt(url)
+        }
+        copies.handOver(kept)
+        copies.erase()
+        XCTAssertTrue(FileManager.default.fileExists(atPath: kept.path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: gone.path))
+    }
+
+    /// Le studio reçoit la pièce, et sa copie s'efface quand il se ferme.
+    func test_studio_receivesThePiece_andCleansUpOnClosing() throws {
+        let consumer = ShareComposeHandoffConsumer(directory: { nil }, mediaRoot: { nil }, currentUserId: { "u1" })
+        var cleaned = 0
+        let seed = try XCTUnwrap(StoryComposerSeed.text("bonjour"))
+        consumer.hand(seed, id: "a") { cleaned += 1 }
+        XCTAssertEqual(consumer.presentable?.shareId, "a")
+        XCTAssertEqual(cleaned, 0)
+        consumer.hand(seed, id: "b") { cleaned += 10 }
+        XCTAssertEqual(consumer.presentable?.shareId, "a", "une pièce en attente garde sa place")
+        XCTAssertEqual(cleaned, 10)
+        consumer.finish("a")
+        XCTAssertNil(consumer.pending)
+        XCTAssertEqual(cleaned, 11)
+    }
+}

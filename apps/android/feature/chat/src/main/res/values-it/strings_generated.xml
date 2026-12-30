@@ -846,7 +846,7 @@
     <string name="share_withheld_flame">Una fiamma non si pubblica, non si salva, non si copia.</string>
     <string name="share_withheld_not_a_reel">Questo contenuto non forma un reel.</string>
     <string name="share_withheld_single_photo">Una sola foto non forma un reel.</string>
-    <string name="share_withheld_too_many">Un post porta al massimo 10 contenuti multimediali.</string>
+    <string name="share_withheld_too_many">Troppi contenuti per una pubblicazione.</string>
     <string name="share_zone_content">Cosa viene inviato</string>
     <string name="starred_back">Indietro</string>
     <string name="starred_empty_title">Nessun messaggio preferito</string>

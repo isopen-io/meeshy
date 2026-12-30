@@ -8,11 +8,11 @@ import type { KernelText } from '@/lib/i18n-kernel';
 import type { KernelLockInfo, KernelPhase, KernelUnlockOutcome } from '@/lib/kernel/kernel-laws';
 import { clockOf, pauseLength, remainingOf, waitLength } from '@/lib/kernel/kernel-screen-laws';
 import type { KernelVault } from '@/lib/kernel/kernel-vault';
-import type { KernelCategory } from '@/lib/kernel/kernel-wire';
+import type { KernelCodeFolder } from '@/lib/kernel/kernel-wire';
 import { ActionButton } from '@/routes/link-page-parts';
 
 import { CodeTitle, SwitchableCodeEntry } from './kernel-code-entry';
-import { INK, INK_2, KernelNoticeView, problemText, TAB_NAMES, useKernelText } from './kernel-parts';
+import { folderName, INK, INK_2, KernelNoticeView, problemText, useKernelText } from './kernel-parts';
 import { KernelVaultDoor } from './kernel-vault-door';
 
 const remainingText = (text: KernelText, info: KernelLockInfo): string | null => {
@@ -40,7 +40,7 @@ function useNow(vault: KernelVault, isWaited = true): number {
 }
 
 /** L'essai et ce qu'il a rendu ; l'échec rendu prime sur l'état servi tant qu'aucun état plus récent n'est arrivé. */
-function useUnlock(vault: KernelVault, category: KernelCategory | null) {
+function useUnlock(vault: KernelVault, category: KernelCodeFolder | null) {
   const [tried, setTried] = useState<{ readonly outcome: KernelUnlockOutcome; readonly reads: number } | null>(null);
   const [refusals, setRefusals] = useState(0);
   const reads = useStore(vault.store, (state) => state.statusReads);
@@ -110,14 +110,14 @@ export function KernelLocked({ vault, info, waiting }: { readonly vault: KernelV
 }
 
 /** La porte d'un dossier qui a son propre code : mêmes échecs, même compteur que le Kernel. */
-export function KernelFolderDoor({ vault, category }: { readonly vault: KernelVault; readonly category: KernelCategory }) {
+export function KernelFolderDoor({ vault, category }: { readonly vault: KernelVault; readonly category: KernelCodeFolder }) {
   const text = useKernelText();
   const alertId = useId();
   const isLast = useStore(vault.store, (state) => state.status?.nextFailureDestroys ?? false);
   const attempt = useUnlock(vault, category);
   const { warning, send } = useLastTry(isLast, attempt.submit);
   if (warning !== null) return warning;
-  const title = text.say('kernel.unlock.category', text.say(TAB_NAMES[category]));
+  const title = text.say('kernel.unlock.category', text.say(folderName(category)));
   return (
     <section className="kernel-gate mx-auto grid w-full max-w-md justify-items-center gap-4">
       <KernelVaultDoor checking={attempt.trying} refusals={attempt.refusals} />

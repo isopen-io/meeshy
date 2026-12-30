@@ -3,6 +3,7 @@
  * plafonds que la forme v1 : une story publiée ne peut imposer ni durée sans borne, ni objets sans nombre,
  * ni keyframe à ±1e308 aux lecteurs. Le refus est celui du schéma v1 (`CreatePostSchema` ⇒ 400 VALIDATION_ERROR).
  */
+import { CANVAS_SCENES_MAX } from '@meeshy/shared/types/canvas-v3';
 import { readdirSync, readFileSync } from 'fs';
 import { join } from 'path';
 import { CreatePostSchema, StoryEffectsSchema, UpdatePostSchema } from '../../../../routes/posts/types';
@@ -78,10 +79,10 @@ describe('document v3 non strict — ce que les composeurs en production publien
     expect(CreatePostSchema.safeParse({ type: 'STORY', storyEffects: canvas([shortText]) }).success).toBe(true);
   });
 
-  it('refuse plus de 10 scènes (plafond des trois composeurs)', () => {
-    const scenes = Array.from({ length: 11 }, (_, i) => ({ id: `s${i}`, objects: [] }));
+  it('accepte une scène par média choisi, et refuse au-delà de la borne partagée (#26893)', () => {
+    const scenes = Array.from({ length: CANVAS_SCENES_MAX + 1 }, (_, i) => ({ id: `s${i}`, objects: [] }));
     expect(accepted({ v: 3, scenes })).toBe(false);
-    expect(accepted({ v: 3, scenes: scenes.slice(0, 10) })).toBe(true);
+    expect(accepted({ v: 3, scenes: scenes.slice(0, CANVAS_SCENES_MAX) })).toBe(true);
   });
 
   it('accepte 32 objets d\'une famille et laisse voyager les clés inconnues', () => {

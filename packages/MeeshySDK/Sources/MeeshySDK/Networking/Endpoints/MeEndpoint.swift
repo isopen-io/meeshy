@@ -101,6 +101,7 @@ public enum MeEndpoint: MeeshyEndpoint, Sendable {
     case kernelItemsById(id: String)
     case kernelItemsByIdCommit(id: String)
     case kernelItemsByIdPartsByN(id: String, n: String)
+    case kernelItemsMove
     case kernelLock
     case kernelSetupFinish
     case kernelSetupStart
@@ -237,6 +238,7 @@ public enum MeEndpoint: MeeshyEndpoint, Sendable {
         case .kernelItemsById(let id): return "/api/v1/me/kernel/items/\(id)"
         case .kernelItemsByIdCommit(let id): return "/api/v1/me/kernel/items/\(id)/commit"
         case .kernelItemsByIdPartsByN(let id, let n): return "/api/v1/me/kernel/items/\(id)/parts/\(n)"
+        case .kernelItemsMove: return "/api/v1/me/kernel/items/move"
         case .kernelLock: return "/api/v1/me/kernel/lock"
         case .kernelSetupFinish: return "/api/v1/me/kernel/setup/finish"
         case .kernelSetupStart: return "/api/v1/me/kernel/setup/start"

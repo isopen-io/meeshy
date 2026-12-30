@@ -561,6 +561,13 @@
    ]
   },
   {
+   "status": "implementee-par-transport",
+   "reason": "Ranger un genre gardé dans son dossier à part, sous son propre code (#26896) : appelée par KernelService.moveKeptItems à travers KernelTransport, dont RetrofitKernelTransport reçoit le chemin en @Url. Son gabarit vit dans KernelRoute et KernelRouteParityTest le confronte à celui du manifeste.",
+   "routes": [
+    "POST /api/v1/me/kernel/items/move"
+   ]
+  },
+  {
    "status": "implementee-par-url-serveur",
    "reason": "Reprise tus.io : TusApi PATCH l'URL de location rendue par le serveur (@Url), exception nommée dans retrofitExceptions.",
    "routes": [

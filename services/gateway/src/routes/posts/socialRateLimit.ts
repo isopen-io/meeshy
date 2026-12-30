@@ -1,4 +1,5 @@
 import type { FastifyReply, FastifyRequest } from 'fastify';
+import { CANVAS_SCENES_MAX } from '@meeshy/shared/types/canvas-v3';
 import { UnifiedAuthRequest } from '../../middleware/auth';
 import { getCacheStore } from '../../services/CacheStore';
 import { enhancedLogger } from '../../utils/logger-enhanced';
@@ -253,20 +254,31 @@ export async function checkSharedRateLimit(params: {
  * doivent PAS se mélanger (prolonger une story ne consomme pas le budget de
  * création, et réciproquement).
  */
-export function createSharedWriteRateLimitPreHandler() {
-  const MAX = 10;
-  const WINDOW_MS = 60_000;
+type WriteBudget = { readonly family: string; readonly max: number; readonly windowMs: number };
 
-  return async (request: FastifyRequest, reply: FastifyReply): Promise<void> => {
+const CREATE_BUDGET: WriteBudget = { family: 'create', max: 10, windowMs: 60_000 };
+
+/**
+ * Une story part en UN post par scène (#26893) : comptée avec les autres
+ * créations, elle échouait dès sa onzième scène. Deux stories pleines tiennent
+ * dans la fenêtre ; au-delà, le refus dit quand réessayer.
+ */
+const STORY_BUDGET: WriteBudget = { family: 'story', max: 2 * CANVAS_SCENES_MAX, windowMs: 600_000 };
+
+const isStoryCreation = (body: unknown): boolean =>
+  typeof body === 'object' && body !== null && (body as { type?: unknown }).type === 'STORY';
+
+const writeRateLimitPreHandler = (budgetOf: (request: FastifyRequest) => WriteBudget) =>
+  async (request: FastifyRequest, reply: FastifyReply): Promise<void> => {
     const authContext = (request as UnifiedAuthRequest).authContext;
     const id = authContext?.userId ?? `ip:${request.ip}`;
-    const key = `social:write:create:${id}`;
+    const { family, max, windowMs } = budgetOf(request);
 
     const verdict = await checkSharedRateLimit({
       redis: getCacheStore().getNativeClient(),
-      key,
-      max: MAX,
-      windowMs: WINDOW_MS,
+      key: `social:write:${family}:${id}`,
+      max,
+      windowMs,
     });
 
     if (verdict.allowed === false) {
@@ -278,7 +290,12 @@ export function createSharedWriteRateLimitPreHandler() {
       });
     }
   };
-}
+
+export const createSharedWriteRateLimitPreHandler = () => writeRateLimitPreHandler(() => CREATE_BUDGET);
+
+/** `POST /posts` seul : les scènes d'une story ont leur budget, tout le reste garde celui des créations. */
+export const createPostWriteRateLimitPreHandler = () =>
+  writeRateLimitPreHandler((request) => (isStoryCreation(request.body) ? STORY_BUDGET : CREATE_BUDGET));
 
 /** `POST /translation-quality` : un geste, un compteur ; assez large pour lire vite. La part d'une personne sur une paire se borne par jour, dans la route (#26319). */
 export function createTranslationQualityRateLimitConfig(): object {

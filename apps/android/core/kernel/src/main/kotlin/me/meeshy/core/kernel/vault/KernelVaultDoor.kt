@@ -33,7 +33,12 @@ public sealed interface KernelVaultDoor {
     }
 }
 
-/** La porte et ce qu'elle garde : le coffre (`null`) ou un dossier. Chaque code a la sienne. */
-public data class KernelDoorState(val door: KernelVaultDoor = KernelVaultDoor.Closed, val category: KernelCategory? = null) {
-    public fun above(asked: KernelCategory?): KernelVaultDoor = if (asked == category) door else KernelVaultDoor.Closed
+/** La porte et ce qu'elle garde : le coffre (rien de nommé), un dossier de médias, ou un genre gardé à part. Chaque code a la sienne. */
+public data class KernelDoorState(
+    val door: KernelVaultDoor = KernelVaultDoor.Closed,
+    val category: KernelCategory? = null,
+    val kept: KernelSeparateFolder? = null,
+) {
+    public fun above(asked: KernelCategory?, kept: KernelSeparateFolder? = null): KernelVaultDoor =
+        if (asked == category && kept == this.kept) door else KernelVaultDoor.Closed
 }

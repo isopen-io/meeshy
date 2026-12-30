@@ -127,7 +127,7 @@ private fun ReaderBar(onClose: () -> Unit, onDelete: (() -> Unit)?) {
             modifier = Modifier.weight(1f).semantics { heading() },
         )
         if (onDelete != null) {
-            IconButton(onClick = onDelete) { Icon(MeeshyIcons.Delete, contentDescription = stringResource(R.string.kernel_delete), tint = MeeshyTheme.tokens.error) }
+            IconButton(onClick = onDelete) { Icon(MeeshyIcons.Delete, contentDescription = stringResource(R.string.kernel_takeOut), tint = MeeshyTheme.tokens.error) }
         }
         IconButton(onClick = onClose) { Icon(MeeshyIcons.Close, contentDescription = stringResource(R.string.kernel_close), tint = MeeshyTheme.tokens.textPrimary) }
     }

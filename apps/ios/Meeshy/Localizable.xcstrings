@@ -188,7 +188,8 @@
           }
         }
       }
-    },    "composer.gestureTip.emoji": {
+    },
+    "composer.gestureTip.emoji": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
@@ -1268,7 +1269,8 @@
           }
         }
       }
-    },    "meeshySpace.filter.links": {
+    },
+    "meeshySpace.filter.links": {
       "extractionState": "manual",
       "localizations": {
         "ar": {
@@ -6640,6 +6642,100 @@
         }
       }
     },
+    "kernel.kept.apartNotEmptied": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "بعض عناصر هذا المجلد لا تُفتح. أزلها أولًا، أو أبقِ هذا الرمز."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einige Elemente öffnen sich nicht. Entferne sie oder behalte diesen Code."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some items in this folder won't open. Remove them first, or keep this code."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Algunos elementos no se abren. Quítalos primero o conserva este código."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Certains éléments ne s'ouvrent pas. Enlève-les d'abord, ou garde ce code."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alcuni elementi non si aprono. Rimuovili prima o conserva questo codice."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alguns itens desta pasta não abrem. Remova-os primeiro ou mantenha este código."
+          }
+        }
+      }
+    },
+    "kernel.kept.apartNotice": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تنضم الإضافات عند فتح المجلد. يرى Meeshy عندها عددها، لا محتواها."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neues wird beim Öffnen einsortiert. Meeshy sieht dann wie viel, nicht was."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New items move in when you open it. Meeshy then sees how many, not what."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lo nuevo entra al abrirla. Meeshy ve entonces cuántos hay, no cuáles."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouts rangés à l'ouverture. Meeshy voit alors leur nombre, pas leur contenu."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I nuovi elementi entrano all'apertura. Meeshy vede quanti sono, non quali."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Os novos itens entram ao abrir. O Meeshy vê então quantos são, não quais."
+          }
+        }
+      }
+    },
     "kernel.kept.folder": {
       "extractionState": "manual",
       "localizations": {
@@ -7962,43 +8058,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "هل تريد حذف هذه الرسالة نهائيًا من Kernel؟ لا يمكن استرجاعها."
+            "value": "هل تريد إزالة هذه الرسالة من Kernel؟ ستفقد نسختك."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diese Nachricht endgültig aus dem Kernel löschen? Sie lässt sich nicht wiederherstellen."
+            "value": "Diese Nachricht aus dem Kernel entfernen? Deine Kopie geht verloren."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Permanently delete this message from the Kernel? It cannot be recovered."
+            "value": "Remove this message from the Kernel? Your copy will be lost."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "¿Eliminar definitivamente este mensaje del Kernel? No se podrá recuperar."
+            "value": "¿Quitar este mensaje del Kernel? Perderás tu copia."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Supprimer définitivement ce message du Kernel ? Sans récupération possible."
+            "value": "Enlever ce message du Kernel ? Ta copie sera perdue."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eliminare definitivamente questo messaggio dal Kernel? Non si potrà recuperare."
+            "value": "Togliere questo messaggio dal Kernel? Perderai la tua copia."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Excluir definitivamente esta mensagem do Kernel? Não será possível recuperá-la."
+            "value": "Tirar esta mensagem do Kernel? Você perderá sua cópia."
           }
         }
       }
@@ -117571,43 +117667,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "بحد أقصى عشرة عناصر وسائط لكل منشور — لم تتم إضافة هذا العنصر"
+            "value": "لا يتسع هذا المنشور لمزيد من الوسائط — لم تتم إضافة هذا العنصر"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Höchstens zehn Medien pro Beitrag – dieses wurde nicht hinzugefügt"
+            "value": "Dieser Beitrag nimmt keine weiteren Medien auf – dieses wurde nicht hinzugefügt"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Up to ten media per post — this one wasn’t added"
+            "value": "This post can’t take more media — this one wasn’t added"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Máximo diez elementos multimedia por publicación: este no se añadió"
+            "value": "Esta publicación ya no admite más medios: este no se añadió"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dix médias au maximum par post — celui-ci n'a pas été ajouté"
+            "value": "Ce post ne prend plus de médias — celui-ci n'a pas été ajouté"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Massimo dieci contenuti multimediali per post: questo non è stato aggiunto"
+            "value": "Questo post non accetta altri contenuti: questo non è stato aggiunto"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "No máximo dez mídias por post — esta não foi adicionada"
+            "value": "Este post não aceita mais mídias — esta não foi adicionada"
           }
         }
       }
@@ -122354,12 +122450,6 @@
             "state": "translated",
             "value": "Esta mensagem parece estar em %@."
           }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Esta mensagem parece estar em %@."
-          }
         }
       }
     },
@@ -122400,12 +122490,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Questo testo sembra essere in %@."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Este texto parece estar em %@."
           }
         },
         "pt-BR": {
@@ -122460,12 +122544,6 @@
             "state": "translated",
             "value": "Fechar sem enviar"
           }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fechar sem enviar"
-          }
         }
       }
     },
@@ -122506,12 +122584,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mantieni in %@"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Manter em %@"
           }
         },
         "pt-BR": {
@@ -122566,12 +122638,6 @@
             "state": "translated",
             "value": "Manter em %@"
           }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Manter em %@"
-          }
         }
       }
     },
@@ -122619,12 +122685,6 @@
             "state": "translated",
             "value": "Publicar em %@"
           }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Publicar em %@"
-          }
         }
       }
     },
@@ -122665,12 +122725,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Invia in %@"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enviar em %@"
           }
         },
         "pt-BR": {
@@ -125927,43 +125981,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "عشرة مشاهد كحد أقصى — احذف واحدًا لإنشاء آخر"
+            "value": "المنشور ممتلئ — احذف مشهدًا لإنشاء آخر"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Höchstens zehn Szenen — lösche eine, um eine neue zu erstellen"
+            "value": "Beitrag voll – lösche eine Szene, um eine neue zu erstellen"
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ten scenes at most — delete one to create another"
+            "value": "This post is full — delete a scene to create another"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diez escenas como máximo — elimina una para crear otra"
+            "value": "Publicación llena — elimina una escena para crear otra"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dix scènes au maximum — supprimez-en une pour en créer une autre"
+            "value": "Publication pleine — supprimez une scène pour en créer une autre"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Al massimo dieci scene — eliminane una per crearne un'altra"
+            "value": "Pubblicazione piena — elimina una scena per crearne un'altra"
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "No máximo dez cenas — exclua uma para criar outra"
+            "value": "Publicação cheia — exclua uma cena para criar outra"
           }
         }
       }
@@ -357216,43 +357270,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "يحمل المنشور 10 وسائط على الأكثر."
+            "value": "وسائط كثيرة جدًا لمنشور واحد."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ein Beitrag umfasst höchstens 10 Medien."
+            "value": "Zu viele Medien für einen Beitrag."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A post carries at most 10 media."
+            "value": "Too many media for one post."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Una publicación lleva como máximo 10 medios."
+            "value": "Demasiados medios para una publicación."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Une publication porte au plus 10 médias."
+            "value": "Trop de médias pour une publication."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un post porta al massimo 10 contenuti multimediali."
+            "value": "Troppi contenuti per una pubblicazione."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Uma publicação leva no máximo 10 mídias."
+            "value": "Mídias demais para uma publicação."
           }
         }
       }
@@ -444292,53 +444346,6 @@
         }
       }
     },
-    "kernel.chats.takeOut": {
-      "extractionState": "manual",
-      "localizations": {
-        "ar": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "إخراج من الـ Kernel"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aus dem Kernel nehmen"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Take out of the Kernel"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sacar del Kernel"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sortir du Kernel"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Togli dal Kernel"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tirar do Kernel"
-          }
-        }
-      }
-    },
     "kernel.chats.unread": {
       "extractionState": "manual",
       "localizations": {
@@ -444382,6 +444389,476 @@
           "stringUnit": {
             "state": "translated",
             "value": "Não foi possível ler esta conversa"
+          }
+        }
+      }
+    },
+    "kernel.takeOut": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إزالة من Kernel"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus Kernel entfernen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Remove from Kernel"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitar del Kernel"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enlever du Kernel"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Togli dal Kernel"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tirar do Kernel"
+          }
+        }
+      }
+    },
+    "kernel.item.edit": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تعديل ثم إرسال"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bearbeiten und senden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Edit, then send"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editar y enviar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modifier puis envoyer"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modifica e invia"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Editar e enviar"
+          }
+        }
+      }
+    },
+    "kernel.item.send": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إرسال إلى…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Senden an…"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send to…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviar a…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoyer à…"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Invia a…"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enviar para…"
+          }
+        }
+      }
+    },
+    "kernel.item.scene": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إضافة إلى مشهد"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zu einer Szene hinzufügen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to a scene"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadir a una escena"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter à une scène"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aggiungi a una scena"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adicionar a uma cena"
+          }
+        }
+      }
+    },
+    "kernel.item.scene.short": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مشهد"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Szene"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scene"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escena"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scène"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scena"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cena"
+          }
+        }
+      }
+    },
+    "kernel.item.savePhotos": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "حفظ في المعرض"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In der Galerie speichern"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save to gallery"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar en la galería"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistrer dans la galerie"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salva nella galleria"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvar na galeria"
+          }
+        }
+      }
+    },
+    "kernel.item.place.message": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إضافة إلى الرسالة"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zur Nachricht hinzufügen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to message"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadir al mensaje"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter au message"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aggiungi al messaggio"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adicionar à mensagem"
+          }
+        }
+      }
+    },
+    "kernel.item.place.comment": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إضافة إلى التعليق"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zum Kommentar hinzufügen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to comment"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadir al comentario"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter au commentaire"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aggiungi al commento"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adicionar ao comentário"
+          }
+        }
+      }
+    },
+    "kernel.item.place.scene": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إضافة إلى المشهد"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zur Szene hinzufügen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to scene"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadir a la escena"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter à la scène"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aggiungi alla scena"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adicionar à cena"
+          }
+        }
+      }
+    },
+    "kernel.item.place.publication": {
+      "extractionState": "manual",
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إضافة إلى المنشور"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zum Beitrag hinzufügen"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add to post"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadir a la publicación"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter à la publication"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aggiungi al post"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adicionar à publicação"
           }
         }
       }

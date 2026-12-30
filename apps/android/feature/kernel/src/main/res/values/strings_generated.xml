@@ -37,7 +37,6 @@
     <string name="kernel_category_video">Videos</string>
     <string name="kernel_chats_empty">In Protected chats, swipe a chat right to put it here</string>
     <string name="kernel_chats_folder">Chats</string>
-    <string name="kernel_chats_takeOut">Take out of the Kernel</string>
     <string name="kernel_chats_unread">This chat couldn\'t be read</string>
     <string name="kernel_close">Close</string>
     <string name="kernel_code_date">A date, such as a birth date, is too easy to guess.</string>
@@ -124,11 +123,13 @@
     <string name="kernel_keep_unconfirmed">Couldn\'t check whether the item was kept. Look in your Kernel.</string>
     <string name="kernel_keep_unreadable">File not found</string>
     <string name="kernel_kept_already">Already in your Kernel</string>
+    <string name="kernel_kept_apartNotEmptied">Some items in this folder won\'t open. Remove them first, or keep this code.</string>
+    <string name="kernel_kept_apartNotice">New items move in when you open it. Meeshy then sees how many, not what.</string>
     <string name="kernel_kept_author_guest">Guest</string>
     <string name="kernel_kept_author_unknown">Unknown author</string>
     <string name="kernel_kept_conversationGone">This conversation no longer exists. Your copy stays in the Kernel.</string>
     <string name="kernel_kept_conversationUnreachable">Couldn\'t open the conversation. Check your connection.</string>
-    <string name="kernel_kept_delete_question">Permanently delete this message from the Kernel? It cannot be recovered.</string>
+    <string name="kernel_kept_delete_question">Remove this message from the Kernel? Your copy will be lost.</string>
     <string name="kernel_kept_done">Message kept in the Kernel</string>
     <string name="kernel_kept_editedOn">Edited on %1$s</string>
     <string name="kernel_kept_empty">Touch and hold a message to keep it here</string>
@@ -294,6 +295,7 @@
     <string name="kernel_setup_title">Create the Kernel</string>
     <string name="kernel_setup_welcome_body">Keep your images, videos, documents and music without posting them.</string>
     <string name="kernel_setup_welcome_title">A vault only you can open</string>
+    <string name="kernel_takeOut">Remove from Kernel</string>
     <string name="kernel_title">Kernel</string>
     <string name="kernel_unavailable">My Kernel is not yet available on this device.</string>
     <plurals name="kernel_unlock_beforeDestroy">

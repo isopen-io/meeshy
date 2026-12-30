@@ -132,7 +132,7 @@ export function ViewerFrame({ entry, title, actions, onDelete, onClose, children
           {title}
         </h2>
         {actions}
-        {onDelete === undefined ? null : <HeaderButton glyph={KERNEL_GLYPHS.trash} label={text.say('kernel.delete')} onClick={onDelete} data="delete-shown" />}
+        {onDelete === undefined ? null : <HeaderButton glyph={KERNEL_GLYPHS.trash} label={text.say(entry.kept === undefined ? 'kernel.delete' : 'kernel.takeOut')} onClick={onDelete} data="delete-shown" />}
       </header>
       {children}
       <KernelAddedWithoutCode row={entry.row} />

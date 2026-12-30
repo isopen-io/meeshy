@@ -48,9 +48,11 @@ public data class KernelKeptState(
     val problem: KernelProblem? = null,
     /** Cet appareil a pu juger les ajouts sans code : ce qui ne s'ouvre pas ici ne s'ouvrira nulle part. */
     val judgesDeposits: Boolean = false,
+    /** Les lignes tenues par un genre à part (#26896) : aucune clé à venir ne les ouvrirait, donc elles se suppriment toujours. */
+    internal val held: Set<String> = emptySet(),
 ) {
     /** Une ligne gardée sans code ne se supprime comme illisible que d'un appareil qui a pu la juger. */
-    public fun canDelete(entry: KernelKeptEntry): Boolean = !entry.isUnreadableDeposit || judgesDeposits
+    public fun canDelete(entry: KernelKeptEntry): Boolean = !entry.isUnreadableDeposit || judgesDeposits || entry.id in held
 }
 
 public sealed interface KernelKeepOutcome {
@@ -91,6 +93,8 @@ public class KernelKeptContents internal constructor(
     public val message: KernelKeptMessage,
     internal val row: KernelKeptRow,
     internal val plainSize: Long,
+    /** Le dossier dont la clé l'ouvre. */
+    internal val folder: String,
 ) {
     public val id: String get() = row.id
 

@@ -129,7 +129,7 @@ export const storyLimitFromIssues = (issues: ReadonlyArray<object>): StoryLimit 
   return named ? { code: named.storyLimit, max: named.limit } : null;
 };
 
-/** Le plafond de `mediaIds` selon le type du post : une story porte les médias de sa scène, les autres types dix. */
+/** Le plafond de `mediaIds` selon le type du post : une story porte les médias de sa scène, les autres types la borne d'une publication. */
 export const mediaIdsMaxFor = (type: string | undefined): number =>
   type === 'STORY' ? STORY_MEDIA_IDS_MAX : MAX_POST_MEDIA;
 

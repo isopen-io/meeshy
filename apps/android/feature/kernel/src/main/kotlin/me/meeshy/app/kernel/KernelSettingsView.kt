@@ -50,7 +50,12 @@ import me.meeshy.core.kernel.screen.KernelSettingsPage
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelCategoryMode
 import me.meeshy.core.kernel.vault.KernelAttemptsRead
+import me.meeshy.core.kernel.vault.KernelDoorState
+import me.meeshy.core.kernel.vault.KernelLockInfo
+import me.meeshy.core.kernel.vault.KernelOwnCodeRemoval
 import me.meeshy.core.kernel.vault.KernelProblem
+import me.meeshy.core.kernel.vault.KernelSeparateFolder
+import me.meeshy.core.kernel.vault.KernelUnlockOutcome
 import me.meeshy.feature.kernel.R
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.chrome.MeeshyBackButton
@@ -84,6 +89,13 @@ internal data class KernelSettingsFacts(
     val codeOnAdd: Boolean? = null,
     val alertPosition: Boolean? = null,
     val codeKind: KernelCodeKind? = null,
+    /** Les genres gardés que cette passerelle sait garder à part (#26896), et ceux qui ont leur propre code. */
+    val separable: Set<KernelSeparateFolder> = emptySet(),
+    val keptOwnCodes: Set<KernelSeparateFolder> = emptySet(),
+    /** Ce que le pavé montre quand le code d'un dossier refermé se demande. */
+    val lockInfo: KernelLockInfo = NO_FAILURE,
+    val statusReads: Int = 0,
+    val door: KernelDoorState = KernelDoorState(),
 )
 
 /**
@@ -98,6 +110,10 @@ internal class KernelSettingsActions(
     val requestDestroy: () -> Unit,
     val setCodeOnAdd: suspend (Boolean) -> Boolean = { false },
     val setAlertPosition: suspend (Boolean) -> Boolean = { false },
+    val setKeptCode: suspend (String, KernelSeparateFolder) -> Boolean = { _, _ -> false },
+    val removeKeptCode: suspend (KernelSeparateFolder) -> KernelOwnCodeRemoval = { KernelOwnCodeRemoval.Refused(KernelProblem.UNAVAILABLE) },
+    val unlockKept: suspend (KernelCodeTry, KernelSeparateFolder) -> KernelUnlockOutcome? = { _, _ -> null },
+    val codePadShown: suspend () -> Unit = {},
 )
 
 /**
@@ -129,6 +145,17 @@ internal fun KernelSettings(
             }
         }
     }
+    var refused by remember { mutableStateOf<KernelProblem?>(null) }
+    val turnOffKept: (KernelSeparateFolder) -> Unit = { folder ->
+        refused = null
+        work {
+            when (val removal = actions.removeKeptCode(folder)) {
+                KernelOwnCodeRemoval.Removed -> Unit
+                KernelOwnCodeRemoval.NeedsItsCode -> onPage(KernelSettingsPage.KeptCodeRemoval(folder))
+                is KernelOwnCodeRemoval.Refused -> refused = removal.problem
+            }
+        }
+    }
     BackHandler { if (!busy) onPage(KernelSettingsLaw.back(page)) }
     val reduce = LocalReduceMotion.current
     AnimatedContent(
@@ -140,7 +167,7 @@ internal fun KernelSettings(
         Column(modifier = Modifier.fillMaxSize()) {
             SettingsHeader(title = headerTitle(shown), enabled = !busy, onBack = { onPage(KernelSettingsLaw.back(shown)) })
             Box(modifier = Modifier.weight(1f)) {
-                SettingsPage(shown, facts.copy(isWorking = busy), actions, work, onPage)
+                SettingsPage(shown, facts.copy(isWorking = busy), actions, work, refused, turnOffKept, onPage)
             }
         }
     }
@@ -167,11 +194,13 @@ private fun SettingsPage(
     facts: KernelSettingsFacts,
     actions: KernelSettingsActions,
     work: (suspend () -> Unit) -> Unit,
+    refused: KernelProblem?,
+    turnOffKept: (KernelSeparateFolder) -> Unit,
     onPage: (KernelSettingsPage?) -> Unit,
 ) {
     val toMain = { onPage(KernelSettingsPage.Main) }
     when (page) {
-        KernelSettingsPage.Main -> SettingsMain(facts, actions, work, onPage)
+        KernelSettingsPage.Main -> SettingsMain(facts, actions, work, refused, turnOffKept, onPage)
         KernelSettingsPage.ChangeCode -> NewCodePad(
             title = stringResource(R.string.kernel_settings_newCode),
             facts = facts,
@@ -186,6 +215,33 @@ private fun SettingsPage(
             work = work,
             onSaved = toMain,
         )
+        is KernelSettingsPage.KeptCode -> NewCodePad(
+            title = stringResource(R.string.kernel_settings_categoryCode, stringResource(page.folder.title)),
+            facts = facts,
+            save = { code, _ -> actions.setKeptCode(code, page.folder) },
+            work = work,
+            onSaved = toMain,
+        )
+        is KernelSettingsPage.KeptCodeRemoval -> KernelUnlockGate(
+            info = facts.lockInfo,
+            statusReads = facts.statusReads,
+            isWorking = facts.isWorking,
+            createdWhileLeaving = false,
+            creationUnconfirmed = false,
+            // La page quittée annule cette attente : le bon code ne retire alors rien.
+            onUnlock = { attempt ->
+                actions.unlockKept(attempt, page.folder).also {
+                    if (it == KernelUnlockOutcome.Opened) {
+                        toMain()
+                        turnOffKept(page.folder)
+                    }
+                }
+            },
+            onCancel = toMain,
+            door = facts.door,
+            onShown = actions.codePadShown,
+            kept = page.folder,
+        )
         KernelSettingsPage.Journal -> AttemptsJournal(actions.attempts)
         KernelSettingsPage.Intro -> KernelIntroReplay(onDone = toMain)
     }
@@ -195,7 +251,7 @@ private fun SettingsPage(
 private fun headerTitle(page: KernelSettingsPage): String = when (page) {
     KernelSettingsPage.Main -> stringResource(R.string.kernel_settings)
     KernelSettingsPage.ChangeCode -> stringResource(R.string.kernel_settings_changeCode)
-    is KernelSettingsPage.OwnCode -> stringResource(R.string.kernel_settings_ownCodes)
+    is KernelSettingsPage.OwnCode, is KernelSettingsPage.KeptCode, is KernelSettingsPage.KeptCodeRemoval -> stringResource(R.string.kernel_settings_ownCodes)
     KernelSettingsPage.Journal -> stringResource(R.string.kernel_settings_journal)
     KernelSettingsPage.Intro -> stringResource(R.string.kernel_intro_replay)
 }
@@ -229,6 +285,8 @@ private fun SettingsMain(
     facts: KernelSettingsFacts,
     actions: KernelSettingsActions,
     work: (suspend () -> Unit) -> Unit,
+    refused: KernelProblem?,
+    turnOffKept: (KernelSeparateFolder) -> Unit,
     onPage: (KernelSettingsPage?) -> Unit,
 ) {
     var failed by remember { mutableStateOf(false) }
@@ -277,10 +335,28 @@ private fun SettingsMain(
                         enabled = !facts.isWorking,
                     )
                 }
-                if (servesKept) KernelKeptFolder.entries.forEach { KeptFolderLine(it) }
+                if (servesKept) {
+                    KernelKeptFolder.entries.forEach { folder ->
+                        if (folder.separate in facts.separable) {
+                            val own = folder.separate in facts.keptOwnCodes
+                            MeeshyToggleRow(
+                                title = stringResource(folder.title),
+                                onClick = { if (own) turnOffKept(folder.separate) else onPage(KernelSettingsPage.KeptCode(folder.separate)) },
+                                accessory = MeeshyToggleRowAccessory.Toggle(own),
+                                showsDivider = true,
+                                tone = MeeshyGlassTone.Theme,
+                                enabled = !facts.isWorking,
+                            )
+                        } else {
+                            KeptFolderLine(folder)
+                        }
+                    }
+                }
             }
             if (failed) SettingProblem(facts.problem)
-            if (servesKept) SettingLine(stringResource(R.string.kernel_kept_opensWithKernelCode), MeeshyTheme.tokens.textSecondary)
+            refused?.let { SettingProblem(it) }
+            if (servesKept && facts.separable.isNotEmpty()) SettingLine(stringResource(R.string.kernel_kept_apartNotice), MeeshyTheme.tokens.textSecondary)
+            if (servesKept && KernelSeparateFolder.MESSAGES !in facts.keptOwnCodes) SettingLine(stringResource(R.string.kernel_kept_opensWithKernelCode), MeeshyTheme.tokens.textSecondary)
         }
         SettingsCard(tint = MeeshyPalette.Indigo500) {
             MeeshyToggleRow(

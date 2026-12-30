@@ -67,6 +67,8 @@ Convention : **[lu]** = constaté dans le code, avec fichier:ligne ; **[supposé
 
 **Ce qu'on perd.** Pas de code propre par genre, et pas de code propre pour `KEPT` en première version. Pas de compte par genre avant ouverture. Un ancien client ne dit pas que ces éléments existent.
 
+**Amendé le 2026-12-30 (#26896).** Un genre peut avoir son propre code, si la personne le demande dans les réglages. Il quitte alors `KEPT` pour son dossier : `KEPT_MESSAGE`, `KEPT_POST` ou `KEPT_COMMUNITY`. Le serveur apprend combien ce dossier contient, et l'app le dit au moment du choix. Sans cette demande, rien ne change : tout reste dans `KEPT`, sans genre visible. Un ajout va toujours à `KEPT` et ne demande pas ce code ; il rejoint son dossier quand on ouvre celui-ci. Décision : `services/gateway/decisions/2026-12-30-un-genre-garde-a-part-dans-le-kernel-a-son-dossier-et-son-code-26896.md`.
+
 **Écarté.** Ranger un message dans `DOCUMENT` ne demandait aucun changement de serveur, mais un client livré l'aurait montré comme un fichier inconnu, avec le nom de l'auteur. Quatre catégories neuves auraient dit au serveur ce que l'on garde.
 
 ### D2. La copie d'un message

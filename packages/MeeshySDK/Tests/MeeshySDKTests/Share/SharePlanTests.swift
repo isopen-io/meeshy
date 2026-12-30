@@ -279,6 +279,6 @@ struct SharePlanTests {
         #expect(ShareLimits.maxFiles == 100)
         #expect(ShareLimits.maxTotalBytes == 5 * 1024 * 1024 * 1024)
         #expect(ShareLimits.maxRecipients == 10)
-        #expect(ShareLimits.maxPublicationMedia == 10)
+        #expect(ShareLimits.maxPublicationMedia == 199)
     }
 }

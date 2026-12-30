@@ -69,7 +69,7 @@ const de = {
   'sendSheet.blocked.ok': 'Verstanden',
   'sendSheet.withheld.singlePhoto': 'Ein einzelnes Foto ergibt kein Reel.',
   'sendSheet.withheld.notAReel': 'Dieser Inhalt ergibt kein Reel.',
-  'sendSheet.withheld.tooMany': 'Ein Beitrag enthält höchstens 10 Medien.',
+  'sendSheet.withheld.tooMany': 'Zu viele Medien für einen Beitrag.',
   'sendSheet.withheld.flame': 'Eine Flamme wird weder veröffentlicht noch gespeichert noch kopiert.',
   'sendSheet.withheld.blurred': 'Ein verschwommener Inhalt wird mitsamt Unschärfe weitergeleitet, sonst verlässt nichts Meeshy.',
   'sendSheet.withheld.encrypted': 'Eine verschlüsselte Nachricht wird nicht veröffentlicht.',

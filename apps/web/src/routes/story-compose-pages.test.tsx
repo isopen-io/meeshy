@@ -133,15 +133,17 @@ describe('StoryComposeScreen — PLUSIEURS PAGES DE MÉDIAS, ET LEUR AGENCEMENT 
     expect(textField(el)?.value).toBe('Page une');
   });
 
-  test('au PLAFOND (dix pages), le geste « créer une page » disparaît — jamais grisé (loi 4)', async () => {
+  test('dix pages n’arrêtent plus rien : le geste « créer une page » reste là (#26893)', async () => {
     const el = mount(harness({}).deps, 'POST');
     typeText(el, 'Page une');
     for (let i = 1; i < 10; i += 1) {
       act(() => addPage(el)!.click());
       await flush(() => pageTiles(el).length === i + 1);
     }
-    expect(pageTiles(el)).toHaveLength(10);
-    expect(addPage(el)).toBeNull();
+    act(() => addPage(el)!.click());
+    await flush(() => pageTiles(el).length === 11);
+    expect(pageTiles(el)).toHaveLength(11);
+    expect(addPage(el)).not.toBeNull();
   });
 
   test('deux pages AVEC matière : la ligne Post DÉPLIE les cinq agencements, dans l’ordre iOS, sans publier', async () => {

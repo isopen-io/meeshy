@@ -87,7 +87,7 @@ describe('planShare — entrées × actions (contenu ordinaire), la matrice de l
     expect(actionsOf({ kind: 'media', media: [image(), file()] })).not.toContain('publish-post');
   });
 
-  it('au-delà de 10 médias, la publication est retirée avec son motif', () => {
+  it('au-delà de ce que porte une publication, la publication est retirée avec son motif', () => {
     const media = Array.from({ length: SHARE_LIMITS.maxPublicationMedia + 1 }, (_, index) => image(`i${index}`));
     const plan = planShare({ entry: { kind: 'media', media } });
     expect(plan.actions).not.toContain('publish-post');

@@ -69,7 +69,7 @@ const it = {
   'sendSheet.blocked.ok': 'Ho capito',
   'sendSheet.withheld.singlePhoto': 'Una sola foto non fa un reel.',
   'sendSheet.withheld.notAReel': 'Questo contenuto non fa un reel.',
-  'sendSheet.withheld.tooMany': 'Una pubblicazione porta al massimo 10 contenuti.',
+  'sendSheet.withheld.tooMany': 'Troppi contenuti per una pubblicazione.',
   'sendSheet.withheld.flame': 'Una fiamma non si pubblica, non si salva e non si copia.',
   'sendSheet.withheld.blurred': 'Un contenuto sfocato si inoltra, sfocatura compresa, e nient’altro esce.',
   'sendSheet.withheld.encrypted': 'Un messaggio crittografato non si pubblica.',

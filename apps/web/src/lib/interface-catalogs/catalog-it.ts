@@ -739,7 +739,7 @@ const it = {
   'story.studio.refusal.login': 'Accedi',
   'story.studio.refusal.door.visual': 'Scegli un’immagine o un video.',
   'story.studio.refusal.door.sound': 'Scegli un file audio.',
-  'story.studio.refusal.media-max': 'Questa pubblicazione porta già dieci contenuti multimediali — il limite della piattaforma.',
+  'story.studio.refusal.media-max': 'Questa pubblicazione non accetta altri contenuti multimediali.',
   'story.studio.refusal.import-max': '{count} contenuti non importati: una pubblicazione ne porta al massimo dieci.',
   'story.studio.refusal.text-max': 'Una scena porta al massimo {count} testi.',
   'story.studio.refusal.text-length': 'Un testo si ferma a {count} caratteri.',

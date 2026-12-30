@@ -1,5 +1,7 @@
 package me.meeshy.sdk.model.composer
 
+import me.meeshy.sdk.model.MAX_POST_MEDIA
+
 /** Par quelle porte un média est entré (miroir de `ComposerMediaDoor`, iOS) : la porte porte l'intention, pas le fichier. */
 sealed interface ComposerMediaDoor {
     /** La rangée d'outils du DOCUMENT (photothèque, caméra, fichiers) : une diapo EST un média. */
@@ -33,7 +35,7 @@ object ComposerScenePicking {
 
 /** Le plafond d'une série de médias et ce que l'auteur en voit. */
 object ComposerMediaSeries {
-    const val MAX: Int = 10
+    const val MAX: Int = MAX_POST_MEDIA
 
     /** Les médias retenus d'un choix de [picked], plafonnés à [freeSlides] et à [MAX] ; le reste est dit refusé. */
     fun <T> admit(picked: List<T>, freeSlides: Int): Admission<T> {

@@ -220,8 +220,10 @@ final class KernelDepositRing {
 
     /// Un message supprimé depuis, dont l'ajout n'a pas encore pu se retirer.
     func owesWithdrawal(of id: String, account: String?) -> Bool {
-        account.flatMap(pins.pin(for:))?.dueWithdrawals.contains(id) ?? false
+        owedWithdrawals(account: account).contains(id)
     }
+
+    func owedWithdrawals(account: String?) -> Set<String> { Set(account.flatMap(pins.pin(for:))?.dueWithdrawals ?? []) }
 
     // MARK: - Convertir
 

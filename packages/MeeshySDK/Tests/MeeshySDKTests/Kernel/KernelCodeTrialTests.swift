@@ -22,6 +22,7 @@ struct KernelCodeTrialTests {
     private static let doors: [KernelCodeDoor] = [
         .vault(masterKey: KernelCrypto.randomKey()),
         .category(.image, key: KernelCrypto.randomKey(), masterKey: KernelCrypto.randomKey()),
+        .separate(.messages, key: KernelCrypto.randomKey(), masterKey: KernelCrypto.randomKey()),
     ]
 
     private static func trial(_ wrapped: String) -> KernelCodeTrial {

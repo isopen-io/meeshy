@@ -1,3 +1,4 @@
+import { isKernelCategory } from '@meeshy/shared/types/kernel-kept';
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useStore } from 'zustand/react';
 
@@ -13,10 +14,10 @@ import type { KernelChatsDoor, KernelChatsPlace } from '@/lib/kernel/kernel-chat
 import type { KernelProblem } from '@/lib/kernel/kernel-laws';
 import { listingProblem, recentsOf, type KernelEntry, type KernelLibraryState } from '@/lib/kernel/kernel-library';
 import { shownKernelName } from '@/lib/kernel/kernel-names';
-import { linkOf, type KernelLinkTarget, type KernelShelf } from '@/lib/kernel/kernel-kept';
+import { linkOf, separateOf, type KernelLinkTarget, type KernelShelf } from '@/lib/kernel/kernel-kept';
 import { groupKept, messageOf } from '@/lib/kernel/kernel-kept-message';
 import type { KernelLinkReader } from '@/lib/kernel/kernel-link-reader';
-import { clockOf, isGrid, isShelf, keptOn, kernelTabs, placeOfEntry, readPart, type KernelTab } from '@/lib/kernel/kernel-screen-laws';
+import { clockOf, doorOf, folderOf, isGrid, isShelf, keptOn, kernelTabs, placeOfEntry, readPart, type KernelTab } from '@/lib/kernel/kernel-screen-laws';
 import type { KernelSession } from '@/lib/kernel/kernel-session';
 import type { KernelVault } from '@/lib/kernel/kernel-vault';
 import type { KernelFolder } from '@/lib/kernel/kernel-wire';
@@ -133,9 +134,10 @@ export function useFolderVisit(vault: KernelVault, tab: KernelTab): void {
     void vault.library.loadReadable();
   }, [vault, readable, tab]);
   useEffect(() => {
-    if (tab === 'RECENTS' || isShelf(tab)) return;
-    vault.categoryEntered(tab);
-    return () => vault.categoryLeft(tab);
+    const folder = folderOf(tab);
+    if (folder === null) return;
+    vault.categoryEntered(folder);
+    return () => vault.categoryLeft(folder);
   }, [vault, tab]);
 }
 
@@ -144,13 +146,17 @@ type Shelf = { readonly entries: readonly KernelEntry[]; readonly isListing: boo
 /** Ce qu'une puce montre : ses éléments, s'il en vient encore, et ce qui a empêché de tout lire. */
 export function shelfOf(vault: KernelVault, library: KernelLibraryState, tab: KernelTab): Shelf {
   if (isShelf(tab)) {
-    const problem = listingProblem(library, ['KEPT']);
+    const folder = separateOf(tab);
+    const problem = listingProblem(library, ['KEPT', folder]);
     const { readable, status } = vault.store.getState();
     const isAwaited = readable.includes('KEPT') || (status?.kept?.itemCount ?? 0) > 0;
-    const isListing = library.listing.includes('KEPT') || (isAwaited && library.entries.KEPT === undefined && problem === null);
-    return { entries: groupKept(keptOn(library, tab)).flatMap(({ entries }) => entries), isListing, problem, opened: 1 };
+    // Son dossier à part, ouvert, peut rester à lire quand le dossier commun l'est déjà.
+    const isApartAwaited = (status?.apart.find((row) => row.folder === folder)?.itemCount ?? 0) > 0;
+    const isUnread = (isAwaited && library.entries.KEPT === undefined) || (isApartAwaited && library.entries[folder] === undefined);
+    const isListing = library.listing.includes('KEPT') || library.listing.includes(folder) || (isUnread && problem === null);
+    return { entries: groupKept(keptOn(vault, library, tab)).flatMap(({ entries }) => entries), isListing, problem, opened: 1 };
   }
-  const inherits = (folder: KernelFolder): boolean => folder === 'KEPT' || vault.mode(folder) === 'INHERITED';
+  const inherits = (folder: KernelFolder): boolean => folder === 'KEPT' || (isKernelCategory(folder) && vault.mode(folder) === 'INHERITED');
   const problem = listingProblem(library, tab === 'RECENTS' ? (['IMAGE', 'VIDEO'] as const).filter(inherits) : [tab]);
   const read = readPart(library, tab === 'RECENTS' || inherits(tab) ? vault.store.getState().readable.filter(inherits) : [tab]);
   const entries = tab === 'RECENTS' ? recentsOf(library.entries, inherits) : library.entries[tab] ?? [];
@@ -195,6 +201,11 @@ function deleteQuestion(text: KernelText, gone: readonly KernelEntry[]): string 
   const link = linkOf(kept);
   if (link === null) return text.say('kernel.kept.delete.question');
   return text.say(link.kind === 'post' ? 'kernel.bookmark.delete.question' : 'kernel.bookmark.community.delete.question');
+}
+
+/** Ce qui peut appartenir à quelqu'un d'autre s'enlève du Kernel ; seul un fichier se supprime. */
+function deleteVerb(text: KernelText, gone: readonly KernelEntry[]): string {
+  return text.say(gone.length > 0 && gone.every(({ kept }) => kept !== undefined) ? 'kernel.takeOut' : 'kernel.delete');
 }
 
 /** Ce qu'on a coché, dans l'ordre ; `null` hors sélection. */
@@ -249,7 +260,7 @@ function useDeletion(vault: KernelVault, { onProblem, onStart, onDone }: { reado
   };
   const question =
     gone === null ? null : (
-      <ConfirmDialog name="kernel-delete" title={deleteQuestion(text, gone)} cancelLabel={text.say('kernel.selection.cancel')} confirmLabel={text.say('kernel.delete')} tone="destructive" busy={isDeleting} onConfirm={() => void erase(gone)} onCancel={() => setGone(null)} />
+      <ConfirmDialog name="kernel-delete" title={deleteQuestion(text, gone)} cancelLabel={text.say('kernel.selection.cancel')} confirmLabel={deleteVerb(text, gone)} tone="destructive" busy={isDeleting} onConfirm={() => void erase(gone)} onCancel={() => setGone(null)} />
     );
   return { ask: setGone, question };
 }
@@ -274,7 +285,7 @@ export function KernelHome({ vault, session, reading, landing, linkReader, chats
   const root = useRef<HTMLDivElement>(null);
   const { selection, rankOf, toggle, hold, start, clear } = useSelection();
   const [shownId, setShownId] = useState<string | null>(null);
-  const { library, readable } = useStore(vault.store);
+  const { library } = useStore(vault.store);
   const { tab, tabs, setTab } = useKernelTab(landing?.tab);
   const links = useLiveLinks(linkReader);
   const languages = useDisplayLanguages();
@@ -282,7 +293,7 @@ export function KernelHome({ vault, session, reading, landing, linkReader, chats
   const { ask, question } = useDeletion(vault, { onProblem, onStart: close, onDone: clear });
   useFolderVisit(vault, tab);
 
-  const closed = tab === 'RECENTS' || isShelf(tab) || readable.includes(tab) ? null : tab;
+  const closed = doorOf(vault, tab);
   const { entries, isListing, problem, opened } = shelfOf(vault, library, tab);
   const shown = entries.find(({ id }) => id === shownId);
   const change = (next: KernelTab): void => {

@@ -101,18 +101,22 @@ public struct KernelKeptFolder: Sendable, KernelKeptPrivate {
     private static let excerptLength = 200
 
     private let account: String
-    private let key: SymmetricKey
-    private let depositKey: KernelDepositKey?
-    private let session: String
-    private let service: any KernelKeptServiceProviding
+    /// Le nom que la passerelle lui donne : le dossier commun, ou celui d'un genre à part.
+    let name: String
+    let key: SymmetricKey
+    let depositKey: KernelDepositKey?
+    let session: String
+    let service: any KernelKeptServiceProviding
     private let isInside: @concurrent @Sendable () async -> Bool
 
     /// `account` : le compte connecté ; un brouillon préparé pour un autre se refuse.
     /// `depositKey` : la clé prouvée du dossier, pour lire ce qui s'y est ajouté sans code.
-    public init(account: String, key: SymmetricKey, depositKey: KernelDepositKey? = nil, session: String,
+    /// `name` : le dossier commun, sauf pour un genre à part (#26896).
+    public init(account: String, name: String = KernelKept.folder, key: SymmetricKey, depositKey: KernelDepositKey? = nil, session: String,
                 service: any KernelKeptServiceProviding = KernelService.shared,
                 isInside: @escaping @concurrent @Sendable () async -> Bool) {
         self.account = account
+        self.name = name
         self.key = key
         self.depositKey = depositKey
         self.session = session
@@ -302,7 +306,7 @@ public struct KernelKeptFolder: Sendable, KernelKeptPrivate {
 
     /// Une page, de la plus récente à la plus ancienne. `preferredLanguages` : le prisme du lecteur, ordonné.
     public func page(after cursor: String? = nil, preferredLanguages: [String]) async throws -> KernelKeptPage {
-        let rows = try await service.keptItems(cursor: cursor, session: session)
+        let rows = try await service.keptItems(in: name, cursor: cursor, session: session)
         let entries = await entries(of: rows.items, preferredLanguages)
         try await stayInside()
         if let cursor, rows.nextCursor == cursor { throw CursorRepeated() }
@@ -310,7 +314,7 @@ public struct KernelKeptFolder: Sendable, KernelKeptPrivate {
     }
 
     /// Hors du fil de l'appelant : la loi relit chaque manifeste entier.
-    @concurrent private func entries(of rows: [KernelKeptRow], _ preferredLanguages: [String]) async -> [KernelKeptEntry] {
+    @concurrent func entries(of rows: [KernelKeptRow], _ preferredLanguages: [String]) async -> [KernelKeptEntry] {
         rows.map { row in
             let (reading, object) = manifest(of: row).map { KernelKept.open($0, partCount: row.partCount) } ?? (.unreadable, nil)
             return KernelKeptEntry(id: row.id, createdAt: row.createdAt, summary: Self.summary(of: reading, preferredLanguages),
@@ -449,7 +453,7 @@ public struct KernelKeptFolder: Sendable, KernelKeptPrivate {
         return gone
     }
 
-    private func stayInside() async throws {
+    func stayInside() async throws {
         guard await isInside() else { throw Left() }
     }
 }

@@ -77,6 +77,44 @@ private struct MediaDurationRevealedLeaf<Content: View>: View {
     }
 }
 
+// MARK: - La pastille de durée d'une vidéo
+
+/// **La durée d'une vidéo, la même sur toutes les vignettes** (#26894) : bulle, fil, médias d'une conversation, pellicule,
+/// Kernel. Le triangle dit « vidéo » là où la vignette ne porte pas de bouton de lecture. Une vidéo sans durée connue
+/// garde son triangle. L'hôte la pose en bas, au début de ligne, à `MediaDurationPill.inset` du bord.
+public struct MediaDurationPill: View, Equatable {
+    public nonisolated static let inset: CGFloat = MeeshySpacing.xs
+
+    private let text: String?
+
+    public init(text: String?) {
+        self.text = text
+    }
+
+    public init(seconds: Double?) {
+        self.init(text: Self.label(seconds: seconds))
+    }
+
+    public nonisolated static func label(seconds: Double?) -> String? {
+        guard let seconds, seconds.isFinite, seconds > 0 else { return nil }
+        return MediaFormat.duration(seconds)
+    }
+
+    public nonisolated static func == (lhs: MediaDurationPill, rhs: MediaDurationPill) -> Bool { lhs.text == rhs.text }
+
+    public var body: some View {
+        HStack(spacing: MeeshySpacing.xxs) {
+            Image(systemName: "play.fill")
+            if let text { Text(text).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6) }
+        }
+        .font(.caption2.weight(.semibold))
+        .foregroundStyle(MeeshyColors.mediaChromeForeground)
+        .padding(.horizontal, MeeshySpacing.xsPlus)
+        .padding(.vertical, MeeshySpacing.xxs)
+        .background(Capsule().fill(MeeshyColors.mediaScrim))
+    }
+}
+
 // MARK: - Le badge de durée d'une vidéo
 
 /// La durée en bas, au début de ligne : le coin opposé reste au pied de la bulle
@@ -89,16 +127,11 @@ struct MediaDurationBadge: View {
         VStack {
             Spacer()
             HStack {
-                Text(text)
-                    .meeshyScaledFont(MeeshyFont.captionSize, weight: .semibold, design: .monospaced)
-                    .foregroundStyle(Color.white)
-                    .padding(.horizontal, MeeshySpacing.xs)
-                    .padding(.vertical, MeeshySpacing.xxs)
-                    .background(Capsule().fill(Color.black.opacity(0.6)))
+                MediaDurationPill(text: text)
                 Spacer()
             }
-            .padding(.leading, MeeshySpacing.xs)
-            .padding(.bottom, MeeshySpacing.xs)
+            .padding(.leading, MediaDurationPill.inset)
+            .padding(.bottom, MediaDurationPill.inset)
         }
         .allowsHitTesting(false)
         .revealedMediaDuration(isPlaying: isPlaying)

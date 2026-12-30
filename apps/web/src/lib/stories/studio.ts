@@ -77,11 +77,11 @@ export { readyAssetOf, studioDoorAccepts, studioFailureKey };
 /**
  * **LE PLAFOND D'UNE PUBLICATION** — deux contraintes SERVEUR qui partagent
  * aujourd'hui la même valeur, jamais une coïncidence à garder en dur deux
- * fois SANS le dire : `CanvasV3Schema.scenes` plafonne à 10
- * (`packages/shared/types/canvas-v3.ts:211`, une scène par PAGE) et
+ * fois SANS le dire : `CanvasV3Schema.scenes` plafonne à
+ * `CANVAS_SCENES_MAX` (`packages/shared/types/canvas-v3.ts`, une scène par PAGE) et
  * `MAX_POST_MEDIA` plafonne les médias d'UNE publication
- * (`packages/shared/types/attachment.ts:490`) — la même passerelle qui
- * refuserait un document à 11 scènes refuserait aussi 11 médias.
+ * (`packages/shared/types/attachment.ts`) : la même borne technique que celle
+ * d'un message (#26893).
  * `STUDIO_PAGE_MAX` gouverne le NOMBRE DE PAGES ; ce même chiffre gouverne
  * aussi le NOMBRE DE MÉDIAS déjà posés (`studioPlaceRefusal`) — deux
  * questions distinctes, une seule valeur. **NON importé** de
@@ -90,7 +90,7 @@ export { readyAssetOf, studioDoorAccepts, studioFailureKey };
  * témoin `studio.test.ts` importe `MAX_POST_MEDIA` et ÉPINGLE l'égalité, ce
  * fichier-ci n'a que la valeur.
  */
-export const STUDIO_PAGE_MAX = 10;
+export const STUDIO_PAGE_MAX = 199;
 
 /** LE BROUILLON — une suite de PAGES et l'identifiant de celle qu'on édite. */
 export type StudioDraft = {
@@ -232,7 +232,7 @@ export function studioTextRefusal(draft: StudioDraft): 'text-max' | null {
 export type StudioPlaceRefusal = 'door' | 'media-max';
 
 /** Le refus AVANT de poser un fichier — la porte (mauvais MIME) ou le
- * plafond du DOCUMENT entier (les 10 médias de `MAX_POST_MEDIA`, comptés sur
+ * plafond du DOCUMENT entier (les médias de `MAX_POST_MEDIA`, comptés sur
  * TOUTES les pages, jamais seulement la courante). Une porte déjà OCCUPÉE sur
  * la page courante REMPLACE son média (question 9.1 de #6900) : le compte ne
  * monte pas, le remplacement passe même au plafond. */

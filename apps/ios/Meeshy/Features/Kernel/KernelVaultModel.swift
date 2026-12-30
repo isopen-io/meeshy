@@ -107,6 +107,18 @@ enum KernelCreateOutcome: Equatable {
     case createdButLocked
     case unconfirmed
     case failed
+
+    /// Après l'envoi de setupFinish, seule une réponse de la passerelle qui
+    /// REFUSE prouve que rien n'a été créé. Un transport coupé, une annulation,
+    /// une réponse illisible ou un 5xx (Traefik en délai dépassé, exception
+    /// après l'écriture) peuvent suivre une création appliquée : on relit l'état.
+    nonisolated static func mayHaveBeenApplied(_ error: Error) -> Bool {
+        switch error as? KernelServiceError {
+        case nil, .unavailable: return true
+        case .server(let status): return status >= 500 || status == 0
+        default: return false
+        }
+    }
 }
 
 /// Un élément déchiffré pour l'affichage : son manifeste, jamais son contenu.
@@ -147,10 +159,11 @@ final class KernelVaultModel: ObservableObject {
     /// La porte du coffre pendant `unlock` (#26080) : posée par chaque étape franchie, refermée à tout refus et à la sortie.
     @Published private(set) var door: KernelVaultDoor = .closed
     /// Le code que `door` raconte : celui d'un dossier, ou du coffre (`nil`).
-    private var doorTarget: KernelCategory?
+    private var doorTarget: KernelFolderDoor?
 
     /// La porte au-dessus du pavé de CE code : fermée tant que c'est un autre code qui l'a ouverte.
-    func door(above target: KernelCategory?) -> KernelVaultDoor { target == doorTarget ? door : .closed }
+    func door(above category: KernelCategory?) -> KernelVaultDoor { door(of: category.map(KernelFolderDoor.media)) }
+    func door(of target: KernelFolderDoor?) -> KernelVaultDoor { target == doorTarget ? door : .closed }
     @Published var lastError: String?
     /// Les médias dont la validation est partie sans réponse : on ne sait pas s'ils sont rangés.
     let commits = KernelCommits()
@@ -192,6 +205,8 @@ final class KernelVaultModel: ObservableObject {
     let opaque: (any KernelOpaqueClient)?
     let thumbnails: KernelThumbnailCache
     let deposits: KernelDepositRing
+    /// Les genres gardés à part, ouverts avec leur propre code (#26896).
+    let apart = KernelApartFolders()
     private var masterKey: SymmetricKey?
     /// Quitté vers les Chats pour un temps (D7) : ouvert SANS clé maîtresse, jusqu'à cette échéance s'il reste dehors.
     @Published private var reducedUntil: ContinuousClock.Instant?
@@ -241,6 +256,7 @@ final class KernelVaultModel: ObservableObject {
         deposits.masterKey = { [weak self] in self?.masterKey }
         deposits.folderKeys = { [weak self] in self?.folderKeys ?? [:] }
         deposits.proved = { [weak self] in self?.depositKeyProved(for: $0) }
+        apart.attach(to: self)
         revocations.enroll(self)
     }
 
@@ -321,60 +337,30 @@ final class KernelVaultModel: ObservableObject {
         var finishSent = false
         var origin: String?
         do {
-            let reg = try await opaque.startRegistration(code: code)
-            let started = try await service.setupStart(registrationRequest: reg.request)
-            let fin = try await opaque.finishRegistration(code: code, state: reg.state, response: started.registrationResponse)
-            guard let exportKey = Data(base64URLKernel: fin.exportKey) else { return .failed }
-            let mk = KernelCrypto.randomKey()
-            let door = KernelCodeDoor.vault(masterKey: mk)
-            var keys: [KernelCategory: SymmetricKey] = [:]
-            var wrapped: [KernelService.WrappedCategory] = []
-            for category in KernelCategory.allCases {
-                let ck = KernelCrypto.randomKey()
-                keys[category] = ck
-                wrapped.append(.init(category: category, wrappedKey: try KernelCrypto.wrapCategoryKey(ck, with: mk, category: category.rawValue)))
-            }
-            let proposal = KernelSetupProposal(registrationRecord: fin.record, wrappedMasterKey: try door.wrap(exportKey: exportKey),
-                                               categories: wrapped, epoch: started.epoch, codeKind: kind)
-            let login = try await opaque.startLogin(code: code)
-            let trial = try await service.setupTrial(proposal, startLoginRequest: login.request)
-            let proof = try await trial?.prove(door, code: code, state: login.state, with: opaque)
-            try trial?.proveFolders(keys, masterKey: mk)
+            guard let new = try await KernelProvenVault.create(code, kind: kind, service: service, opaque: opaque) else { return .failed }
             let echo = expectOwnEcho("created")
             origin = echo
             finishSent = true
-            let grant = try await service.setupFinish(proposal, origin: echo, proof: proof)
+            let grant = try await service.setupFinish(new.proposal, origin: echo, proof: new.proof)
             guard epoch == startedAt else {
                 await closer.close(grant.sessionToken).value
                 createdWhileLeaving = true
                 await refresh()
                 return .createdButLocked
             }
-            adopt(grant: grant, masterKey: mk, categoryKeys: keys)
+            adopt(grant: grant, masterKey: new.masterKey, categoryKeys: new.keys)
             KernelStay.none.store(for: account())
             await refresh()
             return .created
         } catch {
             lastError = Self.message(for: error)
-            guard finishSent, Self.mayHaveBeenApplied(error) else {
+            guard finishSent, KernelCreateOutcome.mayHaveBeenApplied(error) else {
                 if let origin { cancelOwnEcho(origin) }
                 return .failed
             }
             // L'écho de cette origine, déjà là ou à venir, prouve que la création était la nôtre.
             creationUnconfirmed = !(origin.map(ownEchoes.wasAbsorbed) ?? false)
             return .unconfirmed
-        }
-    }
-
-    /// Après l'envoi de setupFinish, seule une réponse de la passerelle qui
-    /// REFUSE prouve que rien n'a été créé. Un transport coupé, une annulation,
-    /// une réponse illisible ou un 5xx (Traefik en délai dépassé, exception
-    /// après l'écriture) peuvent suivre une création appliquée : on relit l'état.
-    nonisolated static func mayHaveBeenApplied(_ error: Error) -> Bool {
-        switch error as? KernelServiceError {
-        case nil, .unavailable: return true
-        case .server(let status): return status >= 500 || status == 0
-        default: return false
         }
     }
 
@@ -396,12 +382,13 @@ final class KernelVaultModel: ObservableObject {
     /// dire ouvert — le pavé ondule pendant ce temps, et l'accueil paraît rempli ; il lit le reste ensuite.
     /// `forKeeping` : le code ne sert qu'à garder. `accepted` : appelé quand la porte s'entrouvre. `lastTryAccepted` :
     /// l'avertissement du dernier essai vient d'être accepté ; sans lui, cet essai-là ne part pas (`.lastTry`).
-    func unlock(code: String, category: KernelCategory? = nil, warmsRecents: Bool = false, forKeeping: Bool = false,
+    func unlock(code: String, category: KernelCategory? = nil, kept: KernelSeparateFolder? = nil, warmsRecents: Bool = false, forKeeping: Bool = false,
                 lastTryAccepted: Bool = false, accepted: () -> Void = {}) async -> UnlockOutcome {
         guard let opaque else { return .error(Self.message(for: KernelServiceError.unavailable)) }
-        guard !isAway, category == nil || !isReduced else { return .error(Self.message(for: KernelServiceError.sessionRequired)) }
+        let folder = KernelFolderDoor(category: category, kept: kept)
+        guard !isAway, folder == nil || !isReduced else { return .error(Self.message(for: KernelServiceError.sessionRequired)) }
         isWorking = true
-        doorTarget = category
+        doorTarget = folder
         door = .checking
         var isOpened = false
         defer {
@@ -410,7 +397,7 @@ final class KernelVaultModel: ObservableObject {
         }
         let startedAt = epoch
         let owner = account()
-        let session = category == nil ? nil : sessionToken
+        let session = folder == nil ? nil : sessionToken
         do {
             // L'état se relit pendant le calcul du code : une lecture par ouverture, et rien n'est parti avant sa réponse.
             async let refusal = heldBack(lastTryAccepted: lastTryAccepted)
@@ -422,7 +409,7 @@ final class KernelVaultModel: ObservableObject {
                 return .error(Self.message(for: KernelServiceError.sessionRequired))
             }
             if let held { return held }
-            let (grant, opened) = try await verify(code, login, target: category?.rawValue ?? "VAULT", session: session, with: opaque)
+            let (grant, opened) = try await verify(code, login, target: folder?.target ?? "VAULT", session: session, with: opaque)
             guard epoch == startedAt, !isAway else {
                 KernelTrace.note(.unlockDropped(startedAt: startedAt), epoch: epoch)
                 await closer.closeLeftBehind(grant.sessionToken, heldNow: sessionToken)
@@ -430,9 +417,9 @@ final class KernelVaultModel: ObservableObject {
                 return .error(Self.message(for: KernelServiceError.sessionRequired))
             }
             guard let exportKey = Data(base64URLKernel: opened) else { return .error("") }
-            try open(grant: grant, exportKey: exportKey, category: category, announces: !warmsRecents)
+            try open(grant: grant, exportKey: exportKey, folder: folder, announces: !warmsRecents)
             convertDeposits(forKeeping: forKeeping)
-            let holdsTheKey = category.map { openedCategories.contains($0) } ?? (masterKey != nil)
+            let holdsTheKey = folder.map(holdsKey(of:)) ?? (masterKey != nil)
             if holdsTheKey {
                 door = .ajar
                 accepted()
@@ -484,8 +471,20 @@ final class KernelVaultModel: ObservableObject {
         return KernelUnlockVerdict.outcome(of: error)
     }
 
-    private func open(grant: KernelSessionGrant, exportKey: Data, category: KernelCategory?, announces: Bool = true) throws {
-        if let category {
+    private func holdsKey(of folder: KernelFolderDoor) -> Bool {
+        switch folder {
+        case .media(let category): openedCategories.contains(category)
+        case .kept(let folder): apart.isOpen(folder)
+        }
+    }
+
+    private func open(grant: KernelSessionGrant, exportKey: Data, folder: KernelFolderDoor?, announces: Bool = true) throws {
+        if case .kept(let folder) = folder {
+            guard let mk = masterKey, let key = try KernelKeptFolder.separateKey(of: folder, in: grant, exportKey: exportKey, masterKey: mk) else { return }
+            sessionExpiresAt = grant.expiresAt
+            return apart.open(folder, key: key)
+        }
+        if case .media(let category) = folder {
             guard let mk = masterKey, let wrapped = grant.categories?.first(where: { $0.category == category })?.wrappedKey else { return }
             let wrapping = KernelCrypto.ownCategoryWrappingKey(masterKey: mk, categoryExportKey: exportKey, category: category.rawValue)
             categoryKeys[category] = try KernelCrypto.unwrapCategoryKey(wrapped, with: wrapping, category: category.rawValue)
@@ -576,6 +575,7 @@ final class KernelVaultModel: ObservableObject {
         categoryKeys = [:]
         keptKey = nil
         keptShelf = KernelKeptShelf()
+        apart.forget()
         (sessionToken, sessionAccount, sessionExpiresAt) = (nil, nil, nil)
         openedCategories = []
         entries = [:]
@@ -681,6 +681,7 @@ final class KernelVaultModel: ObservableObject {
     func reduce(until deadline: ContinuousClock.Instant, now: ContinuousClock.Instant) -> ContinuousClock.Instant? {
         guard isOpen, sessionToken != nil else { return nil }
         ownCodeFoldersLeft(now: now)
+        apart.forget()
         masterKey = nil
         reducedUntil = min(reducedUntil ?? deadline, deadline)
         return reducedUntil
@@ -692,6 +693,7 @@ final class KernelVaultModel: ObservableObject {
         masterKey = nil
         if !keepsMessages { keptKey = nil }
         keptShelf = KernelKeptShelf()
+        apart.forget()
         categoryKeys = categoryKeys.filter { categories.contains($0.key) }
         openedCategories.formIntersection(categories)
         entries.filter { !categories.contains($0.key) }.values.joined().forEach { thumbnails.remove($0.id) }

@@ -5,6 +5,7 @@ import android.util.Base64
 import dagger.hilt.android.qualifiers.ApplicationContext
 import me.meeshy.app.composer.host.ComposerHostRoute
 import me.meeshy.sdk.media.MediaUploadItem
+import me.meeshy.sdk.model.MAX_POST_MEDIA
 import me.meeshy.sdk.model.composer.InboundMediaPolicy
 import me.meeshy.sdk.model.composer.InboundMediaVerdict
 import java.io.File
@@ -137,11 +138,11 @@ class ComposerSeedStore internal constructor(
 
     companion object {
         const val DIRECTORY = "composer-inbound"
-        const val MAX_ITEMS = 10
+        const val MAX_ITEMS = MAX_POST_MEDIA
         const val TTL_MS = 30L * 60_000L
         const val STAGED_DIRECTORY = "composer-staged"
         const val STAGED_TTL_MS = 24L * 60L * 60_000L
         private const val TOKEN_BYTES = 16
-        private val ITEM_NAME = Regex("\\d{1,2}\\.[a-z0-9]{2,5}")
+        private val ITEM_NAME = Regex("\\d{1,3}\\.[a-z0-9]{2,5}")
     }
 }

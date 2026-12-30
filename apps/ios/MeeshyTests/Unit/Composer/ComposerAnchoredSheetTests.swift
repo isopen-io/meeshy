@@ -1,4 +1,5 @@
 import XCTest
+import MeeshySDK
 @testable import Meeshy
 
 /// **Les feuilles du compositeur sont ANCRÉES, pas présentées** (#13839, L3) :
@@ -90,7 +91,7 @@ final class ComposerAnchoredSheetTests: XCTestCase {
     func test_sceneSeed_openedOnTheGrid_posesSeveral() {
         let seed = ComposerAddPanelSeed.scene(governedBy: .story, opening: .gallery)
         XCTAssertEqual(seed.initialTab, .gallery)
-        XCTAssertEqual(seed.selection.limit, 10)
+        XCTAssertEqual(seed.selection.limit, MAX_POST_MEDIA)
         XCTAssertEqual(ComposerAddPanelVerbLaw.sheet(destination: seed.destination, picked: 3), .pose(count: 3))
     }
 

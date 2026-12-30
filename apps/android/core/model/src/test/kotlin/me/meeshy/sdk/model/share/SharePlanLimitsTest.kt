@@ -1,6 +1,7 @@
 package me.meeshy.sdk.model.share
 
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.model.MAX_POST_MEDIA
 import org.junit.Test
 
 /** Les bornes exactes : fichiers, octets, destinataires, publication. */
@@ -55,15 +56,15 @@ class SharePlanLimitsTest {
     }
 
     @Test
-    fun `ten media still publish and eleven withhold`() {
-        val ten = SharePlanner.plan(ShareEntry.Media((1..10).map { image(it) }))
-        assertThat(ten.offers(ShareAction.PUBLISH_POST)).isTrue()
-        val eleven = SharePlanner.plan(ShareEntry.Media((1..11).map { image(it) }))
-        assertThat(eleven.offers(ShareAction.PUBLISH_POST)).isFalse()
-        assertThat(eleven.offers(ShareAction.PUBLISH_STORY)).isFalse()
-        assertThat(eleven.offers(ShareAction.STUDIO)).isFalse()
-        assertThat(eleven.withheldReason(ShareAction.STUDIO)).isEqualTo(ShareWithheldReason.TOO_MANY_FOR_PUBLICATION)
-        assertThat(eleven.offers(ShareAction.SEND)).isTrue()
+    fun `a publication takes its whole bound and one more withholds`() {
+        val full = SharePlanner.plan(ShareEntry.Media((1..MAX_POST_MEDIA).map { image(it) }))
+        assertThat(full.offers(ShareAction.PUBLISH_POST)).isTrue()
+        val over = SharePlanner.plan(ShareEntry.Media((1..MAX_POST_MEDIA + 1).map { image(it) }))
+        assertThat(over.offers(ShareAction.PUBLISH_POST)).isFalse()
+        assertThat(over.offers(ShareAction.PUBLISH_STORY)).isFalse()
+        assertThat(over.offers(ShareAction.STUDIO)).isFalse()
+        assertThat(over.withheldReason(ShareAction.STUDIO)).isEqualTo(ShareWithheldReason.TOO_MANY_FOR_PUBLICATION)
+        assertThat(over.offers(ShareAction.SEND)).isTrue()
     }
 
     @Test

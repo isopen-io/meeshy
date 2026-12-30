@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
+import me.meeshy.core.kernel.vault.KernelSeparateFolder
 import me.meeshy.feature.kernel.R
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
@@ -31,7 +32,18 @@ internal enum class KernelKeptFolder(@StringRes val title: Int, val icon: ImageV
     /** Une conversation entière ne se garde pas encore : la présentation dit « Messages ». */
     @get:StringRes
     val presentedTitle: Int get() = if (this == CONVERSATIONS) R.string.kernel_intro_kept_messages else title
+
+    /** Le même genre, quand il a son propre code (#26896). */
+    val separate: KernelSeparateFolder
+        get() = when (this) {
+            CONVERSATIONS -> KernelSeparateFolder.MESSAGES
+            PUBLICATIONS -> KernelSeparateFolder.PUBLICATIONS
+            COMMUNITIES -> KernelSeparateFolder.COMMUNITIES
+        }
 }
+
+@get:StringRes
+internal val KernelSeparateFolder.title: Int get() = KernelKeptFolder.entries.first { it.separate == this }.title
 
 internal fun kernelKeptDiscTag(folder: KernelKeptFolder): String = "kernel-kept-${folder.name}"
 

@@ -2,14 +2,14 @@ import MeeshySDK
 import MeeshyUI
 import SwiftUI
 
-/// La trame des tuiles du Kernel, chargées ou en attente ; sa marge s'aligne sur les puces au-dessus (#22848).
+/// La trame des tuiles du Kernel, chargées ou en attente : celle de toutes les grilles de médias (#26894).
 enum KernelTileGrid {
-    static let spacing: CGFloat = 2
-    static let margin: CGFloat = MeeshySpacing.lg
-    static let columns = [GridItem(.adaptive(minimum: 96), spacing: spacing)]
+    static let spacing = MediaHubGridLayout.spacing
+    static let margin = MediaHubGridLayout.margin
+    static let columns = MediaHubGridLayout.columns
 }
 
-/// Une grille de tuiles déchiffrées (#23820) : toucher ouvre ou coche, l'appui long ouvre la sélection (#23821).
+/// Une grille de tuiles déchiffrées (#23820) : toucher ouvre ou coche, l'appui long ouvre le menu (#26895).
 /// `onReachEnd` sert la page suivante quand la dernière tuile paraît.
 struct KernelEntryGrid: View {
     let entries: [KernelEntry]
@@ -25,9 +25,8 @@ struct KernelEntryGrid: View {
             ForEach(entries) { entry in
                 KernelSealedTile(entry: entry, isSelecting: selection.isActive, number: selection.number(of: entry.id))
                     .contentShape(Rectangle())
-                    .modifier(OpensCard(onHold: { onHold(entry) }) { onTouch(entry) })
-                    .accessibilityAddTraits(.isButton)
-                    .accessibilityAction(named: KernelHomeCopy.select) { onHold(entry) }
+                    .modifier(KernelItemTouch(entry: entry, isSelecting: selection.isActive, onTouch: { onTouch(entry) }, onHold: { onHold(entry) }))
+                    .modifier(MediaZoomSource(id: MediaZoomLaw.id(.kernel, entry.id)))
                     .onAppear { if entry.id == entries.last?.id { onReachEnd() } }
                     .task { await onShown(entry) }
             }
@@ -83,7 +82,7 @@ struct KernelEntryList<More: View>: View {
             }
             .listRowBackground(Color.clear)
             .task { await model.readShown(entry) }
-            .modifier(KernelSwipeDelete { pendingDelete = entry })
+            .modifier(KernelSwipeDelete(onDelete: { pendingDelete = entry }))
         }
     }
 
@@ -99,11 +98,9 @@ struct KernelEntryList<More: View>: View {
             Spacer(minLength: 0)
         }
         .contentShape(Rectangle())
-        .modifier(OpensCard(onHold: { onHold(entry) }) { onTouch(entry) })
         .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
+        .modifier(KernelItemTouch(entry: entry, isSelecting: selection.isActive, onTouch: { onTouch(entry) }, onHold: { onHold(entry) }))
         .modifier(KernelRankAccessibility(number: selection.number(of: entry.id)))
-        .accessibilityAction(named: KernelHomeCopy.select) { onHold(entry) }
     }
 
     /// Le contenu d'un son, en mémoire seulement ; un ancien y gagne sa durée.
@@ -130,11 +127,16 @@ extension KernelEntryList where More == EmptyView {
 /// ligne dès le toucher, et « Annuler » ne la ramenait pas.
 struct KernelSwipeDelete: ViewModifier {
     let onDelete: (() -> Void)?
+    /// Une entité qui peut appartenir à quelqu'un d'autre s'enlève du Kernel, elle ne se supprime pas.
+    var takesOut = false
 
     func body(content: Content) -> some View {
         content.swipeActions(allowsFullSwipe: false) {
             if let onDelete {
-                Button(action: onDelete) { Label(KernelHomeCopy.delete, systemImage: "trash") }.tint(MeeshyColors.error)
+                Button(action: onDelete) {
+                    Label(takesOut ? KernelItemCopy.takeOut : KernelHomeCopy.delete, systemImage: takesOut ? KernelItemCopy.takeOutSymbol : "trash")
+                }
+                .tint(MeeshyColors.error)
             }
         }
     }
@@ -195,10 +197,9 @@ struct KernelSealedTile: View {
     }
 
     @ViewBuilder private var durationBadge: some View {
-        if let ms = entry.manifest.durationMs {
-            MeeshyBadge(.time(MediaFormat.duration(Double(ms) / 1000)), leading: .systemImage("play.fill"),
-                        surface: .glass, size: .s18)
-                .padding(MeeshySpacing.xs)
+        if entry.manifest.mimeType.hasPrefix("video/") {
+            MediaDurationPill(seconds: entry.manifest.durationMs.map { Double($0) / 1000 })
+                .padding(MediaDurationPill.inset)
         }
     }
 

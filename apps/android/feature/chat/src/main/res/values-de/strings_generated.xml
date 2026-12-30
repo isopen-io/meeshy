@@ -838,7 +838,7 @@
     <string name="share_withheld_flame">Eine Flamme wird nicht veröffentlicht, gesichert oder kopiert.</string>
     <string name="share_withheld_not_a_reel">Dieser Inhalt ergibt kein Reel.</string>
     <string name="share_withheld_single_photo">Ein einzelnes Foto ergibt kein Reel.</string>
-    <string name="share_withheld_too_many">Ein Beitrag umfasst höchstens 10 Medien.</string>
+    <string name="share_withheld_too_many">Zu viele Medien für einen Beitrag.</string>
     <string name="share_zone_content">Was gesendet wird</string>
     <string name="starred_back">Zurück</string>
     <string name="starred_empty_title">Keine favorisierten Nachrichten</string>

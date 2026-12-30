@@ -107,6 +107,7 @@ final class ShareComposeHandoffConsumer: ObservableObject {
     }
 
     @Published private(set) var pending: PendingCompose?
+    private var cleanUp: (() -> Void)?
 
     private let directory: () -> URL?
     private let mediaRoot: () -> URL?
@@ -133,6 +134,8 @@ final class ShareComposeHandoffConsumer: ObservableObject {
     /// fiche reste au disque — c'est le wipe de logout qui le purge.
     func forget() {
         pending = nil
+        cleanUp?()
+        cleanUp = nil
     }
 
     // MARK: - Lecture
@@ -158,13 +161,22 @@ final class ShareComposeHandoffConsumer: ObservableObject {
         pending = PendingCompose(shareId: fiche.shareId, seed: graine, servedTo: userId)
     }
 
+    /// Une pièce de l'app elle-même (le Kernel, #26895), sans fiche au disque. `onFinish` : ce qui s'efface quand le
+    /// composer se ferme. Une pièce déjà en attente garde sa place.
+    func hand(_ seed: StoryComposerSeed, id: String, onFinish: @escaping () -> Void) {
+        if pending != nil, presentable == nil { forget() }
+        guard pending == nil, let userId = currentUserId(), !userId.isEmpty else { return onFinish() }
+        cleanUp = onFinish
+        pending = PendingCompose(shareId: id, seed: seed, servedTo: userId)
+    }
+
     /// L'auteur a fermé le composer : la fiche et ses fichiers partent.
     ///
     /// Appelé à la publication comme à l'abandon — dans les deux cas la pièce a
     /// été VUE, et la garder ferait rouvrir le composer au prochain réveil sur
     /// un contenu que l'auteur vient de traiter.
     func finish(_ shareId: String, fileManager: FileManager = .default) {
-        if pending?.shareId == shareId { pending = nil }
+        if pending?.shareId == shareId { forget() }
         guard let dossier = directory() else { return }
         try? fileManager.removeItem(at: dossier.appendingPathComponent("\(shareId).json"))
         if let medias = mediaRoot() {

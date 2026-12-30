@@ -739,7 +739,7 @@ const de = {
   'story.studio.refusal.login': 'Anmelden',
   'story.studio.refusal.door.visual': 'Wähle ein Bild oder ein Video.',
   'story.studio.refusal.door.sound': 'Wähle eine Audiodatei.',
-  'story.studio.refusal.media-max': 'Diese Veröffentlichung trägt bereits zehn Medien – die Obergrenze der Plattform.',
+  'story.studio.refusal.media-max': 'Diese Veröffentlichung nimmt keine weiteren Medien auf.',
   'story.studio.refusal.import-max': '{count} Medien nicht importiert: Eine Veröffentlichung trägt höchstens zehn.',
   'story.studio.refusal.text-max': 'Eine Szene trägt höchstens {count} Texte.',
   'story.studio.refusal.text-length': 'Ein Text endet bei {count} Zeichen.',

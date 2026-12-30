@@ -1,6 +1,7 @@
 package me.meeshy.sdk.model.share
 
 import me.meeshy.sdk.model.ContentExitLaw
+import me.meeshy.sdk.model.MAX_POST_MEDIA
 
 /**
  * **Les plafonds communs du partage** (D10, #10949) — les mêmes sur iOS (app et extension),
@@ -20,7 +21,7 @@ object ShareLimits {
     /** Destinataires, publications comprises. */
     const val MAX_RECIPIENTS: Int = 10
 
-    const val MAX_PUBLICATION_MEDIA: Int = 10
+    const val MAX_PUBLICATION_MEDIA: Int = MAX_POST_MEDIA
 
     /** La légende d'un envoi (`MAX_SHARE_CAPTION`). */
     const val MAX_CAPTION_LENGTH: Int = 5000

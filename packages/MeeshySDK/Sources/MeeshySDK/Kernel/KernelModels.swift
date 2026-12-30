@@ -78,6 +78,8 @@ public struct KernelStatus: Decodable, Sendable, Equatable {
         public let folder: String
         public let ready: Bool
         public let itemCount: Int
+        /// Un texte brut, comme `folder` : un mode inconnu ne rend pas l'état illisible. Absent du dossier commun.
+        let mode: String?
     }
 
     /// Cette passerelle sait garder un message, que le Kernel existe ou non. `false` : l'entrée « Ajouter au Kernel » est ABSENTE.
@@ -85,6 +87,15 @@ public struct KernelStatus: Decodable, Sendable, Equatable {
 
     /// L'état du dossier des messages gardés ; `nil` sans Kernel actif.
     public var keptFolder: Folder? { folders?.first { $0.folder == KernelKept.folder } }
+
+    /// Cette passerelle sait donner un code à part à ce genre.
+    public func separates(_ folder: KernelSeparateFolder) -> Bool { supportedFolders?.contains(folder.rawValue) ?? false }
+
+    /// L'état d'un dossier à part ; `nil` tant que son propriétaire n'en a pas voulu.
+    public func separate(_ folder: KernelSeparateFolder) -> Folder? { folders?.first { $0.folder == folder.rawValue } }
+
+    /// Ce genre a son propre code : ce qui en est gardé va dans son dossier. Sans code, il revient au dossier commun.
+    public func hasOwnCode(_ folder: KernelSeparateFolder) -> Bool { separate(folder)?.mode == KernelCategoryMode.ownCode.rawValue }
 
     func onDeviceClock(_ lead: TimeInterval) -> KernelStatus {
         var shifted = self

@@ -1,10 +1,11 @@
 /**
- * #13590 — PUT /posts/:postId : le plafond de mediaIds suit le type STOCKÉ du post (STORY : 200, autres : 10).
+ * #13590 — PUT /posts/:postId : le plafond de mediaIds suit le type STOCKÉ du post (STORY : 200, autres : `MAX_POST_MEDIA`).
  * Suite à part : core.test.ts est dans la dette héritée de taille, on n'y ajoute plus.
  *
  * @jest-environment node
  */
 
+import { MAX_POST_MEDIA } from '@meeshy/shared/types/attachment';
 import { describe, it, expect, jest } from '@jest/globals';
 import Fastify, { FastifyInstance, FastifyRequest } from 'fastify';
 
@@ -79,14 +80,14 @@ async function buildApp(storedType: string): Promise<FastifyInstance> {
   return app;
 }
 
-describe('PUT /posts/:postId — mediaIds au-delà de dix (#13590)', () => {
-  const mediaIds = Array.from({ length: 11 }, (_, i) => i.toString(16).padStart(24, '0'));
+describe('PUT /posts/:postId — mediaIds au-delà de la borne d\'une publication (#13590)', () => {
+  const mediaIds = Array.from({ length: MAX_POST_MEDIA + 1 }, (_, i) => i.toString(16).padStart(24, '0'));
 
-  it('un post non STORY garde dix médias : 400 qui nomme la borne', async () => {
+  it('un post non STORY tient la borne d\'une publication : 400 qui nomme la borne', async () => {
     const app = await buildApp('POST');
     const res = await app.inject({ method: 'PUT', url: `/posts/${POST_ID}`, payload: { mediaIds } });
     expect(res.statusCode).toBe(400);
-    expect(res.json().limit).toBe(10);
+    expect(res.json().limit).toBe(MAX_POST_MEDIA);
     await app.close();
   });
 

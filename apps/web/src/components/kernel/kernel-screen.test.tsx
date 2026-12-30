@@ -536,7 +536,7 @@ describe('les messages gardés (#26081)', () => {
     const s = await inside([{ text }]);
     await s.press('[data-kernel-entry]');
     await s.press('[data-kernel-action="delete-shown"]');
-    await s.until('la question', () => (document.body.textContent ?? '').includes('Supprimer définitivement ce message du Kernel ?'));
+    await s.until('la question', () => (document.body.textContent ?? '').includes('Enlever ce message du Kernel ?'));
     await s.press('[data-confirm-dialog="kernel-delete"] [data-confirm="confirm"]');
     await s.says('Appuie longuement sur un message pour le garder ici');
     expect([s.find('[data-kernel-home]')?.dataset.kernelHome, s.bench.gateway.items.size]).toEqual(['CONVERSATIONS', 0]);
