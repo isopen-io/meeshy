@@ -10,7 +10,6 @@ import { describeWithMongod, realPrisma, startReplicaSet, type ReplicaSet } from
 jest.mock('@meeshy/shared/prisma/client', () => jest.requireActual('../../../../../../packages/shared/prisma/client'));
 
 import bcrypt from 'bcrypt';
-import { PasswordNotSetError } from '../../../errors/custom-errors';
 import { AuthService } from '../../../services/AuthService';
 import { createGatewayPrisma } from '../../../utils/gateway-prisma';
 import { hashPassword } from '../../../utils/password-hash';
@@ -159,9 +158,9 @@ describeWithMongod('se connecter avec son identifiant, sur un MongoDB réel', ()
       expect((await service().authenticate({ username: '0612345683', password: PASSWORD }))?.user.username).toBe('0612345683');
     });
 
-    it('un pseudo sans mot de passe n’empêche pas le titulaire d’entrer, et le dit quand rien ne s’ouvre', async () => {
+    it('un pseudo sans mot de passe n’empêche pas le titulaire d’entrer, et ne change pas son refus', async () => {
       expect((await service().authenticate({ username: '0612345684', password: PASSWORD }))?.user.username).toBe('titulaire-84');
-      await expect(service().authenticate({ username: '0612345684', password: 'faux' })).rejects.toBeInstanceOf(PasswordNotSetError);
+      expect(await service().authenticate({ username: '0612345684', password: 'faux' })).toBeNull();
       expect(await failures('0612345684', 'titulaire-84')).toEqual([0, 1]);
     });
   });

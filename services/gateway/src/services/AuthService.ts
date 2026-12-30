@@ -200,16 +200,19 @@ export class AuthService {
        * qu'aucun essai ne peut réussir — le verrou ne protégerait personne et
        * ne punirait que son détenteur.
        *
-       * Rien n'est compté ici, et le refus DIT la porte à prendre.
-       * Quand la saisie désigne plusieurs comptes, un seul sans mot de passe suffit.
+       * Rien n'est compté ici, et le refus DIT la porte à prendre. Il ne la dit
+       * que si AUCUN compte désigné n'a de mot de passe (#26875) : dès qu'un
+       * seul en a un, un essai faux reçoit la réponse d'un mot de passe faux,
+       * qui propose de le réinitialiser et ne parle d'aucun autre compte.
        */
       const openable = accounts.filter((account) => account.password);
+      if (openable.length === 0) {
+        logger.info(`[AUTH_SERVICE] compte sans mot de passe — lien magique requis`, { username: found.username });
+        throw new PasswordNotSetError();
+      }
+
       const trial = await openWithPassword(this.prisma, openable, credentials.password);
       if (!trial.opened) {
-        if (openable.length < accounts.length) {
-          logger.info(`[AUTH_SERVICE] compte sans mot de passe — lien magique requis`, { username: found.username });
-          throw new PasswordNotSetError();
-        }
         logger.warn(
           `[AUTH_SERVICE] ❌ Mot de passe invalide, ou plafond du verrou atteint` +
           (trial.lock.lockedUntil ? ` — compte verrouillé jusqu'à ${trial.lock.lockedUntil.toISOString()}` : ''),

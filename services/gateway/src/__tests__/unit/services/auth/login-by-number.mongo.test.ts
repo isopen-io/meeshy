@@ -83,14 +83,23 @@ describeWithMongod('se connecter par un numéro que plusieurs comptes portent, s
       expect([(await lockOf('faux-5')).failedLoginAttempts, (await lockOf('verifie-5')).failedLoginAttempts]).toEqual([1, 1]);
     });
 
-    it('quand rien ne s’ouvre et qu’un des comptes n’a pas de mot de passe, le refus le dit', async () => {
+    it('quand un des comptes n’a pas de mot de passe, un mot de passe faux reçoit le refus d’un mot de passe faux', async () => {
       await unverified('sans-6', '+33611510006', 3, { password: null });
       await world.account('verifie-6', '+33611510006', { password });
 
-      await expect(login('0611510006', 'faux')).rejects.toBeInstanceOf(PasswordNotSetError);
+      expect(await opened('0611510006', 'faux')).toBeNull();
 
       expect([(await lockOf('sans-6')).failedLoginAttempts, (await lockOf('verifie-6')).failedLoginAttempts]).toEqual([0, 1]);
       expect(await opened('0611510006', PASSWORD)).toBe('verifie-6');
+    });
+
+    it('quand aucun des comptes n’a de mot de passe, le refus le dit', async () => {
+      await unverified('sans-31', '+33611510031', 3, { password: null });
+      await world.account('verifie-31', '+33611510031', { password: null });
+
+      await expect(login('0611510031', 'faux')).rejects.toBeInstanceOf(PasswordNotSetError);
+
+      expect([(await lockOf('sans-31')).failedLoginAttempts, (await lockOf('verifie-31')).failedLoginAttempts]).toEqual([0, 0]);
     });
   });
 
