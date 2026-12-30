@@ -247,7 +247,7 @@ final class DetachedConversationDoorTests: XCTestCase {
         XCTAssertTrue(window.contains("guard door.access == .thread, let conversation else { return \"\" }"))
         XCTAssertFalse(window.contains("scene?.title = conversation.name"), "le nom paraît avant le code")
         XCTAssertTrue(window.contains("door.watch(id)"))
-        XCTAssertTrue(sheets.contains("ConversationLockGateLayer(router: router, unnamedConversationId: windowConversationId)"),
+        XCTAssertTrue(sheets.contains("ConversationLockGateLayer(router: router)"),
                       "sans cette feuille, le code demandé par le routeur ne paraît nulle part")
     }
 

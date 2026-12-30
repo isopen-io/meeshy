@@ -73,6 +73,17 @@ nonisolated struct ConversationContentLocks: Equatable, Sendable {
     }
 }
 
+// MARK: - La sortie de session (#20761)
+
+/// **Une sortie de session lève-t-elle les verrous ?** Le coffre est propre à l'appareil, pas au compte, et un compte
+/// gardé se rouvre sans mot de passe : les effacer à chaque sortie les levait en deux touchers, sans aucun secret. Ils ne
+/// partent que lorsque l'appareil ne garde plus la session d'AUCUN compte. Les ranger par compte est #20764.
+nonisolated enum ConversationLockExitRule {
+    static func wipesLocks(keptAccountIds: Set<String>) -> Bool {
+        keptAccountIds.isEmpty
+    }
+}
+
 // MARK: - Le gestionnaire
 
 @MainActor
@@ -135,6 +146,8 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
     private var pendingVaultWipe = false
     /// Où s'annonce `.conversationContentLocksDidChange`.
     private let notificationCenter: NotificationCenter
+    /// Les comptes que l'appareil peut rouvrir sans mot de passe.
+    private let keptAccountIds: @MainActor () -> Set<String>
 
     private let masterPinKey = "meeshy_master_pin"
     private let lockKeyPrefix = "meeshy_lock_"
@@ -163,7 +176,10 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
         purgeDeliveredBanners: @escaping @MainActor (String) -> Void = { _ in },
         isProtectedDataAvailable: @escaping @MainActor () -> Bool = { UIApplication.shared.isProtectedDataAvailable },
         hasKernel: @escaping @MainActor () -> Bool = { KernelEntryAvailability.known() != .absent },
-        notificationCenter: NotificationCenter = .default
+        notificationCenter: NotificationCenter = .default,
+        keptAccountIds: @escaping @MainActor () -> Set<String> = {
+            Set(AuthManager.shared.savedAccounts.map(\.id).filter { AuthManager.shared.hasPreservedSession(for: $0) })
+        }
     ) {
         self.vault = vault
         self.hasKernel = hasKernel
@@ -176,9 +192,11 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
         self.purgeDeliveredBanners = purgeDeliveredBanners
         self.isProtectedDataAvailable = isProtectedDataAvailable
         self.notificationCenter = notificationCenter
+        self.keptAccountIds = keptAccountIds
         loadLockedIds()
         wireProtectedDataReload(notificationCenter)
         wireAuthLogoutHook()
+        wireForgottenAccountHook()
     }
 
     convenience init(secrets: ConversationLockSecrets) {
@@ -246,16 +264,39 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
     }
 
     /// P7-11 — pattern calqué sur `FeedbackToastManager.wireAuthLogoutHook` :
-    /// à la déconnexion (`isAuthenticated` → false, valeur initiale ignorée),
-    /// wipe des verrous + master PIN pour qu'aucun état de A ne s'applique à B.
+    /// à la sortie de session (`isAuthenticated` → false, valeur initiale
+    /// ignorée), `sessionDidExit` décide si les verrous partent.
     private func wireAuthLogoutHook() {
         AuthManager.shared.$isAuthenticated
             .removeDuplicates()
             .dropFirst()
             .filter { !$0 }
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.resetForLogout() }
+            .sink { [weak self] _ in self?.sessionDidExit() }
             .store(in: &cancellables)
+    }
+
+    /// Le dernier compte gardé retiré depuis l'écran de connexion : aucune session ne se ferme alors, et le compte
+    /// suivant hériterait d'un PIN maître qu'il ne connaît pas.
+    private func wireForgottenAccountHook() {
+        AuthManager.shared.$savedAccounts
+            .map { Set($0.map(\.id)) }
+            .scan((before: Set<String>(), after: Set<String>())) { (before: $0.after, after: $1) }
+            .filter { !$0.before.isSubset(of: $0.after) }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard !AuthManager.shared.isAuthenticated else { return }
+                self?.sessionDidExit()
+            }
+            .store(in: &cancellables)
+    }
+
+    /// Une session vient de se fermer ou d'être quittée. Gardés (`ConversationLockExitRule`), les verrous ne laissent
+    /// aucune ouverture déjà accordée à la session suivante.
+    func sessionDidExit() {
+        openingPasses.removeAll()
+        guard ConversationLockExitRule.wipesLocks(keptAccountIds: keptAccountIds()) else { return }
+        resetForLogout()
     }
 
     // MARK: - Master PIN (6 digits)
@@ -307,12 +348,13 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
         disableBiometricUnlock()
     }
 
-    /// P7-11 — logout = purge cross-compte totale (invariant 9). Le keychain
-    /// (`me.meeshy.app.conversation-locks`) survit au logout ET à la
-    /// réinstallation, et n'est pas namespacé par compte : sans wipe, le
-    /// master PIN et les verrous du compte A s'appliquent au compte B.
-    /// Après logout les conversations elles-mêmes sont purgées (7 tables +
-    /// prefs + URLCache) — leurs PINs n'ont plus d'objet.
+    /// P7-11 — l'appareil ne garde plus aucune session : purge totale
+    /// (invariant 9). Le keychain (`me.meeshy.app.conversation-locks`) survit
+    /// à la déconnexion ET à la réinstallation, et n'est pas namespacé par
+    /// compte : sans wipe, le master PIN et les verrous du compte A
+    /// s'appliquent au compte B. Un compte seulement QUITTÉ garde ses
+    /// conversations sur l'appareil, donc ses verrous
+    /// (`ConversationLockExitRule`).
     ///
     /// Le coffre s'efface EN BLOC, pas seulement les codes que la liste
     /// connaît : liste inconnue, un code laissé là, la reconstruction suivante

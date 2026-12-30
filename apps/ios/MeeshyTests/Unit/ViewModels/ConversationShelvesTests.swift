@@ -1,5 +1,6 @@
 import Combine
 import MeeshySDK
+import SwiftUI
 import UIKit
 import XCTest
 @testable import Meeshy
@@ -374,6 +375,17 @@ final class ConversationShelvesTests: XCTestCase {
         XCTAssertTrue(chips.lowerBound < entries.lowerBound && entries.lowerBound < rows.lowerBound)
         XCTAssertTrue(list.contains("guard conversationViewModel.shelves.notePull() else { return }"))
         XCTAssertFalse(list.contains("var shelves"), "la liste ne tient pas l'état des entrées : le view model le tient, elles l'observent")
+    }
+
+    /// Le sélecteur d'apps photographie l'écran avant que la liste se referme : « Chats protégés » y est couverte (#26800).
+    func test_theProtectedList_isCoveredOutsideTheForeground() throws {
+        XCTAssertTrue(ProtectedChatsCover.hides(showsProtected: true, phase: .inactive))
+        XCTAssertTrue(ProtectedChatsCover.hides(showsProtected: true, phase: .background))
+        XCTAssertFalse(ProtectedChatsCover.hides(showsProtected: true, phase: .active))
+        XCTAssertFalse(ProtectedChatsCover.hides(showsProtected: false, phase: .inactive), "la liste ordinaire reste telle quelle")
+
+        let list = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationListView.swift"))
+        XCTAssertTrue(list.contains("ProtectedChatsCover(model: conversationViewModel.shelves)"))
     }
 
     /// La roue dentée n'existe que dans « Chats protégés », seule action de leur en-tête ; l'action « Kernel » aussi (#26798).

@@ -477,8 +477,7 @@ struct DetachedWindowView: View {
         .meeshySocialChrome(status: statusViewModel, story: storyViewModel, storyViewer: storyViewerCoordinator)
         .modifier(DetachedWindowSheets(router: router, storyViewModel: storyViewModel, statusViewModel: statusViewModel,
                                        conversationViewModel: conversationVMOwner.viewModel,
-                                       storyViewerCoordinator: storyViewerCoordinator,
-                                       windowConversationId: windowConversationId))
+                                       storyViewerCoordinator: storyViewerCoordinator))
         .modifier(StoryReaderCover(
             request: $storyViewerCoordinator.pendingRequest,
             storyViewModel: storyViewModel,
@@ -595,11 +594,6 @@ struct DetachedWindowView: View {
         }
     }
 
-    private var windowConversationId: String? {
-        guard case .conversation(let id)? = content ?? draggedContent else { return nil }
-        return id
-    }
-
     /// Le titre que montrent le sélecteur d'apps et la barre du Mac : le nom suit le fil, il ne le précède pas.
     private var conversationTitle: String {
         guard door.access == .thread, let conversation else { return "" }
@@ -692,11 +686,10 @@ struct DetachedWindowSheets: ViewModifier {
     let statusViewModel: StatusViewModel
     let conversationViewModel: ConversationListViewModel
     let storyViewerCoordinator: StoryViewerCoordinator
-    let windowConversationId: String?
 
     func body(content: Content) -> some View {
         content
-            .modifier(ConversationLockGateLayer(router: router, unnamedConversationId: windowConversationId))
+            .modifier(ConversationLockGateLayer(router: router))
             .profileCover(item: $router.deepLinkProfileUser) { user in
                 UserProfileSheet(
                     user: user,

@@ -442,10 +442,11 @@ struct ConversationLockSheet: View {
 /// `RootIntentRoutingLayer`, et par la fenêtre détachée : quel que soit le
 /// chemin qui ouvre une conversation verrouillée, c'est ici que le PIN se
 /// demande.
+///
+/// Elle ne nomme pas la conversation : on y arrive par une bannière, une ligne de la cloche, un lien ou une fenêtre
+/// restaurée, qui la disent « protégée » (#26800). Son nom ne se lit qu'après le code.
 struct ConversationLockGateLayer: ViewModifier {
     @ObservedObject var router: Router
-    /// La conversation d'une fenêtre restaurée : personne ne vient de la choisir, son nom ne se dit qu'après le code.
-    var unnamedConversationId: String?
 
     private var theme: ThemeManager { ThemeManager.shared }
 
@@ -457,7 +458,7 @@ struct ConversationLockGateLayer: ViewModifier {
             ConversationLockSheet(
                 mode: .openConversation,
                 conversationId: opening.conversation.id,
-                conversationName: opening.conversation.id == unnamedConversationId ? "" : opening.conversation.name,
+                conversationName: "",
                 onSuccess: { router.resumeLockedOpening() }
             )
             .environmentObject(theme)

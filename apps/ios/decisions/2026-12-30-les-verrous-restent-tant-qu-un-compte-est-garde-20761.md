@@ -1,0 +1,16 @@
+# 2026-12-30 : les verrous restent tant que l'appareil garde un compte (#20761)
+
+## Contexte
+Un compte gardé se rouvre sans mot de passe. Or toute sortie de session effaçait les verrous, le code PIN principal, les chats rangés dans le Kernel et le code de recherche. « Changer de compte », puis toucher le compte resté connecté, montrait donc tous les chats protégés, sans aucun code. Android avait le même défaut.
+
+## Décision
+- `ConversationLockExitRule` : les protections ne partent que lorsque l'appareil ne garde plus la session d'aucun compte. Quitter un compte gardé, ou en ajouter un second puis le déconnecter, n'efface rien.
+- Le dernier compte gardé retiré depuis l'écran de connexion les efface aussi : le compte suivant n'hérite pas d'un code qu'il ne connaît pas.
+- Une ouverture déjà accordée ne survit pas à la sortie.
+- La même loi vaut sur Android.
+
+## Alternative rejetée
+Donner un propriétaire au coffre et l'effacer à la fin de sa session : avec deux comptes gardés, déconnecter le propriétaire levait les verrous de l'autre.
+
+## Conséquence
+Le coffre reste celui de l'appareil. Tant qu'un compte est gardé, un autre compte ouvert y trouve le code PIN principal déjà posé, et ne peut pas en choisir un à lui. Ranger les verrous par compte est #20764.
