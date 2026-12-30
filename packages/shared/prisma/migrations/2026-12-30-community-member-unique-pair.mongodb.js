@@ -153,9 +153,11 @@ const play = () => {
 };
 
 // Lu sur l'entrée standard, mongosh continue après une erreur et sort en 0 : c'est ici que l'échec devient une sortie.
+// `return play()` ne serait pas attendu dans le `try` : l'erreur passerait à côté du `catch`. D'où la variable.
 const verdict = (() => {
   try {
-    return play();
+    const done = play();
+    return done;
   } catch (error) {
     print(`ILLISIBLE : ${messageOf(error)}. Le script s’est arrêté là, son compte rendu n’existe pas.`);
     return 2;

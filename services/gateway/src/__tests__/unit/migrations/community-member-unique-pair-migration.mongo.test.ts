@@ -5,11 +5,16 @@
  *
  * @jest-environment node
  */
+import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { afterAll, beforeAll, beforeEach, expect, it } from '@jest/globals';
 import { describeWithMongod, realPrisma, startReplicaSet, type ReplicaSet } from '../../helpers/mongod-suite';
 import { playMongoshMigration } from '../../helpers/play-mongosh-migration';
 
 const MIGRATION = '2026-12-30-community-member-unique-pair.mongodb.js';
+const SCRIPT = path.resolve(__dirname, '../../../../../../packages/shared/prisma/migrations', MIGRATION);
+const MONGOSH = spawnSync('mongosh', ['--version']).status === 0;
 const LOOKUP_INDEXES = 'CommunityMember_communityId_userId_idx';
 const CLUB = '64b000000000000000000001';
 const [ANA, BEN, CLEO] = ['64b0000000000000000000a1', '64b0000000000000000000a2', '64b0000000000000000000a3'] as const;
@@ -107,4 +112,34 @@ describeWithMongod('la migration d’unicité d’une adhésion, sur un MongoDB 
     expect(code).toBe(2);
     expect(text).toContain('ILLISIBLE');
   });
+
+  /**
+   * Le vrai `mongosh` ne fait pas attendre un appel rendu depuis un `try` : une erreur de la base y traverse le `catch`,
+   * et l'entrée standard sort en 0. Le lecteur synchrone des témoins ci-dessus ne peut pas le voir.
+   */
+  (MONGOSH ? it.each : it.skip.each)([
+    ['un fichier', [SCRIPT], undefined],
+    ['l’entrée standard', [], readFileSync(SCRIPT, 'utf8')],
+  ])('sous le VRAI mongosh, lu depuis %s, une lecture que la base refuse sort en 2 et le dit', async (_case, args, input) => {
+    await prisma.$runCommandRaw({ drop: 'CommunityMember' });
+    await prisma.$runCommandRaw({ insert: 'Support', documents: [{ _id: 1 }] }).catch(() => undefined);
+    await prisma.$runCommandRaw({ create: 'CommunityMember', viewOn: 'Support', pipeline: [{ $project: { communityId: { $divide: [1, 0] } } }] });
+
+    const { status, stdout } = spawnSync('mongosh', [url, '--quiet', ...args], { input, env: { ...process.env, APPLY: '1' }, encoding: 'utf8', timeout: 60_000 });
+
+    expect(stdout).toContain('ILLISIBLE');
+    expect(stdout).not.toContain('Paires en double');
+    expect(status).toBe(2);
+  }, 70_000);
+
+  (MONGOSH ? it : it.skip)('le VRAI mongosh, sur l’entrée standard, applique et rend le même état', async () => {
+    await line(ANA);
+    const admin = await line(ANA, { role: 'admin', joinedAt: FEBRUARY });
+
+    const { status } = spawnSync('mongosh', [url, '--quiet'], { input: readFileSync(SCRIPT, 'utf8'), env: { ...process.env, APPLY: '1' }, encoding: 'utf8', timeout: 60_000 });
+
+    expect(status).toBe(0);
+    expect(await lines(ANA)).toEqual([admin.id]);
+    expect(await indexes()).toEqual(['CommunityMember_communityId_userId_key (unique)', '_id_']);
+  }, 70_000);
 });
