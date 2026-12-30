@@ -656,6 +656,7 @@ private fun StoryPublish(
         audience = SceneAudience(
             label = if (visibility.requiresUserSelection && count > 0) "$label ($count)" else label,
             icon = visibility.icon(),
+            circle = visibility.paintedCircle(),
         ),
         onAudience = doors.onOpenAudience,
         publishLabel = publishLabel(state.publishTitle),
