@@ -1,4 +1,5 @@
 import { pausedChronology } from './paused-chronology.mjs';
+import { auRepos } from './reach-at-rest.mjs';
 import { rememberReadingMode } from './reading-mode-choice.mjs';
 
 /**
@@ -125,6 +126,7 @@ const checkBlurredPhoto = async ({ page, row, chrono, expect, label }) => {
   await expectNothingServed('au repos');
 
   const tile = rest.locator('button').last();
+  await auRepos(page);
   const box = await tile.boundingBox();
   expect(
     box !== null && box.width >= 44 && box.height >= 44,
