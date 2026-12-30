@@ -1,9 +1,10 @@
-Meeshy 1.3.1: los avatares llevan a las historias y a los perfiles, y los comentarios se leen mejor.
+Meeshy 1.3.2: My Kernel responde mejor y todo se lee bien también con textos grandes.
 
-• Avatares: toca un avatar para ver la historia que aún no has visto o, si no, su perfil. Una pulsación larga, en cualquier lugar de la app, abre su foto, sus historias (incluso las ya vistas), su perfil o «Escribir», sin ofrecer lo que ya está en pantalla. El avatar conserva su decoración, su presencia, su estado de ánimo y tu círculo.
-• Perfiles: un perfil se abre al instante con lo que la app ha guardado y se actualiza en directo cuando la persona cambia su biografía, su foto o su ciudad. Un enlace meeshy.me/@usuario abre el perfil directamente en la app.
-• Comentarios: el texto se lee justo debajo del autor, las reacciones y «Responder» caben en una sola línea, y el icono de traducción abre la elección del idioma del comentario.
-• Historias: la barra de historias pone al final las ya vistas y muestra cada marco completo.
-• Conversaciones: un hilo más compacto; al desplazarte, una varita junto al nombre del autor ofrece «Crear imagen», «Responder» y «Reenviar».
-• Panel para añadir: contactos, stickers, emojis, ubicación y encuestas se eligen en un mismo lugar. Amplíalo para buscar; una cruz lo cierra.
-• Correcciones: mostrar las publicaciones del feed ya no cierra la app, y se corrigen otros errores.
+• Multimedia: la foto, el vídeo o el archivo que eliges aparece al instante, con un círculo que muestra el avance del envío.
+• Historias: coloca un enlace, una mención o una publicación en una escena. Toca dos veces el enlace o la mención para cambiar su forma.
+• My Kernel: una pulsación larga inicia la selección de varios elementos y el toque siguiente responde al instante. Lo que envías desde el Kernel llega en el orden en que lo marcaste y se ve enseguida en la barra de mensaje.
+• Archivos guardados: un archivo zip muestra la lista de lo que contiene, y los mensajes de voz en formato Ogg se abren.
+• Código del Kernel: antes del último intento, la app siempre te avisa.
+• Textos grandes: los nombres, los botones y los encabezados siguen siendo legibles y en su sitio, incluso con el tamaño más grande.
+• Conversaciones: una conversación nueva se abre directamente en el hilo, y un mensaje guardado en el Kernel te lleva de vuelta a su lugar en la conversación.
+• Correcciones: se corrigen otros errores.
