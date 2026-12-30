@@ -1,5 +1,7 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useState } from 'react';
 
+import { GlyphSvg } from '@/components/glyph';
+import { FEED_GLYPHS } from '@/components/glyphs-feed';
 import { SETTINGS_GLYPHS } from '@/components/glyphs-settings';
 import { InfoHintScope, InfoNoted } from '@/components/info-hint';
 import { MeeshyGlass } from '@/components/kit/meeshy-glass-tone';
@@ -19,7 +21,7 @@ import type { CircleLadder, NextCircleStep, RelationActionId } from '@/lib/profi
  * `circleLadderOf`, eux-mêmes projection du verdict servi par la passerelle.
  */
 
-const ACT_LABEL: Readonly<Record<RelationActionId, InterfaceCatalogKey>> = {
+export const ACT_LABEL: Readonly<Record<RelationActionId, InterfaceCatalogKey>> = {
   write: 'userProfile.relation.act.write',
   call: 'userProfile.relation.act.call',
   talkie: 'userProfile.relation.act.talkie',
@@ -103,40 +105,40 @@ const HOW_INK = { color: 'var(--color-ios-ink-secondary, inherit)' } as const;
 
 const NEXT_KEY = { FRIEND: 'FRIEND', CLOSE: 'CLOSE', BLOOD: 'BLOOD', PUBLIC: 'FRIEND', COMMUNITY: 'FRIEND', ACQUAINTANCE: 'FRIEND' } as const;
 
-/** « Notre cercle » : le niveau commun, ce que chacun accorde, et ce qui manque pour monter. */
-export function CircleLadderCard({ language, ladder, name, compact = false }: { readonly language: InterfaceLanguage; readonly ladder: CircleLadder; readonly name: string; readonly compact?: boolean }) {
-  const headingId = useId();
-  const level = (value: Parameters<typeof relationLevelLabel>[1]) => relationLevelLabel(language, value);
-  const missing = ladder.missing;
-  const missingKey: InterfaceCatalogKey | null =
-    missing === null
-      ? null
-      : missing.byViewer && missing.byTarget
-        ? 'userProfile.relation.circle.byBoth'
-        : missing.byViewer
-          ? 'userProfile.relation.circle.byViewer'
-          : 'userProfile.relation.circle.byTarget';
+/** Ce qui manque pour monter, et qui doit l'accorder. */
+export function circleMissingText(language: InterfaceLanguage, { missing }: CircleLadder, name: string): string {
+  if (missing === null) return translate(language, 'userProfile.relation.circle.top');
+  const key: InterfaceCatalogKey =
+    missing.byViewer && missing.byTarget
+      ? 'userProfile.relation.circle.byBoth'
+      : missing.byViewer
+        ? 'userProfile.relation.circle.byViewer'
+        : 'userProfile.relation.circle.byTarget';
+  return translate(language, key, { name, level: relationLevelLabel(language, missing.level) });
+}
+
+/** « Notre cercle », la rangée de la face Actions : ce qui manque pour monter, et la feuille qui le détaille (#19339). */
+export function CircleSheetRow({ language, ladder, name, onOpen }: { readonly language: InterfaceLanguage; readonly ladder: CircleLadder; readonly name: string; readonly onOpen: () => void }) {
   return (
-    <section data-relation-circle={ladder.level} {...(compact ? { 'aria-label': translate(language, 'userProfile.relation.circle.title') } : { 'aria-labelledby': headingId })} className={compact ? 'grid gap-1 px-1' : 'grid gap-2 rounded-card p-4'} style={compact ? undefined : { /* harmony-exempt: repli d'un jeton de charte défini (--color-ios-fill), jamais rendu */ backgroundColor: 'var(--color-ios-fill, rgba(127,127,127,.14))' }}>
-      {compact ? null : (
-        <>
-          <h2 id={headingId} className="text-body font-bold">
-            {translate(language, 'userProfile.relation.circle.title')}
-          </h2>
-          <p className="text-caption font-semibold">{translate(language, 'userProfile.relation.circle.common', { level: level(ladder.level) })}</p>
-        </>
-      )}
-      <p data-relation-granted="viewer" className="text-caption">
-        {translate(language, 'userProfile.relation.circle.grantedByYou', { level: level(ladder.grantedByViewer) })}
-      </p>
-      <p data-relation-granted="target" className="text-caption">
-        {translate(language, 'userProfile.relation.circle.grantedByThem', { name, level: level(ladder.grantedByTarget) })}
-      </p>
-      <p data-relation-missing={missing === null ? 'none' : missing.level} className="text-caption">
-        {missing === null || missingKey === null
-          ? translate(language, 'userProfile.relation.circle.top')
-          : translate(language, missingKey, { name, level: level(missing.level) })}
-      </p>
-    </section>
+    <button
+      type="button"
+      data-relation-circle={ladder.level}
+      data-relation-circle-open=""
+      onClick={onOpen}
+      className="btn-press flex min-h-11 w-full items-center gap-3 rounded-card px-3.5 py-3 text-start focus-visible:outline-2 focus-visible:outline-offset-2"
+      style={{ backgroundColor: 'var(--color-ios-card)', outlineColor: 'var(--color-ios-brand)' }}
+    >
+      <span className="grid min-w-0 flex-1 gap-0.5">
+        <span className="text-body font-bold" style={{ color: 'var(--color-ios-ink)' }}>
+          {translate(language, 'userProfile.relation.circle.title')}
+        </span>
+        <span data-relation-missing={ladder.missing?.level ?? 'none'} className="text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
+          {circleMissingText(language, ladder, name)}
+        </span>
+      </span>
+      <span style={{ color: 'var(--color-ios-ink-3)' }}>
+        <GlyphSvg glyph={FEED_GLYPHS.caretRight} size={14} className="rtl:-scale-x-100" />
+      </span>
+    </button>
   );
 }

@@ -63,6 +63,13 @@ const settle = () =>
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
 
+/** La feuille vit dans son propre chunk, chargé au toucher. */
+const sheetLoaded = () =>
+  act(async () => {
+    await import('./user-profile-circle-sheet');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+
 const verdictOf = ({ granted, targetMinor = 'adult' }: { readonly granted: RelationLevel; readonly targetMinor?: DeclaredAgeClass }): ProfileCircleView =>
   resolveProfileCircleView({
     viewerId: VIEWER,
@@ -137,14 +144,20 @@ describe('chaque face est nommée', () => {
 });
 
 describe('la pilule de relation dit le cercle commun dans le héros (planche, loi 3)', () => {
-  test('servie, elle nomme le niveau sur la face d’arrivée et mène à la face Actions', async () => {
+  test('servie, elle nomme le niveau sur la face d’arrivée et ouvre « Notre cercle » (#19339)', async () => {
     const el = await mountActions(verdictOf({ granted: 'FRIEND' }), 'vitrine');
     const pill = el.querySelector<HTMLButtonElement>('[data-user-hero] [data-profile-relation-pill] button');
     expect(pill?.getAttribute('aria-label')).toBe('Ami');
     act(() => pill?.click());
-    await facesSettled();
-    await settle();
-    expect(el.querySelector('[data-profile-face-tab="actions"]')?.getAttribute('aria-selected')).toBe('true');
+    await sheetLoaded();
+    expect(el.querySelector('dialog [data-circle-sheet="served"] [data-circle-sheet-level="FRIEND"]')).not.toBeNull();
+  });
+
+  test('la rangée « Notre cercle » de la face Actions ouvre la même feuille', async () => {
+    const el = await mountActions(verdictOf({ granted: 'PUBLIC' }));
+    act(() => el.querySelector<HTMLButtonElement>('[data-relation-circle-open]')?.click());
+    await sheetLoaded();
+    expect(el.querySelector('dialog [data-circle-sheet="served"] [data-circle-sheet-level="PUBLIC"]')).not.toBeNull();
   });
 
   test('sans verdict servi, le héros ne dit rien du cercle', async () => {

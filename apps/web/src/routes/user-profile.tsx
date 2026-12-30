@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useStore } from 'zustand/react';
 
@@ -14,7 +14,7 @@ import { ProfileOwnPositionHero } from '@/components/profile-own-position-hero';
 import { ProfileSeeOnMapRow } from '@/components/profile-see-on-map';
 import { sharedLocationSharingCenter } from '@/lib/shared-locations/shared-location-sharing-live';
 import { PROFILE_FACES_BAR_HEIGHT, ProfileFacePanel, ProfileFacesBar, useProfileFace } from '@/components/profile-faces';
-import { CircleLadderCard, ProfileNextCircles } from '@/components/profile-relation-face';
+import { CircleSheetRow, ProfileNextCircles } from '@/components/profile-relation-face';
 import { ReportSheet } from '@/components/report-sheet';
 import { apiDeps } from '@/lib/api/deps';
 import { inCommonQueryOptions } from '@/lib/api/in-common';
@@ -30,7 +30,7 @@ import { profileFailureOf } from '@/lib/profile/failure';
 import { inCommonDigestFrom } from '@/lib/profile/in-common';
 import { teamSharesShownFor } from '@/lib/profile/relation';
 import { circleLadderOf, nextCirclesOf, PROFILE_FACES, relationActionsOf } from '@/lib/profile/relation-face';
-import { relationLevelIcon, relationLevelLabel, relationLevelTint } from '@/lib/relations/level-labels';
+import { relationLevelIcon, relationLevelLabel, relationLevelInk } from '@/lib/relations/level-labels';
 import { useParams } from '@/lib/router';
 import { openSendSheet } from '@/lib/send/send-sheet-store';
 import { profileSendRequest } from '@/lib/view/profile-share';
@@ -67,6 +67,9 @@ const ProfileTeamShares = lazy(() => import('@/routes/profile-team-shares').then
 
 /* SES ADRESSES (#19177) ET SES COMMUNAUTÉS OUVERTES (#19340) : à la demande, quand la fiche en sert. */
 const ProfileReachSection = lazy(() => import('@/routes/user-profile-reach').then((m) => ({ default: m.ProfileReachSection })));
+
+/* « NOTRE CERCLE » (#19339) : la feuille se charge au toucher de la pilule ou de sa rangée. */
+const UserProfileCircleSheet = lazy(() => import('@/routes/user-profile-circle-sheet').then((m) => ({ default: m.UserProfileCircleSheet })));
 
 /**
  * **LE PROFIL PUBLIC DE QUELQU'UN** (#7032, complété par #7083) — `/u/$username`,
@@ -188,7 +191,8 @@ export function UserProfileView({ username }: { readonly username: string }) {
    * comprises. `viewerId` reste l'identité de COMPTE, qui gouverne les gestes.
    */
   const session = useStore(sessionStore, (state) => state.session);
-  const rowViewerId = resolveViewer({ source: apiDeps.source, session }).id ?? '';
+  const viewer = resolveViewer({ source: apiDeps.source, session });
+  const rowViewerId = viewer.id ?? '';
   const showsContent = relation.kind !== 'blocked';
   /* Avant la fiche servie, « soi » se lit sur l'identifiant que le cache
      portait : jamais une question « partagées avec moi-même » au serveur. */
@@ -199,6 +203,9 @@ export function UserProfileView({ username }: { readonly username: string }) {
 
   const [chosenFace, selectFace, faceBase] = useProfileFace('vitrine');
   const face = isSelf ? 'vitrine' : chosenFace;
+  const [circleOpen, setCircleOpen] = useState(false);
+  const openCircle = useCallback(() => setCircleOpen(true), []);
+  const closeCircle = useCallback(() => setCircleOpen(false), []);
 
   /**
    * **CE QUE VOUS PARTAGEZ DÉJÀ** (#7124) — `?withUserId=<id>`, le filtre que
@@ -279,11 +286,11 @@ export function UserProfileView({ username }: { readonly username: string }) {
         content={{ label: relationLevelLabel(language, served.level) }}
         leading={{ glyph: <span aria-hidden="true">{relationLevelIcon(served.level)}</span> }}
         surface="outline"
-        tint={relationLevelTint(served.level)}
+        tint={relationLevelInk(served.level)}
         size={22}
         label={relationLevelLabel(language, served.level)}
         className="tap-target-22"
-        onPress={() => selectFace('actions')}
+        onPress={openCircle}
       />
     );
 
@@ -392,12 +399,12 @@ export function UserProfileView({ username }: { readonly username: string }) {
                             busy={busy}
                             pending={pending}
                             onAction={onAction}
-                            circle={ladder === null || relation.kind === 'friend' ? null : <CircleLadderCard language={language} ladder={ladder} name={name} compact />}
+                            circle={ladder === null || relation.kind === 'friend' ? null : <CircleSheetRow language={language} ladder={ladder} name={name} onOpen={openCircle} />}
                           />
                           {signedIn && (relation.kind === 'friend' || relation.kind === 'none') ? (
                             <div data-profile-relation-rows="" className="grid gap-2">
                               <ProfileRelationRows language={language} person={person} relation={relation} viewerId={viewerId} items={rowItems} announce={announce} />
-                              {ladder !== null && relation.kind === 'friend' ? <CircleLadderCard language={language} ladder={ladder} name={name} compact /> : null}
+                              {ladder !== null && relation.kind === 'friend' ? <CircleSheetRow language={language} ladder={ladder} name={name} onOpen={openCircle} /> : null}
                             </div>
                           ) : null}
                           {nextCircles === null ? null : <ProfileNextCircles language={language} steps={nextCircles} name={name} />}
@@ -471,6 +478,22 @@ export function UserProfileView({ username }: { readonly username: string }) {
       />
       {reporting && person !== undefined ? (
         <ReportSheet name={name} busy={busy} onPick={onPickReason} onClose={closeReport} />
+      ) : null}
+      {circleOpen && person !== undefined ? (
+        <Suspense fallback={null}>
+          <UserProfileCircleSheet
+            language={language}
+            person={person}
+            name={name}
+            accent={accent}
+            verdict={verdict}
+            viewer={viewer}
+            viewerId={viewerId}
+            raisable={relation.kind === 'friend'}
+            announce={announce}
+            onClose={closeCircle}
+          />
+        </Suspense>
       ) : null}
       {repostConfirm}
     </div>
