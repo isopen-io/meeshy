@@ -117,6 +117,65 @@ final class QuotedReferenceFactoryTests: XCTestCase {
         XCTAssertFalse(reference.previewText.isEmpty)
     }
 
+    // MARK: - #6122 — sans texte, la citation dit ce que la pièce porte
+
+    private func makePiece(mimeType: String, name: String, audioKind: AudioKind? = nil, isViewOnce: Bool = false) -> MessageAttachment {
+        var piece = MessageAttachment(id: "a1", originalName: name, mimeType: mimeType, fileSize: 100,
+                                      fileUrl: "https://cdn.meeshy.me/a1", isViewOnce: isViewOnce)
+        piece.audioKind = audioKind
+        return piece
+    }
+
+    private func preview(of quoted: Message, transcript: String? = nil) -> String {
+        QuotedReferenceFactory.reference(
+            quoting: quoted, citing: nil, servedTranscript: { _ in transcript }, servedText: { nil }
+        ).previewText
+    }
+
+    func test_voiceWithoutText_saysTheTranscriptItsBubblePlays() {
+        let quoted = makeQuoted(content: "", attachments: [makePiece(mimeType: "audio/mp4", name: "note.m4a", audioKind: .voice)])
+
+        XCTAssertEqual(preview(of: quoted, transcript: "Bonjour le monde"), "Bonjour le monde")
+        XCTAssertEqual(preview(of: quoted), MediaKindLabel.summary(.audio), "sans transcription : son libellé, jamais son fichier")
+    }
+
+    func test_fileWithoutText_saysItsName() {
+        let document = makeQuoted(content: "", attachments: [makePiece(mimeType: "application/pdf", name: "contrat.pdf")])
+        let unnamed = makeQuoted(content: "", attachments: [makePiece(mimeType: "application/pdf", name: "")])
+
+        XCTAssertEqual(preview(of: document), "contrat.pdf")
+        XCTAssertEqual(preview(of: unnamed), MediaKindLabel.summary(.file))
+    }
+
+    func test_talkie_neverShowsItsTranscript() {
+        let piece = makePiece(mimeType: "audio/mp4", name: "note.m4a", audioKind: .talkie)
+
+        XCTAssertEqual(preview(of: makeQuoted(content: "", attachments: [piece]), transcript: "secret"),
+                       MediaKindLabel.summary(for: piece))
+    }
+
+    func test_protectedPiece_neverAsksForItsTranscript_norSaysItsName() {
+        var asked = false
+        let voice = makeQuoted(content: "", attachments: [
+            makePiece(mimeType: "audio/mp4", name: "secret.m4a", audioKind: .file, isViewOnce: true)
+        ])
+        let document = makeQuoted(content: "", attachments: [makePiece(mimeType: "application/pdf", name: "secret.pdf", isViewOnce: true)])
+
+        let reference = QuotedReferenceFactory.reference(
+            quoting: voice, citing: nil, servedTranscript: { _ in asked = true; return "secret" }, servedText: { nil })
+
+        XCTAssertFalse(asked)
+        XCTAssertEqual(reference.previewText, MediaKindLabel.summary(.audio))
+        XCTAssertEqual(preview(of: document), MediaKindLabel.summary(.file))
+    }
+
+    func test_ephemeralMessage_keepsItsPieceSilent() {
+        var quoted = makeQuoted(content: "", attachments: [makePiece(mimeType: "audio/mp4", name: "note.m4a", audioKind: .voice)])
+        quoted.expiresAt = Date(timeIntervalSinceNow: 60)
+
+        XCTAssertEqual(preview(of: quoted, transcript: "secret"), MediaKindLabel.summary(.audio))
+    }
+
     func test_citedPiece_winsOverTheRepresentative_andDropsThePieceCount() {
         let quoted = makeQuoted(attachments: [makePhoto(id: "p1"), makePhoto(id: "p2"), makePhoto(id: "p3")])
 

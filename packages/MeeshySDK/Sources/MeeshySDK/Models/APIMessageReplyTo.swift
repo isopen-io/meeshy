@@ -259,7 +259,8 @@ public extension APIMessageReplyTo {
         if let representative, !reference.quotedMediaIsProtected, reference.attachmentFileUrl != nil,
            AttachmentKind(mimeType: representative.mimeType ?? "") == .audio {
             reference.quotedAudioTracks = ReplyReference.QuotedAudioTracks(
-                originalLanguage: originalLanguage,
+                // La langue de SA transcription d'abord : la piste s'élit depuis le même point que le texte (#10691).
+                originalLanguage: representative.transcription?.language ?? originalLanguage,
                 translations: representative.translations
             )
             reference.quotedAudioKindWire = representative.audioKind?.rawValue
@@ -267,14 +268,20 @@ public extension APIMessageReplyTo {
         return reference
     }
 
-    /// Le texte servi par le Prisme ; sans texte, une carte de visite se dit
-    /// par son contact (« 👤 Zoé »), jamais par son nom de fichier (#8122).
+    /// Le texte servi par le Prisme ; sans texte, ce que la pièce citée dit
+    /// d'elle-même (#6122, `QuotedPieceText`). Rien d'une pièce qui ne se
+    /// déclare pas ouverte, ni d'un message éphémère : le genre suffit, et seule
+    /// une carte de visite garde son contact (« 👤 Zoé », #8122).
     private func servedPreviewText(preferredLanguages: [String], representative: APIMessageAttachment?) -> String {
         let text = prismPreviewText(preferredLanguages: preferredLanguages)
-        guard text.isEmpty, let representative else { return text }
-        return ContactCardFile.mediaLabel(
-            mimeType: representative.mimeType ?? "",
-            fileName: representative.originalName ?? representative.fileName ?? ""
+        guard text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, let representative else { return text }
+        let mimeType = representative.mimeType ?? ""
+        guard expiresAt == nil, representative.declaresItselfOpen else {
+            return ContactCardFile.mediaLabel(mimeType: mimeType, fileName: representative.quotedFileName) ?? text
+        }
+        return QuotedPieceText.of(
+            mimeType: mimeType, fileName: representative.quotedFileName, audioKind: representative.audioKind,
+            transcript: representative.servedTranscript(preferredLanguages: preferredLanguages, fallbackLanguage: originalLanguage)
         ) ?? text
     }
 

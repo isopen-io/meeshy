@@ -371,4 +371,94 @@ struct APIMessageReplyToPrismTests {
             .toReplyReference(currentUserId: "u-me", preferredLanguages: ["en"])
         #expect(reference.previewText == "Voici Zoé")
     }
+
+    // MARK: - #6122 — sans texte, la citation dit ce que la pièce porte
+
+    private static func voice(
+        kind: String? = "voice", protection: String = "\"isViewOnce\":false,\"isBlurred\":false,\"effectFlags\":0,",
+        transcription: String? = "Hello world", spoken: String = "en", tracks: String = """
+        "fr":{"type":"audio","transcription":"Bonjour le monde","url":"https://cdn.meeshy.me/fr.m4a"},
+        "es":{"type":"audio","transcription":"Hola mundo","url":"https://cdn.meeshy.me/es.m4a"}
+        """
+    ) -> String {
+        let nature = kind.map { "\"audioKind\":\"\($0)\"," } ?? ""
+        let text = transcription.map { "\"transcription\":{\"text\":\"\($0)\",\"language\":\"\(spoken)\"}," } ?? ""
+        return """
+        [{"id":"a-voice","mimeType":"audio/mp4","fileName":"note.m4a","originalName":"note.m4a","duration":12000,
+          "fileUrl":"https://cdn.meeshy.me/note.m4a",\(nature)\(protection)\(text)"translations":{\(tracks)}}]
+        """
+    }
+
+    private static func file(_ name: String, protection: String = "\"isViewOnce\":false,\"isBlurred\":false,") -> String {
+        """
+        [{"id":"a-doc","mimeType":"application/pdf","fileName":"u-1.pdf",\(protection)"originalName":"\(name)"}]
+        """
+    }
+
+    private static func preview(
+        _ attachments: String, languages: [String], content: String = "", original: String? = "en", protection: String = ""
+    ) throws -> String {
+        try decodeReplyTo(quoted(content: content, originalLanguage: original, protection: protection, attachments: attachments))
+            .toReplyReference(currentUserId: "u-me", preferredLanguages: languages).previewText
+    }
+
+    @Test("un vocal cité montre sa transcription dans la langue du lecteur, au rang qui est servi")
+    func quotedVoiceSaysItsTranscriptInTheReadersLanguage() throws {
+        #expect(try Self.preview(Self.voice(), languages: ["de", "fr"]) == "Bonjour le monde")
+        #expect(try Self.preview(Self.voice(), languages: ["en", "fr"]) == "Hello world")
+    }
+
+    @Test("sans traduction voulue ou servie, c'est la transcription d'origine")
+    func quotedVoiceWithoutServedTranslationSaysTheOriginal() throws {
+        #expect(try Self.preview(Self.voice(), languages: []) == "Hello world")
+        #expect(try Self.preview(Self.voice(), languages: ["it"]) == "Hello world")
+    }
+
+    @Test("la langue d'origine est celle de la transcription, et la piste jouée part du même point")
+    func quotedVoiceElectsTextAndTrackFromItsOwnLanguage() throws {
+        let reply = try Self.decodeReplyTo(Self.quoted(content: "", originalLanguage: "fr", attachments: Self.voice()))
+        let reference = reply.toReplyReference(currentUserId: "u-me", preferredLanguages: ["fr"])
+        #expect(reference.previewText == "Bonjour le monde")
+        #expect(reference.quotedAudioTracks?.originalLanguage == "en")
+    }
+
+    @Test("un vocal sans transcription garde son libellé, jamais le nom de son fichier")
+    func quotedVoiceWithoutTranscriptStaysSilent() throws {
+        #expect(try Self.preview(Self.voice(transcription: nil, tracks: ""), languages: ["fr"]) == "")
+        #expect(try Self.preview(Self.voice(kind: nil, transcription: "  ", tracks: ""), languages: ["fr"]) == "")
+    }
+
+    @Test("un talkie ne se lit pas ; un son envoyé comme fichier dit son nom quand rien n'est transcrit")
+    func quotedAudioFollowsItsKind() throws {
+        #expect(try Self.preview(Self.voice(kind: "talkie"), languages: ["fr"]) == "")
+        #expect(try Self.preview(Self.voice(kind: "file", transcription: nil, tracks: ""), languages: ["fr"]) == "note.m4a")
+    }
+
+    @Test("un fichier cité dit le nom que son auteur lui a donné, une photo ne dit pas le sien")
+    func quotedFileSaysItsName() throws {
+        #expect(try Self.preview(Self.file("contrat.pdf"), languages: ["fr"]) == "contrat.pdf")
+        #expect(try Self.preview(Self.file(""), languages: ["fr"]) == "u-1.pdf")
+        #expect(try Self.preview("[\(Self.photo)]", languages: ["fr"]) == "")
+    }
+
+    @Test("le texte du message cité gagne sur ce que dit sa pièce")
+    func quotedTextWinsOverItsPiece() throws {
+        #expect(try Self.preview(Self.voice(), languages: ["fr"], content: "Écoute") == "Écoute")
+    }
+
+    @Test("une pièce protégée, ou qui tait sa protection, ne livre ni transcription ni nom", arguments: [
+        "\"isViewOnce\":true,\"isBlurred\":false,", "\"isViewOnce\":false,\"isBlurred\":true,",
+        "\"isViewOnce\":false,\"isBlurred\":false,\"effectFlags\":4,", "",
+    ])
+    func protectedPieceSaysNothing(protection: String) throws {
+        #expect(try Self.preview(Self.voice(protection: protection), languages: ["fr"]) == "")
+        #expect(try Self.preview(Self.file("secret.pdf", protection: protection), languages: ["fr"]) == "")
+    }
+
+    @Test("un message éphémère cité ne livre ni transcription ni nom")
+    func ephemeralMessageSaysNothingOfItsPiece() throws {
+        let expiring = "\"expiresAt\":\"2026-09-03T10:00:00Z\",\"effectFlags\":1,"
+        #expect(try Self.preview(Self.voice(), languages: ["fr"], protection: expiring) == "")
+        #expect(try Self.preview(Self.file("secret.pdf"), languages: ["fr"], protection: expiring) == "")
+    }
 }
