@@ -25,6 +25,7 @@ final class BubbleQuotedReplyThumbHashGuardTests: XCTestCase {
     private static let bubblePath = "Meeshy/Features/Main/Views/Bubble/BubbleQuotedReply.swift"
     private static let focalPath = "Meeshy/Features/Focal/Row/FocalQuotedReplyView.swift"
     private static let composerPath = "Meeshy/Features/Main/Views/ConversationView+ComposerBanners.swift"
+    private static let riverPath = "Meeshy/Features/River/Core/RiverConversationMapping.swift"
     private static let rulePath = "Meeshy/Features/Main/Views/Bubble/QuotedReplyPresentation.swift"
 
     private func source(_ path: String) throws -> String {
@@ -184,6 +185,18 @@ final class BubbleQuotedReplyThumbHashGuardTests: XCTestCase {
         )
         // Exécution — ce que la règle rend, quelle que soit la peau.
         XCTAssertTrue(QuotedReplyPresentation.title(author: "Alice").contains("\u{00A0}:"))
+    }
+
+    // MARK: - Une citation sans texte dit le genre de la pièce (#6122)
+
+    func test_leGenreDUneCitationSansTexte_vientDUneSeuleFonction() throws {
+        let skins = [(Self.bubblePath, "struct BubbleQuotedReply"), (Self.focalPath, "struct FocalQuotedReplyView"),
+                     (Self.riverPath, "enum RiverConversationMapping")]
+        for (path, anchor) in skins {
+            let code = try anchored(path, anchor, floor: 4_000)
+            XCTAssertTrue(code.contains("QuotedReplyPresentation.previewLine(for:"), "\(path) doit lire la ligne partagée")
+            XCTAssertFalse(code.contains("bubble.reply.media"), "\(path) garde sa propre copie du repli")
+        }
     }
 
     // MARK: - Aucune constante de ligne posée sur place
