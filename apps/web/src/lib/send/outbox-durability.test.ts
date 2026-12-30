@@ -6,8 +6,9 @@ import { E2EE_PLAINTEXT_WITHHELD } from '@/lib/end-to-end-regime-ledger';
 import type { ImagePreparer } from '@/lib/media/prepare-image-upload';
 
 import { pendingAttachmentOf } from './attachments';
-import { memoryDeviceRecords } from './device-records';
-import { createOutboxDurability, outboxRecordKey, queuedSendsInOrder } from './outbox-durability';
+import { memoryDeviceRecords, type DeviceBase } from './device-records';
+import { createOutboxDurability, queuedSendsInOrder } from './outbox-durability';
+import { outboxRecordKey, readStoredOutbox } from './outbox-records';
 import { createOutboxStore, entriesOf } from './outbox-store';
 import { performSend, UPLOAD_PARTIAL, type SendDeps } from './perform-send';
 import { SEND_CANCELLED } from './send-cancel';
@@ -144,8 +145,8 @@ describe('hors ligne, la file est durable et part dans l’ordre au retour du r�
     await send('à côté', [pendingAttachmentOf(video())]);
     await send('du coffre', [pendingAttachmentOf(video()), pendingAttachmentOf(video(), { memoryOnly: true })]);
     await writer.settled();
-    const stored = (await records.load(outboxRecordKey('u-viewer'))) as Readonly<Record<string, readonly { readonly message: { readonly content: string }; readonly upload?: unknown }[]>>;
-    expect(stored['c-a']?.map(({ message, upload }) => [message.content, upload !== undefined])).toEqual([['à côté', true], ['du coffre', false]]);
+    const stored = await readStoredOutbox(records, 'u-viewer');
+    expect(stored?.['c-a']?.map(({ message, upload }) => [message.content, upload !== undefined])).toEqual([['à côté', true], ['du coffre', false]]);
     expect(entriesOf(outbox.getState(), 'c-a')).toHaveLength(2);
   });
 
@@ -172,7 +173,7 @@ describe('hors ligne, la file est durable et part dans l’ordre au retour du r�
     await starting;
     await reader.settled();
     expect(messagePosts(calls).map((post) => post.clientMessageId)).toEqual([queuedId]);
-    expect(await records.load(outboxRecordKey('u-viewer'))).toBeUndefined();
+    expect(await readStoredOutbox(records, 'u-viewer')).toBeUndefined();
   });
 
   test('la file d’un autre compte ne se relit pas, et changer de compte n’efface pas celle du premier', async () => {
@@ -191,7 +192,7 @@ describe('hors ligne, la file est durable et part dans l’ordre au retour du r�
     await durability.settled();
 
     expect(outbox.getState().entries).toEqual({});
-    const stored = (await records.load(outboxRecordKey('u-a'))) as Record<string, readonly unknown[]> | undefined;
+    const stored = await readStoredOutbox(records, 'u-a');
     expect(stored?.['c-a']).toHaveLength(1);
   });
 });
@@ -398,7 +399,7 @@ describe('#8682 — la bascule de compte ne perd pas l’envoi en échec de A', 
     await durability.settled();
     expect(calls).toHaveLength(1);
     expect(outbox.getState().entries).toEqual({});
-    const storedA = (await records.load(outboxRecordKey('u-a'))) as Record<string, readonly unknown[]> | undefined;
+    const storedA = await readStoredOutbox(records, 'u-a');
     expect(Object.keys(storedA ?? {}).sort()).toEqual(['c-a', 'c-b']);
 
     viewer = 'u-a';
@@ -467,12 +468,16 @@ describe('#8682 — la bascule de compte ne perd pas l’envoi en échec de A', 
     const gateB = new Promise<void>((resolve) => {
       releaseB = resolve;
     });
-    const records = {
-      load: async (key: string) => {
-        if (key === outboxRecordKey('u-b')) await gateB;
-        return base.load(key);
+    const records: DeviceBase = {
+      ...base,
+      rows: (places) => {
+        const rows = base.rows(places);
+        const list = async () => {
+          if (places.legacyKey === outboxRecordKey('u-b')) await gateB;
+          return rows.list();
+        };
+        return { ...rows, list };
       },
-      save: (key: string, value: unknown) => base.save(key, value),
     };
     const outbox = createOutboxStore();
     let viewer = 'u-a';

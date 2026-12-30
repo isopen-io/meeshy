@@ -73,3 +73,18 @@ export function acrossTabs({
   if (isTabLocks(locks)) return byLocks(locks);
   return leases === undefined ? alone : byLeases(leases, now);
 }
+
+/** Un appareil qui ne répond plus ne retient pas l'envoi : passé ce délai, la mémoire suffit. */
+const DEVICE_PATIENCE_MS = 5_000;
+
+export function within<T>(work: Promise<T>, fallback: T): Promise<T> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(fallback), DEVICE_PATIENCE_MS);
+    void work
+      .catch(() => fallback)
+      .then((value) => {
+        clearTimeout(timer);
+        resolve(value);
+      });
+  });
+}

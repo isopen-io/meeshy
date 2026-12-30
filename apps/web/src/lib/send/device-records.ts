@@ -48,9 +48,34 @@ export type DeviceRecords = {
   readonly save: (key: string, value: unknown) => Promise<void>;
 };
 
-export function memoryDeviceRecords(): DeviceRecords {
+/** Où une liste range ses lignes, et ce qu'en savait une version antérieure. */
+export type RowPlaces = {
+  readonly prefix: string;
+  /** La clé unique qui tenait toute la liste avant #8682. */
+  readonly legacyKey: string;
+  readonly idOf: (row: unknown) => string | null;
+  /** Les lignes d'une ancienne liste ; un tableau par défaut. */
+  readonly rowsIn?: (list: unknown) => readonly unknown[];
+};
+
+/** La base entière : des valeurs sous une clé, des listes à une ligne par élément, et le verrou de repli entre onglets. */
+export type DeviceBase = DeviceRecords & {
+  readonly rows: (places: RowPlaces) => DeviceRows;
+  readonly leases?: DeviceLeases;
+};
+
+export function memoryDeviceRecords(): DeviceBase {
   const rows = new Map<string, unknown>();
   return {
+    rows: ({ prefix }) => ({
+      list: async () => [...rows].filter(([key]) => key.startsWith(prefix)).map(([, value]) => value),
+      get: async (id) => rows.get(`${prefix}${id}`),
+      add: async (id, value) => void rows.set(`${prefix}${id}`, value),
+      update: async (id, value) => {
+        if (rows.has(`${prefix}${id}`)) rows.set(`${prefix}${id}`, value);
+      },
+      remove: async (ids) => ids.forEach((id) => rows.delete(`${prefix}${id}`)),
+    }),
     load: async (key) => rows.get(key),
     save: async (key, value) => {
       if (value === undefined) rows.delete(key);
@@ -60,10 +85,10 @@ export function memoryDeviceRecords(): DeviceRecords {
 }
 
 /** Indisponible (navigation privée, quota, aucun IndexedDB) ⇒ chaque accès REJETTE, et l'appelant le dit. */
-export function idbDeviceRecords(factory: IDBFactory | undefined = typeof indexedDB === 'undefined' ? undefined : indexedDB): DeviceRecords {
+export function idbDeviceRecords(factory: IDBFactory | undefined = typeof indexedDB === 'undefined' ? undefined : indexedDB): DeviceBase {
   if (factory === undefined) {
     const unavailable = () => Promise.reject(new Error('IndexedDB indisponible'));
-    return { load: unavailable, save: unavailable };
+    return { load: unavailable, save: unavailable, rows: () => ({ list: unavailable, get: unavailable, add: unavailable, update: unavailable, remove: unavailable }) };
   }
   return {
     load: (key) => withStore(factory, 'readonly', (store) => store.get(key), (request): unknown => request?.result),
@@ -74,6 +99,8 @@ export function idbDeviceRecords(factory: IDBFactory | undefined = typeof indexe
         (store) => (value === undefined ? store.delete(key) : store.put(value, key)),
         () => undefined,
       ),
+    rows: (places) => idbDeviceRows(factory, places),
+    leases: idbDeviceLeases(factory),
   };
 }
 
@@ -85,6 +112,7 @@ export function idbDeviceRecords(factory: IDBFactory | undefined = typeof indexe
 export type DeviceRows = {
   /** Reprend d'abord, d'un seul geste, la liste qu'une version antérieure tenait sous `legacyKey` ; sinon la lit telle quelle. */
   readonly list: () => Promise<readonly unknown[]>;
+  readonly get: (id: string) => Promise<unknown>;
   readonly add: (id: string, value: unknown) => Promise<void>;
   /** N'écrit que si la ligne est ENCORE là : un autre onglet a pu l'effacer. */
   readonly update: (id: string, value: unknown) => Promise<void>;
@@ -97,8 +125,8 @@ const TAKEN_KEPT = 500;
 
 const idsOf = (value: unknown): readonly string[] => (Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : []);
 
-export function idbDeviceRows(factory: IDBFactory, places: { readonly prefix: string; readonly legacyKey: string; readonly idOf: (row: unknown) => string | null }): DeviceRows {
-  const { prefix, legacyKey, idOf } = places;
+export function idbDeviceRows(factory: IDBFactory, places: RowPlaces): DeviceRows {
+  const { prefix, legacyKey, idOf, rowsIn = (list) => (Array.isArray(list) ? list : []) } = places;
   const keyOf = (id: string): string => `${prefix}${id}`;
   const write = (work: (store: IDBObjectStore) => IDBRequest | null): Promise<void> => withStore(factory, 'readwrite', work, () => undefined);
 
@@ -124,7 +152,7 @@ export function idbDeviceRows(factory: IDBFactory, places: { readonly prefix: st
     });
 
   const legacyRows = (list: unknown, taken: readonly string[]): readonly { readonly id: string; readonly row: unknown }[] =>
-    (Array.isArray(list) ? (list as readonly unknown[]) : []).flatMap((row) => {
+    rowsIn(list).flatMap((row) => {
       const id = idOf(row);
       return id === null || taken.includes(id) ? [] : [{ id, row }];
     });
@@ -134,9 +162,9 @@ export function idbDeviceRows(factory: IDBFactory, places: { readonly prefix: st
     const keepOthers = write((store) => {
       const legacy = store.get(legacyKey);
       legacy.onsuccess = () => {
-        if (!Array.isArray(legacy.result)) return;
-        const kept = (legacy.result as readonly unknown[]).filter((row) => !ids.includes(idOf(row) ?? ''));
-        if (kept.length === legacy.result.length) return;
+        const listed = rowsIn(legacy.result);
+        const kept = listed.filter((row) => !ids.includes(idOf(row) ?? ''));
+        if (kept.length === listed.length) return;
         if (kept.length === 0) store.delete(legacyKey);
         else store.put(kept, legacyKey);
       };
@@ -174,6 +202,7 @@ export function idbDeviceRows(factory: IDBFactory, places: { readonly prefix: st
   };
 
   return {
+    get: (id) => withStore(factory, 'readonly', (store) => store.get(keyOf(id)), (request): unknown => request?.result),
     list: () => splitLegacy().catch(() => undefined).then(rowsOf),
     add: (id, value) => write((store) => store.put(value, keyOf(id))),
     update: (id, value) =>

@@ -1,0 +1,96 @@
+import type { DeviceBase, DeviceRows } from './device-records';
+import type { OutboxEntry, OutboxState } from './outbox-store';
+
+/**
+ * LA FILE DU FIL SUR L'APPAREIL (#14698), **UNE LIGNE PAR MESSAGE** (#8682) —
+ * réécrite entière depuis la mémoire d'un onglet, elle perdait le message posé
+ * hors ligne dans un autre, fermé depuis. Chaque onglet n'écrit que ce qu'IL
+ * change, et ne ressuscite pas ce qu'un autre a retiré.
+ */
+export const outboxRecordKey = (viewerId: string): string => `thread-outbox:${viewerId}`;
+
+export type StoredOutbox = Readonly<Record<string, readonly OutboxEntry[]>>;
+export type StoredSend = { readonly conversationId: string; readonly entry: OutboxEntry };
+
+const isStoredSend = (row: unknown): row is StoredSend => {
+  if (typeof row !== 'object' || row === null) return false;
+  const { conversationId, entry } = row as { readonly conversationId?: unknown; readonly entry?: { readonly message?: { readonly clientMessageId?: unknown } } | null };
+  return typeof conversationId === 'string' && typeof entry?.message?.clientMessageId === 'string';
+};
+
+const idOf = (row: unknown): string | null => (isStoredSend(row) ? row.entry.message.clientMessageId : null);
+
+/** L'ancienne file : un objet, la liste des envois sous chaque conversation. */
+const rowsIn = (list: unknown): readonly unknown[] => {
+  if (Array.isArray(list)) return list;
+  if (typeof list !== 'object' || list === null) return [];
+  return Object.entries(list).flatMap(([conversationId, entries]: [string, unknown]) => (Array.isArray(entries) ? entries.map((entry: unknown) => ({ conversationId, entry })) : []));
+};
+
+export const outboxRowsOf = (records: DeviceBase, viewerId: string): DeviceRows =>
+  records.rows({ prefix: `thread-send:${viewerId}:`, legacyKey: outboxRecordKey(viewerId), idOf, rowsIn });
+
+const listed = async (rows: DeviceRows): Promise<readonly StoredSend[]> => (await rows.list()).filter(isStoredSend);
+
+const byConversation = (sends: readonly StoredSend[]): StoredOutbox | undefined =>
+  sends.length === 0 ? undefined : sends.reduce<StoredOutbox>((held, { conversationId, entry }) => ({ ...held, [conversationId]: [...(held[conversationId] ?? []), entry] }), {});
+
+export const readStoredOutbox = async (records: DeviceBase, viewerId: string): Promise<StoredOutbox | undefined> => byConversation(await listed(outboxRowsOf(records, viewerId)));
+
+export async function eraseStoredOutbox(records: DeviceBase, viewerId: string): Promise<void> {
+  const rows = outboxRowsOf(records, viewerId);
+  await rows.remove((await listed(rows)).map(({ entry }) => entry.message.clientMessageId));
+}
+
+export type OutboxFollower = {
+  readonly viewerId: string;
+  /** La file rangée, et tout ce qu'elle nomme est connu de cet onglet. */
+  readonly load: () => Promise<StoredOutbox | undefined>;
+  /** Ce qui vient d'être relu est déjà écrit. */
+  readonly settle: (state: OutboxState) => void;
+  /** Les écritures que ce nouvel état demande, une par envoi changé ou parti. */
+  readonly follow: (sends: readonly StoredSend[]) => readonly (() => Promise<void>)[];
+  /** Un autre onglet a pu le mener à bout, ou l'effacer avec son compte. */
+  readonly holds: (clientMessageId: string) => Promise<boolean>;
+};
+
+export function followOutbox(records: DeviceBase, viewerId: string, stored: (entry: OutboxEntry) => OutboxEntry): OutboxFollower {
+  const rows = outboxRowsOf(records, viewerId);
+  const onDevice = new Set<string>();
+  const seen = new Map<string, OutboxEntry>();
+  return {
+    viewerId,
+    load: async () => {
+      const sends = await listed(rows);
+      sends.forEach(({ entry }) => onDevice.add(entry.message.clientMessageId));
+      return byConversation(sends);
+    },
+    settle: (state) =>
+      Object.values(state.entries)
+        .flat()
+        .filter(({ message }) => onDevice.has(message.clientMessageId))
+        .forEach((entry) => seen.set(entry.message.clientMessageId, entry)),
+    follow: (sends) => {
+      const kept = new Set(sends.map(({ entry }) => entry.message.clientMessageId));
+      const gone = [...seen.keys()].filter((id) => !kept.has(id));
+      const changed = sends.filter(({ entry }) => seen.get(entry.message.clientMessageId) !== entry);
+      gone.forEach((id) => seen.delete(id));
+      changed.forEach(({ entry }) => seen.set(entry.message.clientMessageId, entry));
+      const removal = async (): Promise<void> => {
+        await rows.remove(gone);
+        gone.forEach((id) => onDevice.delete(id));
+      };
+      return [
+        ...(gone.length === 0 ? [] : [removal]),
+        ...changed.map(({ conversationId, entry }) => async (): Promise<void> => {
+          const id = entry.message.clientMessageId;
+          const row: StoredSend = { conversationId, entry: stored(entry) };
+          if (onDevice.has(id)) return rows.update(id, row);
+          await rows.add(id, row);
+          onDevice.add(id);
+        }),
+      ];
+    },
+    holds: async (id) => !onDevice.has(id) || (await rows.get(id)) !== undefined,
+  };
+}

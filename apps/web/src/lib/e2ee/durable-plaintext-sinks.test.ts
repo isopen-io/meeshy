@@ -11,7 +11,8 @@ import { createDraftPiecesStore } from '@/lib/send/draft-pieces';
 import { pendingAttachmentOf } from '@/lib/send/attachments';
 import { createDraftStore } from '@/lib/send/draft-store';
 import { localMessageOf } from '@/lib/send/local-message';
-import { createOutboxDurability, outboxRecordKey } from '@/lib/send/outbox-durability';
+import { createOutboxDurability } from '@/lib/send/outbox-durability';
+import { readStoredOutbox } from '@/lib/send/outbox-records';
 import { createOutboxStore, type OutboxState } from '@/lib/send/outbox-store';
 import { E2EE_PLAINTEXT_SENTINEL, sentinelLeaks } from '@/test-support/e2ee-plaintext-sentinel';
 
@@ -148,7 +149,7 @@ describe('la file d’envoi durable (`thread-outbox:*`)', () => {
     outbox.getState().enqueue(CLEAR, entryFor(CLEAR, 'en clair, rejoué au retour du réseau'));
     await durability.settled();
 
-    const stored = JSON.stringify(await records.load(outboxRecordKey('u-viewer')));
+    const stored = JSON.stringify(await readStoredOutbox(records, 'u-viewer'));
     expect(sentinelLeaks({ 'thread-outbox': stored })).toEqual([]);
     expect(stored).toContain('en clair, rejoué au retour du réseau');
     expect(outbox.getState().entries[SEALED]).toHaveLength(1);

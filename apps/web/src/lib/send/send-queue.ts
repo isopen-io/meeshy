@@ -1,6 +1,6 @@
 import { whileHeld } from '@/lib/api/identity-bound';
 
-import { acrossTabs, type AcrossTabs } from './across-tabs';
+import { acrossTabs, within, type AcrossTabs } from './across-tabs';
 import { idbDeviceLeases, idbDeviceRows, type DeviceLeases } from './device-records';
 import type { SendPayload, SendPlanEntry } from './send-sheet-plan';
 import { createSendRun, pendingKeysOf, type SendEngine, type SendRun, type SendRunSnapshot, type SendSheetPorts } from './send-sheet-run';
@@ -108,21 +108,6 @@ const defaultSchedule = (work: () => void, ms: number): void => {
   const handle: unknown = setTimeout(work, ms);
   if (typeof handle === 'object' && handle !== null && 'unref' in handle && typeof handle.unref === 'function') handle.unref();
 };
-
-/** Un appareil qui ne répond plus ne retient pas l'envoi : passé ce délai, la mémoire suffit. */
-const DEVICE_PATIENCE_MS = 5_000;
-
-function within<T>(work: Promise<T>, fallback: T): Promise<T> {
-  return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve(fallback), DEVICE_PATIENCE_MS);
-    void work
-      .catch(() => fallback)
-      .then((value) => {
-        clearTimeout(timer);
-        resolve(value);
-      });
-  });
-}
 
 const revisionOf = (row: StoredSendJob): number => row.revision ?? 0;
 

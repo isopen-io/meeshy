@@ -10,9 +10,11 @@ import { E2EE_PLAINTEXT_WITHHELD, mayPersistConversationContent } from '@/lib/en
 
 import { retirePreviewUrl } from './attachment-preview-url';
 import { attachmentPreviewOf, isMemoryOnly } from './attachments';
-import type { DeviceRecords } from './device-records';
+import { acrossTabs, within, type AcrossTabs } from './across-tabs';
+import type { DeviceBase } from './device-records';
 import { withoutMemoryOnlyDetail } from '@/lib/api/ephemeral-cache';
 import type { OutboxEntry, OutboxState } from './outbox-store';
+import { eraseStoredOutbox, followOutbox, type OutboxFollower, type StoredOutbox, type StoredSend } from './outbox-records';
 import { retrySend, UPLOAD_PARTIAL, type SendDeps } from './perform-send';
 import { SEND_CANCELLED } from './send-cancel';
 
@@ -34,10 +36,10 @@ import { SEND_CANCELLED } from './send-cancel';
  * - **Elle n'appartient qu'à son compte.** Rien ne s'écrit sous un compte dont
  *   la file n'a pas encore été relue, donc changer de compte n'efface jamais
  *   celle du précédent.
+ * - **Elle est à tous les onglets du compte** (#8682) : une ligne par message
+ *   (`outbox-records.ts`), et un message ne se rejoue que sous SON verrou
+ *   (`across-tabs.ts`), une fois sa ligne relue.
  */
-export const outboxRecordKey = (viewerId: string): string => `thread-outbox:${viewerId}`;
-
-type StoredOutbox = Readonly<Record<string, readonly OutboxEntry[]>>;
 
 export type OutboxDurability = {
   /** Relit la file du compte actif et la rejoue si le réseau répond. */
@@ -155,18 +157,12 @@ const storable = (entry: OutboxEntry): OutboxEntry => {
   return { ...entry, message };
 };
 
-const storedOf = (state: OutboxState, mayPersist: (conversationId: string) => boolean): StoredOutbox | undefined => {
-  const rows = Object.fromEntries(
-    Object.entries(state.entries)
-      .filter(([conversationId]) => mayPersist(conversationId))
-      .map(([conversationId, entries]) => [conversationId, entries.map((entry) => withoutKernelDetail(storable(entry)))] as const)
-      .filter(([, entries]) => entries.length > 0),
-  );
-  return Object.keys(rows).length === 0 ? undefined : rows;
-};
+const sendsOf = (state: OutboxState, mayPersist: (conversationId: string) => boolean): readonly StoredSend[] =>
+  Object.entries(state.entries)
+    .filter(([conversationId]) => mayPersist(conversationId))
+    .flatMap(([conversationId, entries]) => entries.map((entry) => ({ conversationId, entry })));
 
-const isStoredOutbox = (value: unknown): value is StoredOutbox =>
-  typeof value === 'object' && value !== null && Object.values(value).every(Array.isArray);
+const writtenOf = (entry: OutboxEntry): OutboxEntry => withoutKernelDetail(storable(entry));
 
 const merged = (state: OutboxState, stored: StoredOutbox): OutboxState['entries'] =>
   Object.entries(stored).reduce<OutboxState['entries']>((entries, [conversationId, rows]) => {
@@ -240,7 +236,7 @@ const settleCached = (outbox: StoreApi<OutboxState>, queryClient: QueryClient): 
 
 export function createOutboxDurability(params: {
   readonly outbox: StoreApi<OutboxState>;
-  readonly records: DeviceRecords;
+  readonly records: DeviceBase;
   readonly activeViewer: () => string | null;
   /** Lu à chaque rejeu : `online` est celui de l'instant. */
   readonly deps: () => SendDeps;
@@ -252,9 +248,13 @@ export function createOutboxDurability(params: {
   readonly mayPersist?: (conversationId: string) => boolean;
   /** Le cache des fils : un envoi que le serveur y redit quitte la file. */
   readonly threads?: QueryClient;
+  /** Un message à la fois entre les onglets — `navigator.locks`, sinon le bail de l'appareil. */
+  readonly acrossTabs?: AcrossTabs;
 }): OutboxDurability {
   const { outbox, records, activeViewer, threads, mayPersist = mayPersistConversationContent } = params;
-  let restoredFor: string | null = null;
+  const exclusively = params.acrossTabs ?? acrossTabs(records.leases === undefined ? {} : { leases: records.leases });
+  /** La file du compte dont tout a été relu : rien ne s'écrit avant. */
+  let held: OutboxFollower | null = null;
   let writing: Promise<void> = Promise.resolve();
   let replaying: { readonly owner: SendDeps['owner']; readonly done: Promise<void> } | null = null;
   let following: (() => void) | null = null;
@@ -263,12 +263,25 @@ export function createOutboxDurability(params: {
     writing = writing.then(work).catch(() => undefined);
   };
 
-  outbox.subscribe((state) => {
-    const viewer = activeViewer();
-    if (viewer === null || viewer !== restoredFor) return;
-    const rows = storedOf(state, mayPersist);
-    write(() => records.save(outboxRecordKey(viewer), rows));
-  });
+  const follow = (state: OutboxState): void => {
+    if (held === null || held.viewerId !== activeViewer()) return;
+    held.follow(sendsOf(state, mayPersist)).forEach(write);
+  };
+  outbox.subscribe(follow);
+
+  /* Sous son verrou, sa ligne relue. `true` : la suite de la file peut partir. */
+  const replayOne = async (conversationId: string, clientMessageId: string, deps: SendDeps): Promise<boolean> => {
+    const turn = { goesOn: true };
+    await exclusively(`meeshy.outbox:${clientMessageId}`, async () => {
+      if (held !== null && !(await within(held.holds(clientMessageId), true))) {
+        outbox.getState().discard(conversationId, clientMessageId);
+        return;
+      }
+      turn.goesOn = (await whileHeld(retrySend({ conversationId, clientMessageId, deps }), deps.owner)) && !stillCutOff(outbox, conversationId, clientMessageId);
+      await within(writing, undefined);
+    });
+    return turn.goesOn;
+  };
 
   /* La réponse d'un compte parti ne se règle jamais : son rejeu finit avec lui, et la suite lui reste (#8682). */
   const replay = async (owner: SendDeps['owner']): Promise<void> => {
@@ -276,13 +289,13 @@ export function createOutboxDurability(params: {
     for (const { conversationId, entry } of queued) {
       const deps = { ...params.deps(), ...(owner === undefined ? {} : { owner }) };
       if (!deps.online || owner?.held() === false) return;
-      if (!(await whileHeld(retrySend({ conversationId, clientMessageId: entry.message.clientMessageId, deps }), owner))) return;
-      if (stillCutOff(outbox, conversationId, entry.message.clientMessageId)) return;
+      if (!(await replayOne(conversationId, entry.message.clientMessageId, deps))) return;
     }
   };
 
   const flush = (): Promise<void> => {
     if (replaying !== null && replaying.owner?.held() !== false) return replaying.done;
+    if (queuedSendsInOrder(outbox.getState()).length === 0) return Promise.resolve();
     const { owner } = params.deps();
     const started = {
       owner,
@@ -297,22 +310,26 @@ export function createOutboxDurability(params: {
   const start = async (): Promise<void> => {
     if (threads !== undefined) following ??= followServedThreads(outbox, threads);
     const viewer = activeViewer();
-    if (viewer !== null && viewer === restoredFor) return flush();
-    /* Personne de connecté : la mémoire vient d'être vidée, la file rangée ne l'est pas. Garder `restoredFor` ferait
+    if (viewer !== null && viewer === held?.viewerId) return flush();
+    /* Personne de connecté : la mémoire vient d'être vidée, la file rangée ne l'est pas. Garder `held` ferait
        écraser celle du compte par une file vide à son retour (#8682). */
-    restoredFor = null;
+    held = null;
     if (viewer === null) return;
-    const stored = await records.load(outboxRecordKey(viewer)).catch(() => undefined);
+    const reading = followOutbox(records, viewer, writtenOf);
+    const stored = await reading.load().catch(() => undefined);
     if (activeViewer() !== viewer) return;
-    restoredFor = viewer;
-    if (isStoredOutbox(stored)) outbox.setState((state) => ({ entries: merged(state, stored) }));
+    if (held?.viewerId === viewer) return flush();
+    if (stored !== undefined) outbox.setState((state) => ({ entries: merged(state, stored) }));
+    reading.settle(outbox.getState());
+    held = reading;
+    follow(outbox.getState());
     if (threads !== undefined) settleCached(outbox, threads);
     return flush();
   };
 
   const forget = async (viewerId: string): Promise<void> => {
-    if (restoredFor === viewerId) restoredFor = null;
-    write(() => records.save(outboxRecordKey(viewerId), undefined));
+    if (held?.viewerId === viewerId) held = null;
+    write(() => eraseStoredOutbox(records, viewerId));
     await writing;
   };
 
