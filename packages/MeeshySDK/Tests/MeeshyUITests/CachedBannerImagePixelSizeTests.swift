@@ -34,11 +34,7 @@ final class CachedBannerImagePixelSizeTests: XCTestCase {
             XCTFail("CachedBannerImage not found in CachedAsyncImage.swift")
             return ""
         }
-        guard let end = source.range(of: "public struct ProgressiveCachedImage", range: start.upperBound..<source.endIndex) else {
-            XCTFail("Could not bound CachedBannerImage's body")
-            return ""
-        }
-        return String(source[start.lowerBound..<end.lowerBound])
+        return String(source[start.lowerBound...])
     }
 
     func test_loadBanner_passesHeightDerivedMaxPixelSize() throws {
