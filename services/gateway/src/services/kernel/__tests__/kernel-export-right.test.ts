@@ -29,9 +29,9 @@ describe('le droit d’exporter hors du Kernel', () => {
     expect(await mayExport({ seat: { number: 3, edition: 7 } })).toBe(true);
   });
 
-  it('revient à un administrateur sans Gloire, jamais au reste de l’équipe', async () => {
+  it('revient sans Gloire à un modérateur et au-dessus, jamais à AUDIT ni ANALYST', async () => {
     const answers = await Promise.all(['ADMIN', 'BIGBOSS', 'MODERATOR', 'AUDIT', 'ANALYST'].map((role) => mayExport({ role })));
-    expect(answers).toEqual([true, true, false, false, false]);
+    expect(answers).toEqual([true, true, true, false, false]);
   });
 
   it('une lecture qui échoue ferme l’export, sans rien lever', async () => {
