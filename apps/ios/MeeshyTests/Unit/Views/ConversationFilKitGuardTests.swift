@@ -25,6 +25,7 @@ final class ConversationFilKitGuardTests: XCTestCase {
         views + "ConversationLayers/ConversationHeaderCallButton.swift",
         views + "ConversationHelperViews.swift",
         views + "ConversationView+MessageRow.swift",
+        views + "ConversationSearchBanner.swift",
         views + "ConversationLayers/ConversationQuickReactionLayer.swift",
         views + "ConversationView+MessageListLayer.swift",
         views + "ConversationView+ErrorBanner.swift",
@@ -122,7 +123,7 @@ final class ConversationFilKitGuardTests: XCTestCase {
     }
 
     func test_searchResultsBanner_isKitGlass_andStaysOutOfTheTouch() throws {
-        let row = try source(Self.views + "ConversationView+MessageRow.swift")
+        let row = try source(Self.views + "ConversationSearchBanner.swift")
         XCTAssertTrue(row.contains(".meeshyGlass(in: Capsule(), tone: .theme)"), "le bandeau de résultats est du verre du kit, non interactif")
         XCTAssertTrue(row.contains(".allowsHitTesting(false)"), "le bandeau laisse passer le toucher vers les bulles filtrées")
     }

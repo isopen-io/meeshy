@@ -18,8 +18,7 @@
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import Fastify, { FastifyInstance } from 'fastify';
 import { MESSAGE_EFFECT_FLAGS } from '@meeshy/shared/types/message-effect-flags';
-import { matchesMongoWhere } from '../../helpers/mongo-where';
-import { translatedCandidates } from '../../helpers/translated-candidates';
+import { nativeSearchReads } from '../../helpers/raw-aggregate';
 
 jest.mock('../../../utils/logger-enhanced', () => ({
   enhancedLogger: { child: () => ({ error: jest.fn(), warn: jest.fn(), info: jest.fn(), debug: jest.fn() }) },
@@ -128,13 +127,13 @@ function buildApp(contentRows: Row[], translationRows: Row[] = [], ancestry: Anc
     userMessageDeletion: { findMany: async () => [] },
     message: {
       findFirst: jest.fn(async ({ where }: { where: Record<string, any> }) => (where?.id ? null : [...contentRows, ...translationRows][0] ?? null)),
-      aggregateRaw: jest.fn(translatedCandidates(translationRows)),
+      aggregateRaw: jest.fn(nativeSearchReads(() => [...contentRows, ...translationRows]).messages),
       count: jest.fn().mockResolvedValue(0),
       findMany: jest.fn(async ({ where, select }: { where: Record<string, any>; select?: Record<string, unknown> }) => {
         const pageIds: string[] | undefined = where?.conversationId ? where?.id?.in : undefined;
         if (pageIds) return [...contentRows, ...translationRows].filter((row) => pageIds.includes(String(row.id))).map((row) => projected(row, select));
         const candidateIds: string[] | undefined = where?.AND?.find?.((clause: Row) => (clause.id as Row | undefined)?.in)?.id.in;
-        if (candidateIds) return translationRows.filter((row) => candidateIds.includes(String(row.id))).map((row) => projected(row, select));
+        if (candidateIds) return [...contentRows, ...translationRows].filter((row) => candidateIds.includes(String(row.id))).map((row) => projected(row, select));
         if (where?.id?.in) return ancestry.rows.filter((row) => where.id.in.includes(row.id));
         const rows = JSON.stringify(where ?? {}).includes('"NOT"') ? translationRows : contentRows;
         return rows.map((row) => projected(row, select));
@@ -313,48 +312,22 @@ describe('la recherche trouve un message par le NOM de sa pièce jointe (#25192)
     mockCanAccessConversation.mockResolvedValue(true);
   });
 
-  const contentWherePosedBy = async (url: string): Promise<Row> => {
-    const app = buildApp([]);
-    await app.ready();
-    try {
-      const res = await app.inject({ method: 'GET', url });
-      expect(res.statusCode).toBe(200);
-      const calls = ((app as any).prismaDouble.message.findMany as jest.Mock).mock.calls as Array<[{ where: Row }]>;
-      const content = calls
-        .map(([args]) => args.where)
-        .find((where) => JSON.stringify(where).includes('"contains":"pdf"') && !JSON.stringify(where).includes('"NOT"'));
-      expect(content).toBeDefined();
-      return content as Row;
-    } finally {
-      await app.close();
-    }
-  };
-
-  const recette = (over: Row = {}): Row => ({
-    conversationId: CONV_ID,
-    deletedAt: null,
-    createdAt: new Date(Date.now() - 60_000),
-    content: 'voici le document',
-    isViewOnce: false,
-    effectFlags: 0,
-    attachments: [{ originalName: 'recette.pdf' }],
-    ...over,
-  });
+  const recette = (over: Row = {}): Row => messageRow(ORDINAIRE, { content: 'voici le document', attachments: [piece({ originalName: 'recette.pdf' })], ...over });
+  const found = async (url: string, over: Row = {}): Promise<unknown[]> => (await search([recette(over)], [], undefined, url)).map(({ id }) => id);
 
   it.each([
     ['la route dédiée', `/conversations/${CONV_ID}/messages/search?q=pdf`],
     ['la vue de la collection', `/conversations/${CONV_ID}/messages?view=search&q=pdf`],
   ])('%s apparie « recette.pdf » en cherchant « pdf »', async (_surface, url) => {
-    const where = await contentWherePosedBy(url);
-    expect(matchesMongoWhere(recette(), where)).toBe(true);
-    expect(matchesMongoWhere(recette({ attachments: [{ originalName: 'facture.png' }] }), where)).toBe(false);
+    expect(await found(url)).toEqual([ORDINAIRE]);
+    expect(await found(url, { attachments: [piece({ originalName: 'facture.png' })] })).toEqual([]);
   });
 
   it.each([
     ['la route dédiée', `/conversations/${CONV_ID}/messages/search?q=pdf`],
     ['la vue de la collection', `/conversations/${CONV_ID}/messages?view=search&q=pdf`],
   ])('%s ne cherche pas le nom d’une pièce d’un message chiffré de bout en bout', async (_surface, url) => {
-    const where = await contentWherePosedBy(url);
-    expect(matchesMongoWhere(recette({ encryptionMode: 'e2ee' }), where)).toBe(false);
+    expect(await found(url, { encryptionMode: 'server' })).toEqual([ORDINAIRE]);
+    expect(await found(url, { encryptionMode: 'e2ee' })).toEqual([]);
   });
 });

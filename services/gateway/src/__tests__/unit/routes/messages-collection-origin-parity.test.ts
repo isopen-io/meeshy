@@ -65,6 +65,7 @@ jest.mock('../../../services/PresenceVisibilityService', () => ({
 import fastJsonStringify from 'fast-json-stringify';
 import { messageSchema } from '@meeshy/shared/types/api-schemas';
 import { mapMessageRowForList } from '../../../routes/conversations/messages-list-query';
+import { nativeSearchReads } from '../../helpers/raw-aggregate';
 import { registerMessagesRoutes } from '../../../routes/conversations/messages';
 
 const CONV_ID = '507f1f77bcf86cd799439101';
@@ -87,6 +88,7 @@ function buildApp(): { app: FastifyInstance; prisma: any } {
     user: { id: SENDER_USER_ID, username: 'alice', displayName: 'Alice', avatar: null, isOnline: false, firstName: null, lastName: null },
   };
 
+  const rows = () => prisma.message.findMany();
   const prisma: any = {
     participant: {
       // Le LECTEUR — distinct de l'expéditeur — pour `loadReaderHistoryFloor`.
@@ -94,6 +96,7 @@ function buildApp(): { app: FastifyInstance; prisma: any } {
     },
     message: {
       count: jest.fn().mockResolvedValue(1),
+      aggregateRaw: jest.fn(async (args: any) => { const found = await rows(); return nativeSearchReads(() => found).messages(args); }),
       findFirst: jest.fn().mockResolvedValue(null),
       findMany: jest.fn().mockResolvedValue([
         {

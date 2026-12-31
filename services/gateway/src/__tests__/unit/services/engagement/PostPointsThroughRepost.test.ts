@@ -83,9 +83,21 @@ function setup(scale: EngagementScale = DEFAULT_ENGAGEMENT_SCALE, options: { rea
   };
   const reactions: Array<{ id: string; postId: string; userId: string; emoji: string; createdAt: Date }> = [];
   const authors: Record<string, string> = { [ORIGINAL]: AUTHOR, [REPOST]: REPOSTER };
+  // La garde de blocage (#14278) relit chaque post par la loi des auteurs
+  // portés : même auteur que `findUnique`, et la republication porte sa source.
+  const postRow = (id: string) => ({
+    id,
+    deletedAt: null,
+    authorId: authors[id] ?? AUTHOR,
+    repostOfId: id === REPOST ? ORIGINAL : null,
+    originalRepostOfId: id === REPOST ? ORIGINAL : null,
+    snapshotAuthorId: null,
+  });
   const posts = {
     post: {
-      findUnique: async ({ where }: { where: { id: string } }) => ({ id: where.id, deletedAt: null, authorId: authors[where.id] ?? AUTHOR }),
+      findUnique: async ({ where }: { where: { id: string } }) => postRow(where.id),
+      findFirst: async ({ where }: { where: { id: string } }) => postRow(where.id),
+      findMany: async ({ where }: { where: { id: { in: string[] } } }) => where.id.in.map(postRow),
     },
     postReaction: {
       findFirst: async ({ where }: { where: { postId: string; userId: string; emoji: string } }) =>

@@ -22,6 +22,7 @@ jest.mock('../../routes/links/utils/link-helpers', () => ({
   })),
 }));
 
+import { designating } from '../helpers/translated-candidates';
 import { registerMessagesRoutes } from '../../routes/conversations/messages';
 import { registerSendMessageRoute } from '../../routes/conversations/messages-send';
 import { registerThreadsRoutes } from '../../routes/conversations/threads';
@@ -64,7 +65,7 @@ const database = (join: Row): any => {
     participant: { findFirst: jest.fn(async () => reader), findUnique: jest.fn(async () => reader), findMany: none },
     message: {
       findFirst: jest.fn(async ({ select }: Row) => withRequestedQuote(select)), findUnique: jest.fn(async () => cited), count: jest.fn(async () => 1),
-      aggregateRaw: jest.fn(async () => []),
+      aggregateRaw: jest.fn(designating(() => [reply])),
       findMany: jest.fn(async ({ where, select }: Row) => {
         if (where?.id?.in) return [cited].filter(({ id }) => where.id.in.includes(id));
         return where?.NOT || where?.replyToId ? [] : [withRequestedQuote(select)];

@@ -9,6 +9,7 @@
 import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import { sharedTranslationServerReadsMessage } from '@meeshy/shared/utils/shared-translation-eligibility';
 import { applyPersonalHistoryHiding, type PersonalHistoryHiding } from '../../services/personalHistoryFilter';
+import { discoverableBits } from '../../services/messaging/designatedMessages';
 import { appearsInSearch } from '../../services/messaging/searchExitLaw';
 import { scanAtRest, searchKeyring, type AtRestScan } from '../../services/messaging/atRestSearch';
 import { isAtOrNewerThan, type CursorData } from '../../utils/keyset-cursor';
@@ -34,6 +35,7 @@ export function messagesAtRestWithTerm(
   const readable = applyPersonalHistoryHiding(base, hiding);
   return scanAtRest<LigneTrouvee>(prisma, {
     where: readable,
+    also: discoverableBits(),
     keyring: searchKeyring(prisma),
     mayOpen: () => serverStillReads(prisma, conversationId),
     answers: ({ content, translations }) => (content ?? '').toLowerCase().includes(term) || traductionContient(translations, term),

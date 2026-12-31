@@ -95,12 +95,27 @@ describeWithMongod('la recherche dans les traductions', () => {
     expect(await search(conversationId, 'zygomatique')).toEqual([4, 3, 2, 1]);
   });
 
+  it('page après page, rend chaque message d’un même instant une seule fois', async () => {
+    const conversationId = await thread(9, 6, Object.fromEntries(Array.from({ length: 6 }, (_, m) => [m, { ...fr('zygomatique'), at: at(0) }])));
+    const page = async (from?: number) => (await search(conversationId, 'zygomatique', {
+      wanted: 3, base: from === undefined ? {} : withKeysetWindow({}, messageKeysetWindow({ field: 'createdAt', side: 'lower', value: at(0), id: id(25, from) })),
+    })).slice(0, 3);
+
+    expect([await page(), await page(3)]).toEqual([[5, 4, 3], [2, 1, 0]]);
+  });
+
+  it('un instant plus long qu’une lecture se parcourt en entier, dans l’ordre', async () => {
+    const conversationId = await thread(11, 260, Object.fromEntries(Array.from({ length: 260 }, (_, m) => [m, { ...fr('zygomatique'), at: at(m < 250 ? 0 : m) }])));
+
+    expect(await search(conversationId, 'zygomatique', { wanted: 300 })).toEqual(Array.from({ length: 260 }, (_, n) => 259 - n));
+  });
+
   it('ne fouille que la fenêtre demandée : la reprise vers l’avant ne relit pas le reste du fil', async () => {
     const conversationId = await thread(7, 1000, Object.fromEntries(Array.from({ length: 1000 }, (_, m) => [m, fr('zygomatique')])));
     const aggregateRaw = jest.spyOn(prisma.message, 'aggregateRaw');
 
     const found = await search(conversationId, 'zygomatique', { base: { createdAt: { gte: at(3), gt: at(990) } } });
-    const passes = aggregateRaw.mock.calls.length;
+    const passes = aggregateRaw.mock.calls.filter(([args]) => JSON.stringify(args).includes('$anyElementTrue')).length;
     aggregateRaw.mockRestore();
 
     expect(found).toEqual([999, 998, 997, 996, 995, 994, 993, 992, 991]);

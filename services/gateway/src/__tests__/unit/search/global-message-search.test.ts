@@ -24,6 +24,7 @@ jest.mock('../../../services/messaging/repairOrphanedMessageSenders', () => ({
 
 import { registerGlobalMessageSearchRoute } from '../../../routes/search/global-search';
 import { searchMessagesForReader, TRANSLATED_EMPTY_SCAN_LIMIT, TRANSLATED_SCAN_LIMIT } from '../../../services/search/globalMessageSearch';
+import { nativeSearchReads } from '../../helpers/raw-aggregate';
 import { findManyIn, matchesWhere, projected, type Doc } from './where-eval';
 
 const READER = '650000000000000000000001';
@@ -101,6 +102,7 @@ const ORPHANED_SENDER_ERROR = 'Inconsistent query result: Field sender is requir
 function prismaFor(world: World) {
   const participants = world.participants ?? [participation(CONV_MINE)];
   const conversationOf = (id: string) => ({ isActive: true, encryptionMode: world.encryption?.[id] ?? null });
+  const native = nativeSearchReads(() => world.messages);
   const isGone = (id: unknown) => world.goneConversations?.includes(String(id)) === true;
   return {
     participant: {
@@ -130,7 +132,9 @@ function prismaFor(world: World) {
         if (world.orphanedSender === true && mockRepair.mock.calls.length === 0) throw new Error(ORPHANED_SENDER_ERROR);
         return findManyIn(world.messages, args);
       },
+      aggregateRaw: native.messages,
     },
+    messageAttachment: { aggregateRaw: native.pieces },
     conversation: {
       findMany: async (args: { where: { id: { in: string[] } }; select?: Record<string, unknown> }) => {
         if (args.select?.title === true) world.spies?.cards(args);

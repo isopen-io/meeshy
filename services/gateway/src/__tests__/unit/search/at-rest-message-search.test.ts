@@ -34,6 +34,7 @@ import { searchMessagesForReader } from '../../../services/search/globalMessageS
 import { getEncryptionService } from '../../../services/EncryptionService';
 import { AT_REST_EMPTY_SCAN_LIMIT, AT_REST_SCAN_LIMIT } from '../../../services/messaging/atRestSearch';
 import { keyStore, keyTables, sealer, type KeyStore } from '../../helpers/at-rest-messages';
+import { nativeSearchReads } from '../../helpers/raw-aggregate';
 import { findManyIn, matchesWhere, projected, type Doc } from './where-eval';
 
 const READER = '650000000000000000000001';
@@ -96,6 +97,7 @@ type Setting = {
 
 const prismaFor = ({ store, messages, members = [CONV_SERVER, CONV_HYBRID, CONV_CLEAR, CONV_E2EE], joined = {}, clearedBefore = {}, hidden = [], display = 'translated', received = [], broken = () => false }: Setting) => {
   const { conversationKeys, serverEncryptionKey } = keyTables(store);
+  const native = nativeSearchReads(() => messages);
   const seats: Doc[] = members.map((conversationId) => ({
     id: `p-${conversationId}`, userId: READER, conversationId, isActive: true, bannedAt: null, role: 'member', joinedAt: new Date('2026-01-01'),
     shareLinkId: null, historyVisibleFrom: null, permissions: null, anonymousSession: null, user: { role: 'USER' }, ...joined[conversationId],
@@ -119,7 +121,8 @@ const prismaFor = ({ store, messages, members = [CONV_SERVER, CONV_HYBRID, CONV_
       const rows = findManyIn(messages, args);
       if (rows.length > 0 && broken(args)) throw new Error('Inconsistent query result: Field sender is required to return data, got `null` instead.');
       return rows;
-    }) },
+    }), aggregateRaw: jest.fn(native.messages) },
+    messageAttachment: { aggregateRaw: native.pieces },
     conversation: {
       findUnique: conversationKeys,
       findMany: async (args: { where: { id: { in: string[] } }; select?: Record<string, unknown> }) =>
@@ -403,6 +406,8 @@ describe('GET /messages/search — les messages chiffrés au repos (#14367)', ()
     expect(journal).not.toContain(String(kept.encryptedContent));
     expect(wire).not.toContain(String(kept.encryptedContent));
     expect(wire).not.toContain(String((kept.encryptionMetadata as Doc).keyId));
-    expect(Object.keys(prisma.message)).toEqual(['findMany']);
+    expect(Object.keys(prisma.message)).toEqual(['findMany', 'aggregateRaw']);
+    expect(prisma.message.aggregateRaw).toHaveBeenCalled();
+    expect(JSON.stringify(prisma.message.aggregateRaw.mock.calls)).not.toMatch(/\$out|\$merge/);
   });
 });

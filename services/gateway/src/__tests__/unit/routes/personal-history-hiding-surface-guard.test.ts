@@ -557,7 +557,8 @@ const SERVICE_LAYER_SURFACES: Record<string, Classification> = {
       "jamais un contenu servi. Effacer son historique cache ce qu'on a reçu, sans défaire " +
       "qu'on se soit parlé.",
   },
-  'messaging/atRestSearch.ts': { kind: 'exempt', reads: 1, why: "Balayage des messages chiffrés au repos (#14367) : il n'ouvre que la portée que l'appelant lui donne, déjà masquée chez ses appelants (`messages-list-at-rest-term.ts`, `globalMessageSearch.ts`), et ne sert rien : `read` relit par la requête gardée." },
+  'messaging/designatedMessages.ts': { kind: 'exempt', reads: 2, why: "Désigne les messages d'une recherche par leur identifiant (#26911), dans la portée déjà masquée que ses appelants traduisent ; aucun contenu servi, l'appelant relit chacun sous sa garde." },
+  'messaging/atRestSearch.ts': { kind: 'exempt', reads: 3, why: "Balayage des messages chiffrés au repos (#14367) : il désigne (deux lectures, native ou Prisma), puis ouvre par identifiant (la troisième, #26911), et n'ouvre que la portée que l'appelant lui donne, déjà masquée chez ses appelants (`messages-list-at-rest-term.ts`, `globalMessageSearch.ts`), et ne sert rien : `read` relit par la requête gardée." },
   'messaging/searchExitLaw.ts': { kind: 'exempt', reads: 1, why: "Bits de flamme hors liste (#26907) : les seules VALEURS d'`effectFlags` d'une conversation, pour écarter des messages de l'index cherché par un mot ; ni identifiant ni contenu." },
   'messaging/afterReadDeparture.ts': { kind: 'exempt', reads: 1, why: "Départ du lecteur (#18556) : relit l'ÉTAT de ce qu'il a lu pendant un regard pour le brûler chez lui ; aucun contenu rendu." },
   'messaging/consumeAfterReadMessages.ts': {
@@ -703,7 +704,7 @@ const SERVICE_LAYER_SURFACES: Record<string, Classification> = {
   // `applyPersonalHistoryHiding`.
   // QUATRE depuis #14367 : la relecture des messages chiffrés au repos, sous le même `base`.
   // TROIS depuis #26907 : traductions et transcriptions passent par UN seul lecteur de lots, et ce qui répond par la même relecture ; toujours sous `base`.
-  'search/globalMessageSearch.ts': { kind: 'applies', reads: 3, applications: 1 },
+  'search/globalMessageSearch.ts': { kind: 'applies', reads: 1, applications: 1 },
 
   /**
    * #10006 — le retrait du seed World Wide (`removeWorldSeed`,

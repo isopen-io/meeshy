@@ -55,6 +55,7 @@ jest.mock('../../../services/PresenceVisibilityService', () => ({
   }),
 }));
 
+import { designating } from '../../helpers/translated-candidates';
 import { registerMessagesRoutes } from '../../../routes/conversations/messages';
 
 const CONV_ID = '507f1f77bcf86cd799439101';
@@ -123,6 +124,7 @@ function buildApp(consumedAt: Date, bornMasked: readonly string[] = []): { app: 
         if (where?.NOT) return [];
         return page();
       }),
+      aggregateRaw: jest.fn(designating(page)),
     },
     userMessageDeletion: {
       findMany: jest.fn(async ({ where }: { where: Record<string, any> }) =>

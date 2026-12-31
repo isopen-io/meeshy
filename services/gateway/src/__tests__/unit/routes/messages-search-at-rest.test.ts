@@ -41,7 +41,7 @@ import { registerMessagesRoutes } from '../../../routes/conversations/messages';
 import { AT_REST_EMPTY_SCAN_LIMIT, AT_REST_SCAN_LIMIT } from '../../../services/messaging/atRestSearch';
 import { READ_VISIBLE_LIMIT } from '../../../services/messaging/searchVisibleRows';
 import { keyStore, keyTables, sealer } from '../../helpers/at-rest-messages';
-import { translatedCandidates } from '../../helpers/translated-candidates';
+import { nativeSearchReads } from '../../helpers/raw-aggregate';
 import { findManyIn, type Doc } from '../search/where-eval';
 
 const CONV = '507f1f77bcf86cd799439101';
@@ -111,7 +111,7 @@ const prismaOf = ({ store, messages, mode = 'server', seat = {}, hidden = [], cl
     message: {
       findFirst: async (args: { where?: Doc; select?: Record<string, unknown> }) => findManyIn(messages, { ...args, take: 1 })[0] ?? null,
       findMany: async (args: { where?: Doc; select?: Record<string, unknown>; take?: number }) => findManyIn(messages, args),
-      aggregateRaw: translatedCandidates(messages),
+      aggregateRaw: nativeSearchReads(() => messages).messages,
       count: async (args: { where?: Doc }) => findManyIn(messages, args).length,
     },
     messageStatusEntry: { findMany: async () => received },
