@@ -26,6 +26,7 @@ function memoryCache() {
   return {
     store,
     get: async (key: string) => store.get(key) ?? null,
+    getShared: async (key: string) => store.get(key) ?? null,
     set: async (key: string, value: string) => { store.set(key, value); return true; },
     setStrict: async (key: string, value: string) => { store.set(key, value); },
     isAvailable: () => true,
