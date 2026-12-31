@@ -15,7 +15,14 @@ const ROOT = '507f1f77bcf86cd799439044';
 const MID = '507f1f77bcf86cd799439055';
 const MID_AUTHOR = '507f1f77bcf86cd799439005';
 
-type Post = { readonly id: string; readonly authorId: string; readonly repostOfId: string | null; readonly originalRepostOfId: string | null };
+type Post = {
+  readonly id: string;
+  readonly authorId: string;
+  readonly repostOfId: string | null;
+  readonly originalRepostOfId: string | null;
+  readonly snapshotAuthorId?: string | null;
+  readonly snapshotAuthorIds?: readonly string[] | null;
+};
 
 /** `blocks` : paires « A a bloqué B ». */
 function prismaWith(posts: readonly Post[], blocks: ReadonlyArray<readonly [string, string]>) {
@@ -83,5 +90,38 @@ describe('isBlockedWithContentAuthors', () => {
     const prisma = prismaWith([post()], []);
     prisma.user.findFirst.mockRejectedValue(new Error('db down'));
     expect(await isBlockedWithContentAuthors(prisma, { actorId: ACTOR, postId: POST })).toBe(true);
+  });
+});
+
+describe('la liste des auteurs portés (#14279)', () => {
+  it('la source porte un auteur bloqué dans sa LISTE, scalaire absent ⇒ bloqué', async () => {
+    const prisma = prismaWith(
+      [
+        post({ repostOfId: MID, originalRepostOfId: MID }),
+        { id: MID, authorId: MID_AUTHOR, repostOfId: null, originalRepostOfId: null, snapshotAuthorIds: [ROOT_AUTHOR] },
+      ],
+      [[ROOT_AUTHOR, ACTOR]]
+    );
+    expect(await isBlockedWithContentAuthors(prisma, { actorId: ACTOR, postId: POST })).toBe(true);
+  });
+
+  it('la publication elle-même porte un auteur bloqué dans sa LISTE, scalaire absent ⇒ bloqué', async () => {
+    const prisma = prismaWith([post({ snapshotAuthorIds: [ROOT_AUTHOR] })], [[ACTOR, ROOT_AUTHOR]]);
+    expect(await isBlockedWithContentAuthors(prisma, { actorId: ACTOR, postId: POST })).toBe(true);
+  });
+
+  it('liste vide, scalaire présent ⇒ jugée sur le scalaire', async () => {
+    const prisma = prismaWith([post({ snapshotAuthorId: ROOT_AUTHOR, snapshotAuthorIds: [] })], [[ROOT_AUTHOR, ACTOR]]);
+    expect(await isBlockedWithContentAuthors(prisma, { actorId: ACTOR, postId: POST })).toBe(true);
+  });
+
+  it('liste et scalaire absents ⇒ comme aujourd’hui : seul l’auteur compte', async () => {
+    const prisma = prismaWith([post()], [[ROOT_AUTHOR, ACTOR]]);
+    expect(await isBlockedWithContentAuthors(prisma, { actorId: ACTOR, postId: POST })).toBe(false);
+  });
+
+  it('liste sans l’auteur bloqué et scalaire absent ⇒ permis', async () => {
+    const prisma = prismaWith([post({ snapshotAuthorIds: [MID_AUTHOR] })], [[ROOT_AUTHOR, ACTOR]]);
+    expect(await isBlockedWithContentAuthors(prisma, { actorId: ACTOR, postId: POST })).toBe(false);
   });
 });

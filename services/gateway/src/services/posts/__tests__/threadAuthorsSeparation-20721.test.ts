@@ -110,3 +110,42 @@ describe('#20721 — la loi des auteurs d’un fil lit les DEUX auteurs', () => 
     expect(prisma.user.findFirst).not.toHaveBeenCalled();
   });
 });
+
+/**
+ * #14279 — le fil d’une copie détachée de copie porte le contenu d’un auteur
+ * qui n’apparaît que dans `snapshotAuthorIds` : la porte du fil doit l’interroger,
+ * pas seulement le scalaire.
+ */
+describe('#14279 — le fil lit la liste des auteurs portés', () => {
+  const CARRIED = 'carried-author-1';
+  const POST_ID = '507f1f77bcf86cd799439011';
+
+  const prismaWithPost = (blockedBy: readonly string[]) => {
+    const by = new Set(blockedBy);
+    return {
+      post: {
+        findFirst: jest.fn<any>(async () => ({
+          id: POST_ID, authorId: POST_AUTHOR, repostOfId: null, originalRepostOfId: null, snapshotAuthorIds: [CARRIED],
+        })),
+        findMany: jest.fn<any>(async () => []),
+      },
+      user: {
+        findFirst: jest.fn<any>(async ({ where }: any) => {
+          const pair = where.OR as ReadonlyArray<{ id: string; blockedUserIds: { has: string } }>;
+          const hit = pair.find((c) => c.id !== READER && by.has(c.id)) ?? pair.find((c) => c.id === READER && by.has(c.blockedUserIds.has));
+          return hit ? { id: hit.id } : null;
+        }),
+      },
+    };
+  };
+
+  it('sépare quand l’auteur porté dans la LISTE a bloqué le lecteur', async () => {
+    const thread = { postId: POST_ID, authorId: COMMENT_AUTHOR, post: { id: POST_ID, authorId: POST_AUTHOR, snapshotAuthorIds: [CARRIED] } };
+    expect(await threadContentAuthorsSeparatedFrom(prismaWithPost([CARRIED]) as any, thread as any, READER)).toBe(true);
+  });
+
+  it('ne sépare pas quand la liste ne porte personne de bloqué', async () => {
+    const thread = { postId: POST_ID, authorId: COMMENT_AUTHOR, post: { id: POST_ID, authorId: POST_AUTHOR, snapshotAuthorIds: [CARRIED] } };
+    expect(await threadContentAuthorsSeparatedFrom(prismaWithPost([]) as any, thread as any, READER)).toBe(false);
+  });
+});

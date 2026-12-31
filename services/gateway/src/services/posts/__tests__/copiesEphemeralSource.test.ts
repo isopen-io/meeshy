@@ -50,6 +50,10 @@ describe('copiesEphemeralSource — le marqueur de copie servi sans identité', 
     expect(postScalarSelect).toHaveProperty('snapshotAuthorId', true);
   });
 
+  it('test_postScalarSelect_readsTheSnapshotList_toDecideTheMarker_14279', () => {
+    expect(postScalarSelect).toHaveProperty('snapshotAuthorIds', true);
+  });
+
   it('test_withMentions_detachedCopy_servesTheFlagAndNeverTheOriginAuthor', () => {
     const served = withMentions(copie(ORIGINE)) as Record<string, unknown>;
     expect(served.copiesEphemeralSource).toBe(true);
@@ -102,5 +106,51 @@ describe('copiesEphemeralSource — le marqueur de copie servi sans identité', 
   it('test_withMentions_servedTwice_keepsTheFlag', () => {
     const twice = withMentions(withMentions(copie(ORIGINE))) as Record<string, unknown>;
     expect(twice.copiesEphemeralSource).toBe(true);
+  });
+});
+
+describe('copiesEphemeralSource — la liste des auteurs portés (#14279)', () => {
+  const copieListe = (snapshotAuthorIds: readonly string[]) => ({
+    ...copie(null), snapshotAuthorId: undefined, snapshotAuthorIds,
+  });
+
+  it('test_withMentions_listOnlyOther_servesTheFlagAndNeverTheList', () => {
+    const served = withMentions(copieListe([ORIGINE])) as Record<string, unknown>;
+    expect(served.copiesEphemeralSource).toBe(true);
+    expect(served).not.toHaveProperty('snapshotAuthorIds');
+    expect(JSON.stringify(served)).not.toContain(ORIGINE);
+  });
+
+  it('test_withMentions_repostOfListOnlyCopy_flagsTheSource_withoutItsList', () => {
+    const row = repartageDeLaCopie();
+    const served = withMentions({
+      ...row,
+      repostOf: { ...row.repostOf, snapshotAuthorId: undefined, snapshotAuthorIds: [ORIGINE, RELAYEUR] },
+    }) as { repostOf: Record<string, unknown> };
+    expect(served.repostOf.copiesEphemeralSource).toBe(true);
+    expect(served.repostOf).not.toHaveProperty('snapshotAuthorIds');
+    expect(JSON.stringify(served)).not.toContain(ORIGINE);
+  });
+
+  it('test_withMentions_broadcast_keepsTheListDecisionColumn_inTheSource_only', () => {
+    const row = repartageDeLaCopie();
+    const composed = withMentions(
+      { ...row, repostOf: { ...row.repostOf, snapshotAuthorId: undefined, snapshotAuthorIds: [ORIGINE] } },
+      WIRE_BROADCAST,
+    ) as { repostOf: Record<string, unknown> };
+    expect(composed.repostOf.snapshotAuthorIds).toEqual([ORIGINE]);
+    expect(composed.repostOf.copiesEphemeralSource).toBe(true);
+  });
+
+  it('test_withMentions_listOnlySelf_isNotACopy', () => {
+    const served = withMentions(copieListe([RELAYEUR])) as Record<string, unknown>;
+    expect(served).not.toHaveProperty('copiesEphemeralSource');
+    expect(served).not.toHaveProperty('snapshotAuthorIds');
+  });
+
+  it('test_withMentions_listOnlyTopLevel_neverLeaksOnBroadcast', () => {
+    const composed = withMentions(copieListe([ORIGINE]), WIRE_BROADCAST) as Record<string, unknown>;
+    expect(composed).not.toHaveProperty('snapshotAuthorIds');
+    expect(composed.copiesEphemeralSource).toBe(true);
   });
 });

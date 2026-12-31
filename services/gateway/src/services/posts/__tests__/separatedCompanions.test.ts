@@ -9,7 +9,7 @@ import { describe, it, expect, jest } from '@jest/globals';
 import { withMentions } from '../postReferences';
 import { readerSeparatedFrom } from '../separatedReader';
 import { buildPostVisibilityOrFilter } from '../postVisibility';
-import { hasSeparableCompanions, withoutSeparatedCompanions } from '../separatedCompanions';
+import { companionSubjectsOf, hasSeparableCompanions, snapshotAuthorNotSeparated, withoutSeparatedCompanions } from '../separatedCompanions';
 
 const READER = '507f1f77bcf86cd799439001';
 const AUTHOR = '507f1f77bcf86cd799439002';
@@ -53,6 +53,22 @@ describe('withMentions — ce qu’un blocage retire du post servi', () => {
     const copy = { id: 'copie', content: 'story copiée', author: person(FRIEND), snapshotAuthorId: BLOCKED, postMentions: [] };
     const served = withMentions(post({ repostOf: copy }), separatedFrom(BLOCKED));
     expect(served.repostOf).toBeNull();
+  });
+
+  it('une source dont l’auteur séparé n’apparaît que dans snapshotAuthorIds part aussi en repostOf: null (#14279)', () => {
+    const copy = { id: 'copie', content: 'copie de copie', author: person(FRIEND), snapshotAuthorIds: [BLOCKED, AUTHOR], postMentions: [] };
+    const served = withMentions(post({ repostOf: copy }), separatedFrom(BLOCKED));
+    expect(served.repostOf).toBeNull();
+    expect(JSON.stringify(served)).not.toContain(BLOCKED);
+  });
+
+  it('la colonne de décision snapshotAuthorIds ne part sur aucune charge SERVIE (#14279)', () => {
+    const copy = { id: 'copie', content: 'copie de copie', author: person(FRIEND), snapshotAuthorIds: [AUTHOR], postMentions: [] };
+    for (const reader of [separatedFrom(BLOCKED), undefined]) {
+      const served = withMentions(post({ repostOf: copy }), reader) as { repostOf: Record<string, unknown> };
+      expect(served.repostOf.id).toBe('copie');
+      expect('snapshotAuthorIds' in served.repostOf).toBe(false);
+    }
   });
 
   /**
@@ -128,6 +144,37 @@ describe('buildPostVisibilityOrFilter — la copie d’un auteur séparé ne pas
     expect(filter.AND).toContainEqual({
       OR: [{ snapshotAuthorId: null }, { snapshotAuthorId: { isSet: false } }, { snapshotAuthorId: { notIn: [BLOCKED] } }],
     });
+  });
+
+  it('écarte aussi la copie dont l’auteur séparé n’est que dans la LISTE (#14279)', () => {
+    const filter = buildPostVisibilityOrFilter(READER, [], [], [BLOCKED]);
+    const serialized = JSON.stringify(filter);
+    expect(serialized).toContain('snapshotAuthorIds');
+    expect(serialized).toContain('hasSome');
+    expect(serialized).toContain(BLOCKED);
+  });
+
+  it('snapshotAuthorNotSeparated borne la liste par hasSome, sans exclure les listes absentes ou vides', () => {
+    const clause = JSON.stringify(snapshotAuthorNotSeparated([BLOCKED]));
+    expect(clause).toContain('snapshotAuthorIds');
+    expect(clause).toContain('hasSome');
+    expect(clause).toContain(BLOCKED);
+  });
+});
+
+describe('#14279 — les sujets de séparation lisent la liste', () => {
+  it('companionSubjectsOf rend les auteurs de la liste, scalaire absent', () => {
+    const subjects = companionSubjectsOf({ repostOf: { id: 'src', author: person(FRIEND), snapshotAuthorIds: [BLOCKED, AUTHOR] } });
+    expect(subjects).toEqual(expect.arrayContaining([FRIEND, BLOCKED, AUTHOR]));
+  });
+
+  it('hasSeparableCompanions ouvre un sur snapshotAuthorIds seul', () => {
+    expect(hasSeparableCompanions({ id: 'p1', repostOf: { id: 'src', snapshotAuthorIds: [BLOCKED] } })).toBe(true);
+  });
+
+  it('withoutSeparatedCompanions retire la source dont la liste porte un séparé, scalaire absent', () => {
+    const forme = { id: 'p1', repostOf: { id: 'src', author: person(FRIEND), snapshotAuthorIds: [BLOCKED] } };
+    expect(withoutSeparatedCompanions(forme, new Set([BLOCKED]))).toEqual({ id: 'p1', repostOf: null });
   });
 });
 
