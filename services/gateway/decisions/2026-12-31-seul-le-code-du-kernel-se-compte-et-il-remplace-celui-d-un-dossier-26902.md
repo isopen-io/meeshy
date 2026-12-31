@@ -27,7 +27,7 @@ La clé CK d'un dossier à code propre est scellée sous HKDF(MK ‖ export_key 
 
 **Le code d'un dossier ne résiste plus à qui connaît le code du Kernel.** Il protège encore d'une personne à qui l'on tend un Kernel ouvert. Les écrans et la conception ne disent plus qu'il faut les deux codes.
 
-Qui tient une session du Kernel ouverte peut essayer des codes de dossier sans pause. La limite de débit générale (300 requêtes par minute et par adresse, deux par essai) laisse environ 150 essais par minute : un code à 6 chiffres tombe en quelques jours, si la session tient jusque-là. Un frein propre aux dossiers, sans conséquence pour le Kernel, reste possible ; il n'est pas dans ce lot.
+Qui tient une session du Kernel ouverte ne peut pas essayer des codes de dossier à la chaîne : 30 essais par heure et par compte, sur `unlock/start`, pour les seules cibles dossier (`kernel-folder-throttle.ts`). Un code à six chiffres demande alors des années. Un dossier ouvert rend sa place, donc l'usage normal n'attend jamais. Épuisé, seuls les dossiers attendent : ni le compteur du Kernel, ni ses pauses, ni son effacement ne bougent, et il s'ouvre toujours. Le refus est une attente chiffrée (`ATTEMPT_IN_PROGRESS`, `retryAt`), que les clients livrés savent dire. Compteur illisible : le dossier se redemande, le Kernel non.
 
 ### Compatibilité
 

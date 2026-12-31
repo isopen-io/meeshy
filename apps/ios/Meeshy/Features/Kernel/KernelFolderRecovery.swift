@@ -37,6 +37,16 @@ final class KernelFolderRecovery: ObservableObject, Identifiable {
         isProven = true
     }
 
+    /// Une passerelle d'avant ce lot ignore la demande et ouvre une session neuve : elle ne reste pas ouverte derrière.
+    func receive(_ grant: KernelSessionGrant, orCloseWith closer: KernelSessionCloser, heldNow: String?) async throws {
+        do {
+            try receive(grant)
+        } catch {
+            await closer.closeLeftBehind(grant.sessionToken, heldNow: heldNow)
+            throw error
+        }
+    }
+
     func forget() {
         held = nil
         if isProven { isProven = false }

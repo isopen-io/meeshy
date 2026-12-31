@@ -419,7 +419,7 @@ final class KernelVaultModel: ObservableObject {
             }
             if let recovery {
                 (sessionExpiresAt, status) = (grant.expiresAt, status?.afterRightCode())
-                try recovery.receive(grant)
+                try await recovery.receive(grant, orCloseWith: closer, heldNow: sessionToken)
                 return .opened
             }
             guard let exportKey = Data(base64URLKernel: opened) else { return .error("") }

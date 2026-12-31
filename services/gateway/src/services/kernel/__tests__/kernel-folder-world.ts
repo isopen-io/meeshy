@@ -32,7 +32,9 @@ export async function folderWorld({ destroyAt }: { readonly destroyAt?: number }
     emitState(_user, reason) { states.push(reason); },
     async removeBlobs() {},
   };
-  const service = new KernelVaultService({ prisma: prisma as never, opaque: serenityKernelOpaqueServer(await setupOnce()), effects, now: () => clock, destroyAt });
+  const server = serenityKernelOpaqueServer(await setupOnce());
+  const now = () => clock;
+  const service = new KernelVaultService({ prisma: prisma as never, opaque: server, effects, now, destroyAt });
 
   const registered = async (code: string, respond: (request: string) => Promise<{ registrationResponse: string }>) => {
     const start = opaque.client.startRegistration({ password: code });
@@ -65,7 +67,7 @@ export async function folderWorld({ destroyAt }: { readonly destroyAt?: number }
   const apart = (folder: KernelFolderKey['folder']) => service.createFolder(USER, sessionToken, { folder, wrappedKey: sealedKey(folder) });
 
   return {
-    prisma, service, alerts, notices, events, states, session: sessionToken, pose, start, attempt, apart,
+    prisma, service, server, now, alerts, notices, events, states, session: sessionToken, pose, start, attempt, apart,
     advance: (ms: number) => { clock = new Date(clock.getTime() + ms); },
     ledger: () => prisma.kernelAttemptLedger.rows[0]!,
     key: (folder: string) => prisma.kernelCategoryKey.rows.find(({ category }) => category === folder)!,

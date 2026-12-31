@@ -127,7 +127,7 @@ public class KernelForgottenCode internal constructor(
     private suspend fun open(category: KernelCategory, held: Held) {
         val masterKey = vault.ring.masterKey() ?: return
         val found = masterKey.use { mk ->
-            handOver(crypto, { it.erase() }) { vault.deposits.read(held.grant, mk, mapOf(category.name to held.key)) }
+            handOver<KernelDepositOpening>(crypto, { it.erase() }) { vault.deposits.read(held.grant, mk, mapOf(category.name to held.key)) }
         }
         vault.openedFolder(held.startedAt, category, held.key, expiresAt = null, found)
     }
