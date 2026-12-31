@@ -201,6 +201,7 @@ export async function bringRoutes(fastify: FastifyInstance): Promise<void> {
       response: {
         200: envelope({ type: 'object', properties: { bringId: { type: 'string' }, stopped: { type: 'boolean' }, reply: { type: 'string', description: 'The reply that was kept and told to the sender, absent otherwise.' } } }),
         403: errorResponseSchema,
+        503: errorResponseSchema,
         ...errorResponses,
       },
       security: [{ bearerAuth: [] }],

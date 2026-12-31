@@ -576,10 +576,13 @@ async function settle(deps: BringDeps, state: BringState, reason: BringStopReaso
   const silence = silencing ? silenceSeconds(deps, state) : 0;
   if (silence > 0) await keepSenderInSilence(deps, state, silence);
   if (silence > 0) await holdSilentPairOnce(deps, state, silence);
-  await deps.cache.delStrict(stateKey(state.bringId));
+  // La paire part AVANT l'état : si sa lecture ou son effacement échoue, l'état reste en place et un rejeu
+  // retrouve le Bring au lieu de retomber sur le silence / la trace d'arrêt et de rendre 404 sans jamais
+  // émettre `bring:stopped`. L'état, effacé en dernier, n'est donc perdu qu'après la paire.
   if ((await inFlightStrict(deps, state.fromUserId, state.toUserId))?.bringId === state.bringId) {
     await deps.cache.delStrict(pairKey(state.fromUserId, state.toUserId));
   }
+  await deps.cache.delStrict(stateKey(state.bringId));
   const verdict = await mayHaveRungBeforeStop(deps, state, audience, silencing);
   await settleSilence(deps, state, { reason, audience, silence, verdict });
   await deps.cache.del(rangKey(state.bringId));

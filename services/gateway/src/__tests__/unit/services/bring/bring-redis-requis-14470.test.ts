@@ -96,6 +96,9 @@ describe('#14470 — arrêt : une lecture ou un effacement impossible rend 503, 
     expect(out).toMatchObject({ ok: false, status: 503, code: 'BRING_UNAVAILABLE' });
     expect(stopped(w.emits)).toEqual([]);
     expect(w.pushes).toEqual([]);
+    // Rejeu en magasin sain : l'état n'a pas été perdu, l'arrêt retrouve le Bring et émet.
+    expect(await stopBring(w.deps, AUTRE, w.bringId)).toMatchObject({ ok: true, status: 200, data: { stopped: true } });
+    expect(stopped(w.emits)).toHaveLength(2);
   });
 
   it('l’état non effaçable dans le magasin partagé ⇒ 503 BRING_UNAVAILABLE, aucun bring:stopped', async () => {
@@ -110,6 +113,9 @@ describe('#14470 — arrêt : une lecture ou un effacement impossible rend 503, 
     expect(out).toMatchObject({ ok: false, status: 503, code: 'BRING_UNAVAILABLE' });
     expect(stopped(w.emits)).toEqual([]);
     expect(w.pushes).toEqual([]);
+    // Rejeu en magasin sain : la paire déjà partie ne fait pas perdre l'état, l'arrêt émet.
+    expect(await stopBring(w.deps, AUTRE, w.bringId)).toMatchObject({ ok: true, status: 200, data: { stopped: true } });
+    expect(stopped(w.emits)).toHaveLength(2);
   });
 
   it('la paire non effaçable dans le magasin partagé ⇒ 503 BRING_UNAVAILABLE, aucun bring:stopped', async () => {
@@ -124,6 +130,10 @@ describe('#14470 — arrêt : une lecture ou un effacement impossible rend 503, 
     expect(out).toMatchObject({ ok: false, status: 503, code: 'BRING_UNAVAILABLE' });
     expect(stopped(w.emits)).toEqual([]);
     expect(w.pushes).toEqual([]);
+    // Rejeu en magasin sain : l'état est encore là (la paire part en premier), l'arrêt émet au lieu de 404.
+    expect(await stopBring(w.deps, AUTRE, w.bringId)).toMatchObject({ ok: true, status: 200, data: { stopped: true } });
+    expect(stopped(w.emits)).toHaveLength(2);
+    expect([...w.cache.store.keys()].some((k) => k.startsWith(PAIR_PREFIX) || STATE_KEY.test(k))).toBe(false);
   });
 });
 

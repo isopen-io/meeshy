@@ -40,6 +40,9 @@ describe('delStrict — Redis seul efface', () => {
     await store.delStrict('bring:etat');
 
     expect(redisDel).toHaveBeenCalledWith('bring:etat');
+    // `get` (et non `getStrict`, qui ignore une copie mémoire non-verrou) prouve que la copie mémoire
+    // gardée par le `setStrict` rejeté a bien été effacée après le succès dans Redis.
+    expect(await store.get('bring:etat')).toBeNull();
     expect(await store.getStrict('bring:etat')).toBeNull();
     await store.close();
   });

@@ -305,7 +305,8 @@ describe('#13935 — un blocage coupe immédiatement, et ne s’annonce qu’à 
 describe('#14459 (m4, m5) — la coupure partagée', () => {
   it('un cache partagé attendu mais injoignable FERME la lecture de coupure (le repli mémoire ne la voit pas)', async () => {
     const { readTalkieCut } = await import('../../../../services/talkie/talkieCut');
-    const down = { get: async () => null, isAvailable: () => false };
+    // Un magasin partagé injoignable : `getStrict` LÈVE (la garde voulue), `get` retombe sur la mémoire locale.
+    const down = { get: async () => null, getStrict: async () => { throw new Error('redis'); } };
 
     await expect(readTalkieCut(down, FROM, TO, { requireShared: true })).rejects.toThrow();
     await expect(readTalkieCut(down, FROM, TO, { requireShared: false })).resolves.toBeNull();
