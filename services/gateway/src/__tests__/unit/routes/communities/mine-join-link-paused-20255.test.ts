@@ -29,13 +29,14 @@ const membership = (id: string, role: string, joinLinkPausedAt: Date | null | un
   id: `m-${id}`,
   userId: VIEWER,
   role,
-  isActive: true,
+  leftAt: null,
   community: {
     id,
     name: `Communauté ${id}`,
     identifier: `mshy_${id}`,
     avatar: null,
     isPrivate: false,
+    deletedAt: null,
     ...(joinLinkPausedAt === undefined ? {} : { joinLinkPausedAt }),
   },
 });
@@ -81,7 +82,7 @@ describe('GET /communities/mine — état du lien d’entrée (#20255)', () => {
     const app = await build(makePrisma([membership('a', 'member', PAUSED_AT)]));
     const res = await app.inject({ method: 'GET', url: '/communities/mine' });
     const [row] = res.json().data as Array<Record<string, unknown>>;
-    expect(Object.keys(row).sort()).toEqual(['avatar', 'id', 'identifier', 'isPrivate', 'joinLinkPaused', 'memberCount', 'name', 'role']);
+    expect(Object.keys(row).sort()).toEqual(['avatar', 'id', 'identifier', 'isActive', 'isPrivate', 'joinLinkPaused', 'memberCount', 'name', 'role']);
     expect(JSON.stringify(res.json())).not.toContain('2026-11-20');
   });
 

@@ -44,7 +44,7 @@ import { isCommunitySteward } from '../../services/community-entries';
 import { UnifiedAuthRequest } from '../../middleware/auth';
 import { memberDeparture } from '../../services/community-activity-pair';
 import { readMemberRow, writeMemberEntry } from '../../services/community-member-entry';
-import { activeMembers, communityIsOpen, memberIsActive, openCommunities } from '../../services/community-activity-reads';
+import { activeMembers, communityIsOpen, memberIsActive, openCommunities, servedMember } from '../../services/community-activity-reads';
 
 /** #6375 — le créateur garde la main : ni rétrogradé ni retiré par un administrateur. */
 const CREATOR_PROTECTED = 'COMMUNITY_CREATOR_PROTECTED';
@@ -214,7 +214,7 @@ const community = await fastify.prisma.community.findFirst({
       );
 
       const gatedMembers = members
-        .map((m) => (seesEntries ? m : { ...m, joinedVia: null, joinCountry: null }))
+        .map((m) => ({ ...servedMember(m), ...(seesEntries ? {} : { joinedVia: null, joinCountry: null }) }))
         .map((m: { user?: MemberUser | null }) =>
           m.user
             ? { ...m, user: servedPerson(applyPresenceVisibilityAsOffline(m.user, presenceVis.get(m.user.id))) }
@@ -388,7 +388,7 @@ const community = await fastify.prisma.community.findFirst({
       // Critère STRICT avec le viewer réel (l'admin qui vient d'ajouter le
       // membre) — la co-appartenance qu'ils viennent de créer ne vaut aucun
       // accès à la présence.
-      return sendSuccess(reply, await gateCoMemberPresence(fastify.prisma, viewerFromRequest(request), member));
+      return sendSuccess(reply, await gateCoMemberPresence(fastify.prisma, viewerFromRequest(request), servedMember(member)));
     } catch (error) {
       logger.error('Error adding community member', error as Error);
       return sendInternalError(reply, 'Failed to add community member');
@@ -565,7 +565,7 @@ const community = await fastify.prisma.community.findFirst({
         kind: 'role-updated', communityId: id, userId: updatedMember.userId, role: communityMemberRoleOf(updatedMember.role),
       });
 
-      return sendSuccess(reply, updatedMember);
+      return sendSuccess(reply, servedMember(updatedMember));
     } catch (error) {
       logger.error('Error updating member role', error as Error);
       return sendInternalError(reply, 'Failed to update member role');

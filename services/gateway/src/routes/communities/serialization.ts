@@ -3,10 +3,11 @@
  */
 import { userMinimalSchema } from '@meeshy/shared/types/api-schemas';
 import { unescapeSerializedText } from '../../utils/serialized-text';
-import { activeMembers } from '../../services/community-activity-reads';
+import { activeMembers, servedCommunity } from '../../services/community-activity-reads';
 
 type CommunityWithCount = {
   _count: { members: number; Conversation: number };
+  deletedAt: Date | null;
   members?: unknown;
   [key: string]: unknown;
 };
@@ -27,11 +28,13 @@ type CommunityWithCount = {
  * EFFACE » dans le CLAUDE.md de la passerelle) : le schéma de réponse décide
  * seul de ce qui sort, et un champ que la requête produit sous un autre NOM
  * n'existe pas pour lui.
+ *
+ * `isActive` y est dérivé de `deletedAt` (#21110) : la colonne de même nom ne se sert plus.
  */
 export function flattenCommunityCounts(community: CommunityWithCount) {
   const { _count, members: _members, ...rest } = community;
   return {
-    ...communityTextAsWritten(rest),
+    ...communityTextAsWritten(servedCommunity(rest)),
     memberCount: _count.members,
     conversationCount: _count.Conversation
   };
