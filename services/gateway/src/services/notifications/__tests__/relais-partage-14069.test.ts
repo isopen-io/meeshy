@@ -95,6 +95,9 @@ describe('partage de son propre contenu (#14069)', () => {
 describe('un partage répété (#14069)', () => {
   it('ne prévient qu’une fois par partageur et contenu', async () => {
     const m = monde({ extraLinks: LIENS_COMMUNS, post: POST_DE(AUTEUR) });
+    // Le premier partage doit créer une ligne (#14275) : sans ligne, la clé « une fois » est rendue.
+    let compteur = 0;
+    m.createNotification.mockImplementation(((async (params: { userId: string }) => ({ id: `n-${++compteur}`, userId: params.userId })) as never));
     for (let i = 0; i < 3; i += 1) {
       await relayActivityToEntourage(m.deps, { activity: 'share', postId: POST, actorId: PARTAGEUR });
     }

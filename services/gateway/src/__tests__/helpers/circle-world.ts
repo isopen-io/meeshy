@@ -190,6 +190,9 @@ export function monde(world: World = {}) {
       claimed.add(key);
       return true;
     },
+    del: async (key: string) => {
+      claimed.delete(key);
+    },
   };
   const deps = {
     prisma: prisma as unknown as PrismaClient,
