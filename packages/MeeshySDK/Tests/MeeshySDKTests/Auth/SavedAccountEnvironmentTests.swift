@@ -60,6 +60,20 @@ final class SavedAccountEnvironmentTests: XCTestCase {
         XCTAssertNil(ids([list: .unavailable, PersistedActiveUser.key: .value("carol")]))
         XCTAssertNil(ids([list: .value("abîmée")]))
         XCTAssertNil(ids([PersistedActiveUser.key: .unavailable]))
+        XCTAssertNil(ids([AuthStorageKeys.legacyUser: .unavailable]))
+        XCTAssertEqual(ids([list: .value(#"[{"id":"alice"}]"#), AuthStorageKeys.legacyUser: .value("abîmé")]), ["alice"])
+    }
+
+    /// Mise à jour depuis une version d'avant le trousseau : la migration n'a pas encore déplacé ces comptes.
+    @MainActor
+    func test_accountIds_readsWhatTheMigrationHasNotMovedYet_andTheKeychainWins() {
+        let former = [AuthStorageKeys.savedAccounts: #"[{"id":"alice"}]"#, PersistedActiveUser.key: "bob"]
+
+        XCTAssertEqual(StoredSessions.accountIds(reading: { _ in .absent }, former: { former[$0] }), ["alice", "bob"])
+        XCTAssertEqual(
+            StoredSessions.accountIds(reading: { $0 == PersistedActiveUser.key ? .value("carol") : .absent }, former: { former[$0] }),
+            ["alice", "carol"]
+        )
     }
 
     // MARK: - Ce que la rangée dit

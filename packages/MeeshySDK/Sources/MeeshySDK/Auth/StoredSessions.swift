@@ -21,14 +21,29 @@ public enum StoredSessions {
         auth.activeUserId = nil
     }
 
-    /// Les comptes que l'appareil garde, listés ou actif, lus au trousseau sans ouvrir de session (#20764). `nil` : le
-    /// trousseau ne répond pas, ou la liste ne se lit pas ; jamais confondu avec « aucun compte ».
-    public static func accountIds() -> Set<String>? { accountIds(reading: KeychainManager.shared.answer) }
+    /// Les comptes que l'appareil garde, listés ou actif, lus sans ouvrir de session (#20764). `nil` : le trousseau ne
+    /// répond pas, ou la liste ne se lit pas ; jamais confondu avec « aucun compte ».
+    public static func accountIds() -> Set<String>? {
+        accountIds(reading: KeychainManager.shared.answer) { key in
+            UserDefaults.standard.string(forKey: key)
+                ?? UserDefaults.standard.data(forKey: key).flatMap { String(data: $0, encoding: .utf8) }
+        }
+    }
 
-    static func accountIds(reading answer: (String) -> KeychainRead) -> Set<String>? {
-        guard let listed = ids(answer(AuthStorageKeys.savedAccounts), as: [AccountProbe].self, { $0.map(\.id) }),
-              let historic = ids(answer(AuthStorageKeys.legacyUser), as: AccountProbe.self, { [$0.id] }) else { return nil }
-        switch answer(PersistedActiveUser.key) {
+    /// `former` : ce que `LegacyAuthKeyMigration` n'a pas encore déplacé au trousseau, et qu'elle n'y écrit que s'il est vide.
+    static func accountIds(reading answer: (String) -> KeychainRead, former: (String) -> String? = { _ in nil }) -> Set<String>? {
+        func read(_ key: String) -> KeychainRead {
+            guard case .absent = answer(key), let kept = former(key) else { return answer(key) }
+            return .value(kept)
+        }
+        guard let listed = ids(read(AuthStorageKeys.savedAccounts), as: [AccountProbe].self, { $0.map(\.id) }) else { return nil }
+        let historic: Set<String>
+        switch read(AuthStorageKeys.legacyUser) {
+        case .value(let json): historic = ids(.value(json), as: AccountProbe.self, { [$0.id] }) ?? []
+        case .absent: historic = []
+        case .unavailable: return nil
+        }
+        switch read(PersistedActiveUser.key) {
         case .value(let active): return listed.union(historic).union([active])
         case .absent: return listed.union(historic)
         case .unavailable: return nil
