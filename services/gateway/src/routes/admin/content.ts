@@ -29,7 +29,7 @@ import {
   type MessageProtectionContext
 } from './media-protection';
 import { withOrphanedSenderRepair } from '../../services/messaging/withOrphanedSenderRepair';
-import { activeMembers, communitiesByActivity } from '../../services/community-activity-reads';
+import { activeMembers, communitiesByActivity, servedCommunity } from '../../services/community-activity-reads';
 
 /**
  * Plafond de SCAN de `GET /admin/translations` (#4165).
@@ -582,7 +582,6 @@ export async function registerContentRoutes(fastify: FastifyInstance) {
             avatar: true,
             banner: true,
             isPrivate: true,
-            isActive: true,
             deletedAt: true,
             createdAt: true,
             updatedAt: true,
@@ -613,7 +612,7 @@ export async function registerContentRoutes(fastify: FastifyInstance) {
       ]);
 
       const communities = rows.map((row) => ({
-        ...row,
+        ...servedCommunity(row),
         activeMemberCount: row._count.members,
         conversationCount: row._count.Conversation
       }));

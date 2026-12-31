@@ -28,7 +28,7 @@ nonisolated struct KernelQueueReport: Equatable, Sendable {
 @MainActor
 final class KernelQueueRunner: ObservableObject {
     nonisolated deinit {}
-    static let shared = KernelQueueRunner(queue: .shared)
+    static let shared = KernelQueueRunner(queue: .shared, parts: .shared)
 
     private struct Run {
         let id = UUID()
@@ -44,6 +44,7 @@ final class KernelQueueRunner: ObservableObject {
     }
 
     private let queue: KernelKeepQueue
+    private let parts: KernelSealedParts?
     private let keeper: @MainActor () -> KernelBackgroundKeep
     private let say: @MainActor (FeedbackToast, KernelHomeChip?) -> Void
     private let isAway: @MainActor () -> Bool
@@ -59,11 +60,12 @@ final class KernelQueueRunner: ObservableObject {
     private(set) var telling: Task<Void, Never>?
 
     /// `say` : la puce du Kernel où mène « Ouvrir » ; `nil`, on y est déjà.
-    init(queue: KernelKeepQueue, keeper: @escaping @MainActor () -> KernelBackgroundKeep = { .shared }, center: NotificationCenter = .default,
+    init(queue: KernelKeepQueue, parts: KernelSealedParts? = nil, keeper: @escaping @MainActor () -> KernelBackgroundKeep = { .shared }, center: NotificationCenter = .default,
          accounts: AnyPublisher<String?, Never>? = nil,
          isAway: @escaping @MainActor () -> Bool = { UIApplication.shared.applicationState == .background },
          say: @escaping @MainActor (FeedbackToast, KernelHomeChip?) -> Void = KernelQueueRunner.toast) {
         self.queue = queue
+        self.parts = parts
         self.keeper = keeper
         self.say = say
         self.isAway = isAway
@@ -218,7 +220,8 @@ final class KernelQueueRunner: ObservableObject {
         let created = try await model.service.createItem(clientItemId: item.clientItemId, category: item.category, encryptedManifest: item.encryptedManifest,
                                                          wrappedDek: item.wrappedDek, cipherSize: item.cipherSize, partCount: item.partCount, session: token)
         if !created.isCommitted {
-            let transfer = KernelItemTransfer(itemId: created.id, partCount: item.partCount, dek: dek, service: model.service, session: token)
+            let transfer = KernelItemTransfer(itemId: created.id, partCount: item.partCount, dek: dek, service: model.service, session: token,
+                                              shelf: await model.shelf())
             let sent = queue.sentParts(of: item.id, for: account)
             try await transfer.send(remembering: sent.followed(by: follow), part: { [queue] in try await queue.part($0, of: item.id, for: account) },
                                     goOn: { try model.stillInside(since: startedAt) })
@@ -300,7 +303,10 @@ final class KernelQueueRunner: ObservableObject {
         if let run, run.isAlone { run.model.stateChanged(event) }
         guard event?.reason == "destroyed", let account = keeper().owner() else { return }
         report = KernelQueueReport()
-        Task { await queue.erase(account) }
+        Task {
+            await queue.erase(account)
+            await parts?.erase(account)
+        }
     }
 }
 

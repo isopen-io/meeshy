@@ -4,6 +4,7 @@
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { PARTICIPATION_VIVANTE } from '@meeshy/shared/utils/participation-vivante';
+import { openCommunities } from '../../services/community-activity-reads';
 import { activeCommunityIdsOf } from '../../services/community-memberships';
 import { conversationIdsWith, idAmong } from '../../services/conversations/memberConversations';
 import { idParts } from '../../utils/read-by-ids';
@@ -62,11 +63,15 @@ export async function readDashboardConversations(prisma: PrismaClient, userId: s
 
 export async function readDashboardCommunities(prisma: PrismaClient, userId: string) {
   const own = await activeCommunityIdsOf(prisma, userId);
-  const recentCommunities = await prisma.community.findMany({
-    where: { id: idAmong(own) },
-    select: { id: true, name: true, description: true, isPrivate: true, _count: { select: { members: COMMUNITY_ACTIVE_COUNTS.members } } },
-    orderBy: { updatedAt: 'desc' },
-    take: SHOWN,
-  });
-  return { totalCommunities: own.length, recentCommunities };
+  const where = { id: idAmong(own), ...openCommunities };
+  const [totalCommunities, recentCommunities] = await Promise.all([
+    prisma.community.count({ where }),
+    prisma.community.findMany({
+      where,
+      select: { id: true, name: true, description: true, isPrivate: true, _count: { select: { members: COMMUNITY_ACTIVE_COUNTS.members } } },
+      orderBy: { updatedAt: 'desc' },
+      take: SHOWN,
+    }),
+  ]);
+  return { totalCommunities, recentCommunities };
 }

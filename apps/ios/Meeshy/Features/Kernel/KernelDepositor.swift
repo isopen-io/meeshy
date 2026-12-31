@@ -28,7 +28,7 @@ extension KernelDepositPinStoring {
 @MainActor
 final class KernelDepositor {
     nonisolated deinit {}
-    static let shared = KernelDepositor()
+    static let shared = KernelDepositor(parts: .shared)
 
     /// Un état relu il y a moins longtemps fait encore foi.
     private static let freshness: TimeInterval = 30
@@ -58,6 +58,7 @@ final class KernelDepositor {
     private let isUnlocked: @MainActor () -> Bool
     private let patience: Duration
     private let now: @MainActor () -> Date
+    private let parts: KernelSealedParts?
     private var reading: Reading?
     private var watch: (any NSObjectProtocol)?
 
@@ -66,7 +67,7 @@ final class KernelDepositor {
          pins: any KernelDepositPinStoring = KernelDepositPinKeychain(),
          account: @escaping @MainActor () -> String? = { AuthManager.shared.activeAccountId },
          isUnlocked: @escaping @MainActor () -> Bool = { UIApplication.shared.isProtectedDataAvailable },
-         center: NotificationCenter = .default, patience: Duration = .seconds(3), now: @escaping @MainActor () -> Date = { Date() }) {
+         parts: KernelSealedParts? = nil, center: NotificationCenter = .default, patience: Duration = .seconds(3), now: @escaping @MainActor () -> Date = { Date() }) {
         self.status = status
         sender = KernelDepositSender(service: service)
         self.box = box
@@ -74,6 +75,7 @@ final class KernelDepositor {
         self.account = account
         self.isUnlocked = isUnlocked
         self.patience = patience
+        self.parts = parts
         self.now = now
         watch = center.addObserver(forName: .kernelStateChanged, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.reading?.isStale = true }
@@ -123,6 +125,7 @@ final class KernelDepositor {
                  kept: @MainActor (KernelIncoming) -> Void = { _ in }) async -> Ending {
         var ending = Ending()
         var sent: [KernelCategory: Set<KernelObject>] = [:]
+        let shelf = await parts?.shelf(for: account)
         for item in items {
             let isCommitSent = OSAllocatedUnfairLock(initialState: item.mayBeKept)
             do {
@@ -134,10 +137,12 @@ final class KernelDepositor {
                     kept(item)
                     continue
                 }
+                let weight = item.data.count
                 let job = try await Self.job(item, under: pin, box: box)
                 _ = try await sender.send(job, KernelDepositSender.Steps(
                     goOn: stays(account),
                     started: { _ in isCommitSent.withLock { $0 = false } },
+                    uploaded: { await shelf?.keep($2, as: $1, of: $0, whole: weight) },
                     mayCommit: { isCommitSent.withLock { $0 = true }; return true }))
                 ending.kept += 1
                 if let object = item.object { sent[item.category, default: []].insert(object) }

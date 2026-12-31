@@ -188,6 +188,10 @@ const PHASE_STOPPED = 'stoppe';
 const PHASE_SILENCED = 'stoppe-tu';
 /** La première décision reste écrite (#24876) : un arrêt qui perd ne la réécrit pas pour le suivant. */
 const DECIDED_PHASES: readonly string[] = [PHASE_STOPPED, PHASE_SILENCED];
+/** Un second appui pendant « en attente » attend au plus trois pauses (#14468) : la paire, posée avant le décompte, ne prouve pas encore la sonnerie. */
+const PENDING_POLL_MS = 100;
+const PENDING_POLL_ATTEMPTS = 3;
+const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 const BRING_ID = /^[0-9a-f]{24}$/;
 
 const quotaKeyOf = (fromUserId: string, toUserId: string, day: string) => `${fromUserId}:${toUserId}:${day}`;
@@ -388,12 +392,60 @@ async function stoppedBeforeRinging(deps: BringDeps, bringId: string): Promise<b
 }
 
 /**
+ * Le second appui d'une paire déjà réclamée (#14468) : la paire porte l'état avant le décompte et le
+ * rejugement, donc elle ne prouve pas la sonnerie. La phase fait foi — « sonne » rend LE MÊME (200),
+ * « en attente » attend au plus 3 × 100 ms puis relit paire et phase ; paire disparue et phase absente
+ * (retrait du premier) relancent un envoi rejugé, tout le reste ferme en 503. Un Bring sans `phased`
+ * (passerelle d'avant la phase) rend LE MÊME aussitôt, comme avant.
+ */
+async function duplicateBring(deps: BringDeps, fromUserId: string, toUserId: string, message?: BringMessage): Promise<BringOutcome<BringSent>> {
+  const readPair = async (): Promise<BringState | null | undefined> => {
+    try {
+      return parseState(await deps.cache.getStrict(pairKey(fromUserId, toUserId)));
+    } catch {
+      return undefined;
+    }
+  };
+  const readPhase = async (bringId: string): Promise<string | null | undefined> => {
+    try {
+      return await deps.cache.getStrict(phaseKey(bringId));
+    } catch {
+      return undefined;
+    }
+  };
+  let current = await readPair();
+  if (current === undefined || current === null) return UNAVAILABLE;
+  if (current.phased !== true) return sameBring(deps, current);
+  for (let attempt = 0; attempt <= PENDING_POLL_ATTEMPTS; attempt++) {
+    const phase = await readPhase(current.bringId);
+    if (phase === undefined) return UNAVAILABLE;
+    if (phase === PHASE_RUNG) {
+      const fresh = await readPair();
+      return fresh !== undefined && fresh !== null && fresh.bringId === current.bringId ? sameBring(deps, fresh) : UNAVAILABLE;
+    }
+    if (phase !== PHASE_WAITING) {
+      if (phase !== null) return UNAVAILABLE;
+      return (await readPair()) === null ? sendBring(deps, fromUserId, toUserId, message) : UNAVAILABLE;
+    }
+    if (attempt === PENDING_POLL_ATTEMPTS) return UNAVAILABLE;
+    await pause(PENDING_POLL_MS);
+    const fresh = await readPair();
+    if (fresh === undefined) return UNAVAILABLE;
+    if (fresh !== null) {
+      if (fresh.phased !== true) return sameBring(deps, fresh);
+      current = fresh;
+    }
+  }
+  return UNAVAILABLE;
+}
+
+/**
  * Envoyer. L'ordre est la garantie :
  *
  * 1. juger, puis écrire la phase « en attente » (#23346) — un magasin partagé muet refuse ;
  * 2. poser l'index de paire AVEC l'état entier, d'un seul `SET NX` que Redis seul arbitre
- *    (un magasin muet refuse) : un second appui concurrent lit le Bring complet et rend
- *    LE MÊME (200), jamais un 503 ;
+ *    (un magasin muet refuse) : un second appui concurrent ne répond pas sur cet état provisoire —
+ *    il lit la phase et attend au plus 3 × 100 ms (#14468) ;
  * 3. décompter (un refus ou un compteur injoignable efface l'index) ;
  * 4. écrire l'état par identifiant (un échec rend le décompte et efface tout) ;
  * 5. REJUGER : un blocage acquitté pendant les étapes 2 à 4 — que `stopBringsOnBlock`
@@ -431,8 +483,7 @@ export async function sendBring(deps: BringDeps, fromUserId: string, toUserId: s
   if (claimed !== true) {
     await deps.cache.del(phaseKey(state.bringId));
     if (claimed === 'mute') return UNAVAILABLE;
-    const ringing = await inFlight(deps, fromUserId, toUserId);
-    return ringing ? sameBring(deps, ringing) : UNAVAILABLE;
+    return duplicateBring(deps, fromUserId, toUserId, message);
   }
 
   try {

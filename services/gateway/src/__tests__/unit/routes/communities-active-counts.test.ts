@@ -29,7 +29,7 @@ jest.mock('../../../utils/sanitize', () => ({
   SecuritySanitizer: { sanitizeText: jest.fn((text: string) => text), sanitizePlainText: jest.fn((text: string) => text) },
 }));
 
-import { activeMembers } from '../../../services/community-activity-reads';
+import { activeMembers, openCommunities } from '../../../services/community-activity-reads';
 import { activeMembersAsked } from '../../helpers/community-activity-asked';
 import { registerSearchRoutes } from '../../../routes/communities/search';
 import { registerSettingsRoutes } from '../../../routes/communities/settings';
@@ -151,7 +151,11 @@ describe('GET /users/me/dashboard-stats', () => {
     expect(response.statusCode).toBe(200);
     expect(response.json().data.stats.totalCommunities).toBe(1);
     const args = firstArg(prisma.community.findMany);
-    expect(args.where).toEqual({ id: idAmong([COMMUNITY]) });
+    // #26931 — ouvertes seulement : le `where` étale la seule source
+    // `openCommunities` (`deletedAt` nul ou absent), pour la liste comme
+    // pour le compte ; une communauté fermée n'est ni montrée ni comptée.
+    expect(args.where).toEqual({ id: idAmong([COMMUNITY]), ...openCommunities });
+    expect(firstArg(prisma.community.count).where).toEqual(args.where);
     expect((args.select as Row).members).toBeUndefined();
     expect((args.select as Row)._count).toEqual({ select: { members: COMMUNITY_ACTIVE_COUNTS.members } });
     await app.close();

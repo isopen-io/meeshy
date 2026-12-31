@@ -123,7 +123,9 @@ async function buildApp(over: Record<string, any> = {}, conversations?: Readonly
       findMany: jest.fn<any>().mockResolvedValue(conversations ?? [conversationRow([preview()])]),
     },
     communityMember: { findMany: jest.fn<any>().mockResolvedValue([]) },
-    community: { findMany: jest.fn<any>().mockResolvedValue([]) },
+    // #26931 — le compte des communautés ouvertes, lu par `community.count` ;
+    // sans adhésion, il vaut 0 et ne change rien aux lois d'aperçu ci-dessous.
+    community: { findMany: jest.fn<any>().mockResolvedValue([]), count: jest.fn<any>().mockResolvedValue(0) },
     message: {
       count: jest.fn<any>().mockResolvedValue(0),
       groupBy: jest.fn<any>().mockResolvedValue([]),

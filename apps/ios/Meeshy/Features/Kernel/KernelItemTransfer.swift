@@ -10,28 +10,79 @@ nonisolated struct KernelItemTransfer: Sendable {
     let dek: SymmetricKey
     let service: any KernelServiceProviding
     let session: String
+    /// Les parts scellées gardées sur l'iPhone ; `nil` : seule la passerelle répond.
+    var shelf: KernelSealedParts.Shelf?
 
     // MARK: - Envoyer
 
-    /// Chaque part, scellée puis envoyée à son tour. Un nouvel essai sur un élément en attente renvoie toutes ses parts : la
-    /// passerelle les remplace, scellées sous la même DEK. `goOn` est consulté avant chaque part, avant son envoi et à la fin.
-    @MainActor func send(_ data: Data, remembering parts: KernelSentParts = .forgotten, goOn: @MainActor () throws -> Void) async throws {
+    /// Les parts envoyées en même temps : une attend rarement le réseau pour rien, et la mémoire en tient peu.
+    static let sendWidth = 3
+
+    /// Chaque part, scellée puis envoyée. Un nouvel essai sur un élément en attente renvoie toutes ses parts : la passerelle les
+    /// remplace, scellées sous la même DEK. `goOn` est consulté avant de sceller une part, avant son envoi et à la fin.
+    @MainActor func send(_ data: Data, remembering parts: KernelSentParts = .forgotten, goOn: @escaping @MainActor () throws -> Void) async throws {
         try await send(remembering: parts, part: { try await sealed(data, part: $0) }, goOn: goOn)
     }
 
-    /// `part` rend une part déjà scellée ; `parts` dit combien la passerelle en tient, et retient chaque envoi (#22949).
-    @MainActor func send(remembering parts: KernelSentParts, part sealedPart: @MainActor (Int) async throws -> Data,
-                         goOn: @MainActor () throws -> Void) async throws {
-        for index in min(await parts.already(itemId), partCount)..<partCount {
-            try goOn()
-            let part = try await sealedPart(index)
-            try goOn()
-            let upload = KernelSignpost.begin(.upload)
-            defer { KernelSignpost.end(upload) }
-            try await service.uploadPart(itemId: itemId, index: index, bytes: part, session: session)
-            await parts.note(itemId, index + 1)
+    /// `part` rend une part déjà scellée ; `parts` dit combien la passerelle en tient, et retient chaque envoi (#22949). Seule la
+    /// suite sans trou depuis la première se retient : une part arrivée avant sa précédente attend celle-ci pour compter.
+    @MainActor func send(remembering parts: KernelSentParts, part sealedPart: @escaping @MainActor (Int) async throws -> Data,
+                         goOn: @escaping @MainActor () throws -> Void) async throws {
+        var received = min(await parts.already(itemId), partCount)
+        var ahead: Set<Int> = []
+        var next = received
+        var refusal: (any Error)?
+        await withTaskGroup(of: SentPart.self) { group in
+            while true {
+                // Jamais plus loin que `sendWidth` parts après la première qui manque : une reprise n'en renvoie pas davantage.
+                while refusal == nil, next < min(received + Self.sendWidth, partCount) {
+                    let index = next
+                    group.addTask { await attempt(index, part: sealedPart, goOn: goOn) }
+                    next += 1
+                }
+                guard let sent = await group.next() else { return }
+                if let error = sent.refusal {
+                    if refusal == nil { refusal = error }
+                    group.cancelAll()
+                    continue
+                }
+                ahead.insert(sent.index)
+                let before = received
+                while ahead.remove(received) != nil { received += 1 }
+                if received > before { await parts.note(itemId, received) }
+            }
         }
+        if let refusal { throw refusal }
         try goOn()
+    }
+
+    /// Au moins : la dernière part, elle, n'est pas forcément pleine.
+    private var weight: Int { (partCount - 1) * KernelCrypto.partPlainSize }
+
+    private struct SentPart: Sendable {
+        let index: Int
+        var refusal: (any Error)?
+    }
+
+    @MainActor private func attempt(_ index: Int, part sealedPart: @escaping @MainActor (Int) async throws -> Data,
+                                    goOn: @escaping @MainActor () throws -> Void) async -> SentPart {
+        do {
+            try await upload(index, part: sealedPart, goOn: goOn)
+            return SentPart(index: index)
+        } catch {
+            return SentPart(index: index, refusal: error)
+        }
+    }
+
+    @MainActor private func upload(_ index: Int, part sealedPart: @MainActor (Int) async throws -> Data, goOn: @MainActor () throws -> Void) async throws {
+        try goOn()
+        let part = try await sealedPart(index)
+        try goOn()
+        try Task.checkCancellation()
+        let upload = KernelSignpost.begin(.upload)
+        defer { KernelSignpost.end(upload) }
+        try await service.uploadPart(itemId: itemId, index: index, bytes: part, session: session)
+        await shelf?.keep(part, as: index, of: itemId, whole: weight)
     }
 
     /// Une part à la fois, hors du fil principal : une vidéo de réel projetée
@@ -90,17 +141,42 @@ nonisolated struct KernelItemTransfer: Sendable {
         return content
     }
 
-    /// L'élément tient-il encore son contenu ? La passerelle a pu effacer ses fichiers avant sa ligne : le premier et le dernier se rouvrent.
+    /// L'élément tient-il encore son contenu ? La passerelle a pu effacer ses fichiers avant sa ligne : la première et la dernière part se
+    /// rouvrent, prises chez ELLE : ce que l'iPhone en garde ne prouve rien.
     @concurrent func stands() async -> Bool {
+        var served = self
+        served.shelf = nil
         for index in Set([0, partCount - 1]).sorted() {
-            guard (try? await openedPart(index)) != nil else { return false }
+            guard (try? await served.openedPart(index)) != nil else { return false }
         }
         return true
     }
 
-    /// Une part lue puis ouverte seule : sa forme scellée ne survit pas à la tâche.
-    @concurrent private func openedPart(_ index: Int) async throws -> Data {
-        let sealed = try await service.downloadPart(itemId: itemId, index: index, session: session)
+    /// Une part ouverte seule, prise sur l'iPhone si elle y est, sinon à la passerelle ; sa forme scellée ne survit pas à la tâche.
+    /// Celle d'ici qui ne s'ouvre pas s'efface et se relit : elle ne fait jamais foi. `tries` : un réseau coupé se retente.
+    @concurrent func openedPart(_ index: Int, tries: Int = 1) async throws -> Data {
+        if let shelf, let kept = await shelf.part(index, of: itemId) {
+            if let plain = try? opened(kept, part: index) { return plain }
+            await shelf.discard(index, of: itemId)
+        }
+        let sealed = try await downloaded(index, tries: tries)
+        let plain = try opened(sealed, part: index)
+        await shelf?.keep(sealed, as: index, of: itemId, whole: weight)
+        return plain
+    }
+
+    private func downloaded(_ index: Int, tries: Int) async throws -> Data {
+        for attempt in 1..<max(tries, 1) {
+            do {
+                return try await service.downloadPart(itemId: itemId, index: index, session: session)
+            } catch let error as URLError where error.code != .cancelled {
+                try await Task.sleep(for: .seconds(attempt))
+            }
+        }
+        return try await service.downloadPart(itemId: itemId, index: index, session: session)
+    }
+
+    private func opened(_ sealed: Data, part index: Int) throws -> Data {
         let interval = KernelSignpost.begin(.openPart)
         defer { KernelSignpost.end(interval) }
         return try KernelCrypto.openPart(sealed, part: index, partCount: partCount, dek: dek)

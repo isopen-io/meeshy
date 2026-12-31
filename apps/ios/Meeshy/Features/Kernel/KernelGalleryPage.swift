@@ -2,10 +2,12 @@ import MeeshySDK
 import MeeshyUI
 import SwiftUI
 
-/// Une page ouverte : le contenu en clair, en mémoire, et l'image décodée à la taille de l'écran.
+/// Une page ouverte : le contenu en clair, en mémoire, et l'image décodée à la taille de l'écran. Une vidéo se lit à mesure
+/// (#26933) : elle n'a pas de `data`.
 struct KernelGalleryContent {
-    let data: Data
-    let picture: UIImage?
+    var data: Data?
+    var picture: UIImage?
+    var video: KernelStreamedContent?
 
     /// Décodée hors du fil principal : une photo de 48 Mpx ne tient pas entière en mémoire, trois pages encore moins.
     @concurrent nonisolated static func decoded(_ data: Data) async -> UIImage? {
@@ -30,8 +32,12 @@ struct KernelGalleryPage: View {
     @StateObject private var video = KernelHeldVideo()
     @State private var content: KernelGalleryContent?
     @State private var failed = false
+    /// L'échec d'une page encore voisine : personne ne l'a vu, elle se relit d'elle-même en arrivant sous les yeux.
+    @State private var failedAhead = false
     @State private var attempt = 0
     @State private var progress: Double?
+    /// L'attente dure assez pour se dire, et seulement sous les yeux : ce qui est déjà sur l'iPhone s'ouvre sans rien montrer.
+    @State private var waits = false
     @State private var zoom = MediaZoomState()
     @State private var drag: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
@@ -40,6 +46,10 @@ struct KernelGalleryPage: View {
     private struct Reading: Equatable { let wanted: Bool; let attempt: Int }
 
     private var isActive: Bool { distance == 0 }
+    private var isWanted: Bool {
+        KernelGalleryRule.loads(isActive: isActive, distance: distance, openingSize: KernelGalleryRule.openingSize(
+            mimeType: entry.manifest.mimeType, plainSize: entry.manifest.plainSize))
+    }
     private var kind: AttachmentKind { entry.galleryPiece.kind }
     private var key: String { KernelHeldVideo.key(entry.id) }
     private var isTransformed: Bool { zoom.scale > 1 || zoom.isZoomed }
@@ -51,7 +61,7 @@ struct KernelGalleryPage: View {
             ZStack {
                 Color.black
                 piece(stage)
-                if content == nil { transfer }
+                if content == nil, failed || waits { transfer(over: stage) }
                 if kind == .video, isActive, content != nil {
                     MediaStageSeekZones(size: stage.frame, onSingleTap: { onEnterStage(.tap) }) { point in
                         MediaStageSeekAction.apply(at: point, in: stage.frame, manager: .shared)
@@ -67,14 +77,27 @@ struct KernelGalleryPage: View {
         .gesture(longPress, including: MediaStageGestures.longPressArmed(isActive: isActive, isTransformed: isTransformed) ? .all : .subviews)
         .modifier(KernelGalleryTaps(zooms: kind == .image, onZoom: toggleZoom, onStage: { onEnterStage(.tap) }))
         .pagerSwipeLocked(isActive && isTransformed)
-        .task(id: Reading(wanted: KernelGalleryRule.loads(isActive: isActive, distance: distance, plainSize: entry.manifest.plainSize),
-                          attempt: attempt)) { await read() }
-        .task(id: isActive && content != nil) { shown() }
+        .task(id: Reading(wanted: isWanted, attempt: attempt)) { await read() }
+        .adaptiveOnChange(of: isActive && failedAhead, initial: true) { _, again in if again { attempt += 1 } }
+        .task(id: isActive && content != nil) { await shown() }
+        .task(id: isActive && content == nil && !failed) {
+            waits = false
+            guard isActive, content == nil, !failed, await cancellableSleep(for: KernelViewerCopy.patience) else { return }
+            waits = true
+        }
+        .adaptiveOnChange(of: video.isBroken) { _, broken in
+            guard broken, content != nil else { return }
+            let failure = video.failure
+            video.unmount(key: key)
+            drop()
+            refuse()
+            if let failure { model.handle(failure) }
+        }
         .adaptiveOnChange(of: isActive) { _, active in if !active { rest() } }
         .holdsSharedVideoInFullscreen(key, isHolding: isActive && kind == .video)
         .onDisappear {
             video.unmount(key: key)
-            content = nil
+            drop()
         }
     }
 
@@ -87,8 +110,8 @@ struct KernelGalleryPage: View {
                 .accessibilityAddTraits(.startsMediaSession)
         case .audio:
             // Son lecteur tient son propre moteur : il ne se monte que sur la page montrée, et la quitter le coupe.
-            if isActive, let content {
-                KernelSoundPlayer(data: content.data, manifest: entry.manifest).environment(\.colorScheme, .dark)
+            if isActive, let data = content?.data {
+                KernelSoundPlayer(data: data, manifest: entry.manifest).environment(\.colorScheme, .dark)
             } else if !isActive {
                 MeeshyMedallion(systemImage: KernelCategoryLabel.icon(.audio), size: .s96).accessibilityHidden(true)
             }
@@ -108,19 +131,29 @@ struct KernelGalleryPage: View {
         }
     }
 
-    /// Le même contrôle que la visionneuse des documents : l'anneau qui avance, puis ↻.
+    /// Le même contrôle que la visionneuse des documents : l'anneau qui avance et dit qu'il télécharge, puis ↻. Sur une photo dont
+    /// l'aperçu est là, il se range en bas et laisse passer les doigts : elle se manipule déjà.
+    private func transfer(over stage: MediaStageFraming.Result) -> some View {
+        let yields = kind == .image && poster != nil
+        return transfer
+            .frame(width: stage.frame.width, height: stage.frame.height, alignment: yields ? .bottom : .center)
+            .allowsHitTesting(failed)
+    }
+
     private var transfer: some View {
         VStack(spacing: MeeshySpacing.md) {
             MeeshyMediaTransferControl(state: failed ? .failed : .downloading(progress: progress), isPlayable: false,
-                                       caption: MediaFormat.bytes(Int64(entry.manifest.plainSize)), size: .s48, tone: .deep,
+                                       size: .s48, tone: .deep,
                                        onRetry: { attempt += 1 })
                 .accessibilityIdentifier("kernel.gallery.transfer")
-            if failed {
-                Text(KernelViewerCopy.failed)
-                    .font(.footnote)
-                    .foregroundStyle(MeeshyColors.mediaChromeForeground)
-                    .multilineTextAlignment(.center)
-            }
+            Text(failed ? KernelViewerCopy.failed : KernelViewerCopy.downloading(entry.manifest.plainSize))
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(MeeshyColors.mediaChromeForeground)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, MeeshySpacing.smPlus)
+                .padding(.vertical, MeeshySpacing.xs)
+                .meeshyGlass(in: Capsule(), tone: .deep)
+                .accessibilityIdentifier("kernel.gallery.transfer.words")
         }
         .padding(MeeshySpacing.xl)
     }
@@ -128,15 +161,17 @@ struct KernelGalleryPage: View {
     // MARK: - Le contenu
 
     private func read() async {
-        guard KernelGalleryRule.loads(isActive: isActive, distance: distance, plainSize: entry.manifest.plainSize) else {
-            content = nil
+        guard isWanted else {
+            drop()
             progress = nil
             return
         }
         guard content == nil else { return }
         failed = false
+        failedAhead = false
         progress = nil
         do {
+            if kind == .video { return try await readVideo() }
             let data = try await model.content(of: entry) { progress = $0 }
             let picture = kind == .image ? await KernelGalleryContent.decoded(data) : nil
             guard !Task.isCancelled else { return }
@@ -150,19 +185,40 @@ struct KernelGalleryPage: View {
         }
     }
 
+    /// Son en-tête et son index suffisent à la jouer ; le reste arrive pendant qu'on regarde.
+    private func readVideo() async throws {
+        let opened = try await model.stream(of: entry)
+        do {
+            try await opened.prepare { progress = $0 }
+            try Task.checkCancellation()
+        } catch {
+            await opened.close()
+            throw error
+        }
+        content = KernelGalleryContent(video: opened)
+    }
+
+    private func drop() {
+        if let video = content?.video { Task { await video.close() } }
+        content = nil
+    }
+
     private func refuse() {
         failed = true
+        failedAhead = !isActive
         if isActive { UIAccessibility.post(notification: .announcement, argument: KernelViewerCopy.failed) }
     }
 
-    private func shown() {
+    private func shown() async {
         guard isActive, let content else { return }
-        onOpened(content.data)
-        guard kind == .video else { return }
-        if !video.mount(content.data, mimeType: entry.manifest.mimeType, key: key, plays: true) {
-            self.content = nil
-            refuse()
+        if let data = content.data { onOpened(data) }
+        guard let opened = content.video else { return }
+        guard video.mount(opened, key: key, plays: true) else {
+            drop()
+            return refuse()
         }
+        await KernelMissingReading(model: model, entry: entry).read(opened)
+        await opened.fill()
     }
 
     private func rest() {

@@ -14,10 +14,11 @@
  *   localisés à la langue du destinataire (Prisme, cadrage).
  * Le web n'a pas de push : il sonne onglet ouvert, par la socket.
  *
- * Toute la sonnerie passe Ne pas déranger (`bypassDnd`), et la loi de livraison
- * la classe à part (`push-delivery-preferences.ts`) : ni `pushEnabled`, ni
- * `soundEnabled`, ni les heures calmes ne la gouvernent — seul le blocage par
- * personne le fait, en amont.
+ * Toute la sonnerie passe Ne pas déranger (`bypassDnd`) et contourne
+ * l'intégralité des préférences de livraison (`bypassDeliveryPreferences`,
+ * #14472) : ni `pushEnabled`, ni `soundEnabled`, ni les heures calmes ne la
+ * gouvernent — seul le blocage par personne le fait, en amont. Le drapeau
+ * n'est posé que par ces builders ; le type de données seul n'autorise rien.
  *
  * L'arrêt REMPLACE la bannière sur iOS (alerte `passive`, même `collapse-id`) et
  * part en data-only sur Android : chaque appareil du destinataire cesse de sonner.
@@ -72,7 +73,7 @@ export function buildBringRingPushes(input: BringRingPushInput): SendPushOptions
     stopLabel: notificationString(input.language, 'bring.action.stop'),
     ...(input.message === null ? {} : { message: input.message }),
   };
-  const common = { userId: input.toUserId, bypassDnd: true } as const;
+  const common = { userId: input.toUserId, bypassDnd: true, bypassDeliveryPreferences: true } as const;
 
   return [
     {
@@ -118,6 +119,7 @@ export function buildBringStoppedPushes(params: {
     {
       userId: params.toUserId,
       bypassDnd: true,
+      bypassDeliveryPreferences: true,
       types: ['apns'],
       platforms: ['ios'],
       payload: {
@@ -132,6 +134,7 @@ export function buildBringStoppedPushes(params: {
     {
       userId: params.toUserId,
       bypassDnd: true,
+      bypassDeliveryPreferences: true,
       types: ['fcm'],
       platforms: ['android'],
       payload: { title: '', body: '', silent: true, ttlMs: BRING_RING_WINDOW_MS, data },
