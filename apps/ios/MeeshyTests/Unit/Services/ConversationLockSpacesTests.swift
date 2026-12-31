@@ -455,6 +455,22 @@ final class ConversationLockSpacesTests: XCTestCase {
         XCTAssertTrue(sut.isLocked(chat))
     }
 
+    /// Des codes sans aucun héritier restent à personne : ils n'empêchent pas un compte venu après de partir avec les siens.
+    func test_aDeletedNewcomer_isForgotten_evenWhenTheSharedCodesHaveNoHeir() throws {
+        let phone = try makePhoneFromBefore()
+        phone.known = []
+        phone.opened = nil
+        _ = phone.launch()
+        phone.opened = "carol"
+        let sut = phone.launch()
+        XCTAssertTrue(sut.setMasterPin("222222"))
+
+        XCTAssertTrue(sut.forgetDeletedAccount("carol"))
+
+        XCTAssertFalse(phone.vault.items.keys.contains { ConversationLockKey.account(of: $0) == "carol" })
+        XCTAssertTrue(phone.hasSharedCodes())
+    }
+
     /// App fermée, un lien de connexion ouvre Carol avant que la session du trousseau soit reprise : les héritiers étaient
     /// comptés dès le lancement, elle n'en est pas.
     func test_aSignInLinkOpenedFromCold_doesNotMakeTheNewcomerAnHeir() throws {

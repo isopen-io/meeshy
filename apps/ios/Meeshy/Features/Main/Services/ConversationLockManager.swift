@@ -90,18 +90,18 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
     }
 
     /// Ce compte n'existe plus : ses codes quittent l'appareil. Une déconnexion ou un retrait les gardent. `false` : ce n'est
-    /// pas fait, à reprendre. Tant que des codes communs restent à remettre, il en recevrait encore sa copie.
+    /// pas fait, à reprendre. Héritier de codes communs qui restent à remettre, il en recevrait encore sa copie.
     @discardableResult
     func forgetDeletedAccount(_ deleted: String) -> Bool {
         inheritance.settle()
-        guard inheritance.isSettled, let keys = device.vault.accounts() else { return false }
+        guard !inheritance.mayStillServe(deleted), let keys = device.vault.accounts() else { return false }
         keys.filter { ConversationLockKey.account(of: $0) == deleted }.forEach { device.vault.delete($0) }
         device.defaults.removeObject(forKey: ConversationLockDevice.lockedIdsKey(deleted))
         device.mirror.write([], for: deleted)
         revision += 1
         spaces[deleted] = nil
         announceContentLocks()
-        return true
+        return device.vault.accounts()?.contains { ConversationLockKey.account(of: $0) == deleted } == false
     }
 
     private func announceContentLocks() {

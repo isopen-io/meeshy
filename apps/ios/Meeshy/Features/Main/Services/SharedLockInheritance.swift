@@ -185,10 +185,13 @@ final class SharedLockInheritance {
         return knownSettled
     }
 
+    /// La passation peut-elle encore écrire chez ce compte ? Pas encore comptés, chacun est peut-être un héritier.
+    func mayStillServe(_ account: String) -> Bool { !isSettled && countedHeirs()?.accounts.contains(account) ?? true }
+
     /// Ce compte lit-il encore les codes communs, faute d'avoir reçu les siens ? Tant que les héritiers ne sont pas comptés,
     /// oui : mieux vaut un verrou de trop.
     func isAwaited(by account: String) -> Bool {
-        guard !isSettled, countedHeirs()?.accounts.contains(account) ?? true else { return false }
+        guard mayStillServe(account) else { return false }
         return device.vault.read(ConversationLockKey.scoped(ConversationLockKey.ownSpace, to: account)) == nil
     }
 
