@@ -34,24 +34,27 @@ export function isCallPushDataType(type: string | undefined): boolean {
 }
 
 /**
- * Le BRING (#13936, D-3) — un son FORCÉ pour l'urgence extrême, et son arrêt. Une
- * catégorie à part, comme l'appel : ni `pushEnabled`, ni Ne pas déranger, ni les
- * préférences de LIVRAISON (`soundEnabled` qui le rendrait muet, regroupement) ne
- * le gouvernent. Sa seule gouvernance est la préférence de RÉCEPTION du
- * destinataire (globale `bringEnabled`, et par personne), appliquée EN AMONT par
- * `services/bring/bringService.ts` : un push qui arrive ici a déjà été autorisé.
+ * Le BRING (#13936, D-3, #14472) — un son FORCÉ pour l'urgence extrême, et son
+ * arrêt. Il contourne les préférences, mais par le drapeau interne
+ * `bypassDeliveryPreferences` posé par ses deux builders seulement, jamais par
+ * son type de données : une ligne `Notification` typée `bring`, repoussée sans
+ * drapeau, reste soumise aux préférences. Sa seule gouvernance est la
+ * préférence de RÉCEPTION du destinataire (globale `bringEnabled`, et par
+ * personne), appliquée EN AMONT par `services/bring/bringService.ts` : un push
+ * qui arrive ici a déjà été autorisé.
  */
-const BRING_PUSH_DATA_TYPES: ReadonlySet<string> = new Set(['bring', 'bring_stopped']);
 
 /**
  * Le SOS (#14148, #21115) sonne comme le Bring et suit sa catégorie de livraison : son alerte, sa fin,
  * l'accusé et le numéro d'urgence chez la personne en SOS. Aucune préférence ne retient un SOS — la loi
- * des cercles (`services/sos/sosAccess.ts`) l'a déjà jugé en amont.
+ * des cercles (`services/sos/sosAccess.ts`) l'a déjà jugé en amont. Le SOS n'est
+ * jamais une ligne `Notification`, donc sa porte par type ne peut pas être
+ * héritée par reproduction.
  */
 const SOS_PUSH_DATA_TYPES: ReadonlySet<string> = new Set(['sos_alert', 'sos_ended', 'sos_ack', 'sos_emergency_number']);
 
-export function isBringPushDataType(type: string | undefined): boolean {
-  return type !== undefined && (BRING_PUSH_DATA_TYPES.has(type) || SOS_PUSH_DATA_TYPES.has(type));
+export function isSosPushDataType(type: string | undefined): boolean {
+  return type !== undefined && SOS_PUSH_DATA_TYPES.has(type);
 }
 
 /**
@@ -167,7 +170,9 @@ export async function applyUserPreferences(
   if (isNotificationRevocationPush(payload)) return payload;
   // #19463 — la fin d'un partage de position retire un compte à rebours déjà affiché : un contrôle, comme la révocation.
   if (payload.data?.type === LOCATION_SHARE_ENDED_PUSH_TYPE) return payload;
-  if (isBringPushDataType(payload.data?.type)) return payload;
+  // #14472 — le contournement Bring tient au drapeau serveur, pas au type de données.
+  if (options.bypassDeliveryPreferences) return payload;
+  if (isSosPushDataType(payload.data?.type)) return payload;
   if (isBadgeSyncPush(payload)) {
     // #18910 — une pastille ne montre rien : Ne pas déranger ne la concerne pas. `pushEnabled` et
     // `notificationBadgeEnabled` restent les deux interrupteurs de qui ne veut pas de pastille.
