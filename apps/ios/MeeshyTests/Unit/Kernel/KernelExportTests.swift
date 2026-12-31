@@ -84,6 +84,29 @@ final class KernelExportTests: XCTestCase {
         }
     }
 
+    /// #26949 — refusé, ou tu par une passerelle plus ancienne : le geste n'existe pas, le reste demeure.
+    func test_viewer_withoutTheExportRight_keepsOnlyDelete() async throws {
+        for right in [false, nil] {
+            let (phone, model, entry) = try await kept(Data("x".utf8), name: "x.txt", mimeType: "text/plain", category: .document)
+            XCTAssertTrue(model.allowsExport)
+            phone.gateway.serveExport(right)
+            await model.refresh()
+            XCTAssertFalse(model.allowsExport)
+            let screen = RenderedScreen(KernelViewerView(model: model, entry: entry), size: CGSize(width: 402, height: 874))
+            XCTAssertNil(screen.frame(labeled: KernelExportCopy.export))
+            XCTAssertNotNil(screen.frame(labeled: KernelHomeCopy.delete))
+            screen.dismount()
+        }
+    }
+
+    func test_selectionBar_withoutTheExportRight_keepsOnlyDelete() {
+        let screen = RenderedScreen(KernelSelectionBar(count: 2, sends: false, onCancel: {}, onSend: {}, onDelete: {}),
+                                    size: CGSize(width: 402, height: 200))
+        XCTAssertNil(screen.frame(labeled: KernelExportCopy.export))
+        XCTAssertNotNil(screen.frame(labeled: KernelHomeCopy.delete))
+        screen.dismount()
+    }
+
     // MARK: - #22775 — la liste d'un zip
 
     func test_zip_listsItsFiles_inOrder_withoutItsFolders() throws {

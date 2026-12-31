@@ -69,6 +69,8 @@ public struct KernelStatus: Decodable, Sendable, Equatable {
     public let deposit: KernelDepositStatus?
     /// Les courriels d'alerte portent la position de l'appareil (#22777). Absent : une passerelle plus ancienne.
     public let alertPosition: Bool?
+    /// Voir `allowsExport`.
+    let mayExport: Bool?
     /// Un texte brut, comme `folder` : une forme inconnue ne rend pas l'état illisible.
     let codeKind: String?
 
@@ -96,6 +98,10 @@ public struct KernelStatus: Decodable, Sendable, Equatable {
 
     /// Cette passerelle sait garder un message, que le Kernel existe ou non. `false` : l'entrée « Ajouter au Kernel » est ABSENTE.
     public var keepsMessages: Bool { supportedFolders?.contains(KernelKept.folder) ?? false }
+
+    /// Ce compte peut exporter hors du Kernel (#26949) : Ambassadeur du jeu ou plus, ou administrateur de la plateforme.
+    /// `false` aussi d'une passerelle plus ancienne : l'export est ABSENT.
+    public var allowsExport: Bool { mayExport ?? false }
 
     /// L'état du dossier des messages gardés ; `nil` sans Kernel actif.
     public var keptFolder: Folder? { folders?.first { $0.folder == KernelKept.folder } }
