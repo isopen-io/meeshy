@@ -12,4 +12,5 @@
     <string name="kernel_error_in_progress">Another opening is already in progress. Try again a little later.</string>
     <string name="kernel_error_full">Your Kernel is full. Remove items before adding more.</string>
     <string name="kernel_viewer_too_heavy">This file is too heavy for this phone. It stays intact in your Kernel.</string>
+    <string name="kernel_pin_delete_all">Delete all</string>
 </resources>

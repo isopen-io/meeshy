@@ -77,7 +77,7 @@ struct KernelHomeView: View {
         .modifier(MediaZoomScope())
         .modifier(KernelExportFlow(asked: $exporting))
         .modifier(KernelItemFlows(asked: $asked, model: model, deliver: deliver, onDelivered: { revealBar?() }))
-        .environment(\.kernelItemMenu, KernelItemMenu(picking: deliver != nil, onAction: act))
+        .environment(\.kernelItemMenu, KernelItemMenu(picking: deliver != nil, exports: model.allowsExport, onAction: act))
         .modifier(KernelRefusalAlert(message: $refusal))
         .task(id: decodeKey) {
             await model.decodeEverything()
@@ -185,7 +185,8 @@ struct KernelHomeView: View {
     @ViewBuilder private var bottomBar: some View {
         if selection.isActive {
             KernelSelectionBar(count: selection.ids.count, sends: deliver != nil,
-                               onCancel: endSelection, onSend: sendSelection, onDelete: deleteSelection, onExport: exportSelection)
+                               onCancel: endSelection, onSend: sendSelection, onDelete: deleteSelection,
+                               onExport: onExportSelection)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
         } else if showsExit, query?.isSearching != true { // au clavier, la place va aux résultats
             MeeshyButton(KernelHomeCopy.exit, kind: .text, action: onExit)
@@ -193,6 +194,11 @@ struct KernelHomeView: View {
                 .padding(.bottom, MeeshySpacing.sm)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
         }
+    }
+
+    private var onExportSelection: (() -> Void)? {
+        guard model.allowsExport else { return nil }
+        return { exportSelection() }
     }
 
     private func show(_ chip: KernelHomeChip) {

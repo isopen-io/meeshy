@@ -60,9 +60,11 @@ struct KernelViewerView: View {
         .modifier(KernelPrivacyShield())
     }
 
-    /// Gérer (#22775) : exporter une copie, ou supprimer pour de bon. En mode choisir, « Envoyer » est la seule action.
+    /// Gérer (#22775) : exporter une copie, pour qui en a le droit (#26949), ou supprimer pour de bon. En mode choisir, « Envoyer » est la seule action.
     @ViewBuilder private var actions: some View {
-        Button(KernelExportCopy.export, systemImage: "square.and.arrow.up") { exporting = KernelExport([entry], from: model, data: data) }
+        if model.allowsExport {
+            Button(KernelExportCopy.export, systemImage: "square.and.arrow.up") { exporting = KernelExport([entry], from: model, data: data) }
+        }
         Spacer()
         if !entry.isUnderWay {
             Button(KernelHomeCopy.delete, systemImage: "trash", role: .destructive) { confirmsDelete = true }

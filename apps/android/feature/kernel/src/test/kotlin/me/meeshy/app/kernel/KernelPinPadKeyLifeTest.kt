@@ -7,6 +7,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performTouchInput
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.ui.accessibility.LocalReduceMotion
@@ -54,6 +56,20 @@ class KernelPinPadKeyLifeTest {
         val rest = keyWidth()
 
         assertThat(widthsAfterABriefTap().toSet()).containsExactly(rest)
+    }
+
+    /** #26950 — un toucher de « Effacer » enlève un chiffre ; gardé enfoncé, il enlève tout. */
+    @Test
+    fun `delete takes one digit away, held it takes them all`() {
+        show(reduceMotion = true)
+        listOf("1", "2", "3", "4").forEach { key -> compose.onNodeWithContentDescription(key).performTouchInput { click() } }
+        val delete = compose.onNodeWithContentDescription("Delete")
+
+        delete.performTouchInput { click() }
+        compose.onNodeWithContentDescription("3 digits entered").assertExists()
+
+        delete.performTouchInput { longClick() }
+        compose.onNodeWithContentDescription("0 digits entered").assertExists()
     }
 
     @Test

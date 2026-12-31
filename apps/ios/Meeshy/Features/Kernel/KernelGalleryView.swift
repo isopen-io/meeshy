@@ -198,9 +198,11 @@ struct KernelGalleryView: View {
             if playsVideo {
                 Section { VideoPlaybackMenuItems(manager: engine, controls: [.speed, .loop]) }
             }
-            Button(KernelExportCopy.export, systemImage: "square.and.arrow.up") {
-                guard let entry else { return }
-                exporting = KernelExport([entry], from: model, data: openedData)
+            if model.allowsExport {
+                Button(KernelExportCopy.export, systemImage: "square.and.arrow.up") {
+                    guard let entry else { return }
+                    exporting = KernelExport([entry], from: model, data: openedData)
+                }
             }
             if entry?.isUnderWay != true {
                 Button(KernelHomeCopy.delete, systemImage: "trash", role: .destructive) { confirmsDelete = true }

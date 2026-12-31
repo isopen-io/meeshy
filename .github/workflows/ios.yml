@@ -977,7 +977,10 @@ jobs:
     # mesurées (« Durées par classe » ci-dessous) dans
     # scripts/ci/test-timings/ios.json ; le plafond ne sert qu'à ne pas tuer
     # une tranche saine.
-    timeout-minutes: 40
+    # 55 et non plus 40 (#26901) : le 2026-12-31, sur des Mac saturés, deux tranches
+    # sans aucun échec ont été coupées après 34 et 35 min de tests (runs 52926832545,
+    # 52967018352). Un test bloqué, lui, tombe toujours à ses 3 minutes.
+    timeout-minutes: 55
     strategy:
       fail-fast: false
       matrix:
