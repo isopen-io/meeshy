@@ -84,6 +84,7 @@ const USERS: Row[] = [
 
 function makePrisma() {
   const writes: Row[] = [];
+  const joinRequests: Row[] = [];
   const members: Row[] = [
     { id: 'm-admin', communityId: COMMUNITY, userId: ADMIN, role: 'admin', leftAt: null },
     { id: 'm-member', communityId: COMMUNITY, userId: MEMBER, role: 'member', leftAt: null },
@@ -123,12 +124,32 @@ function makePrisma() {
       }),
     },
     friendRequest: { findMany: jest.fn<any>().mockResolvedValue([]), findFirst: jest.fn<any>().mockResolvedValue(null) },
+    communityJoinRequest: {
+      // Le double ÉVALUE le `where` (TTL compris) : une demande vivante déjà
+      // en attente est retrouvée, une périmée ne l'est pas.
+      findFirst: jest.fn<any>(async ({ where }: { where: Row }) =>
+        joinRequests.find((row) => matchesMongoWhere(row, where)) ?? null),
+      findMany: jest.fn<any>(async ({ where }: { where?: Row } = {}) =>
+        joinRequests.filter((row) => matchesMongoWhere(row, where))),
+      create: jest.fn<any>(async ({ data }: { data: Row }) => {
+        const row = { id: `req-${joinRequests.length + 1}`, createdAt: new Date(), ...data };
+        joinRequests.push(row);
+        return row;
+      }),
+      updateMany: jest.fn<any>(async ({ where, data }: { where: Row; data: Row }) => {
+        let count = 0;
+        for (const row of joinRequests) {
+          if (matchesMongoWhere(row, where)) { Object.assign(row, data); count++; }
+        }
+        return { count };
+      }),
+    },
   };
-  return { prisma, writes };
+  return { prisma, writes, joinRequests };
 }
 
-async function build(viewer: string): Promise<{ app: FastifyInstance; writes: Row[] }> {
-  const { prisma, writes } = makePrisma();
+async function build(viewer: string): Promise<{ app: FastifyInstance; writes: Row[]; joinRequests: Row[] }> {
+  const { prisma, writes, joinRequests } = makePrisma();
   const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
   app.decorate('authenticate', async (req: any) => {
     req.authContext = { isAuthenticated: true, userId: viewer, registeredUser: { id: viewer, role: 'USER' } };
@@ -137,7 +158,7 @@ async function build(viewer: string): Promise<{ app: FastifyInstance; writes: Ro
   await app.register(registerMembershipRoutes);
   await app.register(registerMemberRoutes);
   await app.ready();
-  return { app, writes };
+  return { app, writes, joinRequests };
 }
 
 const invite = (app: FastifyInstance, userId: string) =>
@@ -175,10 +196,37 @@ describe('POST /communities/:id/invite — qui peut être ajouté', () => {
     await app.close();
   });
 
-  it('un mineur DÉCLARÉ n’est pas ajouté : 404, sans écriture — fail-closed provisoire (#19811)', async () => {
-    const { app, writes } = await build(ADMIN);
-    expect((await invite(app, MINEUR_DECLARE)).statusCode).toBe(404);
+  it('un mineur DÉCLARÉ n’est pas ajouté : 202 + demande en attente, aucune ligne membre (#14481)', async () => {
+    const { app, writes, joinRequests } = await build(ADMIN);
+    const res = await invite(app, MINEUR_DECLARE);
+    expect(res.statusCode).toBe(202);
     expect(writes).toHaveLength(0);
+    expect(joinRequests).toHaveLength(1);
+    expect(joinRequests[0]).toEqual(expect.objectContaining({
+      communityId: COMMUNITY, userId: MINEUR_DECLARE, status: 'pending', via: 'invited-minor',
+    }));
+    // Ni l’âge ni l’inviteur ne fuient dans la réponse.
+    expect(res.body.toLowerCase()).not.toContain('minor');
+    expect(res.body.toLowerCase()).not.toContain('mineur');
+    expect(res.body).not.toContain(ADMIN);
+    await app.close();
+  });
+
+  it('une seconde invitation du même mineur ne crée qu’UNE demande vivante (#14481)', async () => {
+    const { app, writes, joinRequests } = await build(ADMIN);
+    expect((await invite(app, MINEUR_DECLARE)).statusCode).toBe(202);
+    expect((await invite(app, MINEUR_DECLARE)).statusCode).toBe(202);
+    expect(writes).toHaveLength(0);
+    expect(joinRequests).toHaveLength(1);
+    expect(joinRequests[0].status).toBe('pending');
+    await app.close();
+  });
+
+  it('aucune annonce n’est faite pour une invitation en attente d’un mineur (#14481)', async () => {
+    scheduleCommunityAddedAnnouncement.mockClear();
+    const { app } = await build(ADMIN);
+    expect((await invite(app, MINEUR_DECLARE)).statusCode).toBe(202);
+    expect(scheduleCommunityAddedAnnouncement).not.toHaveBeenCalled();
     await app.close();
   });
 
@@ -229,13 +277,36 @@ describe('POST /communities/:id/members — la route jumelle de l’administrate
     ['un compte supprimé par son titulaire', SELF_DELETED],
     ['un compte désactivé dont `isActive` est resté à `true`', DEACTIVATED_STILL_ACTIVE],
     ['un compte supprimé dont `isActive` est resté à `true`', DELETED_STILL_ACTIVE],
-    ['un mineur déclaré (fail-closed provisoire, #19811)', MINEUR_DECLARE],
     ['une personne qui a bloqué l’administrateur', BLOCKS_ADMIN],
     ['une personne que l’administrateur a bloquée', BLOCKED_BY_ADMIN],
   ])('%s n’est pas ajouté : 404, sans écriture', async (_label, target) => {
     const { app, writes } = await build(ADMIN);
     expect((await add(app, target)).statusCode).toBe(404);
     expect(writes).toHaveLength(0);
+    await app.close();
+  });
+
+  it('un mineur DÉCLARÉ n’est pas ajouté : 202 + demande en attente, aucune ligne membre (#14481)', async () => {
+    const { app, writes, joinRequests } = await build(ADMIN);
+    const res = await add(app, MINEUR_DECLARE);
+    expect(res.statusCode).toBe(202);
+    expect(writes).toHaveLength(0);
+    expect(joinRequests).toHaveLength(1);
+    expect(joinRequests[0]).toEqual(expect.objectContaining({
+      communityId: COMMUNITY, userId: MINEUR_DECLARE, status: 'pending', via: 'invited-minor',
+    }));
+    expect(res.body.toLowerCase()).not.toContain('minor');
+    expect(res.body.toLowerCase()).not.toContain('mineur');
+    expect(res.body).not.toContain(ADMIN);
+    await app.close();
+  });
+
+  it('un second ajout du même mineur ne crée qu’UNE demande vivante (#14481)', async () => {
+    const { app, writes, joinRequests } = await build(ADMIN);
+    expect((await add(app, MINEUR_DECLARE)).statusCode).toBe(202);
+    expect((await add(app, MINEUR_DECLARE)).statusCode).toBe(202);
+    expect(writes).toHaveLength(0);
+    expect(joinRequests).toHaveLength(1);
     await app.close();
   });
 });
