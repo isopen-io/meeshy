@@ -73,6 +73,9 @@
     <string name="kernel_final_cancel">Abbrechen</string>
     <string name="kernel_final_continue">Meinen Code eingeben</string>
     <string name="kernel_final_title">Ein weiterer Fehlversuch zerstört deinen Kernel endgültig</string>
+    <string name="kernel_forgot_action">Code vergessen</string>
+    <string name="kernel_forgot_none">Mit dem Kernel-Code öffnen</string>
+    <string name="kernel_forgot_unavailable">Öffne diesen Ordner einmal mit seinem Code. Dann kann ihn der Kernel-Code ersetzen.</string>
     <string name="kernel_home_chips">Kernel-Ordner</string>
     <string name="kernel_home_exit">Verlassen</string>
     <string name="kernel_home_recents">Zuletzt</string>

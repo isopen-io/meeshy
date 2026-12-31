@@ -50,6 +50,10 @@ internal class FakeGateway(private val pageSize: Int = 60) : KernelServiceProvid
     val records = mutableMapOf<String, String>()
     var wrappedMasterKey: String? = null
     val categories = mutableMapOf<KernelCategory, Pair<KernelCategoryMode, String>>()
+    /** Faux : une passerelle d'avant #26902, qui compte les codes de dossier et n'en garde aucune copie. */
+    var recovers = true
+    /** La copie de chaque dossier sous la clé maîtresse. */
+    val copies = mutableMapOf<String, String>()
     val items = mutableListOf<KernelItemRow>()
     val parts = mutableMapOf<Pair<String, Int>, ByteArray>()
     val revoked = mutableListOf<String>()
@@ -84,7 +88,9 @@ internal class FakeGateway(private val pageSize: Int = 60) : KernelServiceProvid
         KernelSessionGrant(sessionToken = "s${++sessions}", expiresAt = "2999-01-01T00:00:00Z", epoch = 1, target = target,
             wrappedMasterKey = mk, categories = withKeys)
 
-    private fun keys() = categories.map { (c, v) -> KernelSessionGrant.CategoryKey(c, v.first, v.second) }
+    fun recoverable(target: String, hasOwnCode: Boolean): Boolean? = if (recovers && hasOwnCode) target in copies else null
+
+    private fun keys() = categories.map { (c, v) -> KernelSessionGrant.CategoryKey(c, v.first, v.second, recoverable(c.name, v.first == KernelCategoryMode.OWN_CODE)) }
 
     override suspend fun status(): KernelStatus {
         onStatus()
@@ -99,7 +105,7 @@ internal class FakeGateway(private val pageSize: Int = 60) : KernelServiceProvid
             lockedUntil = lockedUntil, attemptsBeforeNextConsequence = 3 - failures % 3,
             nextFailureDestroys = KernelAttemptPolicy.nextFailureDestroys(failures),
             categories = KernelCategory.entries.map { c ->
-                KernelStatus.Category(c, categories[c]?.first ?: KernelCategoryMode.INHERITED, items.count { it.category == c })
+                KernelStatus.Category(c, categories[c]?.first ?: KernelCategoryMode.INHERITED, items.count { it.category == c }, recoverable(c.name, categories[c]?.first == KernelCategoryMode.OWN_CODE))
             },
         )
 
@@ -133,7 +139,7 @@ internal class FakeGateway(private val pageSize: Int = 60) : KernelServiceProvid
             categories = proposal.categories.map { if (altersOneFolder && it.category == KernelCategory.DOCUMENT) it.copy(wrappedKey = oneBitOff(it.wrappedKey)) else it },
         )
 
-    override suspend fun codeTrial(target: String, mode: KernelCategoryMode, registrationRecord: String, wrappedKey: String, startLoginRequest: String, session: String): KernelCodeTrial? {
+    override suspend fun codeTrial(target: String, mode: KernelCategoryMode, registrationRecord: String, wrappedKey: String, startLoginRequest: String, session: String, recoveryKey: String?): KernelCodeTrial? {
         onCodeTrial()
         return trial(registrationRecord, wrappedKey)
     }
@@ -160,11 +166,15 @@ internal class FakeGateway(private val pageSize: Int = 60) : KernelServiceProvid
         return KernelUnlockStarted(loginId = id, loginResponse = records.getValue(target), expiresAt = "2999-01-01T00:00:00Z")
     }
 
-    override suspend fun unlockFinish(loginId: String, finishLoginRequest: String, session: String?, position: KernelAlertPosition?): KernelSessionGrant {
+    override suspend fun unlockFinish(loginId: String, finishLoginRequest: String, session: String?, position: KernelAlertPosition?, recover: String?): KernelSessionGrant {
         positions += position
         onUnlockFinish()
-        failures = 0
         val target = logins.getValue(loginId)
+        if (target == "VAULT" || !recovers) failures = 0
+        if (recovers && recover != null) {
+            return KernelSessionGrant(session!!, "2999-01-01T00:00:00Z", epoch = 1, target = target, wrappedMasterKey = wrappedMasterKey,
+                recovery = copies[recover]?.let { KernelSessionGrant.Recovery(recover, it) })
+        }
         if (target == "VAULT") return grant("VAULT", keys(), wrappedMasterKey)
         val category = KernelCategory.valueOf(target)
         return grant(target, keys().filter { it.category == category }, null)
@@ -173,6 +183,9 @@ internal class FakeGateway(private val pageSize: Int = 60) : KernelServiceProvid
     override suspend fun unlockAbort(loginId: String, position: KernelAlertPosition?): KernelServiceError {
         aborted += loginId
         positions += position
+        if (recovers && logins[loginId] != "VAULT") {
+            return KernelServiceError.WrongCode(KernelUnlockFailure(0, null, destroyed = false, attemptsBeforeNextConsequence = 3, nextFailureDestroys = false))
+        }
         failures += 1
         onUnlockAbort()?.let { return it }
         if (failures >= KernelAttemptPolicy.DESTROY_AT) erasedByFailures()
@@ -196,7 +209,7 @@ internal class FakeGateway(private val pageSize: Int = 60) : KernelServiceProvid
 
     override suspend fun codeStart(target: String, registrationRequest: String, session: String) = "code-response"
 
-    override suspend fun codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?, proof: KernelCodeProof?, codeKind: KernelCodeKind?): KernelStatus {
+    override suspend fun codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?, proof: KernelCodeProof?, codeKind: KernelCodeKind?, recoveryKey: String?): KernelStatus {
         onCodeFinish()
         proofs += proof
         origins += origin
@@ -208,7 +221,18 @@ internal class FakeGateway(private val pageSize: Int = 60) : KernelServiceProvid
             registrationRecord?.let { records[target] = it }
             categories[KernelCategory.valueOf(target)] = mode to wrappedKey
         }
+        keepCopy(target, recoveryKey)
         return currentStatus()
+    }
+
+    /** Sans copie, l'ancienne s'efface : elle ne survit jamais à un changement de code. */
+    fun keepCopy(target: String, recoveryKey: String?) {
+        if (recoveryKey == null) copies -= target else if (recovers) copies[target] = recoveryKey
+    }
+
+    override suspend fun keepRecoveryKey(folder: String, wrappedKey: String, recoveryKey: String, session: String) {
+        if (!recovers) throw KernelServiceError.Unavailable
+        copies.getOrPut(folder) { recoveryKey }
     }
 
     override suspend fun createItem(clientItemId: String, category: KernelCategory, encryptedManifest: String, wrappedDek: String, cipherSize: Long, partCount: Int, session: String): KernelService.CreatedItem {

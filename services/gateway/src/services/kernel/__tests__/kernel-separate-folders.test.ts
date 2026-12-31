@@ -253,3 +253,31 @@ describe('le code d’un dossier à part', () => {
     expect((await h.unlock()).body.data.folders[1]).toEqual({ folder: 'KEPT_MESSAGE', mode: 'INHERITED', wrappedKey: KEY_B });
   });
 });
+
+describe('le code oublié d’un dossier, par les routes (#26902)', () => {
+  it('la copie se pose après coup, puis sort de l’ouverture du Kernel qui la demande', async () => {
+    const h = await harness();
+    const session = await h.opened();
+    await h.apart(session, 'KEPT_MESSAGE');
+    await h.recode(session, 'KEPT_MESSAGE', 'lune77sable', KEY_A);
+    const stateOf = async () => (await h.status()).folders.find(({ folder }: { folder: string }) => folder === 'KEPT_MESSAGE');
+    expect(await stateOf()).toMatchObject({ mode: 'OWN_CODE', recoverable: false });
+    const kept = await h.call('POST', '/kernel/folders/recovery', { session, payload: { folder: 'KEPT_MESSAGE', wrappedKey: KEY_A, recoveryKey: KEY_B } });
+    expect(kept).toMatchObject({ status: 200, body: { data: { folder: 'KEPT_MESSAGE', recoverable: true } } });
+    expect(await stateOf()).toMatchObject({ recoverable: true });
+
+    const start = opaque.client.startLogin({ password: CODE });
+    const { body } = await h.call('POST', '/kernel/unlock/start', { session, payload: { target: 'VAULT', startLoginRequest: start.startLoginRequest } });
+    const { finishLoginRequest } = opaque.client.finishLogin({ password: CODE, loginResponse: body.data.loginResponse, clientLoginState: start.clientLoginState, identifiers, keyStretching: 'memory-constrained' })!;
+    const opened = await h.call('POST', '/kernel/unlock/finish', { session, payload: { loginId: body.data.loginId, finishLoginRequest, recover: 'KEPT_MESSAGE' } });
+    expect(opened).toMatchObject({ status: 200, body: { data: { sessionToken: session, recovery: { folder: 'KEPT_MESSAGE', recoveryKey: KEY_B } } } });
+  });
+
+  it('un code de dossier faux répond ce que les clients livrés lisent : aucun échec, aucune pause, aucun effacement', async () => {
+    const h = await harness();
+    const session = await h.opened();
+    await h.recode(session, 'IMAGE', 'lune77sable', KEY_A);
+    const refused = await h.unlock('faux', 'IMAGE', session);
+    expect(refused).toMatchObject({ status: 400, body: { code: 'KERNEL_WRONG_CODE', consecutiveFailures: 0, lockedUntil: null, destroyed: false, attemptsBeforeNextConsequence: 3, nextFailureDestroys: false } });
+  });
+});

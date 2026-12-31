@@ -9,7 +9,7 @@ import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { CODE, FOLDER_CODE, kernelBench, settle, type KernelBench } from '@/test-support/kernel-bench';
 
-import { KernelFolderDoor } from './kernel-gate';
+import { KernelFolderDoor } from './kernel-folder-door';
 import { KernelTextProvider } from './kernel-parts';
 import { KernelThreshold, useKernelThreshold } from './kernel-threshold';
 

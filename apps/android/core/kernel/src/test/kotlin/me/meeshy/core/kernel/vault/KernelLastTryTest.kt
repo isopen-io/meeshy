@@ -107,7 +107,41 @@ class KernelLastTryTest {
     }
 
     @Test
-    fun `le code d'un dossier suit la meme regle, et laisse le Kernel ouvert`() = runTest {
+    fun `le code d'un dossier n'est jamais le dernier essai, faux il ne compte rien, juste il ne remet rien a zero`() = runTest {
+        val vault = locked()
+        assertThat(vault.unlock(CODE)).isEqualTo(KernelUnlockOutcome.Opened)
+        gateway.failures = 9
+
+        val wrong = vault.unlock(WRONG, KernelCategory.VIDEO)
+        assertThat((wrong as KernelUnlockOutcome.Wrong).info.failures).isEqualTo(0)
+        assertThat(wrong.info.nextFailureDestroys).isFalse()
+        assertThat(gateway.failures).isEqualTo(9)
+        assertThat(vault.isOpen).isTrue()
+
+        assertThat(vault.unlock(OWN, KernelCategory.VIDEO)).isEqualTo(KernelUnlockOutcome.Opened)
+        assertThat(gateway.failures).isEqualTo(9)
+        assertThat(vault.lockInfo().failures).isEqualTo(9)
+        vault.leave().join()
+    }
+
+    @Test
+    fun `une pause du Kernel retient aussi le code d'un dossier`() = runTest {
+        val vault = locked()
+        assertThat(vault.unlock(CODE)).isEqualTo(KernelUnlockOutcome.Opened)
+        val known = gateway.tries
+        gateway.failures = 3
+        gateway.lockedUntil = Instant.ofEpochMilli(LATER).toString()
+
+        assertThat(vault.unlock(OWN, KernelCategory.VIDEO)).isEqualTo(KernelUnlockOutcome.Paused(LATER))
+
+        assertThat(gateway.tries).isEqualTo(known)
+        vault.leave().join()
+    }
+
+    /** Une passerelle d'avant #26902 compte encore ce code. */
+    @Test
+    fun `la ou il se compte encore, le code d'un dossier suit la meme regle, et laisse le Kernel ouvert`() = runTest {
+        gateway.recovers = false
         val vault = locked()
         assertThat(vault.unlock(CODE)).isEqualTo(KernelUnlockOutcome.Opened)
         val known = gateway.tries

@@ -73,6 +73,9 @@
     <string name="kernel_final_cancel">Annulla</string>
     <string name="kernel_final_continue">Inserisci il mio codice</string>
     <string name="kernel_final_title">Un altro tentativo fallito distruggerà il tuo Kernel per sempre</string>
+    <string name="kernel_forgot_action">Codice dimenticato</string>
+    <string name="kernel_forgot_none">Apri con il codice del Kernel</string>
+    <string name="kernel_forgot_unavailable">Apri questa cartella una volta con il suo codice: quello del Kernel potrà sostituirlo.</string>
     <string name="kernel_home_chips">Cartelle del Kernel</string>
     <string name="kernel_home_exit">Esci</string>
     <string name="kernel_home_recents">Recenti</string>

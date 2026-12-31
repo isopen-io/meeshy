@@ -116,13 +116,23 @@ describe('le code qui ouvre est celui en vigueur', () => {
     expect(await h.opens(NEW, 'IMAGE', h.sessionToken)).toBe(true);
   });
 
-  it('changer le code du Kernel ne rend pas l’essai d’un dossier : il reste compté', async () => {
+  it('changer le code du Kernel ne retire pas l’essai d’un dossier, qui ne compte toujours pas (#26902)', async () => {
     const h = await setup();
     await (await h.change(h.sessionToken, OLD, 'IMAGE'))();
     const change = await h.change(h.sessionToken, NEW);
     const guess = await h.prove('faux', 'IMAGE', h.sessionToken);
     await change();
     expect(h.ledger().pendingTarget).toBe('IMAGE');
+    await guess();
+    expect(h.ledger()).toMatchObject({ consecutiveFailures: 0, pendingLoginId: null });
+  });
+
+  it('changer le code d’un dossier ne rend pas l’essai du Kernel : il reste compté', async () => {
+    const h = await setup();
+    const change = await h.change(h.sessionToken, OLD, 'IMAGE');
+    const guess = await h.prove('faux');
+    await change();
+    expect(h.ledger().pendingTarget).toBe('VAULT');
     await guess();
     expect(h.ledger().consecutiveFailures).toBe(1);
   });

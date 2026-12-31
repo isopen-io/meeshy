@@ -152,6 +152,7 @@ extension KernelService {
         let mode: String
         let registrationRecord: String
         let wrappedKey: String
+        var recoveryKey: String?
         let startLoginRequest: String
     }
 
@@ -163,8 +164,13 @@ extension KernelService {
 
     public func codeTrial(target: String, mode: KernelCategoryMode, registrationRecord: String, wrappedKey: String,
                           startLoginRequest: String, session: String) async throws -> KernelCodeTrial? {
-        let body = CodeTrialBody(target: target, mode: mode.rawValue, registrationRecord: registrationRecord, wrappedKey: wrappedKey,
-                                 startLoginRequest: startLoginRequest)
+        try await codeTrial(KernelCodeChange(target: target, mode: mode, registrationRecord: registrationRecord, wrappedKey: wrappedKey),
+                            startLoginRequest: startLoginRequest, session: session)
+    }
+
+    public func codeTrial(_ change: KernelCodeChange, startLoginRequest: String, session: String) async throws -> KernelCodeTrial? {
+        let body = CodeTrialBody(target: change.target, mode: change.mode.rawValue, registrationRecord: change.registrationRecord ?? "", wrappedKey: change.wrappedKey,
+                                 recoveryKey: change.recoveryKey, startLoginRequest: startLoginRequest)
         return try await trial(MeEndpoint.kernelCodeTrial, body, session: session)
     }
 

@@ -30,6 +30,8 @@ export type KernelCodeInput = {
   readonly mode?: 'INHERITED' | 'OWN_CODE';
   readonly registrationRecord?: string | null;
   readonly wrappedKey: string;
+  /** D'un dossier à code propre : sa clé, scellée aussi sous MK seule (#26902). Absente chez un client d'avant. */
+  readonly recoveryKey?: unknown;
   /** Du code du COFFRE seulement ; ignorée pour un dossier. */
   readonly codeKind?: unknown;
 };

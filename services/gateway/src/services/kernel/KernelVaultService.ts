@@ -19,13 +19,15 @@
  * sans limite, et deux appareils ne devinent pas en parallèle.
  * Les conséquences (pause, courriel, destruction) ne tombent qu'à l'échec
  * CONSTATÉ : un 3e essai juste n'envoie aucun courriel.
+ *
+ * Tout cela ne vaut que pour la porte du KERNEL (#26902). Le code d'un dossier se
+ * vérifie et occupe la même place, mais ne compte pour rien (`kernel-folder-attempt.ts`).
  */
 import {
   KERNEL_DESTROY_AT,
   kernelAttemptsBeforeNextConsequence,
   kernelEmailOffersDestroy,
   kernelNextFailureDestroys,
-  type KernelAlertEmail,
 } from '@meeshy/shared/utils/kernel-attempt-policy';
 import {
   KERNEL_CATEGORIES,
@@ -38,7 +40,6 @@ import {
   type KernelKeptFolder,
   type KernelSeparateFolder,
 } from '@meeshy/shared/types/kernel-kept';
-import type { KernelStateReason } from '@meeshy/shared/types/socketio-events/kernel';
 import {
   ensureKeptFolderKey,
   folderStates,
@@ -69,9 +70,9 @@ import { announceErasedOrLater } from './kernel-erasure-notice';
 import { KERNEL_SESSION_TTL_MS, openKernelSession, type KernelOpener, type KernelSession } from './kernel-session';
 import { conditionalWrite, settledWrite, unset, type KernelPrisma, type KernelTx } from './kernel-writes';
 import { afterInterruption, interruptionRetryAt, interruptionsAreMany, interruptionsAreNotified, sameInterruptions, type KernelInterruptions } from './kernel-interruptions';
-import { consentedPosition, writeAlertConsent, type KernelAlertPosition } from './kernel-alert-position';
+import { consentedPosition, writeAlertConsent } from './kernel-alert-position';
 import { countFailedAttempt, isDoomed } from './kernel-failed-attempt';
-import type { KernelEventType } from './kernel-journal';
+import type { KernelAttemptContext, KernelSideEffects } from './kernel-notices';
 import { KERNEL_VAULT_QUOTA } from './kernel-quota';
 import {
   commitSessionItem,
@@ -84,6 +85,8 @@ import {
   type SessionItemInput,
 } from './kernel-deposit-store';
 import { openedFolderKey, recodableFolderKey } from './kernel-folder-access';
+import { doorOf, refuseFolderCode } from './kernel-folder-attempt';
+import { keepRecoveryKey, readRecovering, readRecoveryKey, recoverFolderHere, recoverableState, withRecoveredDeposits, type KernelFolderRecovery } from './kernel-folder-recovery';
 import { moveKeptItems, readItemMove, type KernelItemMoveReply } from './kernel-item-move';
 import { requireCodeTrial, startCodeTrial, type KernelCodeProof, type KernelCodeTrial } from './kernel-code-trial';
 import { readCodeKind, readSetupKeys, servedCodeKind, type KernelCodeInput, type KernelCodeKind, type KernelSetupInput } from './kernel-setup-input';
@@ -99,6 +102,7 @@ import type { KernelItem } from '@meeshy/shared/prisma/client';
 export { KERNEL_CATEGORIES, isKernelCategory, isKernelFolder, type KernelCategory, type KernelFolder };
 export { KERNEL_PENDING_ATTEMPT_MS, KERNEL_VAULT_QUOTA, KernelServiceError, hashKernelToken, kernelPartKeys };
 export type { KernelError, KernelPrisma };
+export type { KernelAlertRequest, KernelAttemptContext, KernelInterruptedNotice, KernelNotices, KernelSideEffects } from './kernel-notices';
 export type KernelTarget = 'VAULT' | KernelCategory | KernelSeparateFolder;
 
 const OBJECT_ID = /^[a-f0-9]{24}$/;
@@ -117,71 +121,6 @@ export function isKernelTarget(value: unknown): value is KernelTarget {
 export const KERNEL_MAX_PART_BYTES = 8 * 1024 * 1024;
 
 // ── Contrats d'entrée / sortie ───────────────────────────────────────────────
-
-/** Ce qui décrit l'appareil qui tente, pour le journal et les courriels. */
-export interface KernelAttemptContext {
-  readonly ip: string | null;
-  readonly userAgent: string | null;
-  readonly deviceFingerprint: string | null;
-  /** « Ville, Pays » déduit de l'IP (L6), jamais une position GPS sans consentement. */
-  readonly location: string | null;
-  readonly deviceLabel: string | null;
-  readonly timezone: string | null;
-  /** Ce que l'appareil joint, sans préjuger du consentement ; jamais journalisé (#22777). */
-  readonly position?: KernelAlertPosition | null;
-}
-
-export interface KernelAlertRequest {
-  readonly userId: string;
-  readonly vaultId: string;
-  readonly email: KernelAlertEmail;
-  readonly consecutiveFailures: number;
-  readonly lockedUntil: Date | null;
-  readonly destroyAt: number;
-  readonly context: KernelAttemptContext | null;
-  /** Un effacement que le propriétaire a demandé : le courriel ne le lui prête jamais sans cela. */
-  readonly byOwner?: boolean;
-  /** La position GPS, seulement si le propriétaire y a consenti. */
-  readonly position?: KernelAlertPosition | null;
-  /** Lien « Tout supprimer maintenant » (jeton en clair, jamais stocké en clair). */
-  readonly destroyToken: string | null;
-  readonly at: Date;
-}
-
-/** Des ouvertures interrompues répétées (#26124) : ni code faux, ni effacement proposé. */
-export interface KernelInterruptedNotice {
-  readonly userId: string;
-  readonly interruptions: number;
-  readonly retryAt: Date | null;
-  readonly at: Date;
-}
-
-export interface KernelSideEffects {
-  /** `false` : le courriel n'est pas parti. */
-  sendAlert(request: KernelAlertRequest): Promise<boolean | void>;
-  /** Prévient au plus une fois par 24 h ; absent, aucun courriel d'interruption ne part. */
-  sendInterruptedNotice?(notice: KernelInterruptedNotice): Promise<void>;
-  /** `false` : la ligne n'est pas écrite. */
-  recordSecurityEvent(event: {
-    userId: string;
-    eventType: KernelEventType;
-    severity: 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL';
-    status: 'SUCCESS' | 'FAILED' | 'BLOCKED';
-    description: string;
-    metadata?: Record<string, unknown>;
-    context: KernelAttemptContext | null;
-  }): Promise<boolean | void>;
-  /**
-   * `origin` : le jeton opaque que l'appareil qui agit a joint à sa requête,
-   * rendu tel quel pour qu'il reconnaisse SON écho ; absent ⇒ tout appareil verrouille.
-   */
-  emitState(userId: string, reason: KernelStateReason, epoch: number, origin?: string): void;
-  /** Efface les parts d'un blob ; idempotent (une clé absente ne lève pas). */
-  removeBlobs(keys: readonly string[]): Promise<void>;
-}
-
-/** Ce qui prévient le propriétaire, sans socket : la reprise planifiée s'en sert aussi. */
-export type KernelNotices = Pick<KernelSideEffects, 'sendAlert' | 'sendInterruptedNotice' | 'recordSecurityEvent'>;
 
 /**
  * Ce que CETTE passerelle sait garder hors des quatre catégories (#26055). Constant, servi dans les trois états : on
@@ -213,7 +152,8 @@ type KernelVaultStatus =
       readonly nextPauseMs: number;
       readonly nextFailureDestroys: boolean;
       readonly destroyAt: number;
-      readonly categories: ReadonlyArray<{ category: KernelCategory; mode: 'INHERITED' | 'OWN_CODE'; itemCount: number }>;
+      /** `recoverable` : sur un dossier à code propre seulement, son code se remplace avec celui du Kernel (#26902). */
+      readonly categories: ReadonlyArray<{ category: KernelCategory; mode: 'INHERITED' | 'OWN_CODE'; itemCount: number; recoverable?: boolean }>;
       /** Les dossiers hors des quatre catégories (#26055), dans un champ À PART : un client livré refuse toute valeur neuve de `categories`. */
       readonly folders: ReturnType<typeof folderStates>;
       /** L'ajout sans code (#25158) ; absent d'un coffre pas encore prêt, et d'une passerelle plus ancienne. */
@@ -241,9 +181,11 @@ export interface KernelUnlockSuccess extends KernelSessionGrant {
   /** Clé maîtresse enveloppée (ouverture du coffre seulement). */
   readonly wrappedMasterKey: string | null;
   /** Clés de catégorie servies : les héritées à l'ouverture du coffre, celle de la catégorie à son ouverture. */
-  readonly categories: ReadonlyArray<{ category: KernelCategory; mode: 'INHERITED' | 'OWN_CODE'; wrappedKey: string | null }>;
+  readonly categories: ReadonlyArray<{ category: KernelCategory; mode: 'INHERITED' | 'OWN_CODE'; wrappedKey: string | null; recoverable?: boolean }>;
   /** Les clés de dossier, à l'ouverture du coffre seulement. */
   readonly folders: readonly KernelServedFolderKey[];
+  /** Le dossier que cette ouverture demandait à rendre (#26902) ; absent s'il n'a pas de copie. */
+  readonly recovery?: KernelFolderRecovery;
 }
 
 export interface KernelUnlockFailure {
@@ -323,6 +265,7 @@ export class KernelVaultService {
           category,
           mode: (key?.mode === 'OWN_CODE' ? 'OWN_CODE' : 'INHERITED') as 'INHERITED' | 'OWN_CODE',
           itemCount: itemCountOf(category),
+          ...recoverableState(key),
         };
       }),
       folders: folderStates(keys, fresh.epoch, itemCountOf),
@@ -422,7 +365,9 @@ export class KernelVaultService {
     if (!isKernelTarget(target)) throw new KernelServiceError('INVALID_INPUT', { reason: 'target' });
     if (!hasOpaqueShape('startLoginRequest', startLoginRequest)) throw new KernelServiceError('INVALID_INPUT', { reason: 'startLoginRequest' });
     const { vault, now, known } = await orAskAgain(this.readBeforeReserving(userId, target, sessionToken));
-    if (interruptionRetryAt(known, now)) throw this.busy(known, now);
+    // Les pauses des ouvertures interrompues sont celles du Kernel : un dossier n'en pose pas et n'en subit pas.
+    const counts = target === 'VAULT';
+    if (counts && interruptionRetryAt(known, now)) throw this.busy(known, now);
     const loginId = newKernelToken();
     const expiresAt = new Date(now.getTime() + KERNEL_PENDING_ATTEMPT_MS);
     const attempt = { vaultId: vault.id, loginId };
@@ -436,12 +381,12 @@ export class KernelVaultService {
         AND: [
           { OR: [...unset('lockedUntil').OR, { lockedUntil: { lte: now } }] },
           unset('pendingLoginId'),
-          sameInterruptions(known),
+          ...(counts ? [sameInterruptions(known)] : []),
         ],
       },
       data: { pendingLoginId: loginId, pendingExpiresAt: expiresAt, pendingTarget: target, pendingServerState: null },
     })).catch(lost);
-    if (count !== 1) throw this.busy(await orAskAgain(this.ledgerFor(vault.id)), now);
+    if (count !== 1) throw this.busy(await orAskAgain(this.ledgerFor(vault.id)), now, counts);
 
     // Lu APRÈS la réservation (#26097) : un changement de code retire l'essai en place, donc ce qui se prouvera ici est
     // toujours le code en vigueur, ou l'essai n'est plus là pour l'entendre.
@@ -519,10 +464,12 @@ export class KernelVaultService {
     finishLoginRequest: string,
     context: KernelAttemptContext | null,
     sessionToken: string | null,
-    opener: KernelOpener | null = null
+    opener: KernelOpener | null = null,
+    recover?: unknown
   ): Promise<{ ok: true; grant: KernelUnlockSuccess } | { ok: false; failure: KernelUnlockFailure }> {
     if (!loginId) throw new KernelServiceError('INVALID_INPUT', { reason: 'loginId' });
     if (!hasOpaqueShape('finishLoginRequest', finishLoginRequest)) throw new KernelServiceError('INVALID_INPUT', { reason: 'finishLoginRequest' });
+    const recovering = readRecovering(recover);
     const { vault, ledger } = await this.vaultInAttempt(userId);
     const now = this.now();
     if (ledger.pendingLoginId !== loginId || !ledger.pendingServerState) throw new KernelServiceError('NO_ATTEMPT');
@@ -530,22 +477,23 @@ export class KernelVaultService {
       await this.settleExpiredAttempt(vault.id, userId);
       throw new KernelServiceError('NO_ATTEMPT', { reason: 'expired' });
     }
-    const target = (ledger.pendingTarget ?? 'VAULT') as KernelTarget;
+    const target = doorOf(ledger.pendingTarget);
     const proven = await this.opaque.finishLogin(ledger.pendingServerState, finishLoginRequest);
-    if (!proven) return { ok: false, failure: await this.recordFailure(vault.id, userId, loginId, context) };
+    if (!proven) return { ok: false, failure: await this.refuseCode(vault.id, userId, { loginId, target }, context) };
 
     // Le code est juste : quoi qui empêche d'ouvrir ensuite, cet essai n'est pas une interruption, et sa place se rend.
-    const held = { expiresAt: ledger.pendingExpiresAt, counting: ledger };
+    const held = { expiresAt: ledger.pendingExpiresAt, ...(target === 'VAULT' ? { counting: ledger } : {}) };
     const release = (error: unknown) => attemptLost(this.prisma, { vaultId: vault.id, loginId }, error, held);
     const keys = await this.prisma.kernelCategoryKey.findMany({ where: { vaultId: vault.id } }).catch(release);
-    const session = target === 'VAULT' ? null : await this.requireSession(userId, sessionToken).catch(release);
-    // Succès : le compteur repart de zéro et la porte s'ouvre, en UNE écriture conditionnée par CET essai. Un changement
-    // de code retire l'essai dans SA transaction : l'ancien code n'ouvre rien après lui (#26097).
+    const session = target === 'VAULT' && !recovering ? null : await this.requireSession(userId, sessionToken).catch(release);
+    // Le code du Kernel remet SON compteur à zéro ; celui d'un dossier n'y touche pas (#26902). La porte s'ouvre
+    // en UNE écriture conditionnée par CET essai. Un changement de code retire l'essai dans SA transaction : l'ancien code n'ouvre rien après lui (#26097).
     let opened: KernelSession | null = null;
+    let recovery: KernelFolderRecovery | null = null;
     const count = await settledWrite(this.prisma, async (tx) => {
       const consumed = await tx.kernelAttemptLedger.updateMany({
         where: { vaultId: vault.id, pendingLoginId: loginId, pendingExpiresAt: { gt: this.now() } },
-        data: { consecutiveFailures: 0, lockedUntil: null, interruptedOpenings: 0, ...NO_PENDING_ATTEMPT },
+        data: { ...(target === 'VAULT' ? { consecutiveFailures: 0, lockedUntil: null, interruptedOpenings: 0 } : {}), ...NO_PENDING_ATTEMPT },
       });
       if (consumed.count !== 1) return consumed;
       await this.holdDoor(tx, vault, target, { loginId, hash: ledger.pendingRecordHash });
@@ -553,15 +501,17 @@ export class KernelVaultService {
         opened = await openKernelSession(tx, { vaultId: vault.id, userId, epoch: vault.epoch, now: this.now() }, opener);
         return consumed;
       }
-      if (!(await openFolderHere(tx, session.id, target))) throw new KernelServiceError('SESSION_REQUIRED');
+      if (target === 'VAULT') recovery = recovering && (await recoverFolderHere(tx, session, recovering, this.now()));
+      else if (!(await openFolderHere(tx, session.id, target))) throw new KernelServiceError('SESSION_REQUIRED');
       return consumed;
     }).catch(release);
     if (count !== 1) throw new KernelServiceError('NO_ATTEMPT');
     await this.effects.recordSecurityEvent({
-      userId, eventType: 'KERNEL_UNLOCKED', severity: 'LOW', status: 'SUCCESS', description: `My Kernel opened (${target})`, metadata: { target }, context,
+      userId, eventType: 'KERNEL_UNLOCKED', severity: 'LOW', status: 'SUCCESS', description: `My Kernel opened (${target})`, metadata: { target, ...(recovering ? { recover: recovering } : {}) }, context,
     });
     const openedHere: KernelSession = session ? { sessionToken: sessionToken!, expiresAt: session.expiresAt.toISOString(), epoch: vault.epoch } : opened!;
-    return { ok: true, grant: unlockGrant(openedHere, { vault, keys, target }) };
+    const grant = unlockGrant(openedHere, { vault, keys, target });
+    return { ok: true, grant: recovery ? { ...grant, recovery, deposit: withRecoveredDeposits(grant.deposit, vault, keys, recovery) } : grant };
   }
 
   /**
@@ -571,7 +521,13 @@ export class KernelVaultService {
   async abortUnlock(userId: string, loginId: string, context: KernelAttemptContext | null): Promise<KernelUnlockFailure> {
     const { vault, ledger } = await this.vaultInAttempt(userId);
     if (ledger.pendingLoginId !== loginId) throw new KernelServiceError('NO_ATTEMPT');
-    return this.recordFailure(vault.id, userId, loginId, context);
+    return this.refuseCode(vault.id, userId, { loginId, target: doorOf(ledger.pendingTarget) }, context);
+  }
+
+  /** Un code vu faux : seul celui du Kernel se compte (#26902). */
+  private refuseCode(vaultId: string, userId: string, { loginId, target }: { loginId: string; target: KernelTarget }, context: KernelAttemptContext | null): Promise<KernelUnlockFailure> {
+    if (target === 'VAULT') return this.recordFailure(vaultId, userId, loginId, context);
+    return refuseFolderCode(this.prisma, this.effects, { vaultId, userId, loginId, target, destroyAt: this.destroyAt, context });
   }
 
   /** Le coffre et son registre, quand la réponse à une ouverture arrive. */
@@ -585,12 +541,13 @@ export class KernelVaultService {
   /** Ce qui empêche une ouverture maintenant : la pause de l'échelle, celle des interruptions, ou un essai en place. */
   private busy(
     ledger: KernelInterruptions & { lockedUntil: Date | null; consecutiveFailures: number; pendingExpiresAt: Date | null },
-    now: Date
+    now: Date,
+    counts = true
   ): KernelServiceError {
     if (ledger.lockedUntil && ledger.lockedUntil > now) {
       return new KernelServiceError('LOCKED', { lockedUntil: ledger.lockedUntil.toISOString(), consecutiveFailures: ledger.consecutiveFailures });
     }
-    const retryAt = interruptionRetryAt(ledger, now);
+    const retryAt = counts ? interruptionRetryAt(ledger, now) : null;
     if (retryAt) return new KernelServiceError('ATTEMPT_IN_PROGRESS', { retryAt: retryAt.toISOString(), reason: 'interrupted' });
     return new KernelServiceError('ATTEMPT_IN_PROGRESS', { retryAt: ledger.pendingExpiresAt?.toISOString() ?? null });
   }
@@ -598,7 +555,7 @@ export class KernelVaultService {
   /**
    * Un essai réservé et resté sans suite au-delà de son délai est une ouverture
    * interrompue, comptée à part. Si sa réponse n'est jamais partie (arrêt de la
-   * passerelle), la place est rendue sans compter. L'écriture porte sur l'essai
+   * passerelle), ou s'il visait un dossier (#26902), la place est rendue sans compter. L'écriture porte sur l'essai
    * LU, état compris : deux constats simultanés n'en comptent qu'un. Le journal
    * ne nomme aucun appareil : celui qui constate n'est pas celui qui s'est tu.
    */
@@ -610,7 +567,7 @@ export class KernelVaultService {
     if (vault && isDoomed(vault, ledger, this.destroyAt)) return this.destroy(userId, 'FAILURES', null, { epoch: vault.epoch });
     if (!ledger?.pendingLoginId || (ledger.pendingExpiresAt && ledger.pendingExpiresAt > now)) return;
     const { pendingLoginId, pendingServerState } = ledger;
-    const interrupted = pendingServerState ? afterInterruption(ledger, ledger.pendingExpiresAt ?? now) : null;
+    const interrupted = pendingServerState && doorOf(ledger.pendingTarget) === 'VAULT' ? afterInterruption(ledger, ledger.pendingExpiresAt ?? now) : null;
     const count = await settledWrite(this.prisma, (tx) => tx.kernelAttemptLedger.updateMany({
       where: { vaultId, pendingLoginId, AND: [pendingServerState ? { pendingServerState } : unset('pendingServerState'), sameInterruptions(ledger)] },
       data: { ...NO_PENDING_ATTEMPT, ...interrupted },
@@ -631,7 +588,7 @@ export class KernelVaultService {
   }
 
   /**
-   * Compte UN échec pour l'essai `loginId` et applique l'échelle. L'écriture est
+   * Compte UN échec du code du KERNEL pour l'essai `loginId` et applique l'échelle. L'écriture est
    * conditionnée par `pendingLoginId` : un même essai ne se compte qu'une fois,
    * même si l'abandon et le refus arrivent ensemble.
    */
@@ -770,7 +727,8 @@ export class KernelVaultService {
     const credentialId = kernelCredentialId(session.vaultId, session.epoch, input.target);
     if (input.target !== 'VAULT' && input.mode !== 'OWN_CODE') return { session, proposal: { credentialId, registrationRecord: '', sealed: [input.wrappedKey] } };
     await this.requireReadableRecord(input.registrationRecord);
-    return { session, proposal: { credentialId, registrationRecord: input.registrationRecord!, sealed: [input.wrappedKey] } };
+    const recoveryKey = input.target === 'VAULT' ? null : readRecoveryKey(input.recoveryKey);
+    return { session, proposal: { credentialId, registrationRecord: input.registrationRecord!, sealed: [input.wrappedKey, ...(recoveryKey ? [recoveryKey] : [])] } };
   }
 
   /** L'ouverture d'essai d'un nouveau code (#26067) : l'ancien reste en place, et rien n'est compté. */
@@ -824,7 +782,8 @@ export class KernelVaultService {
       const written = await tx.kernelCategoryKey.updateMany({
         // Le code LU, pas seulement la ligne : celui qu'un autre appareil vient de poser ne s'écrase pas.
         where: { id: key.id, mode: key.mode, AND: [key.opaqueRecord ? { opaqueRecord: key.opaqueRecord } : unset('opaqueRecord')] },
-        data: { mode, wrappedKey: input.wrappedKey, opaqueRecord: mode === 'OWN_CODE' ? input.registrationRecord : null },
+        // La copie suit la clé : non redonnée, elle s'efface (#26902).
+        data: { mode, wrappedKey: input.wrappedKey, opaqueRecord: mode === 'OWN_CODE' ? input.registrationRecord : null, recoveryKey: mode === 'OWN_CODE' ? readRecoveryKey(input.recoveryKey) : null },
       });
       if (written.count !== 1) return written;
       if (!(await withdrawAttempt(tx, session.vaultId, input.target, now))) throw new KernelServiceError('SESSION_REQUIRED');
@@ -839,6 +798,11 @@ export class KernelVaultService {
       userId, eventType: 'KERNEL_CATEGORY_CODE_CHANGED', severity: 'MEDIUM', status: 'SUCCESS',
       description: `My Kernel category ${input.target} → ${mode}`, metadata: { category: input.target, mode }, context: input.context ?? null,
     });
+  }
+
+  /** Dépose la copie d'une clé de dossier que son code propre protège déjà (#26902). */
+  async keepRecoveryKey(userId: string, sessionToken: string | null, input: Parameters<typeof keepRecoveryKey>[2]) {
+    return keepRecoveryKey(this.prisma, await this.requireSession(userId, sessionToken), input);
   }
 
   // ── Destruction ────────────────────────────────────────────────────────────

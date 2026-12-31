@@ -40,6 +40,10 @@ internal class KernelCodeDoor private constructor(private val folder: String?, p
         if (folder == null) KernelCrypto.wrapMasterKey(key, it) else KernelCrypto.wrapCategoryKey(key, it, folder)
     }
 
+    /** La copie qui permettra au code du Kernel de remplacer celui-ci (#26902) ; `null` pour le coffre, ou face à un état sans époque. */
+    fun recoveryKey(epoch: Int?): String? =
+        if (folder == null || epoch == null) null else KernelCrypto.sealRecoveryKey(key, masterKey, folder, epoch)
+
     /** La clé enveloppée rend-elle bien celle que ce code protège ? */
     fun isOpenedBy(exportKey: ByteArray, wrapped: String): Boolean = wrapping(exportKey).use { wrapping ->
         runCatching { if (folder == null) KernelCrypto.unwrapMasterKey(wrapped, wrapping) else KernelCrypto.unwrapCategoryKey(wrapped, wrapping, folder) }
@@ -61,9 +65,6 @@ internal class KernelCodeDoor private constructor(private val folder: String?, p
         private const val VAULT = "VAULT"
 
         fun vault(masterKey: ByteArray) = KernelCodeDoor(null, masterKey, masterKey)
-        fun category(category: KernelCategory, key: ByteArray, masterKey: ByteArray) = KernelCodeDoor(category.name, key, masterKey)
-
-        /** Un genre gardé à part (#26896). */
-        fun separate(folder: KernelSeparateFolder, key: ByteArray, masterKey: ByteArray) = KernelCodeDoor(folder.folder, key, masterKey)
+        fun folder(folder: String, key: ByteArray, masterKey: ByteArray) = KernelCodeDoor(folder, key, masterKey)
     }
 }

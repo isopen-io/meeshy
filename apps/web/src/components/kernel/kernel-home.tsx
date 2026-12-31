@@ -27,7 +27,7 @@ import { useHoldOrTap } from '@/lib/view/use-hold-or-tap';
 
 import { AddingList } from './kernel-adding-list';
 import { BookmarkCell, useLiveLinks } from './kernel-bookmarks';
-import { KernelFolderDoor } from './kernel-gate';
+import { KernelFolderDoor } from './kernel-folder-door';
 import { keptLine, KeptGroups } from './kernel-kept-list';
 import { KernelKeptReader } from './kernel-kept-reader';
 import { KernelLeftoverNotice } from './kernel-leftover-notice';

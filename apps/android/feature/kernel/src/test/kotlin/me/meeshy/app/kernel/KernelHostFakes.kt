@@ -104,7 +104,7 @@ internal class HostGateway : KernelServiceProviding {
     override suspend fun setupTrial(proposal: KernelSetupProposal, startLoginRequest: String): KernelCodeTrial? =
         KernelCodeTrial(proposal.wrappedMasterKey, loginResponse = proposal.registrationRecord, trialToken = "trial", categories = proposal.categories)
 
-    override suspend fun codeTrial(target: String, mode: KernelCategoryMode, registrationRecord: String, wrappedKey: String, startLoginRequest: String, session: String): KernelCodeTrial? =
+    override suspend fun codeTrial(target: String, mode: KernelCategoryMode, registrationRecord: String, wrappedKey: String, startLoginRequest: String, session: String, recoveryKey: String?): KernelCodeTrial? =
         KernelCodeTrial(wrappedKey, loginResponse = registrationRecord, trialToken = "trial")
 
     override suspend fun setupStart(registrationRequest: String): KernelSetupStarted {
@@ -131,7 +131,7 @@ internal class HostGateway : KernelServiceProviding {
         return KernelUnlockStarted(loginId = "login", loginResponse = record.orEmpty(), expiresAt = "2999-01-01T00:00:00Z")
     }
 
-    override suspend fun unlockFinish(loginId: String, finishLoginRequest: String, session: String?, position: KernelAlertPosition?) = grant()
+    override suspend fun unlockFinish(loginId: String, finishLoginRequest: String, session: String?, position: KernelAlertPosition?, recover: String?) = grant()
 
     override suspend fun unlockAbort(loginId: String, position: KernelAlertPosition?): KernelServiceError = KernelServiceError.SessionRequired
 
@@ -143,11 +143,13 @@ internal class HostGateway : KernelServiceProviding {
 
     override suspend fun codeStart(target: String, registrationRequest: String, session: String) = "code-response"
 
-    override suspend fun codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?, proof: KernelCodeProof?, codeKind: KernelCodeKind?): KernelStatus {
+    override suspend fun codeFinish(target: String, mode: KernelCategoryMode, registrationRecord: String?, wrappedKey: String, session: String, origin: String?, proof: KernelCodeProof?, codeKind: KernelCodeKind?, recoveryKey: String?): KernelStatus {
         codeFailure?.let { throw it }
         this.codeKind = codeKind
         return status()
     }
+
+    override suspend fun keepRecoveryKey(folder: String, wrappedKey: String, recoveryKey: String, session: String) = Unit
 
     override suspend fun createItem(clientItemId: String, category: KernelCategory, encryptedManifest: String, wrappedDek: String, cipherSize: Long, partCount: Int, session: String) =
         KernelService.CreatedItem(clientItemId, isCommitted = true)

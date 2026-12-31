@@ -60,6 +60,7 @@ function codeInput(body: Record<string, unknown>): KernelCodeInput {
     mode: body.mode === 'OWN_CODE' ? 'OWN_CODE' : 'INHERITED',
     registrationRecord: typeof body.registrationRecord === 'string' ? body.registrationRecord : null,
     wrappedKey: str(body.wrappedKey),
+    recoveryKey: body.recoveryKey,
     codeKind: body.codeKind,
   };
 }
@@ -100,7 +101,7 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
   fastify.post('/kernel/unlock/finish', auth, handle(async ({ userId, session, deposits, service, request, reply }) => {
     const body = (request.body ?? {}) as Record<string, unknown>;
     const context = { ...(await kernelAttemptContextFrom(request)), position: readAlertPosition(body.position) };
-    const result = await service.finishUnlock(userId, str(body.loginId), str(body.finishLoginRequest), context, session, openerOf(request, body));
+    const result = await service.finishUnlock(userId, str(body.loginId), str(body.finishLoginRequest), context, session, openerOf(request, body), body.recover);
     if ('grant' in result) {
       const { target, deposit } = result.grant;
       if (!deposits && target === 'VAULT') void announceWaitingDeposits(fastify, { userId, ...deposit });
@@ -159,6 +160,12 @@ export default async function kernelMeRoutes(fastify: FastifyInstance, options: 
   fastify.post('/kernel/folders', auth, handle(async ({ userId, session, service, request, reply }) => {
     const body = (request.body ?? {}) as Record<string, unknown>;
     return sendSuccess(reply, await service.createFolder(userId, session, { folder: str(body.folder), wrappedKey: str(body.wrappedKey) }));
+  }));
+
+  // La copie de la clé d'un dossier, sous la clé maîtresse seule : le code oublié se remplacera avec celui du Kernel (#26902).
+  fastify.post('/kernel/folders/recovery', auth, handle(async ({ userId, session, service, request, reply }) => {
+    const { folder, wrappedKey, recoveryKey } = (request.body ?? {}) as Record<string, unknown>;
+    return sendSuccess(reply, await service.keepRecoveryKey(userId, session, { folder, wrappedKey, recoveryKey }));
   }));
 
   fastify.post('/kernel/items/move', auth, handle(async ({ userId, session, service, request, reply }) =>

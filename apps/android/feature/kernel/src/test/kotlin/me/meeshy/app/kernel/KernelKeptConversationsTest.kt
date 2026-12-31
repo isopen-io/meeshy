@@ -69,7 +69,7 @@ class KernelKeptConversationsTest {
         val live = KernelLiveBookmarks(NoBookmarks) { KEPT_AT }
         val facts = KernelHomeFacts(
             library = KernelLibraryState(), readable = KernelCategory.entries.toSet(), recentFolders = emptyList(), decodeKey = "",
-            lockInfo = NO_FAILURE, isWorking = false, statusReads = 1, kept = KernelHomeKept(KernelKeptState(entries.toList(), isComplete = true, judgesDeposits = judges), live),
+            folderCode = KernelFolderFacts(lockInfo = NO_FAILURE, statusReads = 1), isWorking = false, kept = KernelHomeKept(KernelKeptState(entries.toList(), isComplete = true, judgesDeposits = judges), live),
         )
         val kept = KernelKeptActions(
             delete = { deleted += it.id },

@@ -39,6 +39,8 @@ public class KernelApartFolders internal constructor(
         val commonAtTidy: Int? = null,
         /** Sans code propre, et pourtant pas vidé : ces lignes ne se déplacent pas d'ici. Elles se montrent avec le dossier commun. */
         val isStuck: Boolean = false,
+        /** Rouvert par le code du Kernel pour rendre le sien (#26902) : rien ne s'en montre avant la fin. */
+        val isReturning: Boolean = false,
     )
 
     private val mutable = MutableStateFlow(KernelApartState())
@@ -113,7 +115,7 @@ public class KernelApartFolders internal constructor(
     private fun show() {
         val judges = vault.deposits.mayJudge(KernelKept.FOLDER)
         mutable.value = KernelApartState(
-            open = rooms.filterValues { !it.isStuck }.mapValues { (_, room) ->
+            open = rooms.filterValues { !it.isStuck && !it.isReturning }.mapValues { (_, room) ->
                 room.shelf.copy(
                     entries = room.shelf.entries + room.strays,
                     judgesDeposits = judges,
@@ -307,7 +309,7 @@ public class KernelApartFolders internal constructor(
 
     private suspend fun startOver(folder: KernelSeparateFolder, startedAt: Int) {
         val isInside = vault.publishIfInside(startedAt) {
-            if (folder in rooms) rooms[folder] = Room()
+            rooms[folder]?.let { rooms[folder] = Room(isReturning = it.isReturning) }
             show()
         }
         if (!isInside) return
@@ -351,24 +353,28 @@ public class KernelApartFolders internal constructor(
     // Son code
 
     /** Met ce genre à part, ou change son code. Le code se pose sur un dossier encore vide ; ce qui est déjà gardé s'y range ensuite. */
-    public suspend fun setCode(code: String, folder: KernelSeparateFolder, preferredLanguages: List<String> = vault.kept.languages): Boolean = vault.toTheEnd {
+    public suspend fun setCode(code: String, folder: KernelSeparateFolder, preferredLanguages: List<String> = vault.kept.languages): Boolean =
+        setCode(code, folder, preferredLanguages, held = null)
+
+    /** [held] : sa clé, quand son code est oublié et que celui du Kernel vient de la rendre (#26902). */
+    internal suspend fun setCode(code: String, folder: KernelSeparateFolder, preferredLanguages: List<String> = vault.kept.languages, held: ByteArray?): Boolean = vault.toTheEnd {
         turn.withLock {
             vault.working {
                 val startedAt = vault.epoch
-                val held = try {
-                    keyToSeparate(folder, startedAt, vault.session())
+                val own = try {
+                    held?.copyOf() ?: keyToSeparate(folder, startedAt, vault.session())
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
                     failed(error, startedAt)
                     return@working false
                 }
-                if (held == null) {
+                if (own == null) {
                     vault.refresh()
                     return@working false
                 }
-                held.use { key ->
-                    if (!vault.setSeparateCode(code, folder, key)) return@working false
+                own.use { key ->
+                    if (!vault.setFolderCode(code, folder.folder, key)) return@working false
                     // Quitté ou réduit pendant l'envoi : le code est posé, mais sa clé ne revient pas en mémoire.
                     if (!vault.ring.addSeparate(startedAt, folder, key)) return@working true
                 }
@@ -389,7 +395,7 @@ public class KernelApartFolders internal constructor(
                 grace.entered(folder)
                 val removal = try {
                     empty(folder, startedAt, vault.session())
-                    if (heldKey(folder).use { vault.removeSeparateCode(folder, it) }) {
+                    if (heldKey(folder).use { own -> vault.removeFolderCode(folder.folder) { own.copyOf() } }) {
                         close(folder)
                         KernelOwnCodeRemoval.Removed
                     } else {
@@ -404,6 +410,16 @@ public class KernelApartFolders internal constructor(
                 removal
             }
         }
+    }
+
+    /** Le même retour, quand son code est oublié (#26902) : [key] vient de la copie que le code du Kernel ouvre. Refusé, il se referme. */
+    internal suspend fun removeForgottenCode(folder: KernelSeparateFolder, key: ByteArray): KernelOwnCodeRemoval {
+        val startedAt = vault.epoch
+        val isIn = vault.publishIfInside(startedAt) {
+            if (vault.ring.addSeparate(startedAt, folder, key)) rooms[folder] = Room(isReturning = true)
+        }
+        if (!isIn) return KernelOwnCodeRemoval.Refused(KernelProblem.LOCKED)
+        return removeCode(folder).also { if (it != KernelOwnCodeRemoval.Removed) close(folder) }
     }
 
     /** Ce que l'échec dit. Une session perdue referme le coffre ; un dossier refermé entre-temps, ou une sortie, ne touche à rien. */

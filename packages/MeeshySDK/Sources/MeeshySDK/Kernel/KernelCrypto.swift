@@ -8,7 +8,8 @@ import Foundation
 /// code ──OPAQUE──▶ export_key ──HKDF──▶ KEK(cible)
 /// KEK(VAULT) ──AES-256-GCM──▶ MK (clé maîtresse, 256 bits, tirée ici)
 /// MK ──▶ CK(catégorie)  hérité : CK scellée par MK
-///                       code propre : CK scellée par HKDF(MK ‖ export_key(catégorie))
+///                       code propre : CK scellée par HKDF(MK ‖ export_key(catégorie)),
+///                       et une copie sous HKDF(MK) pour un code oublié (`KernelCrypto+Recovery`)
 /// CK ──▶ DEK (une par élément) ──▶ manifeste + segments de 1 Mio
 /// ```
 ///
@@ -35,7 +36,7 @@ public enum KernelCrypto {
         case authentication
     }
 
-    private static let salt = Data("meeshy-kernel/v1".utf8)
+    static let salt = Data("meeshy-kernel/v1".utf8)
 
     // MARK: - Clés
 
@@ -238,7 +239,7 @@ public enum KernelCrypto {
     }
 
     /// Une clé déjà effacée ne scelle rien et ne s'enveloppe pas.
-    private static func live(_ key: SymmetricKey) throws -> SymmetricKey {
+    static func live(_ key: SymmetricKey) throws -> SymmetricKey {
         guard key.withUnsafeBytes({ $0.contains { $0 != 0 } }) else { throw Failure.malformed }
         return key
     }

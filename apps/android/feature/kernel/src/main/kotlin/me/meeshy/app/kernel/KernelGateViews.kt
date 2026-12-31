@@ -97,6 +97,7 @@ internal class KernelCodeTry(val code: String, val lastTryAccepted: Boolean)
  * [codeKind] : la forme servie est celle du code du COFFRE ; un dossier à code propre s'ouvre sur les touches (#22929).
  * Une ouverture déjà en cours ferme le pavé jusqu'à l'heure que le serveur a dite, lue sur [now] (#26664).
  * [kept] : le code d'un genre gardé à part (#26896), jamais avec [category].
+ * [detail] : pourquoi ce code se demande, tant qu'il n'y a rien de plus pressé à dire.
  */
 @Composable
 internal fun KernelUnlockGate(
@@ -114,6 +115,7 @@ internal fun KernelUnlockGate(
     onShown: suspend () -> Unit = {},
     now: () -> Long = System::currentTimeMillis,
     kept: KernelSeparateFolder? = null,
+    detail: String? = null,
 ) {
     val scope = rememberCoroutineScope()
     var rejection by remember { mutableStateOf(0) }
@@ -146,6 +148,7 @@ internal fun KernelUnlockGate(
                 },
                 subtitle = remainingLine(KernelUnlockLaw.remaining(line))
                     ?: createdLine(KernelUnlockLaw.createdNotice(createdWhileLeaving, creationUnconfirmed))
+                    ?: detail
                     ?: RESERVED_LINE,
                 warning = warning?.let { warningLine(it, wait) },
                 isWorking = submitting || isWorking,
@@ -262,6 +265,7 @@ internal fun problemRes(problem: KernelProblem): Int = when (problem) {
     KernelProblem.NOT_RESPONDING -> me.meeshy.ui.R.string.bubble_failed_kernel_server_unavailable
     KernelProblem.FULL -> R.string.kernel_error_full
     KernelProblem.APART_NOT_EMPTIED -> R.string.kernel_kept_apartNotEmptied
+    KernelProblem.FOLDER_NOT_RECOVERABLE -> R.string.kernel_forgot_unavailable
     KernelProblem.GENERIC -> R.string.kernel_error_generic
 }
 

@@ -85,7 +85,7 @@ class KernelShownNamesTest {
     private fun home(vararg entries: KernelEntry) {
         val facts = KernelHomeFacts(
             library = thumbnailLibrary(*entries), readable = KernelCategory.entries.toSet(), recentFolders = listOf(KernelCategory.VIDEO),
-            decodeKey = "", lockInfo = NO_FAILURE, isWorking = false, statusReads = 1,
+            decodeKey = "", folderCode = KernelFolderFacts(lockInfo = NO_FAILURE, statusReads = 1), isWorking = false,
         )
         val actions = KernelHomeActions(
             decodeEverything = {}, read = { _, _ -> null }, unlockCategory = { _, _ -> null }, delete = {},

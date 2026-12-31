@@ -20,16 +20,19 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.flow.MutableStateFlow
 import me.meeshy.core.kernel.kept.KernelKeptLink
 import me.meeshy.core.kernel.screen.KernelSettingsPage
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelCategoryMode
 import me.meeshy.core.kernel.vault.KernelApartState
 import me.meeshy.core.kernel.vault.KernelAttemptsRead
+import me.meeshy.core.kernel.vault.KernelCodedFolder
 import me.meeshy.core.kernel.vault.KernelKeptEntry
 import me.meeshy.core.kernel.vault.KernelKeptState
 import me.meeshy.core.kernel.vault.KernelKeptSummary
 import me.meeshy.core.kernel.vault.KernelLibraryState
+import me.meeshy.core.kernel.vault.KernelLockInfo
 import me.meeshy.core.kernel.vault.KernelOwnCodeRemoval
 import me.meeshy.core.kernel.vault.KernelProblem
 import me.meeshy.core.kernel.vault.KernelSeparateFolder
@@ -69,15 +72,22 @@ class KernelApartScreenTest {
         CompositionLocalProvider(LocalReduceMotion provides true, LocalKernelKeep provides KeptServing(true)) { MeeshyTheme { content() } }
     }
 
-    private fun home(ownCode: KernelSeparateFolder, common: KernelKeptState, apart: KernelApartState, chip: String) {
+    private fun home(
+        ownCode: KernelSeparateFolder,
+        common: KernelKeptState,
+        apart: KernelApartState,
+        chip: String,
+        folderCode: KernelFolderFacts = KernelFolderFacts(lockInfo = NO_FAILURE, statusReads = 1),
+        forgotten: KernelForgottenActions = KernelForgottenActions(),
+    ) {
         val facts = KernelHomeFacts(
             library = KernelLibraryState(), readable = KernelCategory.entries.toSet(), recentFolders = emptyList(), decodeKey = "",
-            lockInfo = NO_FAILURE, isWorking = false, statusReads = 1,
+            folderCode = folderCode, isWorking = false,
             kept = KernelHomeKept(common, KernelLiveBookmarks(NoLinks) { KEPT_AT }, apart, setOf(ownCode)),
         )
         val actions = KernelHomeActions(
             decodeEverything = {}, read = { _, _ -> null }, unlockCategory = { _, _ -> null }, delete = {}, categoryEntered = {}, categoryLeft = {},
-            openSettings = {}, exit = {},
+            openSettings = {}, exit = {}, forgotten = forgotten,
             kept = KernelKeptActions(
                 reload = { calls += "reload" },
                 delete = { deleted += it.id },
@@ -125,6 +135,67 @@ class KernelApartScreenTest {
         compose.waitForIdle()
 
         assertThat(calls.last()).isEqualTo("read MESSAGES true")
+    }
+
+    private val lastTry = KernelLockInfo(9, 1, nextConsequenceIsDestroy = true, nextPauseMs = 0, nextFailureDestroys = true)
+
+    private fun closed(recoverable: Boolean?, forgotten: KernelForgottenActions = KernelForgottenActions()) = home(
+        messages, KernelKeptState(), KernelApartState(), "Conversations",
+        KernelFolderFacts(lockInfo = lastTry, statusReads = 1, recoverable = recoverable?.let { mapOf(messages.folder to it) }.orEmpty()), forgotten,
+    )
+
+    @Test
+    fun `where a folder code is not counted, its pad says nothing of the Kernel's last try`() {
+        closed(recoverable = true)
+
+        assertThat(shows("Enter the code for the Conversations folder")).isTrue()
+        assertThat(shows("Forgot code")).isTrue()
+    }
+
+    @Test
+    fun `an older gateway still counts it, and offers no replacement`() {
+        closed(recoverable = null)
+
+        assertThat(shows("Enter the code for the Conversations folder")).isFalse()
+        assertThat(shows("Forgot code")).isFalse()
+    }
+
+    @Test
+    fun `a folder never opened since says so instead of asking the Kernel's code`() {
+        closed(recoverable = false)
+
+        compose.onNodeWithText("Forgot code").performClick()
+        compose.waitForIdle()
+
+        assertThat(shows("Open this folder once with its own code")).isTrue()
+        assertThat(shows("Enter the code for the Conversations folder")).isTrue()
+    }
+
+    @Test
+    fun `the Kernel's code recognised, the folder goes back under it`() {
+        val proven = MutableStateFlow<KernelCodedFolder?>(null)
+        home(
+            messages, KernelKeptState(), KernelApartState(), "Conversations",
+            KernelFolderFacts(statusReads = 1, recoverable = mapOf(messages.folder to true)),
+            KernelForgottenActions(
+                proven = proven,
+                prove = { attempt, folder -> calls += "prove ${folder.target} ${attempt.code}"; proven.value = folder; KernelUnlockOutcome.Opened },
+                removeCode = { calls += "remove"; KernelOwnCodeRemoval.Refused(KernelProblem.APART_NOT_EMPTIED) },
+                forget = { proven.value = null },
+            ),
+        )
+
+        compose.onNodeWithText("Forgot code").performClick()
+        compose.waitForIdle()
+        assertThat(shows("Enter the code for the Conversations folder")).isFalse()
+        "246813".forEach { compose.onNodeWithContentDescription(it.toString()).performClick() }
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitUntil(timeoutMillis = 5_000) { proven.value != null }
+        compose.onNodeWithText("Open with the Kernel code").performClick()
+        compose.waitForIdle()
+
+        assertThat(calls.takeLast(2)).containsExactly("prove KEPT_MESSAGE 246813", "remove").inOrder()
+        assertThat(shows("Some items in this folder won't open")).isTrue()
     }
 
     private fun settings(
