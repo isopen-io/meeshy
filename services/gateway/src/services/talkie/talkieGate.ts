@@ -20,13 +20,15 @@
  *    `TALKIE_INVALID` : sa clé ne voyage que par le relais des signaux E2EE, lié à
  *    une conversation chiffrée, donc le destinataire ne pourrait pas la déchiffrer ;
  * 3. la présence du destinataire n'est pas servie à l'émetteur (masquée, ou hors du
- *    niveau), ou il est en APPEL, en Ne pas déranger, ou sans appareil connecté ⇒
+ *    niveau), ou il est en APPEL, en heures calmes, ou sans appareil connecté ⇒
  *    `TALKIE_FALLBACK_VOICE` : l'émetteur envoie un message vocal. Le même code dans
- *    tous ces cas : il ne dit rien qu'on ne voie déjà ;
+ *    tous ces cas : il ne dit rien qu'on ne voie déjà ; les heures calmes sont le
+ *    « Ne pas déranger » posé (à l'heure de l'appareil), sinon la nuit de la
+ *    politique dans `User.timezone` du destinataire (UTC à défaut, #14482) ;
  * 4. (#17142) quand la SEULE indisponibilité est l'absence de socket, et que le
  *    destinataire a gardé ses pushs et un jeton actif (PushToTalk, APNs ou FCM), la
  *    prise de parole s'ouvre en mode `waking` : un push le réveille, sa voix l'attend.
- *    Appel, Ne pas déranger et présence masquée gardent le repli : ces gardes
+ *    Appel, heures calmes et présence masquée gardent le repli : ces gardes
  *    passent AVANT le réveil. Un jeton ne suffit pas (#17249) : il faut que son
  *    TRANSPORT parte (APNs complet pour PushToTalk ou APNs, FCM pour Android). Sinon le
  *    repli, et le refus porte `wakeMiss`, la cause que le journal nomme. Une voix
@@ -44,6 +46,7 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { NOTIFICATION_PREFERENCE_DEFAULTS, type NotificationPreference } from '@meeshy/shared/types/preferences/notification';
 import { TALKIE_ERROR_CODES, TALKIE_FALLBACK_VOICE_MESSAGE, type TalkieErrorCode } from '@meeshy/shared/types/talkie';
 import { declaredAgeClass } from '@meeshy/shared/utils/age';
+import { PHOTO_ALERT_POLICY } from '@meeshy/shared/utils/game/photo-alert-policy';
 import { isWithinDnd } from '@meeshy/shared/utils/notification-dnd';
 import { type RelationAccessReason } from '@meeshy/shared/utils/relation-access';
 import { resolveRelationAccessWithReception } from '@meeshy/shared/utils/relation-emitter-consent';
@@ -53,6 +56,7 @@ import { niveauEffectif } from '../friendship';
 import { END_TO_END_DIRECT_CONVERSATION } from '../conversations/directPair';
 import { accountParticipantIds, LIVE_CALL_PARTICIPATION } from '../calls/liveCallParticipations';
 import { isUsableAccount } from '../relations/usableAccount';
+import { minuteOfDayInTimezone } from '../game/gameClock';
 
 export type TalkieGateDb = Pick<
   PrismaClient,
@@ -72,7 +76,8 @@ export type TalkieRefusalCause =
   | 'presence-masked'
   | 'in-call'
   | 'not-connected'
-  | 'dnd';
+  | 'dnd'
+  | 'quiet-hours';
 
 /** Pourquoi personne n'est réveillé (#17249) — pour le journal du serveur seulement, comme `cause`. */
 export type TalkieWakeMiss =
@@ -108,13 +113,20 @@ const FALLBACK = refuse(TALKIE_ERROR_CODES.FALLBACK_VOICE, TALKIE_FALLBACK_VOICE
 export const TALKIE_UNAVAILABLE: TalkieRefusal = refuse(TALKIE_ERROR_CODES.UNAVAILABLE, 'Talkie momentanément indisponible');
 
 /** Le repli vocal d'un destinataire indisponible, sa cause dans l'ordre où on la lit. */
-function unavailability(busy: boolean, connected: boolean, dnd: boolean): TalkieRefusalCause | null {
+function unavailability(busy: boolean, connected: boolean, quietCause: TalkieRefusalCause | null): TalkieRefusalCause | null {
   if (busy) return 'in-call';
   if (!connected) return 'not-connected';
-  return dnd ? 'dnd' : null;
+  return quietCause;
 }
 
-const PARTY_SELECT = { id: true, role: true, isActive: true, deletedAt: true, deactivatedAt: true, birthDate: true, deviceTimeZone: true } as const;
+/** La nuit de la politique, dans le fuseau du compte — jamais dans `dndUtcOffsetMinutes` ni `deviceTimeZone`. */
+function isPolicyNight(now: Date, timezone: string | null | undefined): boolean {
+  const hour = Math.floor(minuteOfDayInTimezone(now, timezone) / 60);
+  const { nightFromHour, nightToHour } = PHOTO_ALERT_POLICY.push;
+  return nightFromHour > nightToHour ? hour >= nightFromHour || hour < nightToHour : hour >= nightFromHour && hour < nightToHour;
+}
+
+const PARTY_SELECT = { id: true, role: true, isActive: true, deletedAt: true, deactivatedAt: true, birthDate: true, deviceTimeZone: true, timezone: true } as const;
 
 /** Un compte qui peut parler ou être parlé : actif, ni supprimé, ni désactivé. */
 const usable = isUsableAccount;
@@ -227,15 +239,18 @@ export async function judgeTalkie(
   if (encrypted && !options.sealed) return because(E2EE, 'e2ee');
   if (!encrypted && options.sealed) return because(SEALED_WITHOUT_E2EE, 'sealed-without-e2ee');
 
-  // La disponibilité (appel, Ne pas déranger, appareils connectés) n'est lue que si la
+  // La disponibilité (appel, heures calmes, appareils connectés) n'est lue que si la
   // présence du destinataire est SERVIE à l'émetteur : sinon le même repli, quel que soit
   // l'état — le talkie ne devient pas un oracle de la présence que la cible a masquée.
   if (!presenceShown) return because(FALLBACK, 'presence-masked');
   const [busy, connected] = await Promise.all([inActiveCall(prisma, toUserId), deps.recipientConnected(toUserId)]);
-  const dnd = isWithinDnd(prefs, now, recipient.deviceTimeZone);
-  const cause = unavailability(busy, connected, dnd);
+  // UNE règle d'heures calmes : le « Ne pas déranger » posé quand il l'est, sinon la nuit de la politique.
+  const quietCause: TalkieRefusalCause | null = prefs.dndEnabled
+    ? (isWithinDnd(prefs, now, recipient.deviceTimeZone) ? 'dnd' : null)
+    : (isPolicyNight(now, recipient.timezone) ? 'quiet-hours' : null);
+  const cause = unavailability(busy, connected, quietCause);
   if (cause === null) return OPEN;
-  if (cause !== 'not-connected' || dnd) return because(FALLBACK, cause);
+  if (cause !== 'not-connected' || quietCause !== null) return because(FALLBACK, cause);
   if (options.held) return { ok: true, delivery: 'waking', channel: options.held };
   const { wakeChannel } = deps;
   if (!wakeChannel) return because(FALLBACK, cause);
