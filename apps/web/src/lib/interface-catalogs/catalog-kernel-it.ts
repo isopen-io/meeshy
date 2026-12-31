@@ -182,7 +182,7 @@ const itKernel = {
   'kernel.forgot.action': 'Codice dimenticato',
   'kernel.forgot.detail': 'Permette di cambiare il codice della cartella {0} o di rimuoverlo.',
   'kernel.forgot.none': 'Apri con il codice del Kernel',
-  'kernel.forgot.unavailable': 'Apri questa cartella una volta con il suo codice. Poi quello del Kernel potrà sostituirlo.',
+  'kernel.forgot.unavailable': 'Apri questa cartella una volta con il suo codice: quello del Kernel potrà sostituirlo.',
   'kernel.settings.journal': 'Registro dei tentativi',
   'kernel.settings.destroyAll': 'Distruggi il mio Kernel e tutto il suo contenuto',
   'kernel.code.tooShort': 'Almeno 6 caratteri.',

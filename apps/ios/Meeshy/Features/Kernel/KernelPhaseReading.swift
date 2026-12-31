@@ -203,7 +203,7 @@ enum KernelErrorWords {
         case is KernelCodeNotProven:
             return String(localized: "kernel.error.codeNotProven", defaultValue: "Ce code n'a pas pu être vérifié. Rien n'a changé : réessaie.")
         case is KernelFolderNotRecoverable:
-            return String(localized: "kernel.forgot.unavailable", defaultValue: "Ouvre ce dossier une fois avec son propre code. Celui du Kernel pourra ensuite le remplacer.")
+            return String(localized: "kernel.forgot.unavailable", defaultValue: "Ouvre ce dossier une fois avec son code : celui du Kernel pourra le remplacer.")
         case is KernelCategoryClosed:
             return String(localized: "kernel.error.categoryClosed", defaultValue: "Cette catégorie a son propre code.")
         case KernelServiceError.tooManyPasswordAttempts(let retryAfter?) where retryAfter > 0:

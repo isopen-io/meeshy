@@ -182,7 +182,7 @@ const deKernel = {
   'kernel.forgot.action': 'Code vergessen',
   'kernel.forgot.detail': 'Damit änderst oder entfernst du den Code für den Ordner {0}.',
   'kernel.forgot.none': 'Mit dem Kernel-Code öffnen',
-  'kernel.forgot.unavailable': 'Öffne diesen Ordner einmal mit seinem eigenen Code. Danach kann der Kernel-Code ihn ersetzen.',
+  'kernel.forgot.unavailable': 'Öffne diesen Ordner einmal mit seinem Code. Dann kann ihn der Kernel-Code ersetzen.',
   'kernel.settings.journal': 'Versuchsprotokoll',
   'kernel.settings.destroyAll': 'Meinen Kernel und seinen gesamten Inhalt vernichten',
   'kernel.code.tooShort': 'Mindestens 6 Zeichen.',

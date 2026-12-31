@@ -182,7 +182,7 @@ const esKernel = {
   'kernel.forgot.action': 'Código olvidado',
   'kernel.forgot.detail': 'Permite cambiar el código de la carpeta {0} o quitarlo.',
   'kernel.forgot.none': 'Abrir con el código del Kernel',
-  'kernel.forgot.unavailable': 'Abre esta carpeta una vez con su propio código. Después, el del Kernel podrá sustituirlo.',
+  'kernel.forgot.unavailable': 'Abre esta carpeta una vez con su código: el del Kernel podrá sustituirlo.',
   'kernel.settings.journal': 'Registro de intentos',
   'kernel.settings.destroyAll': 'Destruir mi Kernel y todo su contenido',
   'kernel.code.tooShort': 'Al menos 6 caracteres.',

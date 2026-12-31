@@ -182,7 +182,7 @@ const ptKernel = {
   'kernel.forgot.action': 'Esqueci o código',
   'kernel.forgot.detail': 'Ele permite trocar o código da pasta {0} ou removê-lo.',
   'kernel.forgot.none': 'Abrir com o código do Kernel',
-  'kernel.forgot.unavailable': 'Abra esta pasta uma vez com o código dela. Depois, o do Kernel poderá substituí-lo.',
+  'kernel.forgot.unavailable': 'Abra esta pasta uma vez com o código dela: o do Kernel poderá substituí-lo.',
   'kernel.settings.journal': 'Registro de tentativas',
   'kernel.settings.destroyAll': 'Destruir meu Kernel e todo o seu conteúdo',
   'kernel.code.tooShort': 'Pelo menos 6 caracteres.',

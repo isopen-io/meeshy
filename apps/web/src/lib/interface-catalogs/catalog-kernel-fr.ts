@@ -180,7 +180,7 @@ const frKernel = {
   'kernel.forgot.action': 'Code oublié',
   'kernel.forgot.detail': 'Il permet de changer le code du dossier {0}, ou de l’enlever.',
   'kernel.forgot.none': 'Ouvrir avec le code du Kernel',
-  'kernel.forgot.unavailable': 'Ouvre ce dossier une fois avec son propre code. Celui du Kernel pourra ensuite le remplacer.',
+  'kernel.forgot.unavailable': 'Ouvre ce dossier une fois avec son code : celui du Kernel pourra le remplacer.',
   'kernel.settings.journal': 'Journal des tentatives',
   'kernel.settings.destroyAll': 'Détruire mon Kernel et tout son contenu',
   'kernel.code.tooShort': '6 caractères au moins.',

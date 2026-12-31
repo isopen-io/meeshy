@@ -170060,7 +170060,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Öffne diesen Ordner einmal mit seinem eigenen Code. Danach kann der Kernel-Code ihn ersetzen."
+            "value": "Öffne diesen Ordner einmal mit seinem Code. Dann kann ihn der Kernel-Code ersetzen."
           }
         },
         "en": {
@@ -170072,25 +170072,25 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Abre esta carpeta una vez con su propio código. Después, el del Kernel podrá sustituirlo."
+            "value": "Abre esta carpeta una vez con su código: el del Kernel podrá sustituirlo."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ouvre ce dossier une fois avec son propre code. Celui du Kernel pourra ensuite le remplacer."
+            "value": "Ouvre ce dossier une fois avec son code : celui du Kernel pourra le remplacer."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apri questa cartella una volta con il suo codice. Poi quello del Kernel potrà sostituirlo."
+            "value": "Apri questa cartella una volta con il suo codice: quello del Kernel potrà sostituirlo."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Abra esta pasta uma vez com o código dela. Depois, o do Kernel poderá substituí-lo."
+            "value": "Abra esta pasta uma vez com o código dela: o do Kernel poderá substituí-lo."
           }
         }
       }
