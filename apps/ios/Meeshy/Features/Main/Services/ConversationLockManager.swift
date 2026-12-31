@@ -220,7 +220,14 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
     /// Une notification nomme le compte qu'elle vise : c'est lui qui a protégé le chat, ou non. Sans destinataire, il
     /// suffit qu'un compte de l'appareil le protège.
     func mayBeLocked(_ conversationId: String, for recipient: String?) -> Bool {
-        space(of: recipient).mayBeLocked(conversationId)
+        spaces(for: recipient).contains { $0.mayBeLocked(conversationId) }
+    }
+
+    /// Sans destinataire, le trousseau de l'appareil ne suffit pas : téléphone verrouillé, il peut taire d'anciens codes. La
+    /// liste du compte ouvert se consulte aussi, et tant qu'elle n'est pas lue, tout chat peut être protégé.
+    private func spaces(for recipient: String?) -> [ConversationLockSpace] {
+        guard recipient == nil, let opened = account() else { return [space(of: recipient)] }
+        return [space(of: opened), space(of: nil)]
     }
 
     /// **LA décision « contenu masqué »** (#11387 : le verrou PIN protège le
@@ -287,7 +294,9 @@ final class ConversationLockManager: ObservableObject, ConversationLockGating, C
 
     func mayBeInKernel(_ conversationId: String) -> Bool { space.mayBeInKernel(conversationId) }
 
-    func mayBeInKernel(_ conversationId: String, for recipient: String?) -> Bool { space(of: recipient).mayBeInKernel(conversationId) }
+    func mayBeInKernel(_ conversationId: String, for recipient: String?) -> Bool {
+        spaces(for: recipient).contains { $0.mayBeInKernel(conversationId) }
+    }
 
     /// Le geste de ranger (#26897) : le code du chat vient d'être accepté (`attemptLock`), et vaut CE rangement. `false` :
     /// il ne l'a pas été, ou il l'a été il y a trop longtemps ; rien n'a bougé.
