@@ -278,7 +278,8 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   // `Promise.all` sous l'unique `withOrphanedSenderRepair`, donc une seule
   // application pour trois lectures.
   // Une QUATRIÈME depuis #14367, la relecture des messages chiffrés au repos, sous la même réparation.
-  'search/globalMessageSearch.ts': { kind: 'applies', reads: 4, applications: 1 },
+  // TROIS depuis #26907 : un seul lecteur de lots pour les traductions et les transcriptions.
+  'search/globalMessageSearch.ts': { kind: 'applies', reads: 3, applications: 1 },
   // #19200 — « En commun », rubrique Liens : le curseur (`createdAt` seul) puis la fenêtre de compte
   // et la page, toutes deux sous `LINK_MESSAGE_SELECT` (id, conversation, contenu, date, colonnes de
   // protection). Jamais la relation `sender` : un lien partagé ne nomme pas son auteur.

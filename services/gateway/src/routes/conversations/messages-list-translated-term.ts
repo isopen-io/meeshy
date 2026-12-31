@@ -11,6 +11,7 @@ import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import { applyPersonalHistoryHiding, type PersonalHistoryHiding } from '../../services/personalHistoryFilter';
 import { literal } from '../../utils/prisma-literal-text';
 import { appearsInSearch, DISCOVERABLE_RAW, SEARCH_EXIT_LAW_SELECT } from '../../services/messaging/searchExitLaw';
+import type { ServedRows } from '../../services/messaging/searchVisibleRows';
 import type { ContentExitProjection } from '@meeshy/shared/utils/content-exit-law';
 
 export type EnsembleDeRechercheParams = {
@@ -22,11 +23,15 @@ export type EnsembleDeRechercheParams = {
   readonly term: string;
   /** Taille de page demandée, `offset` compris — plus une ligne de sonde. */
   readonly wanted: number;
+  /** Ce que CE lecteur recevra des lignes trouvées : une réponse morte ne prend la place d'aucun résultat (#26907). */
+  readonly served: ServedRows<LigneTrouvee>;
   /** Demandé avant d'ouvrir plus de messages chiffrés au repos qu'à l'ordinaire pour une page vide. */
   readonly mayGoLong?: () => Promise<boolean>;
 };
 
-export type LigneTrouvee = ContentExitProjection & { readonly id: string; readonly createdAt: Date; readonly translations?: unknown };
+export type LigneTrouvee = ContentExitProjection & { readonly id: string; readonly createdAt: Date; readonly replyToId?: string | null; readonly translations?: unknown };
+
+export const FOUND_ROW_SELECT = { id: true, createdAt: true, replyToId: true, ...SEARCH_EXIT_LAW_SELECT } as const;
 
 type Expression = Prisma.InputJsonObject;
 
@@ -109,7 +114,7 @@ const lowerBoundOf = (createdAt: unknown): Date | null => {
  */
 export async function messagesWithTranslatedTerm(
   prisma: Pick<PrismaClient, 'message'>,
-  { conversationId, base, hiding, term, wanted }: EnsembleDeRechercheParams,
+  { conversationId, base, hiding, term, wanted, served }: EnsembleDeRechercheParams,
 ): Promise<LigneTrouvee[]> {
   const readable = applyPersonalHistoryHiding(base, hiding);
   const newest = await prisma.message.findFirst({ where: readable, orderBy: { createdAt: 'desc' }, select: { createdAt: true } });
@@ -125,9 +130,9 @@ export async function messagesWithTranslatedTerm(
       where: { AND: [readable, { id: { in: candidates.map((candidate) => candidate.id) } }] },
       orderBy: { createdAt: 'desc' },
       take: CANDIDATES_READ,
-      select: { id: true, createdAt: true, translations: true, ...SEARCH_EXIT_LAW_SELECT },
+      select: { ...FOUND_ROW_SELECT, translations: true },
     })) as unknown as LigneTrouvee[];
-    const kept = [...found, ...rows.filter((row) => appearsInSearch(row) && traductionContient(row.translations, term))];
+    const kept = [...found, ...(await served(rows.filter((row) => appearsInSearch(row) && traductionContient(row.translations, term))))];
     if (kept.length >= wanted || candidates.length < CANDIDATES_READ) return kept.slice(0, wanted);
 
     // La date n'est pas unique : on repart d'elle comprise, moins ce qui en est déjà lu.

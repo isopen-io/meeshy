@@ -9,12 +9,12 @@
 import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import { sharedTranslationServerReadsMessage } from '@meeshy/shared/utils/shared-translation-eligibility';
 import { applyPersonalHistoryHiding, type PersonalHistoryHiding } from '../../services/personalHistoryFilter';
-import { appearsInSearch, SEARCH_EXIT_LAW_SELECT } from '../../services/messaging/searchExitLaw';
+import { appearsInSearch } from '../../services/messaging/searchExitLaw';
 import { scanAtRest, searchKeyring, type AtRestScan } from '../../services/messaging/atRestSearch';
 import { isAtOrNewerThan, type CursorData } from '../../utils/keyset-cursor';
 import { messageKeysetWindow } from './messages-cursor-window';
 import type { OuvertureDeMedia } from './messages-media-kinds';
-import { traductionContient, type EnsembleDeRechercheParams, type LigneTrouvee } from './messages-list-translated-term';
+import { FOUND_ROW_SELECT, traductionContient, type EnsembleDeRechercheParams, type LigneTrouvee } from './messages-list-translated-term';
 
 /** Une conversation passée au bout en bout ne se cherche plus par le serveur, ses anciens messages non plus. */
 const serverStillReads = async (prisma: Pick<PrismaClient, 'conversation'>, conversationId: string): Promise<boolean> => {
@@ -26,9 +26,10 @@ const serverStillReads = async (prisma: Pick<PrismaClient, 'conversation'>, conv
 
 export function messagesAtRestWithTerm(
   prisma: PrismaClient,
-  { conversationId, base, hiding, term, wanted, mayGoLong }: EnsembleDeRechercheParams,
+  { conversationId, base, hiding, term, wanted, served, mayGoLong }: EnsembleDeRechercheParams,
   /** Ce que la recherche en clair rend pour la même page. */
-  inClear: Promise<readonly LigneTrouvee[]>,
+  /** La promesse que l'appelant attend, jamais une dérivée : celle-là, rejetée, n'aurait personne pour l'entendre. */
+  inClear: Promise<{ readonly rows: readonly LigneTrouvee[] }>,
 ): Promise<AtRestScan<LigneTrouvee>> {
   const readable = applyPersonalHistoryHiding(base, hiding);
   return scanAtRest<LigneTrouvee>(prisma, {
@@ -41,12 +42,12 @@ export function messagesAtRestWithTerm(
         where: { AND: [readable, { id: { in: [...ids] } }] },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         take: ids.length,
-        select: { id: true, createdAt: true, ...SEARCH_EXIT_LAW_SELECT },
+        select: FOUND_ROW_SELECT,
       })) as unknown as LigneTrouvee[];
-      return rows.filter(appearsInSearch);
+      return served(rows.filter(appearsInSearch));
     },
     wanted,
-    answeredDownTo: async (reached) => (await inClear).some((row) => isAtOrNewerThan(row, reached)),
+    answeredDownTo: async (reached) => (await inClear).rows.some((row) => isAtOrNewerThan(row, reached)),
     mayGoLong,
   });
 }

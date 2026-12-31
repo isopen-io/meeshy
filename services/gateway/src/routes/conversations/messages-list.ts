@@ -13,6 +13,7 @@
  */
 import { FastifyInstance } from 'fastify';
 import { longScanAllowance } from '../../utils/at-rest-search-allowance';
+import { aliveForReader } from '../../services/messaging/searchVisibleRows';
 import { servedPeopleForSurface } from '../identity-ref-surfaces';
 import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import type { MentionedUser } from '@meeshy/shared/types';
@@ -60,7 +61,8 @@ import {
 } from '../../services/messaging/citedAttachmentBackfill';
 import {
   resolveCollectionView,
-  resolveSearchMessageIds
+  resolveSearchMessageIds,
+  sansFlammeQuiReponde
 } from './messages-list-views';
 import { mediaAtRest, withMediaAtRest } from './messages-list-at-rest-term';
 import { MESSAGES_LIST_PAGINATION, messagesListQuerystringSchema } from './messages-querystring';
@@ -366,10 +368,11 @@ export function registerMessagesListRoute(
       // `resolveCollectionView` en fait un `predicate` identique.
       // `ThreadRepliesLoader.swift` l'envoie en production ; il n'y a rien à
       // migrer côté client.
-      const vue = resolveCollectionView({ view, parentId, replyToId, q, kinds });
-      if (vue.genre === 'refus') {
-        return sendBadRequest(reply, vue.message, { code: 'INVALID_VIEW' });
+      const demandee = resolveCollectionView({ view, parentId, replyToId, q, kinds });
+      if (demandee.genre === 'refus') {
+        return sendBadRequest(reply, demandee.message, { code: 'INVALID_VIEW' });
       }
+      const vue = await sansFlammeQuiReponde(prisma, { conversationId, vue: demandee, q });
 
       // Construire la requête avec pagination
       let whereClause: Prisma.MessageWhereInput = {
@@ -472,7 +475,7 @@ export function registerMessagesListRoute(
       // #14367 — le dernier message ouvert quand la recherche s'arrête avant la fin : la page suivante reprend là.
       let stoppedReadingAt: string | null = null;
       if (searchTerm !== undefined) {
-        const { ids: found, stoppedAt } = await resolveSearchMessageIds(prisma, { conversationId, base: whereClause, hiding: personalHiding, term: searchTerm, wanted: offset + limit + 1, mayGoLong: longScanAllowance(fastify, userId) });
+        const { ids: found, stoppedAt } = await resolveSearchMessageIds(prisma, { conversationId, base: whereClause, hiding: personalHiding, term: searchTerm, wanted: offset + limit + 1, served: aliveForReader(prisma, currentParticipantId), mayGoLong: longScanAllowance(fastify, userId) });
         // Seule la page part vers la base : une liste `in` coûte comme son carré. `after` sert les plus anciens.
         const first = before ? 0 : offset;
         whereClause.id = idAmong(afterMode ? found.slice(-(limit + 1)) : found.slice(first, first + limit + 1));

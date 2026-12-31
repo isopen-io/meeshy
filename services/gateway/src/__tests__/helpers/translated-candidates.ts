@@ -7,15 +7,27 @@
  * gardée, et un témoin tombe si elle se met à servir les candidats tels quels.
  * L'agrégation elle-même se prouve sur un MongoDB réel
  * (`messages-search-translated-on-mongod.test.ts`).
+ *
+ * L'autre agrégation de ces routes relève les bits de flamme que la liste de
+ * `onlyDiscoverable` n'énumère pas (#26907) : elle ne parle d'aucun mot.
  */
 type Row = Readonly<Record<string, unknown>>;
-type FirstMatch = { readonly createdAt: { readonly $lte: { readonly $date: string } }; readonly _id: { readonly $nin: ReadonlyArray<{ readonly $oid: string }> } };
+type FirstMatch = {
+  readonly effectFlags?: { readonly $bitsAnySet: number; readonly $nin: readonly number[] };
+  readonly createdAt: { readonly $lte: { readonly $date: string } };
+  readonly _id: { readonly $nin: ReadonlyArray<{ readonly $oid: string }> };
+};
 
 const time = (row: Row): number => new Date(row.createdAt as Date).getTime();
 
 export const translatedCandidates = (rows: readonly Row[]) =>
   async ({ pipeline }: { readonly pipeline: ReadonlyArray<Readonly<Record<string, unknown>>> }) => {
-    const { createdAt, _id } = pipeline[0].$match as FirstMatch;
+    const { createdAt, _id, effectFlags } = pipeline[0].$match as FirstMatch;
+    if (effectFlags) {
+      return [...new Set(rows.map((row) => Number(row.effectFlags ?? 0)))]
+        .filter((bits) => (bits & effectFlags.$bitsAnySet) !== 0 && !effectFlags.$nin.includes(bits))
+        .map((bits) => ({ _id: bits }));
+    }
     const seen = new Set(_id.$nin.map(({ $oid }) => $oid));
     const limit = pipeline.flatMap((stage) => (typeof stage.$limit === 'number' ? [stage.$limit] : []))[0];
     return rows

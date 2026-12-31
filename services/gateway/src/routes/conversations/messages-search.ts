@@ -51,10 +51,9 @@ import { apiPath } from '@meeshy/shared/api/prefix';
 import { depreciee, type AdresseDepreciee } from '../../utils/deprecation.js';
 import { withOrphanedSenderRepair } from '../../services/messaging/withOrphanedSenderRepair';
 import { servePostReplyCitations } from '../../services/messaging/servedPostReply';
-import { keepAliveForReader, withInheritedExpiry } from '../../services/messaging/quoteCascade';
 import { readerParticipantIdOf } from './readerParticipant';
 import { appearsInSearch, onlyDiscoverable, SEARCH_EXIT_LAW_SELECT } from '../../services/messaging/searchExitLaw';
-import { readVisibleRows } from '../../services/messaging/searchVisibleRows';
+import { aliveForReader, newestPlace, readVisibleRows } from '../../services/messaging/searchVisibleRows';
 import { withSearchTerm } from '../../services/messaging/searchTermMatch';
 import { readerShareLinkHasExpired, refuseExpiredShareLink } from '../../services/shareLinkReadGate';
 import { withoutBornMaskedQuotes } from '../../services/messaging/bornMaskedLines';
@@ -266,7 +265,12 @@ export function registerMessageSearchRoute(
         hiding: personalSearchHiding
       });
 
+      // #7451 × #8630, #18556, #10429 — ce qui est mort pour CE lecteur ne ressort pas
+      // par son contenu, ni ne prend la place d'un résultat (#26907).
+      const served = aliveForReader(prisma, await readerParticipantIdOf(prisma, conversationId, authRequest.authContext));
+
       const searched = {
+        served,
         conversationId,
         base: onlyDiscoverable(applyHistoryFloor(afterCursor({ conversationId, deletedAt: null }), searchFloor)),
         hiding: searchHiding,
@@ -285,7 +289,7 @@ export function registerMessageSearchRoute(
       });
 
       // Le contenu, les traductions (#26457) et les messages chiffrés au repos (#14367), cherchés en parallèle dans tout le fil.
-      const [clearMatches, { rows: atRestMatches, stoppedAt }] = await withOrphanedSenderRepair(
+      const [inClear, atRest] = await withOrphanedSenderRepair(
         { prisma, conversationIds: [conversationId] },
         () => {
           const inClear = Promise.all([
@@ -294,9 +298,12 @@ export function registerMessageSearchRoute(
               select: messageSelect,
               orderBy: newestFirst,
               take
-            })),
+            }), served),
             messagesWithTranslatedTerm(prisma, { ...searched, wanted: TRANSLATED_MATCHES }).then(readByIds)
-          ]).then(([content, translated]) => [...content.rows, ...translated.filter(appearsInSearch)]);
+          ]).then(([content, translated]) => ({
+            rows: [...content.rows, ...translated.filter(appearsInSearch)],
+            stoppedAt: content.rows.length > searchLimit ? null : content.bound
+          }));
           return Promise.all([
             inClear,
             messagesAtRestWithTerm(prisma, { ...searched, wanted: searchLimit + 1 }, inClear)
@@ -305,28 +312,16 @@ export function registerMessageSearchRoute(
         }
       );
 
-      // Rien de plus ancien que le dernier message ouvert : la page suivante le servira à sa place.
-      const merged = [...new Map([...clearMatches, ...atRestMatches]
+      // Rien de plus ancien que l'endroit où une moitié s'est arrêtée : la page suivante le servira à sa place.
+      const stoppedAt = newestPlace([inClear.stoppedAt, atRest.stoppedAt]);
+      const merged = [...new Map([...inClear.rows, ...atRest.rows]
         .filter(appearsInSearch)
         .filter((message) => stoppedAt === null || isAtOrNewerThan(message, stoppedAt))
         .map((message) => [message.id, message] as const)).values()];
 
       // Sort by createdAt desc and apply limit
       merged.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : -1));
-      // #7451 × #8630 — ce qui est mort pour CE lecteur ne ressort pas par
-      // son contenu : l'éphémère échu, puis la réponse à ce qui l'est.
-      // #18556 — une recherche trouve par le CONTENU : la bulle vide d'un
-      // message mort pour ce lecteur n'y a aucun sens, elle n'en sort pas.
-      const readerPage = await keepAliveForReader(
-        prisma,
-        merged,
-        await readerParticipantIdOf(prisma, conversationId, authRequest.authContext),
-        new Date(),
-        { lapsed: 'drop' }
-      );
-      // #10429 — une réponse qui hérite de l'échéance de ce qu'elle cite
-      // (#8630) disparaît aussi : elle ne se trouve pas plus que lui.
-      const outliving = readerPage.alive.filter((msg) => !readerPage.inherited.has(msg.id));
+      const outliving = await served(merged);
       const pageFull = outliving.length > searchLimit;
       const opened = await revealAtRestRowsForWire(outliving.slice(0, searchLimit), gatewayKeyring(prisma));
       const results = await withoutQuotesBelowFloor(prisma, await withoutBornMaskedQuotes(prisma, authRequest.authContext.type === 'anonymous' ? null : userId, opened), () => searchFloor);
@@ -358,10 +353,7 @@ export function registerMessageSearchRoute(
           metadata: servedLinkMetadata(msg.metadata, sender),
           // #4885 — les quatre drapeaux de protection, servis à l'identique
           // de `GET .../messages` (même source, `mapMessageProtectionFields`).
-          ...withInheritedExpiry(
-            { id: msg.id, ...mapMessageProtectionFields(msg, readerPage.deadlines.get(msg.id)) },
-            readerPage.inherited
-          ),
+          ...mapMessageProtectionFields(msg),
           // #4177 — même résolution que `GET .../messages` : `msg.senderId`
           // (spread ci-dessus) est le `Participant.id` BRUT stocké en base,
           // jamais le `User.id` que les clients comparent à LEUR `userId`.
