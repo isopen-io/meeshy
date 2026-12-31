@@ -17,7 +17,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** #23090 — une touche du pavé vit à chaque frappe, même quand le doigt n'a fait que passer. */
+/** #26929 — une touche du pavé répond par le verre du kit seul : sa place ne bouge pas sous un doigt qui tape vite. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "en-w360dp-h740dp")
 class KernelPinPadKeyLifeTest {
@@ -49,15 +49,11 @@ class KernelPinPadKeyLifeTest {
     }
 
     @Test
-    fun `a brief tap sinks the key, which overshoots before it settles`() {
+    fun `a brief tap never moves nor shrinks the key under the finger`() {
         show(reduceMotion = false)
         val rest = keyWidth()
 
-        val widths = widthsAfterABriefTap()
-
-        assertThat(widths.min()).isLessThan(rest * 0.92f)
-        assertThat(widths.max()).isGreaterThan(rest * 1.005f)
-        assertThat(widths.last()).isWithin(rest * 0.01f).of(rest)
+        assertThat(widthsAfterABriefTap().toSet()).containsExactly(rest)
     }
 
     @Test
