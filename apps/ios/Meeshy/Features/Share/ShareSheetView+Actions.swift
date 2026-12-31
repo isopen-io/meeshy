@@ -58,7 +58,8 @@ extension ShareSheetView {
         // #21306 : « Partager » (hors de Meeshy) en tête, bien visible ; puis
         // Enregistrer et les copies.
         [ShareAction.shareOut, .save, .copyLink, .copyText, .imager].filter { action in
-            guard plan.offers(action) else { return false }
+            // Un fichier remis à l'écran sort de Meeshy quand son hôte sait le remettre (#26952).
+            guard plan.offers(action) || (action == .shareOut && holdsHostFiles) else { return false }
             switch action {
             case .save: return actions.onSave != nil
             case .imager: return actions.onImageDiscussion != nil
@@ -68,6 +69,11 @@ extension ShareSheetView {
             default: return false
             }
         }
+    }
+
+    private var holdsHostFiles: Bool {
+        guard actions.onShareOut != nil, case .incoming(let incoming) = model.subject else { return false }
+        return !incoming.media.isEmpty
     }
 
     /// La raison la plus parlante de ce qui n'est pas rendu — une seule ligne.

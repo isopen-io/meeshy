@@ -80,16 +80,15 @@ struct KernelViewerView: View {
 
     /// La lecture se lit sur UN contrôle du kit (règle 9) : l'anneau qui avance, puis ↻ qui la rejoue, la taille
     /// scellée au manifeste en légende. Un seul visage monté ; l'échec garde sa phrase sous lui.
+    /// Sous l'anneau, ce qu'il fait, puis ce qui est reçu sur le total (#26952).
     private var transfer: some View {
         VStack(spacing: MeeshySpacing.md) {
             MeeshyMediaTransferControl(state: failed ? .failed : .downloading(progress: progress), isPlayable: false,
                                        size: .s48,
                                        onRetry: { attempt += 1 })
                 .accessibilityIdentifier("kernel.viewer.transfer")
-            Text(failed ? KernelViewerCopy.failed : KernelViewerCopy.downloading(entry.manifest.plainSize))
-                .font(.footnote)
+            KernelReceivedText(failed: failed, progress: progress, plainSize: entry.manifest.plainSize)
                 .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
         }
         .padding(MeeshySpacing.xl)
     }
@@ -116,8 +115,12 @@ enum KernelViewerCopy {
     static let patience: Duration = .milliseconds(300)
 
     /// Ce que fait l'anneau : la pièce n'est pas sur l'iPhone, elle arrive.
-    static func downloading(_ plainSize: Int) -> String {
-        [String(localized: "common.downloading", defaultValue: "Téléchargement…", bundle: .main), MediaFormat.bytes(Int64(plainSize))].joined(separator: " ")
+    static var downloading: String { String(localized: "common.downloading", defaultValue: "Téléchargement…", bundle: .main) }
+
+    /// Reçu sur total ; rien n'est encore annoncé : zéro.
+    static func received(_ progress: Double?, of plainSize: Int) -> String {
+        let share = min(max(progress ?? 0, 0), 1)
+        return [Int64(Double(plainSize) * share), Int64(plainSize)].map { MediaFormat.bytes($0) }.joined(separator: " / ")
     }
 
     static var failed: String {
@@ -130,6 +133,25 @@ enum KernelViewerCopy {
 
     static func cutZip(_ shown: Int) -> String {
         String(localized: "kernel.viewer.zip.cut", defaultValue: "Seuls les \(shown) premiers fichiers sont affichés.")
+    }
+}
+
+/// Ce que fait l'anneau, puis ce qui est reçu sur le total.
+struct KernelReceivedText: View {
+    let failed: Bool
+    let progress: Double?
+    let plainSize: Int
+
+    var body: some View {
+        VStack(spacing: MeeshySpacing.xs) {
+            Text(failed ? KernelViewerCopy.failed : KernelViewerCopy.downloading)
+                .font(.footnote.weight(.semibold))
+            if !failed {
+                Text(KernelViewerCopy.received(progress, of: plainSize))
+                    .font(.footnote.monospacedDigit())
+            }
+        }
+        .multilineTextAlignment(.center)
     }
 }
 

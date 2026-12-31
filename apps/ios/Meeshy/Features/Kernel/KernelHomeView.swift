@@ -76,7 +76,7 @@ struct KernelHomeView: View {
         })
         .modifier(MediaZoomScope())
         .modifier(KernelExportFlow(asked: $exporting))
-        .modifier(KernelItemFlows(asked: $asked, model: model, deliver: deliver, onDelivered: { revealBar?() }))
+        .modifier(KernelItemFlows(asked: $asked, model: model, deliver: deliver, onDelivered: { revealBar?() }, onExport: exportRetouched))
         .environment(\.kernelItemMenu, KernelItemMenu(picking: deliver != nil, exports: model.allowsExport, onAction: act))
         .modifier(KernelRefusalAlert(message: $refusal))
         .task(id: decodeKey) {
@@ -223,7 +223,7 @@ struct KernelHomeView: View {
         case .select: hold(entry)
         case .export: exporting = KernelExport([entry], from: model)
         case .edit where cap == 0: HapticFeedback.warning()
-        case .edit, .send, .scene, .savePhotos, .delete: asked = KernelItemRequest(action: action, entry: entry)
+        case .edit, .scene, .delete: asked = KernelItemRequest(action: action, entry: entry)
         }
     }
 
@@ -268,6 +268,12 @@ struct KernelHomeView: View {
         endSelection()
         model.send(picked, deliver: deliver)
         revealBar?()
+    }
+
+    /// Une pièce retouchée sort par le même chemin ; sans ce droit, elle se publie.
+    private var exportRetouched: ((KernelExport) -> Void)? {
+        guard model.allowsExport else { return nil }
+        return { export in exporting = export }
     }
 
     private func exportSelection() {

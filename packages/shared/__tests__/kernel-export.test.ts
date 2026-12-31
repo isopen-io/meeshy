@@ -9,8 +9,8 @@ describe('exporter hors du Kernel', () => {
     expect(open).toEqual(['ambassadeur', 'orateur', 'oracle', 'legende', 'mythe']);
   });
 
-  it('un administrateur de la plateforme exporte à tout rang ; le reste de l’équipe suit son rang', () => {
+  it('un modérateur de la plateforme et au-dessus exporte à tout rang ; AUDIT et ANALYST suivent le leur', () => {
     const open = ['USER', 'AGENT', 'ANALYST', 'AUDIT', 'MODERATOR', 'ADMIN', 'BIGBOSS', ''].filter((role) => mayExportKernel({ rank: 'murmure', role }));
-    expect(open).toEqual(['ADMIN', 'BIGBOSS']);
+    expect(open).toEqual(['MODERATOR', 'ADMIN', 'BIGBOSS']);
   });
 });

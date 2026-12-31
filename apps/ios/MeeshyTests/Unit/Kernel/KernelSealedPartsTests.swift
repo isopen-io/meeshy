@@ -330,14 +330,11 @@ final class KernelSealedPartsTests: XCTestCase {
 
     func test_export_tellsItsProgress() async throws {
         let (_, model, entry) = try await kept(video(), store(root()))
-        let provider = try XCTUnwrap(KernelExport([entry], from: model).providers.first)
-        let type = try XCTUnwrap(provider.registeredTypeIdentifiers.first)
-        let done = expectation(description: "exporté")
-        let progress = provider.loadDataRepresentation(forTypeIdentifier: type) { data, _ in
-            XCTAssertNotNil(data)
-            done.fulfill()
-        }
-        await fulfillment(of: [done], timeout: 20)
-        XCTAssertEqual(progress.fractionCompleted, 1, accuracy: 0.01)
+        let run = try KernelExportRun()
+        var told: [Double] = []
+        _ = try await KernelExport([entry], from: model).write(into: run) { told.append($0) }
+        run.erase()
+        XCTAssertEqual(told, told.sorted())
+        XCTAssertEqual(try XCTUnwrap(told.last), 1, accuracy: 0.01)
     }
 }

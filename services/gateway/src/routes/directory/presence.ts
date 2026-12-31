@@ -141,15 +141,9 @@ export async function servirPresence(
   });
 }
 
-/**
- * `GET /directory/presence?ids=…` — l'instantané de présence (S2).
- *
- * Sert à resynchroniser après une reconnexion, un retour d'onglet ou un
- * changement de connectivité, sans attendre le `presence:snapshot` que seule
- * l'authentification socket déclenche.
- */
-export async function directoryPresenceRoutes(fastify: FastifyInstance) {
-  const parAppelant = createCustomRateLimiter(
+/** La borne anti-moisson, partagée par l'adresse canonique et son alias (#14479). */
+export function presenceRateLimiter(fastify: FastifyInstance) {
+  return createCustomRateLimiter(
     {
       max: 120,
       windowMs: 60 * 1000,
@@ -159,6 +153,17 @@ export async function directoryPresenceRoutes(fastify: FastifyInstance) {
     },
     fastify.redis ?? undefined
   );
+}
+
+/**
+ * `GET /directory/presence?ids=…` — l'instantané de présence (S2).
+ *
+ * Sert à resynchroniser après une reconnexion, un retour d'onglet ou un
+ * changement de connectivité, sans attendre le `presence:snapshot` que seule
+ * l'authentification socket déclenche.
+ */
+export async function directoryPresenceRoutes(fastify: FastifyInstance) {
+  const parAppelant = presenceRateLimiter(fastify);
 
   fastify.get<{ Querystring: { ids?: string } }>('/presence', {
     onRequest: [fastify.authenticate],

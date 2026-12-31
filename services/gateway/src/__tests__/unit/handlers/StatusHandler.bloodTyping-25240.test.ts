@@ -380,8 +380,11 @@ describe('#25240 — non-régression : ce que le lot ne change pas', () => {
  * niveaux, une d'acceptations, deux de comptes (blocage, personnes), une de
  * participation. Le lot n'en ajoute aucune. Depuis #26459 le `stop` ne relit plus
  * la participation : il repose la loi à ceux que le `start` a atteints.
+ * Depuis #14478 le verdict par paire est mis en cache : le `stop` réutilise
+ * celui du `start` (une lecture de niveaux, une d'acceptations, deux de
+ * comptes au total) — moins, jamais plus.
  */
-const NOMINAL_READS = { levels: 2, friendRequests: 2, users: 4, participants: 1 };
+const NOMINAL_READS = { levels: 1, friendRequests: 1, users: 2, participants: 1 };
 
 /**
  * Le chemin RETENU, mesuré avec le lot : la loi des cercles (une lecture de

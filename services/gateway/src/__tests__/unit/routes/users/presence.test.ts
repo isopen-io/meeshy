@@ -222,3 +222,27 @@ describe('GET /users/presence — anonymous participant presence', () => {
     }
   });
 });
+
+// ─── #14479 — l’alias porte la même borne que /directory/presence ─────────────
+// Sans borne sur cette adresse, la boucle de sondage de la présence (et donc du
+// Ne pas déranger servi dès Connaissance) n’était pas bornée par l’alias.
+// Limiteur RÉEL, sans Redis : le magasin mémoire d’une instance fraîche.
+
+describe('GET /users/presence — borne 120/min par appelant (#14479)', () => {
+  it('laisse passer 120 appels puis refuse le 121e avec 429', async () => {
+    const saved = process.env.RATE_LIMIT_DISABLED;
+    delete process.env.RATE_LIMIT_DISABLED;
+    const { app } = await buildApp();
+    try {
+      const statuses: number[] = [];
+      for (let i = 0; i < 121; i += 1) {
+        statuses.push((await app.inject({ method: 'GET', url: `/users/presence?ids=${USER_ID_1}` })).statusCode);
+      }
+      expect(statuses.slice(0, 120).every((status) => status === 200)).toBe(true);
+      expect(statuses[120]).toBe(429);
+    } finally {
+      if (saved !== undefined) process.env.RATE_LIMIT_DISABLED = saved;
+      await app.close();
+    }
+  });
+});

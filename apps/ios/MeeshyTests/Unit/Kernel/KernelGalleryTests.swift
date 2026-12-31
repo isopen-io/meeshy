@@ -125,8 +125,18 @@ final class KernelGalleryTests: XCTestCase {
         phone.gateway.during("GET /me/kernel/items/:id/parts/:n") { Thread.sleep(forTimeInterval: 3) }
         let screen = RenderedScreen(Page(place: Place(0), model: model, entry: entry, onOpened: { _ in }))
         defer { screen.dismount() }
-        let says = await screen.waitUntil(borne: 2.5) { screen.says(KernelViewerCopy.downloading(entry.manifest.plainSize)) }
+        let says = await screen.waitUntil(borne: 2.5) { screen.says(KernelViewerCopy.downloading) }
         XCTAssertTrue(says, "\(screen.labels)")
+        XCTAssertTrue(screen.says(MediaFormat.bytes(Int64(entry.manifest.plainSize))), "\(screen.labels)")
+    }
+
+    /// Reçu sur total (#26952), sans jamais sortir de ses bornes.
+    func test_whatIsReceived_isSaidOverTheTotal() {
+        let total = 90_000_000
+        let said = { (part: Int64) in MediaFormat.bytes(part) + " / " + MediaFormat.bytes(Int64(total)) }
+        XCTAssertEqual(KernelViewerCopy.received(nil, of: total), said(0))
+        XCTAssertEqual(KernelViewerCopy.received(0.5, of: total), said(45_000_000))
+        XCTAssertEqual(KernelViewerCopy.received(1.2, of: total), said(90_000_000))
     }
 
     func test_removingThePage_showsTheNext_thenThePrevious_thenNothing() {
