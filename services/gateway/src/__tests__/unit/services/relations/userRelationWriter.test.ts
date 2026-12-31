@@ -11,7 +11,10 @@
 import { describe, it, expect } from '@jest/globals';
 import {
   backfillFriendship,
+  lowerGrant,
+  recordAcquaintance,
   recordFriendship,
+  recordLevel,
   resetFriendship,
 } from '../../../../services/relations/userRelationWriter';
 import { relationStore } from '../../../helpers/user-relation-store';
@@ -241,5 +244,80 @@ describe('backfillFriendship — le rattrapage relève à FRIEND sans jamais bai
 
     expect(await backfillFriendship(blindOnce, { userA: LOW, userB: HIGH, acceptedAt: NOW, now: LATER })).toBe('unchanged');
     expect(store.relations()).toHaveLength(1);
+  });
+});
+
+describe('compaction à l’écriture (#14405) — l’historique stocké reste borné', () => {
+  const day = (n: number) => new Date(`2026-10-0${n}T10:00:00Z`);
+  const passage = (actorId: string, from: string, to: string, at: Date) => ({ actorId, from, to, at, cause: 'explicit' as const });
+
+  /** Deux allers-retours FRIEND → PUBLIC : après compaction, premières montées + dernières baisses seulement. */
+  const dropTwice = async (store: ReturnType<typeof relationStore>) => {
+    await recordFriendship(store.prisma, { userA: LOW, userB: HIGH, origin: 'request', at: day(1) });
+    await resetFriendship(store.prisma, { userA: LOW, userB: HIGH, at: day(2) });
+    await recordFriendship(store.prisma, { userA: LOW, userB: HIGH, origin: 'request', at: day(3) });
+    await resetFriendship(store.prisma, { userA: LOW, userB: HIGH, at: day(4) });
+  };
+
+  it('huit déplacements : 8 passages gardés, pas 16 — premières montées par niveau et dernière baisse', async () => {
+    const store = relationStore();
+    await recordFriendship(store.prisma, { userA: LOW, userB: HIGH, origin: 'request', at: day(1) });
+    await resetFriendship(store.prisma, { userA: LOW, userB: HIGH, at: day(2) });
+    await recordFriendship(store.prisma, { userA: LOW, userB: HIGH, origin: 'request', at: day(3) });
+    await resetFriendship(store.prisma, { userA: LOW, userB: HIGH, at: day(4) });
+    await recordLevel(store.prisma, { userA: LOW, userB: HIGH, level: 'CLOSE', origin: 'request', at: day(5) });
+    await resetFriendship(store.prisma, { userA: LOW, userB: HIGH, at: day(6) });
+    await recordLevel(store.prisma, { userA: LOW, userB: HIGH, level: 'BLOOD', origin: 'request', at: day(7) });
+    await resetFriendship(store.prisma, { userA: LOW, userB: HIGH, at: day(8) });
+
+    expect(store.relations()[0].transitions).toEqual([
+      passage(LOW, 'PUBLIC', 'FRIEND', day(1)), passage(HIGH, 'PUBLIC', 'FRIEND', day(1)),
+      passage(LOW, 'PUBLIC', 'CLOSE', day(5)), passage(HIGH, 'PUBLIC', 'CLOSE', day(5)),
+      passage(LOW, 'PUBLIC', 'BLOOD', day(7)), passage(HIGH, 'PUBLIC', 'BLOOD', day(7)),
+      passage(LOW, 'BLOOD', 'PUBLIC', day(8)), passage(HIGH, 'BLOOD', 'PUBLIC', day(8)),
+    ]);
+  });
+
+  it('une seule personne baisse deux fois : seule sa dernière baisse est gardée, l’autre ne bouge pas', async () => {
+    const store = relationStore();
+    await recordFriendship(store.prisma, { userA: LOW, userB: HIGH, origin: 'request', at: day(1) });
+    await lowerGrant(store.prisma, { actorId: LOW, otherId: HIGH, level: 'ACQUAINTANCE', at: day(2), cooldownUntil: new Date('2026-11-02T10:00:00Z') });
+    await recordLevel(store.prisma, { userA: LOW, userB: HIGH, level: 'FRIEND', origin: 'request', at: day(3) });
+    await lowerGrant(store.prisma, { actorId: LOW, otherId: HIGH, level: 'PUBLIC', at: day(4), cooldownUntil: new Date('2026-11-04T10:00:00Z') });
+
+    expect(store.relations()[0].transitions).toEqual([
+      passage(LOW, 'PUBLIC', 'FRIEND', day(1)),
+      passage(HIGH, 'PUBLIC', 'FRIEND', day(1)),
+      passage(LOW, 'FRIEND', 'PUBLIC', day(4)),
+    ]);
+  });
+
+  it('après une baisse compactée, backfillFriendship bloque quand la dernière baisse suit l’acceptation', async () => {
+    const store = relationStore();
+    await dropTwice(store);
+    expect(store.relations()[0].transitions).toHaveLength(4);
+
+    expect(await backfillFriendship(store.prisma, { userA: LOW, userB: HIGH, acceptedAt: day(3), now: day(4) })).toBe('unchanged');
+    expect(store.relations()[0]).toMatchObject({ grantedByLow: 'PUBLIC', grantedByHigh: 'PUBLIC' });
+    expect(store.relations()[0].transitions).toHaveLength(4);
+  });
+
+  it('après une baisse compactée, backfillFriendship relève quand la dernière baisse précède l’acceptation', async () => {
+    const store = relationStore();
+    await dropTwice(store);
+
+    expect(await backfillFriendship(store.prisma, { userA: LOW, userB: HIGH, acceptedAt: day(5), now: day(5) })).toBe('raised');
+    expect(store.relations()[0]).toMatchObject({ grantedByLow: 'FRIEND', grantedByHigh: 'FRIEND' });
+    expect(store.relations()[0].transitions).toHaveLength(6);
+    expect(store.relations()[0].transitions).toContainEqual(passage(LOW, 'FRIEND', 'PUBLIC', day(4)));
+  });
+
+  it('après une baisse compactée, recordAcquaintance refuse : la sortie ne renaît pas toute seule', async () => {
+    const store = relationStore();
+    await dropTwice(store);
+
+    expect(await recordAcquaintance(store.prisma, { userA: LOW, userB: HIGH, at: day(5) })).toBe('unchanged');
+    expect(store.relations()[0]).toMatchObject({ grantedByLow: 'PUBLIC', grantedByHigh: 'PUBLIC' });
+    expect(store.relations()[0].transitions).toHaveLength(4);
   });
 });

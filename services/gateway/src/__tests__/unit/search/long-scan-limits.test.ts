@@ -8,6 +8,7 @@
 import { describe, it, expect, jest } from '@jest/globals';
 import type { FastifyInstance } from 'fastify';
 import { AT_REST_EMPTY_SCAN_LIMIT, AT_REST_SCAN_LIMIT, scanAtRest } from '../../../services/messaging/atRestSearch';
+import { readDesignated } from '../../../services/messaging/designatedMessages';
 import { READ_VISIBLE_LIMIT, readVisibleRows } from '../../../services/messaging/searchVisibleRows';
 import { LONG_SCANS_PER_MINUTE, longScanAllowance } from '../../../utils/at-rest-search-allowance';
 
@@ -16,12 +17,33 @@ const row = (n: number) => ({
   isEncrypted: false, encryptedContent: null, encryptionMetadata: null, translations: null,
 });
 
-const scan = async (options: { readonly mayGoLong?: () => Promise<boolean>; readonly answeredDownTo?: () => Promise<boolean> }) => {
-  const findMany = jest.fn(async ({ take }: { take: number }) => Array.from({ length: take }, (_, n) => row(take - n)));
-  const result = await scanAtRest({ message: { findMany } } as never, {
+/** Vingt messages au repos, du plus récent au plus ancien, et ce que la borne `downTo` en laisse chercher. */
+const boundedScan = async (downTo: Promise<Date | null>, ahead?: boolean) => {
+  const events: string[] = [];
+  const aggregateRaw = jest.fn(async ({ pipeline }: { readonly pipeline: ReadonlyArray<object> }) => {
+    events.push(pipeline.some((stage) => '$sort' in stage) ? 'places' : 'textes');
+    return Array.from({ length: 20 }, (_, n) => row(20 - n)).map(({ id, createdAt, conversationId, ...rest }) => ({ ...rest, _id: { $oid: id }, createdAt: { $date: createdAt.toISOString() }, conversationId: { $oid: conversationId } }));
+  });
+  const read = async (ids: readonly string[]) => ids.map((id) => row(Number(id)));
+  const result = await scanAtRest({ message: { aggregateRaw } } as never, {
+    where: {}, keyring: { openAtRest: async () => '' } as never, answers: () => true, read, wanted: 50, ahead, downTo: downTo.then((at) => { events.push('borne'); return at; }),
+  });
+  return { events, found: result.found.map(({ id }) => Number(id)), stoppedAt: result.stoppedAt, scanned: result.scanned };
+};
+
+const scan = async (options: { readonly answers?: (message: { readonly id: string }) => boolean; readonly read?: (ids: readonly string[]) => Promise<ReturnType<typeof row>[]>; readonly mayGoLong?: () => Promise<boolean>; readonly answeredDownTo?: () => Promise<boolean> }) => {
+  const reads: Array<{ readonly sorted: boolean; readonly texts: number }> = [];
+  const aggregateRaw = jest.fn(async ({ pipeline }: { pipeline: ReadonlyArray<{ readonly $limit?: number; readonly $match?: { readonly _id?: { readonly $in: ReadonlyArray<{ readonly $oid: string }> } } }> }) => {
+    const take = pipeline.find(({ $limit }) => $limit !== undefined)?.$limit;
+    const named = pipeline[0].$match?._id?.$in ?? [];
+    reads.push({ sorted: take !== undefined, texts: named.length });
+    const rows = take === undefined ? named.map(({ $oid }) => row(Number($oid))) : Array.from({ length: take }, (_, n) => row(take - n));
+    return rows.map(({ id, createdAt, conversationId, ...rest }) => ({ ...rest, _id: { $oid: id }, createdAt: { $date: createdAt.toISOString() }, conversationId: { $oid: conversationId } }));
+  });
+  const result = await scanAtRest({ message: { aggregateRaw } } as never, {
     where: {}, keyring: { openAtRest: async () => '' } as never, answers: () => false, read: async () => [], wanted: 1, ...options,
   });
-  return result;
+  return { ...result, reads };
 };
 
 describe('le long balayage d’une page vide', () => {
@@ -39,6 +61,57 @@ describe('le long balayage d’une page vide', () => {
     const mayGoLong = jest.fn(async () => true);
     expect(await scan({ mayGoLong, answeredDownTo: async () => true })).toMatchObject({ scanned: AT_REST_SCAN_LIMIT });
     expect(mayGoLong).not.toHaveBeenCalled();
+  });
+});
+
+describe('ce qu’un balayage garde en mémoire (#26911)', () => {
+  it('ne lit jamais plus de 250 textes à la fois, et ne fait trier la base qu’une fois par plafond', async () => {
+    const { reads } = await scan({ mayGoLong: async () => true });
+    expect(Math.max(...reads.map(({ texts }) => texts))).toBe(250);
+    expect(reads.reduce((sum, { texts }) => sum + texts, 0)).toBe(AT_REST_EMPTY_SCAN_LIMIT);
+    expect(reads.filter(({ sorted }) => sorted)).toHaveLength(2);
+  });
+
+  it('s’arrête au lot qui remplit la page, et reprend sous lui', async () => {
+    const newest = row(AT_REST_SCAN_LIMIT).id;
+    const { found, stoppedAt, scanned } = await scan({ answers: ({ id }) => id === newest, read: async (ids) => ids.map((id) => row(Number(id))) });
+    expect({ found: found.map(({ id }) => id), stoppedAt: Number(stoppedAt?.id), scanned }).toEqual({ found: [newest], stoppedAt: AT_REST_SCAN_LIMIT - 249, scanned: 250 });
+  });
+});
+
+describe('readDesignated (#26911)', () => {
+  it('rend une page pleine quand la relecture gardée écarte des lignes désignées, et moins seulement au bout', async () => {
+    const designate = async (after: { id: string } | null, take: number) => Array.from({ length: 12 }, (_, n) => row(12 - n)).filter(({ id }) => after === null || id < after.id).slice(0, take);
+    const read = readDesignated(designate, async (ids) => ids.filter((id) => Number(id) % 3 === 0).map((id) => row(Number(id))));
+
+    expect((await read(null, 3)).map(({ id }) => Number(id))).toEqual([12, 9, 6]);
+    expect((await read(null, 5)).map(({ id }) => Number(id))).toEqual([12, 9, 6, 3]);
+  });
+});
+
+describe('la borne que l’appelant connaît plus tard (#26911)', () => {
+  it('n’attend pas la borne pour lire, et rend ce qu’une lecture bornée aurait rendu', async () => {
+    const late = new Promise<Date>((resolve) => { setTimeout(() => resolve(row(17).createdAt), 20); });
+    expect(await boundedScan(late)).toEqual({ events: ['places', 'borne', 'textes'], found: [20, 19, 18, 17], stoppedAt: null, scanned: 4 });
+  });
+
+  it('l’attend quand l’appelant sait que rien ne presse, pour le même résultat', async () => {
+    const late = new Promise<Date>((resolve) => { setTimeout(() => resolve(row(17).createdAt), 20); });
+    expect(await boundedScan(late, false)).toEqual({ events: ['borne', 'places', 'textes'], found: [20, 19, 18, 17], stoppedAt: null, scanned: 4 });
+  });
+
+  it('refuse avec elle : une recherche dont les lectures en clair échouent n’en rend pas une moitié', async () => {
+    await expect(boundedScan(Promise.reject(new Error('base muette')))).rejects.toThrow('base muette');
+  });
+});
+
+describe('le balayage rend la main (#26911)', () => {
+  it('laisse passer le reste du serveur entre deux tranches d’un même lot', async () => {
+    const turns = { others: 0 };
+    const beat = setInterval(() => { turns.others += 1; }, 0);
+    await scan({ mayGoLong: async () => true });
+    clearInterval(beat);
+    expect(turns.others).toBeGreaterThan(5);
   });
 });
 

@@ -84,6 +84,9 @@ function makePrisma(graph: Graph) {
     post: {
       findFirst: jest.fn(async ({ where }: any) => rows[where.id] ?? null),
       findUnique: jest.fn(async ({ where }: any) => rows[where.id] ?? null),
+      // La garde de blocage (#14278) lit les sources d'une republication par
+      // la loi des auteurs portés : mêmes lignes que `findFirst`.
+      findMany: jest.fn(async ({ where }: any) => where.id.in.flatMap((id: string) => (rows[id] ? [rows[id]] : []))),
     },
     postComment: { findFirst: jest.fn<any>().mockResolvedValue(null), findUnique: jest.fn<any>().mockResolvedValue(null) },
     userRelation: { findUnique: jest.fn<any>().mockResolvedValue(null), findMany: jest.fn<any>().mockResolvedValue([]) },

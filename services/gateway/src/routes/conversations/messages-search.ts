@@ -26,9 +26,10 @@ import {
 } from '../../services/personalHistoryFilter';
 import { MESSAGE_PROTECTION_SELECT, mapMessageProtectionFields } from './messages-list-query';
 import { messagesWithTranslatedTerm } from './messages-list-translated-term';
+import { termeDemesure } from './messages-list-views';
 import { messagesAtRestWithTerm } from './messages-list-at-rest-term';
 import { messageKeysetWindow, totalMessageOrderBy, withKeysetWindow } from './messages-cursor-window';
-import { isAtOrNewerThan, keysetBeforeClause } from '../../utils/keyset-cursor';
+import { isAtOrNewerThan } from '../../utils/keyset-cursor';
 import { longScanAllowance } from '../../utils/at-rest-search-allowance';
 import { AT_REST_MESSAGE_SELECT, revealAtRestRowsForWire } from '../../services/messaging/serverAtRest';
 import { gatewayKeyring } from '../../services/messaging/atRestTranslationSource';
@@ -40,7 +41,7 @@ import {
 import type { MessagesDeRefusDAcces } from './utils/access-control';
 import { ouvrirConversationLisible } from './utils/conversation-read-gate';
 import type { ConversationParams } from './types';
-import { sendInternalError } from '../../utils/response.js';
+import { sendBadRequest, sendInternalError } from '../../utils/response.js';
 import { getPresenceVisibilityService } from '../../services/PresenceVisibilityService';
 import { presenceMissingEntryPolicy, viewerFromRequest } from '../users/presence-gate';
 import { applyPresenceVisibilityAsOffline } from '@meeshy/shared/utils/presence-visibility';
@@ -54,7 +55,7 @@ import { servePostReplyCitations } from '../../services/messaging/servedPostRepl
 import { readerParticipantIdOf } from './readerParticipant';
 import { appearsInSearch, onlyDiscoverable, SEARCH_EXIT_LAW_SELECT } from '../../services/messaging/searchExitLaw';
 import { aliveForReader, newestPlace, readVisibleRows } from '../../services/messaging/searchVisibleRows';
-import { withSearchTerm } from '../../services/messaging/searchTermMatch';
+import { messagesSaying, readDesignated, searchedScope } from '../../services/messaging/designatedMessages';
 import { readerShareLinkHasExpired, refuseExpiredShareLink } from '../../services/shareLinkReadGate';
 import { withoutBornMaskedQuotes } from '../../services/messaging/bornMaskedLines';
 import { withoutQuotesBelowFloor } from '../../services/messaging/quoteHistoryFloor';
@@ -114,7 +115,7 @@ export function registerMessageSearchRoute(
         type: 'object',
         required: ['q'],
         properties: {
-          q: { type: 'string', description: 'Search query', minLength: 2 },
+          q: { type: 'string', description: 'Search query (2 to 100 characters)', minLength: 2 },
           limit: { type: 'string', description: 'Max results (default 20)' },
           cursor: { type: 'string', description: 'Message ID cursor for pagination' }
         }
@@ -135,6 +136,7 @@ export function registerMessageSearchRoute(
             }
           }
         },
+        400: errorResponseSchema,
         401: errorResponseSchema,
         403: errorResponseSchema,
         // #4856 — un identifiant qui ne résout à AUCUNE conversation est un
@@ -151,6 +153,7 @@ export function registerMessageSearchRoute(
     try {
       const { id } = request.params;
       const { q, limit: limitStr = '20', cursor } = request.query;
+      if (termeDemesure(q)) return sendBadRequest(reply, 'Invalid query parameters', { code: 'VALIDATION_ERROR' });
       const authRequest = request as UnifiedAuthRequest;
       const userId = authRequest.authContext.userId;
 
@@ -179,9 +182,6 @@ export function registerMessageSearchRoute(
       }
 
       const queryLower = q.toLowerCase().trim();
-
-      // #25192 — le texte OU le nom d'une pièce jointe (`searchTermMatch`).
-      const matchingText = withSearchTerm({ conversationId, deletedAt: null }, queryLower);
 
       const cursorMsg = cursor
         // Oracle d'horodatage fermé (#4177) — même défaut, même correctif que
@@ -277,7 +277,7 @@ export function registerMessageSearchRoute(
         term: queryLower,
         mayGoLong: longScanAllowance(fastify, userId)
       };
-      const withTextInClear = applyPersonalHistoryHiding(onlyDiscoverable(applyHistoryFloor(afterCursor(matchingText), searchFloor)), searchHiding);
+      const readable = applyPersonalHistoryHiding(searched.base, searchHiding);
       const readByIds = (found: readonly { readonly id: string }[]) => found.length === 0 ? [] : prisma.message.findMany({
         where: applyPersonalHistoryHiding(
           applyHistoryFloor({ conversationId, deletedAt: null, id: { in: found.map((message) => message.id) } }, searchFloor),
@@ -293,12 +293,16 @@ export function registerMessageSearchRoute(
         { prisma, conversationIds: [conversationId] },
         () => {
           const inClear = Promise.all([
-            readVisibleRows(searchLimit + 1, (after, take) => prisma.message.findMany({
-              where: after ? { AND: [withTextInClear, keysetBeforeClause(after)] } : withTextInClear,
-              select: messageSelect,
-              orderBy: newestFirst,
-              take
-            }), served),
+            // #25192 — le texte OU le nom d'une pièce jointe, désignés par la base puis relus sous la garde.
+            readVisibleRows(searchLimit + 1, readDesignated(
+              messagesSaying(prisma, searchedScope(readable), queryLower, { pieceNames: true }),
+              (ids) => prisma.message.findMany({
+                where: { AND: [readable, { id: { in: ids } }] },
+                select: messageSelect,
+                orderBy: newestFirst,
+                take: ids.length
+              })
+            ), served),
             messagesWithTranslatedTerm(prisma, { ...searched, wanted: TRANSLATED_MATCHES }).then(readByIds)
           ]).then(([content, translated]) => ({
             rows: [...content.rows, ...translated.filter(appearsInSearch)],

@@ -51,7 +51,20 @@ describe('tool.post_reaction — PostReactionService.addReaction', () => {
     return {
       user: { findFirst: jest.fn<any>().mockResolvedValue(null), findUnique: jest.fn<any>().mockResolvedValue({ timezone: 'UTC' }) },
       engagementQuota: { updateMany: jest.fn<any>().mockResolvedValue({ count: 1 }), findUnique: jest.fn<any>().mockResolvedValue(null) },
-      post: { findUnique: jest.fn<any>().mockResolvedValue({ id: POST_ID, deletedAt: null, authorId: AUTHOR_ID }) },
+      post: {
+        findUnique: jest.fn<any>().mockResolvedValue({ id: POST_ID, deletedAt: null, authorId: AUTHOR_ID }),
+        // La garde de blocage (#14278) relit le post et la republication
+        // traversée par la loi des auteurs portés : posts ordinaires, sans
+        // source ni copie, aucun blocage (`user.findFirst` ci-dessus).
+        findFirst: jest.fn<any>(async (args: { where: { id: string } }) => ({
+          id: args.where.id,
+          authorId: args.where.id === REPOST_ID ? REPOSTER_ID : AUTHOR_ID,
+          repostOfId: null,
+          originalRepostOfId: null,
+          snapshotAuthorId: null,
+        })),
+        findMany: jest.fn<any>().mockResolvedValue([]),
+      },
       postReaction: {
         findFirst: jest.fn<any>().mockResolvedValue(existing),
         count: jest.fn<any>().mockResolvedValue(0),

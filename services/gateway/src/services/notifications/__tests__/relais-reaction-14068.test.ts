@@ -81,6 +81,9 @@ describe('relais d’une réaction (friend_content_reaction, #14068)', () => {
 
   it('réagir encore (autre emoji, retrait puis remise) au même contenu ne relaie pas une seconde fois', async () => {
     const m = monde({ extraLinks: LIENS_COMMUNS, post: { authorId: AUTEUR, type: 'POST', visibility: 'PUBLIC', visibilityUserIds: [], content: '' } });
+    // Le premier relais doit créer une ligne (#14275) : sans ligne, la clé « une fois » est rendue.
+    let compteur = 0;
+    m.createNotification.mockImplementation(((async (params: { userId: string }) => ({ id: `n-${++compteur}`, userId: params.userId })) as never));
     await relayActivityToEntourage(m.deps, { activity: 'reaction', postId: POST, actorId: REACTEUR, emoji: '❤️' });
     await relayActivityToEntourage(m.deps, { activity: 'reaction', postId: POST, actorId: REACTEUR, emoji: '😂' });
     expect(m.notified('friend_content_reaction')).toEqual([COMMUN_PROCHE]);
@@ -98,6 +101,9 @@ describe('relais d’une réaction (friend_content_reaction, #14068)', () => {
 
   it('une réaction déjà relayée ne relit ni entourage ni admission', async () => {
     const m = monde({ extraLinks: LIENS_COMMUNS, post: { authorId: AUTEUR, type: 'POST', visibility: 'PUBLIC', visibilityUserIds: [], content: '' } });
+    // Le premier relais doit créer une ligne (#14275) : sans ligne, la clé « une fois » est rendue.
+    let compteur = 0;
+    m.createNotification.mockImplementation(((async (params: { userId: string }) => ({ id: `n-${++compteur}`, userId: params.userId })) as never));
     await relayActivityToEntourage(m.deps, { activity: 'reaction', postId: POST, actorId: REACTEUR, emoji: '❤️' });
     expect(m.notified('friend_content_reaction')).toEqual([COMMUN_PROCHE]);
     const lectures = jest.spyOn(m.prisma.userPreferences, 'findUnique');
