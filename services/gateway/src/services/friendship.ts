@@ -475,7 +475,7 @@ export async function amisPresentsOuPasses(prisma: RelationLevelDb, sujet: strin
     }),
   ]);
   const amiUnJour = (ligne: (typeof lignes)[number]): boolean =>
-    [ligne.grantedByLow, ligne.grantedByHigh, ...ligne.transitions.map((passage) => passage.from)]
+    [ligne.grantedByLow, ligne.grantedByHigh, ...ligne.transitions.flatMap((passage) => [passage.from, passage.to])]
       .some((niveau) => isFriendLevel(parseRelationLevel(niveau)));
   const ids = [
     ...lignes.filter(amiUnJour).map((ligne) => otherSide(ligne, sujet)),
