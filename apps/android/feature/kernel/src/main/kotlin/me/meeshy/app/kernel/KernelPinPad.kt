@@ -3,14 +3,15 @@ package me.meeshy.app.kernel
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
-import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -34,29 +35,29 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
@@ -86,6 +87,8 @@ import me.meeshy.ui.component.auth.MeeshyPasswordRole
 import me.meeshy.ui.component.kit.MeeshyButton
 import me.meeshy.ui.component.kit.MeeshyButtonWidth
 import me.meeshy.ui.component.kit.MeeshyFieldRecipe
+import me.meeshy.ui.component.kit.MeeshyGlass
+import me.meeshy.ui.component.kit.MeeshyGlassTone
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyMotion
@@ -134,6 +137,7 @@ private class PinPadState(private val scope: CoroutineScope) {
     }
 
     fun tap(key: String, minimumLength: Int, onSubmit: (String, KernelCodeKind) -> Unit) {
+        if (isBeating) return
         chosen = KernelCodeKind.DIGITS
         val tap = entry.tap(key, minimumLength)
         entry = tap.entry
@@ -172,7 +176,7 @@ private class PinPadState(private val scope: CoroutineScope) {
 
 /**
  * Le pavé de code du Kernel, miroir de `KernelPinPad` d'iOS (#23088, #23671) : les touches prennent la place que leur
- * surface leur donne et rebondissent, chaque point rempli grossit, le DERNIER se remplit sous les yeux avant que le code
+ * surface leur donne, chaque point rempli grossit, le DERNIER se remplit sous les yeux avant que le code
  * parte, et les points pleins ondulent tant que l'hôte vérifie le code puis déchiffre ce qu'il ouvre. TalkBack entend
  * « chiffre saisi », jamais le chiffre. Un code ne part jamais d'un pavé quitté : le battement s'annule si l'écran part
  * ou si l'app passe en arrière-plan. [kind] : la forme du code, quand la passerelle la dit (#22929) ; elle ne
@@ -206,9 +210,10 @@ internal fun KernelPinPad(
     BoxWithConstraints(modifier = modifier, contentAlignment = Alignment.TopCenter, propagateMinConstraints = true) {
         val fontScale = LocalDensity.current.fontScale
         val side = KernelPinPadLook.keySide((maxWidth - PAD_INSET * 2).value, maxHeight.value, fontScale).dp
+        val scroll = rememberScrollState()
         Column(
             modifier = Modifier
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
                 .padding(horizontal = PAD_INSET, vertical = MeeshySpacing.lg)
                 .offset { IntOffset(shake.value.dp.roundToPx(), 0) },
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -216,7 +221,7 @@ internal fun KernelPinPad(
         ) {
             PinHeader(title, subtitle)
             val shown = state.shown(kind)
-            PinEntryArea(state, shown, side, warning, isWorking, closed, minimumLength, onDigit = { announcer.announce(entered) }, onSubmit = onSubmit)
+            PinEntryArea(state, shown, side, warning, isWorking, closed, minimumLength, countsOnTouchDown = { scroll.maxValue == 0 }, onDigit = { announcer.announce(entered) }, onSubmit = onSubmit)
             if (allowsAlphanumeric) {
                 PinKindSwitch(shown, recommendsAlphanumeric, enabled = !state.isBeating && !isWorking && !closed) { state.switchFrom(shown) }
             }
@@ -234,6 +239,7 @@ private fun PinEntryArea(
     isWorking: Boolean,
     closed: Boolean,
     minimumLength: Int,
+    countsOnTouchDown: () -> Boolean,
     onDigit: () -> Unit,
     onSubmit: (String, KernelCodeKind) -> Unit,
 ) {
@@ -263,12 +269,11 @@ private fun PinEntryArea(
         )
         return
     }
-    val reduceMotion = LocalReduceMotion.current
     val haptics = rememberMeeshyHaptics()
-    PinDots(filledCount = state.entry.filledCount(holding), waves = KernelPinPadLook.waves(isWorking, reduceMotion), isWorking = isWorking)
+    PinDots(filledCount = state.entry.filledCount(holding), waves = KernelPinPadLook.waves(isWorking, LocalReduceMotion.current), isWorking = isWorking)
     PinWarning(warning)
-    PinKeys(side, enabled = accepts, reduceMotion = reduceMotion, modifier = Modifier.alpha(if (closed) MeeshyFieldRecipe.DISABLED_ALPHA else 1f)) { key ->
-        haptics.light()
+    PinKeys(side, enabled = accepts, countsOnTouchDown = countsOnTouchDown, modifier = Modifier.alpha(if (closed) MeeshyFieldRecipe.DISABLED_ALPHA else 1f)) { key ->
+        haptics.selection()
         if (key != KernelPinEntry.DELETE) onDigit()
         state.tap(key, minimumLength, onSubmit)
     }
@@ -411,7 +416,7 @@ private fun PinDots(filledCount: Int, waves: Boolean, isWorking: Boolean) {
 
 /** Un pavé téléphonique se lit 1 2 3 dans toutes les langues, l'arabe compris. */
 @Composable
-private fun PinKeys(side: Dp, enabled: Boolean, reduceMotion: Boolean, modifier: Modifier = Modifier, onKey: (String) -> Unit) {
+private fun PinKeys(side: Dp, enabled: Boolean, countsOnTouchDown: () -> Boolean, modifier: Modifier = Modifier, onKey: (String) -> Unit) {
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(KernelPinPadLook.rowGap(side.value).dp), horizontalAlignment = Alignment.CenterHorizontally) {
             PAD_KEYS.chunked(3).forEach { row ->
@@ -420,7 +425,7 @@ private fun PinKeys(side: Dp, enabled: Boolean, reduceMotion: Boolean, modifier:
                         if (key.isEmpty()) {
                             Spacer(Modifier.size(side))
                         } else {
-                            PinKey(key, side, enabled, reduceMotion) { onKey(key) }
+                            PinKey(key, side, enabled, countsOnTouchDown) { onKey(key) }
                         }
                     }
                 }
@@ -430,59 +435,55 @@ private fun PinKeys(side: Dp, enabled: Boolean, reduceMotion: Boolean, modifier:
 }
 
 /**
- * Une touche vivante à CHAQUE frappe (#23090, iOS `KernelPinKey`) : elle s'enfonce et s'allume, un anneau s'en échappe,
- * puis elle rebondit. Le pavé défile : l'appui d'un toucher bref ne dure qu'une image, la frappe le prolonge.
+ * Une touche du pavé, au verre du kit (#26929, iOS `KernelPinKey`). Le chiffre compte dès que le doigt se pose, et chaque
+ * touche suit son propre doigt : deux frappes qui se chevauchent comptent toutes les deux. `clickable` reste pour TalkBack,
+ * le clavier et le pavé qui défile, où un doigt posé peut encore glisser.
  */
 @Composable
-private fun PinKey(key: String, side: Dp, enabled: Boolean, reduceMotion: Boolean, onClick: () -> Unit) {
+private fun PinKey(key: String, side: Dp, enabled: Boolean, countsOnTouchDown: () -> Boolean, onTap: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
-    val touched by interaction.collectIsPressedAsState()
-    var taps by remember { mutableIntStateOf(0) }
-    var held by remember { mutableStateOf(false) }
-    val halo = remember { Animatable(1f) }
-    val pressed = touched || held
-    val scale by animateFloatAsState(
-        KernelPinPadLook.keyScale(pressed, reduceMotion),
-        if (pressed) MeeshyMotion.springFor(response = 0.18f, dampingFraction = 0.8f) else MeeshyMotion.springFor(response = 0.34f, dampingFraction = 0.5f),
-        label = "kernel-key",
-    )
-    val glow by animateFloatAsState(KernelPinPadLook.keyGlow(pressed), label = "kernel-key-glow")
-    LaunchedEffect(taps) {
-        if (taps == 0) return@LaunchedEffect
-        delay(KernelPinPadLook.TAP_HOLD_MS)
-        held = false
-    }
-    LaunchedEffect(taps) {
-        if (!KernelPinPadLook.showsHalo(taps, reduceMotion)) return@LaunchedEffect
-        halo.snapTo(0f)
-        halo.animateTo(1f, tween(KernelPinPadLook.HALO_MS, easing = LinearOutSlowInEasing))
-    }
-    val accent = padAccent()
+    val tap by rememberUpdatedState(onTap)
     val isDelete = key == KernelPinEntry.DELETE
     val label = if (isDelete) stringResource(R.string.kernel_pin_delete) else key
-    Box(
-        contentAlignment = Alignment.Center,
+    MeeshyGlass(
+        shape = CircleShape,
+        tone = MeeshyGlassTone.Theme,
+        interactionSource = interaction,
         modifier = Modifier
             .size(side)
-            .drawBehind {
-                val alpha = KernelPinPadLook.haloAlpha(halo.value)
-                if (alpha > 0f) drawCircle(accent, size.minDimension / 2 * KernelPinPadLook.haloScale(halo.value), alpha = alpha, style = Stroke(2.5.dp.toPx()))
-            }
-            .scale(scale)
-            .background(MeeshyTheme.tokens.surfaceFill, CircleShape)
-            .drawBehind { drawCircle(accent, alpha = glow.coerceIn(0f, 1f)) }
-            .clickable(interactionSource = interaction, indication = null, enabled = enabled) {
-                taps += 1
-                held = true
-                onClick()
-            }
+            .clickable(interactionSource = interaction, indication = null, enabled = enabled, role = Role.Button) { tap() }
+            .countsOnTouchDown(enabled, countsOnTouchDown, interaction) { tap() }
             .semantics { contentDescription = label },
     ) {
-        if (isDelete) {
-            Icon(MeeshyIcons.Backspace, contentDescription = null, tint = MeeshyTheme.tokens.textPrimary)
-        } else {
-            val digit = with(LocalDensity.current) { KernelPinPadLook.digitSize(side.value, fontScale).dp.toSp() }
-            Text(text = key, fontSize = digit, fontWeight = FontWeight.Medium, color = MeeshyTheme.tokens.textPrimary)
+        Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
+            if (isDelete) {
+                Icon(MeeshyIcons.Backspace, contentDescription = null, tint = MeeshyTheme.tokens.textPrimary)
+            } else {
+                val digit = with(LocalDensity.current) { KernelPinPadLook.digitSize(side.value, fontScale).dp.toSp() }
+                Text(text = key, fontSize = digit, fontWeight = FontWeight.Medium, color = MeeshyTheme.tokens.textPrimary)
+            }
+        }
+    }
+}
+
+/** Compte au toucher et garde le geste pour lui : le `clickable` posé avant ne le compte pas une seconde fois. */
+private fun Modifier.countsOnTouchDown(
+    enabled: Boolean,
+    applies: () -> Boolean,
+    interaction: MutableInteractionSource,
+    onDown: () -> Unit,
+): Modifier = if (!enabled) this else pointerInput(interaction) {
+    awaitEachGesture {
+        val down = awaitFirstDown()
+        if (!applies()) return@awaitEachGesture
+        down.consume()
+        val press = PressInteraction.Press(down.position)
+        interaction.tryEmit(press)
+        onDown()
+        try {
+            waitForUpOrCancellation()?.consume()
+        } finally {
+            interaction.tryEmit(PressInteraction.Release(press))
         }
     }
 }

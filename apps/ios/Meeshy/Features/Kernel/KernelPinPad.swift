@@ -6,7 +6,8 @@ import UIKit
 /// Le pavé de code du Kernel (K57, N1, N3, N9) : sans cadenas (#22450), points de saisie, touches de verre
 /// qui prennent la place que leur surface leur donne (#25157 : grandes en plein écran, 44 pt au moins dans le
 /// panneau d'ajout), bascule vers un code alphanumérique, secousse et haptique d'échec ; l'hôte joue celle du code ACCEPTÉ.
-/// Vivant (#23088) : les touches rebondissent, les points grossissent à la couleur de l'hôte (`KernelPinPadLook`).
+/// Rapide (#26929) : un chiffre compte dès que le doigt se pose, même si le précédent n'est pas levé ; la touche répond par
+/// le verre liquide du système, sans anneau ni onde, et par une vibration faible. Les points grossissent à la couleur de l'hôte.
 /// Le dernier chiffre remplit son point avant la soumission, et les points pleins ondulent tant que l'hôte
 /// vérifie le code et charge ce qu'il ouvre (#23671). VoiceOver annonce « chiffre saisi », jamais le chiffre.
 struct KernelPinPad: View {
@@ -43,16 +44,20 @@ struct KernelPinPad: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.composerPanelPageIsCurrent) private var isCurrentPage
     @Environment(\.kernelCodeHaptic) private var haptic
+    @Environment(\.kernelKeyHaptic) private var keyHaptic
     /// Le code alphanumérique tient le clavier : le panneau d'ajout le sait et rapetisse (P5, comme la recherche de lieu).
     @FocusState private var focus: KernelPinField?
     /// La place que la surface donne au pavé (#25157) : la touche s'en déduit (`KernelPinPadLook.keySide`).
     @State private var viewport: CGSize?
+    @State private var contentHeight: CGFloat?
     /// L'accent de l'hôte : la conversation dans le fil, le post ou la scène dans le compositeur.
     @Environment(\.composerPanelTint) private var hostTint
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
 
     private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
+
+    private var scrolls: Bool { KernelPinPadLook.scrolls(content: contentHeight, viewport: viewport?.height) }
 
     /// Le code soumis tient ses points : pendant le battement, puis tant que l'hôte travaille.
     private var holdsSubmittedCode: Bool { lastDotBeat != nil || isWorking }
@@ -66,7 +71,10 @@ struct KernelPinPad: View {
         // Le panneau compact a la hauteur du clavier : le pavé défile plutôt que de pousser l'en-tête hors de l'écran.
         ScrollView {
             pinContent.frame(maxWidth: .infinity)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
         }
+        // Un défilement retient chaque toucher le temps de savoir si le doigt glisse : sans rien à faire défiler, il s'éteint.
+        .scrollDisabled(!scrolls)
         .onGeometryChange(for: CGSize.self) { $0.size } action: { viewport = $0 }
         .modifier(ComposerPanelFieldFocusReport(focused: focus == .code))
         .onDisappear(perform: cancelLastDotBeat)
@@ -186,23 +194,25 @@ struct KernelPinPad: View {
         // Le chiffre suit sa touche ET la taille du texte : il se réduit plutôt que de se rogner.
         let digit = MeeshyFont.relative(KernelPinPadLook.digitSize(side: side), weight: .medium, design: .rounded)
         let columns = Array(repeating: GridItem(.fixed(side), spacing: KernelPinPadLook.columnSpacing(side: side)), count: 3)
-        return LazyVGrid(columns: columns, spacing: KernelPinPadLook.rowSpacing(side: side)) {
-            ForEach(keys, id: \.self) { key in
-                if key.isEmpty {
-                    Color.clear.frame(width: side, height: side)
-                } else {
-                    KernelPinKey(accent: KernelPinPadLook.accent(host: hostTint), reduceMotion: reduceMotion, isGlass: key != "⌫") {
-                        tap(key)
-                    } label: {
-                        Text(key).font(digit)
-                            .lineLimit(1).minimumScaleFactor(0.6)
-                            .frame(width: side, height: side)
-                            .contentShape(Circle())
+        return MeeshyGlassGroup(spacing: 0) {
+            LazyVGrid(columns: columns, spacing: KernelPinPadLook.rowSpacing(side: side)) {
+                ForEach(keys, id: \.self) { key in
+                    if key.isEmpty {
+                        Color.clear.frame(width: side, height: side)
+                    } else {
+                        KernelPinKey(countsOnTouchDown: !scrolls) {
+                            tap(key)
+                        } label: {
+                            Text(key).font(digit)
+                                .lineLimit(1).minimumScaleFactor(0.6)
+                                .frame(width: side, height: side)
+                                .contentShape(Circle())
+                        }
+                        .accessibilityLabel(key == "⌫"
+                            ? String(localized: "kernel.pin.delete", defaultValue: "Effacer")
+                            : key)
+                        .accessibilityHint(key == "⌫" ? "" : String(localized: "kernel.pin.digit", defaultValue: "Chiffre"))
                     }
-                    .accessibilityLabel(key == "⌫"
-                        ? String(localized: "kernel.pin.delete", defaultValue: "Effacer")
-                        : key)
-                    .accessibilityHint(key == "⌫" ? "" : String(localized: "kernel.pin.digit", defaultValue: "Chiffre"))
                 }
             }
         }
@@ -212,6 +222,8 @@ struct KernelPinPad: View {
     }
 
     private func tap(_ key: String) {
+        guard !holdsSubmittedCode else { return }
+        keyHaptic()
         let submitted = entry.tap(key, minimumLength: minimumLength)
         if key != "⌫" {
             UIAccessibility.post(notification: .announcement,
@@ -263,6 +275,18 @@ extension EnvironmentValues {
     }
 }
 
+private struct KernelKeyHapticKey: EnvironmentKey {
+    static let defaultValue: @MainActor @Sendable () -> Void = { HapticFeedback.play(.keyTap) }
+}
+
+extension EnvironmentValues {
+    /// La vibration d'une touche (#26929), plus faible que celle de la réponse au code.
+    var kernelKeyHaptic: @MainActor @Sendable () -> Void {
+        get { self[KernelKeyHapticKey.self] }
+        set { self[KernelKeyHapticKey.self] = newValue }
+    }
+}
+
 extension KernelCodeKind {
     /// Le nom d'une forme : la bascule du pavé et les réglages disent le même mot.
     nonisolated var title: String {
@@ -296,24 +320,13 @@ nonisolated enum KernelCodeKindMemory {
     private static func key(_ account: String) -> String { "kernel.codeKind.\(account)" }
 }
 
-/// **Le pavé vivant** (#23088) : la couleur des points, le rebond des touches et le grossissement d'un point
+/// **Le pavé vivant** (#23088) : la couleur des points et le grossissement d'un point
 /// rempli, puis l'onde des points pleins pendant que l'hôte vérifie (#23671). Sous « Réduire les animations »,
 /// aucun ressort ni onde : le changement d'état reste, le mouvement part.
 nonisolated enum KernelPinPadLook {
-    static let pressedKeyScale: CGFloat = 0.86
     static let filledDotScale: CGFloat = 1.35
-    /// Une frappe franche garde la touche enfoncée et allumée ce temps de plus : dans un pavé qui défile, l'appui
-    /// d'un toucher bref ne dure qu'une image ou deux, et le rebond ne se voyait pas.
-    static let tapHold: Duration = .milliseconds(110)
-    /// La lueur d'accent d'une touche enfoncée, sous le chiffre : il reste lisible.
-    static let litOpacity: Double = 0.38
-    /// L'anneau qui s'échappe de la touche frappée : jusqu'où il grandit.
-    static let haloScale: CGFloat = 1.42
-    static let haloOpacity: Double = 0.75
-    /// Ce que l'anneau vit après le relâché : le temps de s'effacer.
-    static let haloLife: Duration = .milliseconds(500)
     /// Le temps de voir le dernier point se remplir avant que le code parte.
-    static let lastDotBeat: Duration = .milliseconds(220)
+    static let lastDotBeat: Duration = .milliseconds(80)
     /// L'onde : un tour par période, chaque point en retard sur le précédent.
     static let wavePeriod: Double = 0.9
     static let waveLag: Double = 0.12
@@ -351,8 +364,10 @@ nonisolated enum KernelPinPadLook {
     /// L'accent de l'hôte (`composerPanelTint`), la marque Meeshy à défaut (les réglages).
     static func accent(host: Color?) -> Color { host ?? MeeshyColors.brandPrimary }
 
-    static func keyScale(pressed: Bool, reduceMotion: Bool) -> CGFloat {
-        pressed && !reduceMotion ? pressedKeyScale : 1
+    /// Le pavé ne défile que s'il déborde ; tant que rien n'est mesuré, il ne défile pas.
+    static func scrolls(content: CGFloat?, viewport: CGFloat?) -> Bool {
+        guard let content, let viewport else { return false }
+        return content > viewport + 0.5
     }
 
     static func dotScale(filled: Bool) -> CGFloat { filled ? filledDotScale : 1 }
@@ -372,110 +387,69 @@ nonisolated enum KernelPinPadLook {
 
     /// Le ressort `morph` de K26 ; son fondu court sous réduction.
     static func motion(reduceMotion: Bool) -> Animation? { MeeshyMotion.animation(.morph, reduce: reduceMotion) }
-
-    /// La touche s'enfonce vite et REBONDIT au relâché (#25176) : le ressort des cartes, qui dépasse avant de se
-    /// poser, même après un toucher bref. Sous « Réduire les animations », elle ne bouge pas.
-    static func keyMotion(pressed: Bool, reduceMotion: Bool) -> Animation? {
-        reduceMotion ? nil : ElasticPressLaw.settle(pressed: pressed)
-    }
-
-    /// La touche s'allume à la frappe. C'est un changement d'état, pas un mouvement : « Réduire les animations » le garde.
-    static func keyGlow(pressed: Bool) -> Double { pressed ? litOpacity : 0 }
-
-    /// Un anneau par frappe, jamais sous « Réduire les animations ».
-    static func showsHalo(taps: Int, reduceMotion: Bool) -> Bool { taps > 0 && !reduceMotion }
 }
 
-/// Une touche du pavé, vivante à CHAQUE frappe (#23088) : elle s'enfonce et s'allume à l'accent de l'hôte, un anneau
-/// s'en échappe, puis elle rebondit. La frappe compte autant que l'appui : un toucher bref se voit en entier.
+/// **Un chiffre par frappe, compté au toucher** (#26929). Le bouton parle deux fois : quand le doigt se pose, puis quand il
+/// se lève. Le premier compte, le second se tait. VoiceOver et un toucher trop bref pour être vu enfoncé ne parlent
+/// qu'une fois, au relâché : celui-là compte. Chaque touche a la sienne, donc deux doigts se chevauchent sans rien perdre.
+@MainActor
+final class KernelKeyStroke {
+    nonisolated deinit {}
+    /// Après ce délai, un relâché n'appartient plus au toucher qu'il suivait (le doigt avait glissé hors de la touche).
+    nonisolated static let sameTouch: Duration = .milliseconds(400)
+
+    private var isCounted = false
+    private var liftedAt: ContinuousClock.Instant?
+
+    /// Le doigt se pose ou se lève ; vrai : ce chiffre compte maintenant.
+    func pressChanged(isDown: Bool, countsOnTouchDown: Bool, at now: ContinuousClock.Instant = .now) -> Bool {
+        guard isDown else {
+            liftedAt = now
+            return false
+        }
+        guard countsOnTouchDown else { return false }
+        isCounted = true
+        liftedAt = nil
+        return true
+    }
+
+    /// Le bouton se déclenche ; vrai : aucun toucher ne l'a déjà compté.
+    func activated(at now: ContinuousClock.Instant = .now) -> Bool {
+        defer { isCounted = false }
+        guard isCounted else { return true }
+        return liftedAt.map { now - $0 > Self.sameTouch } ?? false
+    }
+}
+
+/// Une touche du pavé : un vrai bouton (VoiceOver, clavier, contrôle de sélection), au verre du kit.
 private struct KernelPinKey<Label: View>: View {
-    let accent: Color
-    let reduceMotion: Bool
-    let isGlass: Bool
+    /// Faux quand le pavé défile : le doigt posé peut encore glisser, le chiffre attend qu'il se lève.
+    let countsOnTouchDown: Bool
     let action: () -> Void
     @ViewBuilder let label: () -> Label
 
-    @State private var taps = 0
-    @State private var isHeld = false
-    /// L'anneau quitte la vue une fois effacé : resté là, invisible, il élargissait la touche pour VoiceOver.
-    @State private var isRinging = false
-    @State private var hold: Task<Void, Never>?
+    @State private var stroke = KernelKeyStroke()
 
     var body: some View {
         Button {
-            strike()
-            action()
+            if stroke.activated() { action() }
         } label: {
             label()
         }
-        .buttonStyle(KernelPinKeyStyle(accent: accent, reduceMotion: reduceMotion, isGlass: isGlass, isHeld: isHeld,
-                                       isRinging: isRinging, taps: taps))
-        .onDisappear { hold?.cancel() }
-    }
-
-    private func strike() {
-        hold?.cancel()
-        taps += 1
-        isHeld = true
-        isRinging = true
-        hold = Task { @MainActor in
-            do {
-                try await Task.sleep(for: KernelPinPadLook.tapHold)
-                isHeld = false
-                try await Task.sleep(for: KernelPinPadLook.haloLife)
-                isRinging = false
-            } catch {
-                return
-            }
-        }
+        .buttonStyle(KernelPinKeyStyle { isDown in
+            if stroke.pressChanged(isDown: isDown, countsOnTouchDown: countsOnTouchDown) { action() }
+        })
     }
 }
 
-/// Le verre liquide du kit (#25157), la lueur et l'anneau d'une touche. La touche d'effacement n'a pas de verre, comme
-/// sur le verrouillage du système ; elle s'allume et rebondit comme les autres.
+/// Le verre liquide du kit et son animation d'origine, sans rien par-dessus.
 private struct KernelPinKeyStyle: ButtonStyle {
-    let accent: Color
-    let reduceMotion: Bool
-    let isGlass: Bool
-    let isHeld: Bool
-    let isRinging: Bool
-    let taps: Int
+    let onPress: (Bool) -> Void
 
     func makeBody(configuration: Configuration) -> some View {
-        let pressed = configuration.isPressed || isHeld
         configuration.label
-            .background {
-                Circle().fill(accent).opacity(KernelPinPadLook.keyGlow(pressed: pressed))
-            }
-            .background {
-                if isGlass {
-                    Color.clear.meeshyGlass(in: Circle(), tone: .theme, isInteractive: true, isPressed: pressed)
-                }
-            }
-            .scaleEffect(KernelPinPadLook.keyScale(pressed: pressed, reduceMotion: reduceMotion))
-            .background {
-                if isRinging, KernelPinPadLook.showsHalo(taps: taps, reduceMotion: reduceMotion) {
-                    KernelKeyHalo(accent: accent).id(taps)
-                }
-            }
-            .animation(KernelPinPadLook.keyMotion(pressed: pressed, reduceMotion: reduceMotion), value: pressed)
-    }
-}
-
-/// L'anneau d'une frappe : il naît au bord de la touche, grandit et s'efface. Une frappe neuve, un anneau neuf.
-private struct KernelKeyHalo: View {
-    let accent: Color
-    @State private var spread = false
-
-    var body: some View {
-        Circle()
-            .strokeBorder(accent, lineWidth: 2.5)
-            .scaleEffect(spread ? KernelPinPadLook.haloScale : 0.9)
-            .opacity(spread ? 0 : KernelPinPadLook.haloOpacity)
-            .meeshyAnimation(MeeshyMotion.animation(.rise, reduce: false), reduced: nil, value: spread)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-            .onAppear { spread = true }
+            .meeshyGlass(in: Circle(), tone: .theme, isInteractive: true, isPressed: configuration.isPressed)
+            .adaptiveOnChange(of: configuration.isPressed) { _, isDown in onPress(isDown) }
     }
 }
 
