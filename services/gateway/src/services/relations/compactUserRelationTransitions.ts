@@ -6,9 +6,11 @@
  * - Pagination par curseur d'identifiant : un lot ne relit jamais les précédents.
  * - `dryRun` compte sans rien écrire. Rejoué, il ne change plus rien : une ligne
  *   déjà compactée n'est pas réécrite.
- * - Une écriture qui ne compte plus (`count = 0` : la ligne a bougé depuis la
- *   lecture) relit la ligne fraîche et recompute ; jamais d'écrasement aveugle.
- *   Un `set` refusé par Prisma remonte : le lot s'arrête, rien n'est écrit à moitié.
+ * - L'écriture porte les accords LUS dans son `where` (garde optimiste, comme
+ *   `moveTo`) : une ligne dont les accords ont bougé depuis la lecture rend
+ *   `count = 0` et est relue fraîche puis recomputée ; jamais d'écrasement
+ *   aveugle. Un `set` refusé par Prisma remonte : le lot s'arrête, rien n'est
+ *   écrit à moitié.
  *
  * À jouer sur le staging ; en production SEULEMENT avec le feu vert du porteur
  * et une sauvegarde vérifiée (#9223) — le rattrapage est irréversible : les
@@ -32,7 +34,7 @@ export type CompactUserRelationTransitionsDb = {
     }): PromiseLike<ReadonlyArray<UserRelationRow>>;
     findUnique(args: { where: { id: string } }): PromiseLike<UserRelationRow | null>;
     updateMany(args: {
-      where: { id: string };
+      where: { id: string; grantedByLow?: string | null; grantedByHigh?: string | null };
       data: { transitions: { set: WrittenTransition[] } };
     }): PromiseLike<{ count: number }>;
   };
@@ -83,7 +85,7 @@ const settleRow = async (
     if (sameTransitions(original, compacted)) return 'alreadyCompacted';
     if (dryRun) return 'compacted';
     const { count } = await db.userRelation.updateMany({
-      where: { id: current.id },
+      where: { id: current.id, grantedByLow: current.grantedByLow, grantedByHigh: current.grantedByHigh },
       data: { transitions: { set: compacted as WrittenTransition[] } },
     });
     if (count > 0) return 'compacted';

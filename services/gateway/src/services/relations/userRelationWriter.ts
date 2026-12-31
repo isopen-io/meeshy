@@ -194,7 +194,9 @@ const isAutomaticPassage = (row: UserRelationRow, index: number): boolean => {
  * cela. Le verdict de cause d'un passage hérité sans `cause` est tranché sur
  * l'historique COMPLET, avant réduction : écarter une baisse ne doit pas faire
  * passer une remontée explicite pour automatique. Une baisse sans date est la
- * plus récente (fail-closed, comme `dropOutlivesAcceptance`).
+ * plus récente (fail-closed, comme `dropOutlivesAcceptance`) — sauf pour la
+ * dernière baisse depuis BLOOD : `lienSangDepuis` exige une date, la baisse
+ * datée est la seule preuve valable et prime sur une baisse sans date.
  */
 export function compactRelationTransitions(
   transitions: ReadonlyArray<StoredRelationTransition>,
@@ -206,9 +208,10 @@ export function compactRelationTransitions(
   const lastBloodDrop = new Map<string, number>();
   const lastPassage = new Map<string, number>();
   const recency = (t: StoredRelationTransition): number => (t.at instanceof Date ? t.at.getTime() : Number.POSITIVE_INFINITY);
-  const rememberDrop = (map: Map<string, number>, actor: string, index: number): void => {
+  const bloodRecency = (t: StoredRelationTransition): number => (t.at instanceof Date ? t.at.getTime() : Number.NEGATIVE_INFINITY);
+  const rememberDrop = (map: Map<string, number>, actor: string, index: number, rank: (t: StoredRelationTransition) => number): void => {
     const current = map.get(actor);
-    if (current === undefined || recency(transitions[index]) >= recency(transitions[current])) map.set(actor, index);
+    if (current === undefined || rank(transitions[index]) >= rank(transitions[current])) map.set(actor, index);
   };
 
   transitions.forEach((t, index) => {
@@ -224,8 +227,8 @@ export function compactRelationTransitions(
       }
     }
     if (isRelationDrop({ from, to })) {
-      rememberDrop(lastDrop, actor, index);
-      if (from === 'BLOOD') rememberDrop(lastBloodDrop, actor, index);
+      rememberDrop(lastDrop, actor, index, recency);
+      if (from === 'BLOOD') rememberDrop(lastBloodDrop, actor, index, bloodRecency);
     }
   });
   for (const index of [...lastDrop.values(), ...lastBloodDrop.values(), ...lastPassage.values()]) kept.add(index);

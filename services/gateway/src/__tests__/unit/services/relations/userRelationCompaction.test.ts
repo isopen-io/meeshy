@@ -131,6 +131,38 @@ describe('compactRelationTransitions — dernière baisse par acteur', () => {
     expect(compacted.some((t) => t.from === 'BLOOD' && t.at?.getTime() === at('2026-10-04T10:00:00Z').getTime())).toBe(true);
   });
 
+  it('baisse depuis BLOOD sans date : la baisse BLOOD datée est gardée, quel que soit l’ordre (lienSangDepuis exige une date)', () => {
+    const undatedFirst: Passage[] = [
+      passage(LOW, 'PUBLIC', 'BLOOD', '2026-10-01T10:00:00Z'),
+      { actorId: LOW, from: 'BLOOD', to: 'CLOSE' },
+      passage(LOW, 'CLOSE', 'BLOOD', '2026-10-02T10:00:00Z'),
+      passage(LOW, 'BLOOD', 'CLOSE', '2026-10-03T10:00:00Z'),
+      passage(LOW, 'CLOSE', 'FRIEND', '2026-10-04T10:00:00Z'),
+    ];
+    expect(compactRelationTransitions(undatedFirst, 'request')).toEqual([
+      passage(LOW, 'PUBLIC', 'BLOOD', '2026-10-01T10:00:00Z'),
+      { actorId: LOW, from: 'BLOOD', to: 'CLOSE', cause: 'explicit' },
+      passage(LOW, 'BLOOD', 'CLOSE', '2026-10-03T10:00:00Z'),
+      passage(LOW, 'CLOSE', 'FRIEND', '2026-10-04T10:00:00Z'),
+    ]);
+
+    const datedFirst: Passage[] = [
+      passage(LOW, 'PUBLIC', 'BLOOD', '2026-10-01T10:00:00Z'),
+      passage(LOW, 'BLOOD', 'CLOSE', '2026-10-02T10:00:00Z'),
+      passage(LOW, 'CLOSE', 'BLOOD', '2026-10-03T10:00:00Z'),
+      { actorId: LOW, from: 'BLOOD', to: 'CLOSE' },
+      passage(LOW, 'CLOSE', 'FRIEND', '2026-10-04T10:00:00Z'),
+    ];
+    // La baisse sans date reste la dernière baisse générale (fail-closed) ;
+    // la datée, seule preuve de Sang, est gardée en plus par la borne BLOOD.
+    expect(compactRelationTransitions(datedFirst, 'request')).toEqual([
+      passage(LOW, 'PUBLIC', 'BLOOD', '2026-10-01T10:00:00Z'),
+      passage(LOW, 'BLOOD', 'CLOSE', '2026-10-02T10:00:00Z'),
+      { actorId: LOW, from: 'BLOOD', to: 'CLOSE', cause: 'explicit' },
+      passage(LOW, 'CLOSE', 'FRIEND', '2026-10-04T10:00:00Z'),
+    ]);
+  });
+
   it('baisse sans date : traitée comme la plus récente (fail-closed), la baisse datée qui suit dans le tableau est écartée', () => {
     const input: Passage[] = [
       passage(LOW, 'PUBLIC', 'FRIEND', '2026-10-01T10:00:00Z'),
