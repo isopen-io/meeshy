@@ -88,9 +88,9 @@ describe('#14478 — TypingDeniedCache', () => {
 
     // La seule lecture supplémentaire ne nomme que les deux manques.
     const lastCall = levelReads.mock.calls[levelReads.mock.calls.length - 1]?.[0] as
-      | { OR?: readonly { userHighId?: { in?: readonly string[] }; userLowId?: { in?: readonly string[] } }[] }
+      | { where?: { OR?: readonly { userHighId?: { in?: readonly string[] }; userLowId?: { in?: readonly string[] } }[] } }
       | undefined;
-    const named = new Set((lastCall?.OR ?? []).flatMap((clause) => [...(clause.userHighId?.in ?? []), ...(clause.userLowId?.in ?? [])]));
+    const named = new Set((lastCall?.where?.OR ?? []).flatMap((clause) => [...(clause.userHighId?.in ?? []), ...(clause.userLowId?.in ?? [])]));
     expect([...named].sort()).toEqual([AMI, INCONNU].sort());
   });
 
