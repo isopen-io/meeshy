@@ -1,5 +1,2472 @@
 # @meeshy/shared
 
+## 1.57.0
+
+### Minor Changes
+
+- Changements automatiques détectés :
+
+  - la recherche dans une conversation atteint tous ses résultats
+  - une suppression pour tous faite hors ligne se confirme quand la file la fait accepter
+  - une vidéo du Kernel suit la politique média, et la pastille de durée commune a son entrée au registre (#26894)
+  - une page de recherche vide qui a une suite la demande d'elle-même
+  - une recherche ne perd aucun résultat derrière une réponse morte ou un long fil traduit
+  - un message reçu par notification garde son vrai texte dans le fil
+  - le retour d'un geste du plateau a sa propre règle, partagée avec le Kernel (#26894)
+  - la liste des comptes gardés se mesure au lieu de choisir, et la galerie du Kernel suit les lois communes (#26893, #26894)
+  - VoiceOver ouvre le plein écran depuis la galerie, et les gardes suivent leurs hôtes (#26894, #26895)
+  - la garde de réinstallation couvre les réveils en arrière-plan
+  - fermer les sessions gardées a son propre type
+  - une réinstallation redemande la connexion quand le téléphone portait des codes
+  - ranger un chat dans le Kernel demande d'abord son code
+  - les types stricts de la recherche repassent sous leur cliquet
+  - les types stricts passent, et un lecteur sans identité n'a pas de long balayage
+  - les types stricts repassent au vert, et un lecteur sans nom n'ouvre pas de longue recherche
+  - un message protégé ne se devine plus par la recherche, et une page vide cherche plus loin
+  - la clé d'un dossier s'efface même quand l'état ne se relit pas, et le validateur reste à la demande (#26896)
+  - la trame des grilles de médias a son propre nom (#26894)
+  - un code à part pour les messages, publications et communautés gardés (#26896)
+  - une réaction de story refusée s'éteint et le dit, limite du jour et file comprises
+  - un mot se trouve aussi dans les messages chiffrés au repos
+  - le lien partagé d'une communauté l'ouvre par son adresse lisible
+  - un partage de plus de cent médias les garde tous (#26893)
+  - un ajout interrompu attend chiffré, laisse passer les suivants et reprend à l'ouverture
+  - ce qui n'a pas pu revenir se joint au dossier commun depuis son type (#26896)
+  - l'appui long met ses actions principales en tête, comme la galerie (#26895)
+  - un genre à part ne cache rien et ne ferme que lui (#26896)
+  - ma propre épingle porte mon contour, et ma batterie descend sous ce qu'il peint
+  - dans le rail et sa bande épinglée, l'auteur porte son contour, et moi le mien
+  - l'en-tête du fil porte le contour de l'interlocuteur, badges et regard hors de lui
+  - prouver un code et créer un coffre ont leur propre type (#26896)
+  - un code à part pour les messages, les publications ou les communautés (#26896)
+  - ranger à part se rejoue sans perte, et un code ne se prépare que pour un dossier existant (#26896)
+  - la mention « chiffrés de bout en bout » ne paraît que dans une conversation qui l'est
+  - l'appartenance et l'ouverture se lisent sur la date
+  - la passerelle range messages, publications et communautés à part, chacun avec son code (#26896)
+  - l'appui long ouvre un menu, et ce qui est à d'autres s'enlève du Kernel (#26895)
+  - une réaction refusée se dit à l'écran au lieu de s'effacer en silence
+  - la page d'un compte neuf se lit d'un coup d'œil, sans texte coupé ni illisible
+  - les médias du Kernel s'ouvrent dans la galerie plein écran et se parcourent d'un glissement (#26894)
+  - la liste des filleuls ne compte que ce qu’elle replie
+  - choisir autant de medias qu'on veut pour un message, un commentaire ou des scenes (#26893)
+  - le staging ouvre le depot au Kernel sans code (#26565)
+  - le code de parrainage lit son adresse par l'import de groupe
+  - créer le code PIN principal dit qu'un code oublié est perdu ; deux témoins de sortie tombent vraiment (#26829)
+  - un filleul dit son état par son icône, la page de parrainage repasse sous son budget de mots
+  - le code du compte cite le catalogue par son import de groupe
+  - aucune déconnexion n'efface plus les codes des chats protégés (#26829)
+  - le code de parrainage lit son adresse par le module de groupe du catalogue
+  - masquer les actions d'une story ne demande plus un arrondi négatif
+  - un contour animé garde l'ordre de ses clés dans l'app publiée, et un décor illisible s'efface sans faire tomber l'écran
+  - les sorties en fondu se jouent sous la préférence de mouvement, le voile du menu n'a qu'une déclaration, la roue répond à l'appui
+  - chaque ligne du choix de lecture se lit en clair comme en sombre, et la garde le mesure
+  - le Rêve du jour et la saison accompagnent le bandeau du joueur, ils ne le font jamais naître
+  - un fichier qui a changé ou ne se lit plus le dit et se choisit de nouveau, avec ou sans le code
+  - « Ton code » montre le code du compte, jamais celui d'une campagne
+  - VoiceOver dit le genre de la pièce citée, par la phrase des autres modes
+  - l'échec d'ouverture paraît et s'efface en fondu, la liste suit en glissant
+  - en arabe, le filet des onglets souligne l'onglet ouvert, sur la fiche d'une conversation comme sur le profil
+  - les textes des liens réutilisent les mots communs, le catalogue repasse sous son plafond
+  - « Réessayer » reste la sortie d'un écran perdu, la page ne se retente pas en vain
+  - la provenance ne porte plus une exception à la recherche
+  - une pièce chiffrée reprend là où son téléchargement s'était arrêté
+  - un message supprimé ne laisse aucun fichier sur l'appareil
+  - un document reçu se garde, s'ouvre hors ligne et reprend après une coupure
+  - les onglets de la fiche se lisent en entier au téléphone, l'icône au-dessus du mot
+  - la fin d'un ajout se dit sur l'écran du Kernel présent
+  - un élément absent du dossier relu est retiré, même si la passerelle refuse
+  - après une validation sans réponse, l'élément se cherche aussi
+  - un fichier qui n'est plus celui que sa ligne tient se choisit de nouveau
+  - sans code, une ligne ne se valide que si elle tient ce qu'elle promet
+  - le composeur de groupe s'efface où il était et la liste des amis remonte en glissant
+  - la galerie, les réglages d'une facette et le mot posé sur l'aperçu paraissent et s'effacent en fondu
+  - une part ne se scelle qu'à la longueur que la taille du contenu impose
+  - un message retiré des favoris s'efface sur place pendant que les suivants remontent
+  - la fiche d'une conversation défile d'un bloc et garde ses onglets collés en haut
+  - l'identité et les actions de l'en-tête se cèdent la place en fondu sur téléphone
+  - la pastille de retour en bas sort en redescendant et s'ouvre en capsule depuis son coin
+  - l'heure et la flèche du glissé s'éteignent pendant que la bulle revient
+  - l'avis d'échec et les annonces de l'en-tête s'effacent en mouvement
+  - l'aperçu d'une conversation tenue s'efface avec son voile, sa carte et son menu
+  - la barre de réaction rapide s'efface en fondu, par la même copie que le menu d'un message
+  - le voile, le rail et la liste du menu d'un message s'effacent en fondu
+  - l'aperçu d'une conversation redescend à la fermeture et revient en glissant sous le seuil
+  - au retour du réseau, un écran resté en erreur s'ouvre seul même si le premier essai échoue encore
+  - un ajout sans code retient l'empreinte des octets scellés
+  - un ajout repris qui était déjà là le dit, comme au premier essai
+  - un ajout coupé par l'arrière-plan se dit interrompu, plus « Cette catégorie a son propre code »
+  - la page de parrainage montre le code du compte, à copier, à partager, à scanner
+  - l'oubli d'un compte a le dernier mot sur ses envois, dans tous les onglets
+  - annuler un fichier dans un onglet l'annule aussitôt dans celui qui l'envoie
+  - une citation sans texte dit le genre de sa pièce
+  - les fichiers d'un message supprimé quittent l'appareil avec lui
+  - un téléchargement repris retrouve l'adresse du moment de son fichier
+  - un ajout au Kernel coupé attend chiffré sur l'appareil et reprend à la prochaine ouverture
+  - à 320 points, aucune section ne déborde et un nombre rétrécit au lieu d'être coupé
+  - les badges d'un avatar se posent hors de son contour, et aucun hôte ne les rogne
+  - le fil ne se dit plus « chargé » pendant qu'il cherche encore, et cette annonce n'efface jamais un refus
+  - un téléchargement coupé reprend, même quand l'adresse a changé
+  - l'effaceur d'un compte lit le nom de la base des téléchargements interrompus là où elle est déclarée
+  - la citation d'une carte de visite retenue ne nomme plus son contact
+  - ouvrir un document le télécharge une seule fois, et montre où il en est
+  - un fil s'ouvre sur ses non-lus même quand sa lecture naît en Résumé, et le séparateur se lit au milieu
+  - les noms des messages étoilés se lisent à 4,5:1, et la bulle qui rouvre la saisie est pleine comme sur l'iPhone
+  - une base qui refuse l'effacement d'un compte à la déconnexion part entière
+  - le précache ne porte plus ni les icônes d'installation, ni l'atelier de cartes, ni les pièces des écrans de communauté
+  - la bulle qui rouvre la saisie suit le thème, comme sur l'iPhone, et se lit sur tout fond
+  - un bouton de verre posé sur la page garde son disque visible
+  - le verre posé sur une page suit le thème, plus de gris sombre en clair
+  - un téléchargement coupé reprend là où il s'est arrêté
+  - « Ajouter au Kernel » est aussi dans le ⋯ d'une story de « Mes stories »
+  - « 57 aujourd’hui » sous le QR a sa taille
+  - un profil rangé avant la ville et la voix se relit, sans vider le cache
+  - un téléchargement coupé reprend là où il s'est arrêté, même des semaines plus tard
+  - « Ma position » ne se charge que sur sa propre fiche
+  - l'écran tient en 21 mots, et le choix du téléphone se lit
+  - le texte d'un billet sans appui se touche et se sélectionne
+  - le rayon d'un cadre se lit dans la géométrie du rail, la visionneuse de stories retrouve ses 311 modules
+  - « numéro non repris » se lit du champ que la passerelle sert
+  - l'âge d'une position se lit une fois, sur la plaque de la personne choisie
+  - changer son pseudo, son e-mail ou son téléphone s'ouvre par un crayon nommé
+  - les langues par leur drapeau, « Voir comme… » par un œil, les demandes par leur nombre
+  - la batterie se lit à son niveau, le reste derrière un (i), et une longue liste en commun se replie
+  - « Hors ligne » et « Échec d'envoi » se lisent sur leur pastille, en clair comme en sombre
+  - « Mes liens » montre deux billets récents, le reste derrière « Tout voir »
+  - le contenu d'un billet ne déborde plus de sa carte ni sous son QR
+  - changer sa photo ou sa bannière passe par le disque de verre du kit
+  - une photo sans adresse rend les initiales, et le bouton Flux ne grossit plus sous animations réduites
+  - les derniers témoins du socle passent le typage strict
+  - l'abonné au push du navigateur est écrit, éteint tant que le fournisseur n'est pas choisi
+  - reprendre son numéro dit ce qui change pour l'autre compte, combien attendre, et quand le numéro n'a pas suivi
+  - l'haptique quitte le module d'entrée
+  - les feuilles d'identité disent la vérité : mot de passe à créer, durée d'attente, SMS non parti, numéro réellement en attente
+  - la console modère les packs communautaires en attente, domaine par domaine
+  - les avatars du magasin statique s'affichent au lieu de retomber sur les initiales
+  - les badges d'un avatar se posent hors de sa décoration, et le Sang et le Proche ont leur couleur
+  - retrouver son compte par SMS, et reprendre son numéro à l'inscription
+  - « Réessayer » relance la vérification du lien, et « Post it » n'emmène plus au studio qui a quitté la photo
+  - le voile d'un fil protégé ne coûte plus de niveau à la racine (Refs #26800)
+  - changer de pseudo, d'adresse ou de numéro depuis /me, mot de passe puis preuve de possession
+  - un envoi lent arrive en entier, et une passerelle qui redémarre fait rejouer au lieu d'abandonner
+  - un gate lancé par un lien symbolique rend son verdict au lieu d'un vert muet
+  - les identifiants des gates sont en anglais, et une garde refuse un nom accentué
+  - l'échelle du menu flottant suit le bouton glissé barreau par barreau, au lieu d'un bloc rigide
+  - la fiche d'un Sang sans position garde son bloc et montre la carte des cercles
+  - quitter l'édition d'une publication reste dans Meeshy, et le rituel du Sang, le carnet, Mee et « Mes sons » s'animent
+  - les médias partagés et les publications se montrent par six et se chargent au défilement
+  - l'accueil photo, l'atmosphère, le cadre et les boutiques répondent à l'appui, et ce qui se referme part en fondu
+  - un message en cours d'envoi quand la page se recharge repart aussitôt, à sa place dans le fil
+  - répondre à un message flouté ou à vue unique ne montre plus son texte
+  - « Notre histoire » relie ses étapes maillon par maillon, avant les médias partagés
+  - la feuille du décor quitte l'ouverture du profil
+  - des filleuls qui ne se chargent pas se disent, avec un réessai
+  - la page publique tait ce qui est réservé aux cercles, au lieu de l'annoncer
+  - la citation d'une carte de visite retenue ne nomme plus le contact
+  - sur grand écran, ma fiche montre Vitrine, Liens et Actions côte à côte
+  - la lecture du type de navigation passe le contrôle des types
+  - la feuille du cercle lit la teinte déjà livrée, l'encre par niveau attend son propre lot
+  - ma ville effacée sur un autre appareil s'efface ici, et ma voix survit à un instantané qui n'en parle pas
+  - la première peinture ne charge plus ce qui écrit le registre des éphémères
+  - la recherche garde sa requête et son onglet dans l'adresse, le retour d'un résultat la rouvre, et elle s'ouvre en fenêtre sur grand écran
+  - l'aperçu « Voir comme » lit une encre déclarée, et la garde des replis suit la feuille du cercle
+  - les billets de liens disent leur réponse d'appui, et la copie se prouve sur le compte connecté
+  - la page publique prend deux colonnes sur grand écran, et « Voir comme » rejoue mon contour et compte mes cercles
+  - Échap ne ferme que la bannière, « Tout lire » s'efface en douceur, une ligne lue sans destination n'est plus un bouton
+  - le fond de la carte Focal ne recouvre plus la rangée voisine
+  - la Vitrine d'un autre dit ses langues, sa ville, l'heure chez lui, « En direct » et sa voix
+  - un message en vol dans un autre onglet retient la suite de sa conversation, et la déconnexion efface aussi l'ancienne liste
+  - ma Vitrine a sa bannière vivante, « Voir comme » posé dessus, ses puces, ma voix et mes publications en grille
+  - la pilule et la feuille du cercle lisent la teinte déjà livrée, l'encre par niveau attend son propre lot
+  - « Notre cercle » s'ouvre en feuille : les anneaux, nos deux accords, ce que le niveau ouvre et ce qui manque
+  - ProgressiveCachedImage quitte CachedAsyncImage.swift (856 → 495 lignes)
+  - les déclencheurs de relecture quittent UserPreferencesManager.swift (918 → 691 lignes)
+  - les modèles du coffre quittent KernelService.swift (817 → 570 lignes)
+  - le bandeau du joueur resserre vraiment ses espaces sur un petit écran
+  - « Mes liens » est une seule liste filtrable, et le lien de profil dit ses visites
+  - le magasin d'image d'une publication se charge au geste, plus avec la visionneuse de stories
+  - la visionneuse de stories ne charge plus l'administration ni la feuille de retrait avant son média
+  - deux onglets gardent l'ordre du fil, un onglet figé ne renvoie rien, et le retour du réseau reprend ce qu'un onglet fermé a laissé
+  - l'adresse des invitations est servie par nginx, et l'avatar d'une communauté ouverte est déclaré aux deux gardes
+  - la citation d'un contenu éphémère ne dit plus sa transcription ni le nom de sa pièce
+  - un son garde sa nature dans une publication, un commentaire, un réel et une carte
+  - « Copier le texte » de la feuille d'envoi copie ce que la bulle montre
+  - une seule bannière de réponse, dans les commentaires comme dans les stories
+  - la citation d'un message éphémère ne dit plus la transcription ni le nom de sa pièce
+  - toucher hors du champ finit la recherche des conversations
+  - la citation d'un vocal montre sa transcription, celle d'un fichier son nom
+  - « Dedans » se lit sur son vert, dans la liste des conversations
+  - répondre depuis le bandeau du talkie ne coupe plus la voix reçue
+  - « Dedans » se lit sur son vert, à 8,3:1 au lieu de 1,92:1
+  - répondre depuis le bandeau du talkie ne coupe plus la voix reçue dans des écouteurs
+  - une citation ne dit « Message supprimé » que d'un message supprimé, et montre la nature de sa pièce
+  - en talkie croisé, la voix reçue se tait sur le haut-parleur quand mon micro est ouvert
+  - la goutte du Sang est rouge, la flamme du Proche va du jaune au rouge
+  - un son publié garde sa forme de lecteur, vocal, fichier ou talkie
+  - une sortie de session non tranchée se tranche au lancement suivant (Refs #20761, #26800)
+  - la perte des codes se dit en une phrase courte (Refs #26785)
+  - un compte retiré du téléphone ne bloque plus le code d'un chat (Refs #20761)
+  - les travaux en attente partent dans leur ordre d'arrivée
+  - aucun compte ne lève le code d'un chat qu'un autre range dans son Kernel (Refs #20761, #26800)
+  - hors ligne, un chat rangé reste à son compte avant que le profil soit relu (Refs #20761)
+  - poser un code retire aussi les bannières affichées avant la mise à jour (Refs #26785)
+  - la série d'un chat protégé ne paraît plus sur la ligne de la personne (Refs #26785)
+  - « Marquer comme lu » ne touche plus un chat protégé depuis que le widget a été dessiné (Refs #26785)
+  - un lien d'appel vers un chat protégé mène à son code, sans nom ni photo (Refs #26800)
+  - la demande d'enregistrement ne nomme plus qui demande quand le chat est rangé (Refs #26800)
+  - deux comptes peuvent ranger le même chat, et aucun ne lève le code de l'autre (Refs #20761, #26800)
+  - l'étagère des chats protégés et un chat protégé ouvert ne se voient plus dans les récentes (Refs #26785)
+  - un code principal illisible reste un code posé (Refs #26785)
+  - un code faux fait attendre, et aucun code ne se garde plus en hachage nu (Refs #15076)
+  - les rangées du bloc d'état se construisent dans le body, et le test de partage ne dépend plus de l'iOS du poste
+  - un téléchargement qui échoue aussitôt rend son échec, au lieu de passer pour fini (Refs #26814)
+  - le test de la sonnerie d'un groupe protégé ne réemploie plus l'appel de la sonnerie sans code (Refs #26800)
+  - un second compte ne vide plus le Kernel du premier, et un coffre illisible n'efface aucun code (Refs #20761)
+  - chaque Kernel est à son compte, et un contenu protégé ne se voit pas dans le sélecteur d'apps (Refs #20761, #26800)
+  - un échec passager du Keystore ne détruit plus les codes des chats, et une vraie perte se dit (Refs #26785)
+  - la feuille de code ouverte depuis une bannière ou un lien ne nomme plus le chat (Refs #26800)
+  - changer de compte garde les codes des chats tant qu'un compte se rouvre sans mot de passe (Refs #20761)
+  - quitter un compte gardé ne lève plus ses codes (Refs #20761, #26800)
+  - tant que les verrous ne se lisent pas, aucun nom ne sort de l'app (Refs #26800)
+  - la file d'envoi n'écrit les fichiers d'un partage qu'une fois (Closes #26826)
+  - le tirage de la liste et la pose d'une bannière repassent sous 80 lignes (Refs #26785, #26800)
+  - un vocal d'un chat à code se lit et s'enregistre sans nommer la conversation (Refs #26800, #26785)
+  - la bannière d'un chat à code ne dit plus qui ni où, et un code posé retire celles d'avant (Refs #26800, #26785)
+  - un coffre tout juste recréé dit « je ne sais pas », pas « aucun chat protégé » (Refs #26785)
+  - la cloche dit « Conversation protégée » pour tout chat à code (Refs #26800, #26785)
+  - le journal et l'écran d'appel disent « Conversation protégée » pour un chat du Kernel (Refs #26800, #26785)
+  - l'image servie se décode dans le mode où elle se peint (Refs #26814)
+  - dans une conversation, la première photo part sans attendre les autres (Refs #26814)
+  - un chat rangé ou protégé n'est plus nommé ailleurs que derrière son code (Refs #26785)
+  - l'avancement d'un envoi et celui d'un export ne se recouvrent plus (Refs #26814)
+  - une photo choisie ne clignote plus quand l'image servie la remplace (Refs #26814)
+  - un message posé hors ligne survit à son onglet, quoi que l'autre écrive, et ne part que d'un onglet à la fois
+  - les lignes de la liste de la carte répondent à l'appui, et le plafond descend à 443
+  - une tuile n'ouvre l'humeur que si elle en porte une, et sa réponse d'appui s'écrit sur chaque forme
+  - le bouton de coupure d'un son de bibliothèque ne vient qu'une fois l'adresse du son reçue
+  - un appel manqué ou renommé ne dit plus qui se cache derrière une conversation protégée (Refs #26800)
+  - le cercle d'un partage qui arrive se voit aussi en thème clair (Refs #26814)
+  - le cercle de la découpe d'un son se voit aussi en thème clair (Refs #26814)
+  - feuille fermée, l'avancement reste à l'écran et un fichier s'annule seul (Refs #26814)
+  - hors ligne, la déconnexion efface quand même tout, et une identité anonyme échue emporte ce qu'elle laissait
+  - une publication reprise repart sous la même clé, au lieu d'être créée deux fois
+  - une cellule recyclée demande de nouveau la vignette de sa photo sous iOS 27
+  - un partage en attente ne part que d'un onglet à la fois, relu sous son verrou, et l'ancienne liste ne ramène rien
+  - un vocal lu ou enregistré ne nomme plus sa conversation protégée hors d'elle (Refs #26800)
+  - la puce Chats ouvre les chats rangés sans leur code, et les rend protégés (Refs #26785)
+  - rien ne dit qu'un chat protégé existe avant le code PIN principal (Refs #26785)
+  - les chats protégés et ceux du Kernel quittent la liste, et s'ouvrent en la tirant (Refs #26785)
+  - en liste, la carte nomme ses zones de publications et les ouvre au clavier comme au lecteur d'écran
+  - à 320 px, le bandeau du joueur passe à deux lignes au lieu de couper le nom du rang et la ligue
+  - notifications, journal et écran d'appel disent « Conversation protégée » au lieu du nom (Refs #26800)
+  - se déconnecter pendant une lecture anonyme sort le compte tenu, et rejoindre sous son compte emporte l'identité anonyme
+  - un invité garde ses envois tant que son identité est tenue, et les emporte à sa fin réelle
+  - se déconnecter efface les données du compte sans attendre le réseau, et seulement les siennes
+  - un enregistrement ne se rattache plus sous le compte suivant
+  - deux onglets partagent la file de partage sans s'effacer ni ressusciter un compte parti
+  - le rejeu d'une file s'arrête quand son compte part, et ne bloque plus le suivant
+  - une édition en vol ne tient plus le profil du compte suivant
+  - la feuille « Sortie » passe par le relais, l'écran d'appel revient à 66 entrées préchargées sous son plafond de 67
+  - un partage en attente repart quand son compte revient, sans rechargement
+  - un changement de compte pendant un rejeu ne bloque plus les envois du fil
+  - le nom lu d'un message ne prononce plus l'adresse que sa carte remplace
+  - un réel composé joue le son de bibliothèque que son document déclare, et on peut le couper
+  - dans la visionneuse, la protection d'une pièce passe avant sa nature de scène, légende comprise
+  - le mode Effets écoute les voix sans importer le chunk de l'écran d'appel
+  - une annonce d'écran se lit au-dessus de toute fiche modale, partout où elle est posée
+  - un refus annoncé pendant qu'une fiche de lien est ouverte se lit au-dessus d'elle
+  - la première peinture repasse sous son plafond, avec 13 requêtes au lieu de 29
+  - le texte de recherche d'un message gardé se compile aussi avec Xcode 26
+  - la recherche d'un message gardé compile sans épuiser le compilateur
+  - l'aperçu et la publication lisent une page par la même fonction, et le studio repasse sous son plafond
+  - le « ‹ » d'un fil revient à l'écran d'origine, la galerie d'Imager se ferme seule et « Post it » montre son attente
+  - « Rappeler » et « Répondre » se lisent sur leur vert, et la surface d'appel a un seul jeton
+  - le budget de mots suit la carte « activité physique et santé », et la passe des styles a ses types
+  - la citation d'un vocal montre sa transcription dans la langue du lecteur, celle d'un fichier son nom
+  - une réponse arrivée après le départ d'un écran n'y écrit plus rien
+  - en mode Effets, le liseré de l'orateur suit la voix reçue, sous-titres éteints ou allumés
+  - le cache rangé n'entraîne plus le morceau des petites lois dans la première peinture
+  - « Tu quittes Meeshy » avant toute sortie, ses communautés ouvertes et l'adresse courte @pseudo (Refs #19340)
+  - les couches de l'appel entrent, repartent et rendent le retour comme les autres
+  - un média abandonné quitte le disque, et les derniers cercles disent leur étape (Refs #26814)
+  - les types de l'annonce de chargement et du témoin des rangées sont justes
+  - la Vitrine d'un autre montre les adresses que la passerelle nous sert (Refs #19177)
+  - un commentaire reçu en direct pose le compte servi, jamais un pas calculé sur place
+  - Sortie, Refuser et Ajouter partagent une seule feuille, qui monte du bas et y redescend
+  - la coque iOS du web demande la caméra pour un appel vidéo, au lieu de se fermer
+  - un chat protégé se range dans le Kernel, et un code au choix cache les chats protégés (Refs #26785)
+  - les lois des chats protégés et du Kernel dans la liste (Refs #26785)
+  - la fin du chargement de la liste et du fil s'annonce, et le chiffre des non-lus se lit en sombre
+  - un partage part dès que sa première pièce est prête (Refs #26814)
+  - la fiche ouverte sans compte a aussi son menu « ⋯ », et une garde le vérifie sur chaque hôte
+  - la page « ne plus recevoir d'invitation » du lien d'e-mail, sans compte et au clic (Refs #19321)
+  - le filet des onglets du profil glisse sur la durée nommée, le cliquet d'appui descend à 469 (Refs #18331)
+  - une transcription ou une traduction arrivée pendant qu'on regarde une autre page est là au retour
+  - ouvrir un document annonce le nouvel onglet aux lecteurs d'écran
+  - l'anneau suit le téléchargement iCloud d'un média choisi (Refs #26814)
+  - les pseudos des fixtures suivent la règle réelle, leurs fiches s'ouvrent hors ligne
+  - un seul contrôle de lecture partout, et une seule porte vers le plein écran
+  - un lien supprimé reste affiché jusqu'à la réponse, le retour n'a plus de pas mort, le menu et les rangées sortent en mouvement (Refs #18332)
+  - un second partage n'efface plus les fichiers temporaires du premier (Refs #26814)
+  - le studio ne publie jamais le brouillon d'un compte sous un autre
+  - le menu d'un avatar se ferme au retour et sort en mouvement, l'avatar répond à l'appui, le filet des onglets glisse (Refs #18331)
+  - la première ligne du Résumé se lit à l'ouverture, sous l'en-tête
+  - un très gros partage ouvre Meeshy aussitôt, et un second n'efface plus le premier (Refs #26814)
+  - les tuiles s'enfoncent sous le doigt, le fond de la visionneuse se lève sans repeindre, le menu prend le foyer
+  - une réaction posée sans réseau repart seule au retour de la connexion
+  - un envoi reste au compte qui l'a déclenché, et ses points de reprise ne portent plus rien de secret
+  - une fenêtre détachée demande le code de sa conversation avant de montrer le fil (Refs #26803)
+  - une rangée du fil ne rend plus qu'à son entrée dans la fenêtre
+  - le cercle d'une image qui devient un sticker dit la part envoyée (Refs #26814)
+  - retirer une page, une story, un bandeau ou la capsule se voit partir au lieu de disparaître
+  - « Éditer » un son montre un cercle pendant que l'outil se charge (Refs #26814)
+  - toucher une personne dans Découvrir ou ses amis ouvre sa fiche avec son nom, sans attendre (Refs #6396)
+  - la photo d'un groupe ne clignote plus en passant à l'image servie (Refs #26814)
+  - une page institutionnelle n'emporte plus les règles des autres
+  - un rattachement qui échoue rend le budget d'ajouts qu'il avait débité
+  - chaque page du site ne garde que les règles qui la peignent, et la politique de confidentialité repasse sous son plafond (Closes #26819)
+  - perdre l'accès à une publication fait quitter sa salle par tous les chemins, pas seulement par ses réglages d'audience
+  - une liste EXCEPT/ONLY ne se lit que sous l'audience de sa source, et republier ne contourne plus le plafond des choisis sans lien
+  - une modification du profil faite hors ligne s'applique, se garde et part au retour du réseau (Refs #6325)
+  - le numéro de build et la synchro du thème passent le typage strict (Refs #6263, #6334)
+  - en Résumé, le défilement ne re-rend plus le fil
+  - Échap ferme la couche ouverte sans quitter les Réels, et le voile, le disque et « Publier en réel ? » fondent
+  - chaque page institutionnelle n'emporte que les styles qu'elle utilise, et le web se construit de nouveau
+  - le cache rangé sur l'appareil a un plafond, garde le plus récent et survit à un stockage plein
+  - la rangée focalisée aux flèches ne passe plus sous l'en-tête de section
+  - un envoi, un téléversement ou une piste protégée d'un compte ne passe jamais au suivant, et l'attend à son retour
+  - un contact qui n'a posé qu'une humeur a sa pastille dans le rail
+  - la signature montre le numéro de build de l'artefact, en coque seulement
+  - le chrome optionnel dont le chunk a échoué hors ligne revient au retour du réseau
+  - un écran dont le chunk ne vient pas montre un état d'erreur et « Réessayer », le reste de l'application continue
+  - le fond d'attente d'une page ne montre jamais l'empreinte d'une pièce masquée
+  - une story sans scène se pose sur le même plateau qu'une story composée
+  - modifier sa republication ne dépasse plus l'audience de sa source, et sa liste EXCEPT/ONLY reste celle de la source
+  - le thème choisi sur un autre appareil s'applique ici
+  - une relecture des réglages attend la fin du geste en cours
+  - le son de fond entre et sort en fondu, comme sur iPhone
+  - une seule politique bornée garde les positions de défilement
+  - un prénom ou un nom avec un emoji est refusé sous son champ avant l'envoi
+  - le lecteur joue le son de fond choisi dans la bibliothèque
+  - l'atelier et le précache repassent sous leurs plafonds après deux fusions
+  - l'appui long vise chaque pièce d'un message, documents et sons compris, sans ouvrir le lecteur
+  - un téléchargement très court vibre son départ avant sa fin (Refs #26812)
+  - garder plusieurs fichiers d'un coup ne lit leur dossier qu'une fois
+  - un champ de fichier laissé vide n'est plus compté comme un fichier perdu
+  - l'affiche d'une vidéo lue entière tient dans la taille d'une vignette (Refs #26812)
+  - le fil ne garde hors ligne que ce qu'il lit des pièces choisies (Refs #26812)
+  - un champ de fichier laissé vide n'est jamais compté comme un fichier perdu (Refs #26812)
+  - les règles d'une scène qui s'ouvre tiennent sous les deux plafonds de poids
+  - un média choisi paraît aussitôt dans les composeurs, le profil et le studio (Refs #26812)
+  - un champ de fichier vide n'est jamais annoncé perdu, quel que soit le moteur
+  - un média choisi paraît aussitôt, sa lecture suit derrière l'anneau (Refs #26812)
+  - choisir une personne montre sa présence et son contour, et changer de forme ne vibre pas
+  - la feuille s'ouvre avant la copie, une tuile et un anneau par pièce (Refs #26812)
+  - un média choisi paraît aussitôt, sa copie suit derrière l'anneau (Refs #26812)
+  - les fichiers reçus ou envoyés paraissent tout de suite, avec leur cercle (Refs #26812)
+  - l'écran de partage s'ouvre avant la copie, une tuile et un anneau par pièce (Refs #26812)
+  - services/agent ne laisse plus de worker vivant après sa suite
+  - la carte d'une publication montre l'original, et les quatre formes de lien ont leur dessin de référence
+  - la feuille des stickers offre les mentions par une valeur nommée
+  - un lien, une mention et une publication se posent sur une scène, et s'ouvrent au toucher
+  - le titre d'une page garde le grossissement choisi par l'auteur
+  - la carte d'un lien posé porte le titre de sa page
+  - un lien se pose à une taille qui tient dans la scène, titre compris
+  - les formes d'un lien se mesurent avant d'être rangées dans leur gabarit
+  - la garde du découpage lit le suivi de lecture dans +MarkAsRead
+  - la garde du découpage suit le rattrapage de lecture dans son nouveau fichier (Refs #26799)
+  - la mesure d'une mention lue importe QuartzCore, qui définit le cadre d'une couche
+  - les gardes de l'app passent sur les chats protégés et le Kernel (Refs #26775, #26776, #26777, #26798, #26802)
+  - une scène lue ouvre ses liens, ses cartes et ses mentions partout [xcodegen]
+  - liens et mentions en plusieurs formes, carte de publication sur la scène
+  - la garde de la grille de médias lit la hauteur d'image seule dans son nouveau fichier Swift
+  - l'écran du Kernel referme son hôte par une fermeture que le compilateur accepte (Refs #26802)
+  - le code d'une conversation ne reste plus devant la suivante, et un Kernel indisponible ne perd plus le chat demandé (Refs #26802)
+  - une conversation protégée ne s'annonce jamais dans l'app, et toute notification touchée mène au fil (Refs #26802, #12642)
+  - quatre fichiers iOS et SDK de 803 à 838 lignes passent sous 800, découpés par responsabilité
+  - la roue dentée s'ouvre code posé, et les favoris taisent un chat protégé (Refs #26776, #26777, #26798)
+  - ni le partage du système, ni les recherches ne trahissent un chat rangé ou son code (Refs #26776, #26777, #26791, #26798)
+  - le drapeau du message s'efface quand le lecteur propose déjà la langue (Refs #26779, #26780)
+  - un chat protégé ne paraît sur aucun widget, pas même par son nom (Refs #26791)
+  - codes et protections se règlent derrière le code PIN principal (Refs #26798)
+  - un code oublié se retire sans que les Réglages disent qu'il existe (Refs #26798)
+  - les chats protégés s'ouvrent par un code tapé dans la recherche (Refs #26798)
+  - le catalogue ne garde plus « media.compose.title », que plus aucun client ne lit
+  - une base qui ne répond plus n'arrête plus l'app pendant une lecture en attente
+  - un chat rangé porte la présence et le contour de son pair, et les gardes suivent les écrans (Refs #26775, #26776, #26777, #26780)
+  - une traduction en attente ne part plus sous le compte suivant
+  - le réglage des réponses suggérées se lit dans la barre du compositeur, le fil repasse sous son plafond
+  - la première conversation d'un compte apparaît même après un redémarrage
+  - le réglage des réponses suggérées se lit hors du dossier qui ne doit rien citer du réseau
+  - la piste traduite des témoins audio sert les deux classes du fichier (Refs #26780)
+  - la phrase « Créer avec ce média » quitte le catalogue, la garde du Kernel suit le plein écran audio découpé
+  - un chat rangé ne ressort plus par la feuille d'envoi, l'aperçu du widget ni « conversation récente » (Refs #26776, #26777)
+  - les puces du Kernel et la liste vide disent leur type en clair (Refs #26776, #26777)
+  - la lecture d'une fiche tient dans un seul module, et trois témoins ne dépendent plus de l'horloge ni du voisin
+  - quitter un compte annule aussi les lectures de publications
+  - une publication ne se rouvre sans relecture que si la connexion a tenu
+  - une publication rouverte dans les cinq minutes ne se relit pas
+  - l'anneau du temps qui reste n'anime plus chaque dixième de seconde (Refs #26781)
+  - tirer pour rafraîchir ne demande que les stories qui ont bougé
+  - un compte qui n'est plus servi ne se réaffiche pas, et une réponse no-store ne se garde pas
+  - un changement de compte arrête les demandes de traduction en cours d'envoi
+  - les préférences n'ont plus qu'une lecture, l'ancien agrégat sans validateur est retiré
+  - une reconnexion ne rejoue plus la relecture du fil, d'un post, des commentaires ni des stories déjà à l'écran
+  - le push d'un message déjà livré ne relit plus le fil
+  - une coupure de quelques secondes ne passe plus pour une longue absence
+  - « Lecture automatique » prend son glyphe dans le jeu d'icônes Meeshy (Refs #26782)
+  - le web déclare suggested pour une réponse suggérée inchangée
+  - Android n'écrit aucune origine en clair sur un envoi chiffré
+  - le web lit et règle les réponses suggérées du compte
+  - l'index des films hérités dit fflate 0.8.4, les 6 651 films rejoués à l'identique
+  - l'envoi chiffré iOS ne porte plus aucune origine en clair
+  - un texte né d'une suggestion porte l'origine suggested, scellée en E2EE
+  - un vocal protégé lancé en plein écran le reste sur l'écran verrouillé (Closes #26787)
+  - l'entrée de file d'un vocal tient dans le budget de cohésion (Refs #26782)
+  - les langues d'un vocal restent en drapeaux sous le lecteur, une longue transcription se déplie en bas à droite (Refs #26780)
+  - les restes des PR fusionnées — cliquet du catalogue abaissé, réseau du témoin rendu, commentaires d'audience justes
+  - un lien baissé ou une personne bloquée ailleurs se voit tout de suite, sans relecture
+  - une coche ne reste plus figée quand un lot n'annonce que son dernier message
+  - une story charge l'image à la taille de l'écran, et la mienne n'envoie plus de vue
+  - ouvrir les stickers d'une story ne télécharge plus la Boutique
+  - une humeur ou une story ouverte ne télécharge plus le profil entier de l'auteur
+  - retirer un commentaire non parti ne relit plus la conversation
+  - au retour, la liste apporte aussi les derniers messages des fils changés
+  - l'interrupteur des réponses suggérées, dans un bloc Messages des réglages
+  - les langues d'un vocal en drapeaux sous le lecteur, et sa transcription longue se déplie à l'angle bas droit (Refs #26780)
+  - l'app reçoit les liens baissés et les blocages faits sur un autre de mes appareils
+  - un message illisible ne coupe plus les traductions groupées jusqu'au prochain lancement
+  - le plein écran audio porte « Lecture automatique », désactivée par défaut (Closes #26782)
+  - les GIF viennent de KLIPY et partent par référence
+  - hors ligne, une lecture emballée attend le réseau au lieu d'échouer
+  - rouvrir une publication ne relit ni sa fiche ni ses commentaires
+  - un lot téléversé en partie ne renvoie que la pièce manquante
+  - un corpus de stories tenu par les évènements ne se relit plus à chaque montage
+  - un retrait refusé ne relit que la publication en cause
+  - revenir sur les enregistrées ou un hashtag ne relit plus toutes leurs pages
+  - les vues de story partent dans le lot commun des mesures
+  - le réglage des réponses suggérées vit dans les préférences de message
+  - dans une conversation, la traduction d'un message se montre par un drapeau (Refs #26779)
+  - le modèle reçoit mon ton, tiré du seul fil courant
+  - le balayage d'une ligne résiste comme sur iPhone (Refs #26778)
+  - une relecture qui échoue se dit dans le flux, l'écran ne tourne plus sans fin
+  - une page de messages ne répète plus ses auteurs
+  - traduire une suite de messages part en une demande par langue
+  - réagir, éditer, supprimer partent par la socket ; la lecture passe par /receipts
+  - à la reconnexion, proches, notifications et profil inchangés reviennent en 304
+  - les amis, les blocages et les demandes se lisent une fois pour tous les écrans
+  - un retour lit tous les réglages, règles de traduction comprises, en une requête
+  - au lancement, un rattrapage attend le compte au lieu de partir deux fois
+  - un redéploiement ne fige plus l'écran, et les lectures de fond laissent passer celles qu'on attend
+  - les réglages d'un proche se lisent une fois, et une baisse de lien se voit aussitôt sur mes autres appareils
+  - les amis d'un compte quitté n'entrent plus dans le cache du suivant
+  - la base ne se ferme plus sous des sockets rebâtis
+  - les chats protégés sortent de la liste, tirer la liste les montre, et ils se rangent dans le Kernel [xcodegen] (Closes #26776, Closes #26777)
+  - stories, enregistrées et hashtags ne répètent plus les personnes déjà connues
+  - un fil ne télécharge plus que les traductions de son lecteur, et se rouvre sans relire ses accusés
+  - le temps qui reste d'un vocal se lit en rond, autour du bouton ou du point rouge (Closes #26781)
+  - la fiche se ferme d'un glissé, sans croix, et le balayage d'une ligne résiste
+  - les pages du fil, des stories et des commentaires ne répètent plus leurs auteurs
+  - hors Wi-Fi, les vidéos et les sons des stories à venir attendent
+  - installer ou retirer un paquet de stickers ne relit plus toute l'étagère
+  - après un redémarrage, le fil et les posts déjà lus se confirment en 304
+  - le rattrapage d'un fil au retour reste sous l'isolation principale
+  - rouvrir un fil dont seuls les « lu » ont bougé ne retélécharge plus rien
+  - traduire une suite de messages part en une seule demande
+  - les sous-titres d'un appel lisent le régime, pas toute la fiche
+  - rouvrir un fil après un changement de langue ramène ses traductions
+  - une photo légère ne télécharge plus sa vignette, un seul son se prépare
+  - un réseau instable ne relit plus les stories à chaque retour
+  - les fils se lisent à leur adresse commune
+  - vues, mesures et impressions partent dans un seul envoi
+  - les listes d'amis partagent une seule lecture
+  - la table des cercles se lit une fois par minute
+  - une notification ne relit plus les cercles, une montée non plus
+  - le push d'un message déjà livré par la socket n'envoie plus d'accusé
+  - un retour dans l'app relit réglages et listes en une seule requête
+  - la liste des conversations se rattrape sans tout relire
+  - un court passage en arrière-plan garde la connexion ouverte
+  - messages, fil et commentaires ne répètent plus les personnes déjà connues
+  - recharger la page ne relit plus les interlocuteurs relus il y a moins de cinq minutes
+  - à l'ouverture, le profil et la progression ne sont lus qu'une fois
+  - après une courte coupure, les états des proches reviennent en une lecture, SOS compris
+  - au-delà de 500 liens, les proches passent d'abord et la coupe se dit (Closes #26686)
+  - lire un seul champ ne vide plus la cloche (Closes #26687)
+  - une coupure pendant l'ouverture fait relire le profil et la progression
+  - les règles pures du delta quittent le moteur de synchro, qui repasse sous son budget
+  - un ancien nom ou une photo retirée ne s'affiche plus dans une conversation, le fil ou les commentaires
+  - en long-polling aussi, le temps réel ne parle qu'à la passerelle
+  - les messages, le fil et les commentaires ne reçoivent plus le nom et la photo de gens déjà connus
+  - sans la lecture allégée des identités, un nouveau nom s'apprend quand même à la première page
+  - une fin d'appel encore due ne part jamais au nom du compte suivant
+  - une publication ne peut plus faire paraître quelqu'un sous un autre nom ou une autre photo
+  - refuser depuis la notification fait taire l'appelant sans rouvrir l'app
+  - rejoindre un appel qu'on vient de quitter sans réseau ne le coupe plus
+  - une demande déjà traitée ne revient plus dans « Mes cercles », et une lecture à moitié en panne montre ce qu'elle a
+  - « Mes cercles » montre toutes les demandes, même au-delà de cent en attente
+  - le fond d'une conversation et la publication d'un visiteur se chargent à leur taille
+  - la liste des conversations ne fait plus redemander, à chaque retour, qui a changé de nom ou de photo
+  - à l'ouverture, le profil et la progression ne se lisent plus deux fois
+  - réessayer un partage, ou l'envoyer à plusieurs conversations, ne remonte que les fichiers qui manquent
+  - l'aperçu d'une vidéo ne télécharge plus la vidéo entière pour montrer une image
+  - une ancienne notification ou une citation ne fait plus redemander qui a changé de nom ou de photo
+  - l'appel repris au lancement survit à un changement de thème ou de langue
+  - faire défiler la liste pendant qu'elle se rattrape ne cache plus le message manqué
+  - dans Moi, un réglage que je viens de changer ne revient plus à son état d'avant
+  - un partage basculé pendant que la fiche se relit garde ce que je viens de choisir
+  - un appel refusé depuis la notification cesse de sonner chez l'appelant
+  - le fil et les commentaires ne retéléchargent plus le nom et la photo des gens déjà connus
+  - réessayer un envoi dont une pièce a été refusée ne renvoie que cette pièce
+  - hors ligne, une photo déjà vue s'ouvre de nouveau en plein écran
+  - la photo d'un réel ne se télécharge plus deux fois
+  - au lancement, un commentaire arrivé juste avant la connexion ne reste plus non lu
+  - ouvrir une conversation depuis une notification n'attend plus deux fois une passerelle absente
+  - un fil marqué non lu ailleurs perd sa pastille même si la passerelle répond avant la lecture
+  - en groupe, ma propre lecture d'un message ne passe plus pour celle d'un autre
+  - une demande acceptée ou un cran monté met de nouveau les cercles à jour, avatars à l'écran
+  - les traductions d'un message éphémère ne restent plus sur le poste après la feuille
+  - l'app ouverte sonne dans l'app quelle que soit la version de la passerelle
+  - « Traduire » ne s'offre plus sur un message d'une langue que Meeshy ne traduit pas
+  - ma photo changée deux fois ailleurs s'affiche dans sa dernière version
+  - l'accueil des nouveaux comptes ne remplace plus l'écran qu'on a ouvert entre-temps
+  - remonter une liste pendant un redéploiement attend la page au lieu d'afficher une erreur
+  - le chargement de la liste ne redemande plus une page déjà rejouée
+  - un refus long se dit tout de suite, et un 503 signé ne fait plus attendre
+  - une empreinte de certificat mal recopiée s'arrête en CI, et chaque refus s'écrit au journal
+  - le temps réel ne s'ouvre qu'à l'adresse de la passerelle
+  - « Mes cercles » nomme ses personnes avec la liste des liens, sans lire une fiche pour chacune
+  - des commentaires déjà à l'écran se mettent à jour seuls quand la passerelle revient
+  - une personne à qui je viens de répondre ne revient plus dans les suggestions
+  - la feuille de traduction retrouve toutes les langues d'un message, même éphémère
+  - entre deux connexions, l'état « au premier plan » attend la socket suivante
+  - un iPhone réveillé en poche ne se dit plus « au premier plan »
+  - sur la fiche d'une personne, une réponse tardive ou manquée ne remplace plus ce que l'on sait
+  - une photo de conversation se télécharge à la taille où elle s'affiche
+  - hors ligne, rouvrir un fil déjà lu solde encore ses notifications au retour du réseau
+  - un fil marqué non lu ailleurs se solde quand on le rouvre, même si l'iPhone ne le savait pas
+  - revenir dans l'app n'envoie plus deux fois les traductions freinées
+  - le temps réel s'ouvre aussi derrière un VPN qui bloque le WebSocket
+  - un compte dont les lectures ont échoué se relit dès l'écran suivant, sans attendre une minute
+  - un fil s'affiche au retour sur son compte, et ne redemande plus à chaque ouverture qui a changé de nom ou de photo
+  - graver une page et dire quels fils elle a rétrogradés tient hors de l'acteur de la base
+  - envoyer une photo de profil n'efface plus l'adresse qu'on vient de prouver
+  - une adresse prouvée débloque l'action tout de suite, même si la feuille se ferme aussitôt
+  - ce qui a été vu survit à une session que la passerelle n'admet plus
+  - sur un réseau sans WebSocket, un message coupé en route est rattrapé au lieu de disparaître
+  - une traduction freinée repart d'elle-même au lieu d'échouer
+  - un fil déjà reçu s'affiche même si sa relecture dans mes nouvelles langues ne passe pas
+  - un message que deux notifications annoncent reçoit bien son accusé de remise
+  - « traduction impossible » ne s'affiche plus quand la traduction arrive une seconde après
+  - un partage que je coupe dans Moi reste coupé, même si mes réglages se relisaient à ce moment-là
+  - la promesse d'accuser les remises tombe avec la connexion qui l'a faite
+  - en groupe, mon message lu par tous passe à « Lu » même quand la relecture revient sans corps
+  - la cloche d'hier ne fait plus taire la lecture d'un post ni d'une conversation
+  - la page gardée pour revenir en 304 ne s'écrit plus une seconde fois sur le disque
+  - une page en retard n'efface plus la coche « Lu » pour de bon
+  - une notification lue ici l'est aussi pour la passerelle, ou redevient non lue
+  - la photo d'un fond, les GIF et le dépôt de stickers attendent aussi le retour de la passerelle
+  - réactiver ses accusés de lecture rend les coches des autres dès la réouverture d'un fil
+  - savoir si une conversation est chiffrée, active ou de groupe ne charge plus toute sa fiche
+  - un membre qui n'a lu qu'une partie du groupe n'est pas tenu pour l'avoir lu en entier
+  - un partage dont le changement est refusé redemande son état au serveur au lieu de remettre l'ancien pour vrai
+  - en groupe, un message lu par tous ne reste plus « Distribué » à la réouverture
+  - de retour sur un compte, sa liste se relit entière au lieu de se fier à la lecture du compte précédent
+  - si le serveur revient à sa version d'avant, la liste se relit entière au lieu de se fier à des changements incomplets
+  - un message manqué pendant une coupure revient, même si j'ai fait défiler la liste entre-temps
+  - une coche « Lu » ne redescend plus quand un accusé plus ancien arrive en retard
+  - vérifier l'échéance du jeton ne retient plus le fil de l'écran
+  - une demande d'ami reçue pendant une relecture s'affiche aussi, et une panne n'est plus relancée aussitôt
+  - les commentaires, les sondages et les stickers attendent le retour de la passerelle au lieu de la harceler
+  - ouvrir un fil ne retélécharge plus le nom et la photo des gens déjà connus
+  - les demandes d'ami s'affichent après un retour sur le même compte, et une demande reçue pendant la lecture n'est plus perdue
+  - les écrans allégés ce soir ne peuvent plus regrossir, et la garde des règles maison repasse au vert
+  - un j'aime, un favori ou une publication faits pendant que le fil se relit restent à l'écran
+  - supprimer, republier ou épingler ne relit plus le fil, même lu il y a plus de cinq minutes
+  - quitter la vue Amis pendant sa lecture ne garde plus rien, et rien ne se redemande quand tout est là
+  - six vues et le routeur passent sous 800 lignes, découpés par responsabilité (#26750)
+  - un jeton échu ne bloque plus les autres appels
+  - les demandes reçues et envoyées s'ouvrent en une seule lecture au lieu de deux
+  - la lecture groupée des réglages écrit son isolement, l'app s'ouvre encore sur iOS 16 et 17
+  - un envoi refusé rend à la conversation la place qu'elle avait, et le message suivant s'y affiche
+  - le temps réel vérifie le certificat du serveur comme les appels REST
+  - rouvrir la feuille de partage ne retélécharge plus la liste des conversations quand rien n'a bougé
+  - une photo qui n'arrive pas montre sa vignette, plus un flou sans fin
+  - une photo à vue unique ouverte ne laisse plus aucune copie sur l'appareil
+  - supprimer le dernier message ne relit plus la conversation, sa ligne se vide aussitôt
+  - une reconnexion ne relit plus les suggestions d'amis ni les bloqués
+  - la bande des suggestions retire seule qui m'a écrit ou est devenue mon amie
+  - quitter l'appel pour sa conversation passe par le retour gardé
+  - rouvrir ses contacts, un profil ou ses réglages ne retélécharge plus ce qui n'a pas changé
+  - une catégorie renommée ailleurs pendant une relecture n'est plus perdue, et une longue veille se rattrape dès le retour
+  - une story publiée pendant une coupure ne manque plus au plateau, et une story retirée ne se rouvre plus
+  - réels, commentaires, messages et vue visiteur ne téléchargent plus l'original d'une photo
+  - une image déjà couverte par son flou ne télécharge plus sa vignette
+  - une story retirée au lecteur quitte le plateau, et une reconnexion ne le relit qu'une fois
+  - une longue suite de traductions freinée repart sans envois perdus, et rien n'en part sous le compte suivant
+  - relire toute la liste n'ôte plus une conversation que la passerelle n'a pas su lire
+  - une coupure de quelques secondes ne relit plus catégories et réglages de conversation
+  - tirer la liste des conversations garde les stories, et une story ouverte par un lien reste à l'écran
+  - une traduction freinée reste en route et repart seule au lieu d'échouer
+  - après une longue absence, l'app lit les conversations changées, jamais toute la liste
+  - un refus sur une fiche ne fait plus lire les suivantes réglage par réglage
+  - « À proximité » et une communauté se relisent en entier sur la passerelle actuelle, et une page sans nom n'en prend pas un vide
+  - un appel en cours survit à une reconnexion par le long-polling
+  - une coche « Lu » ne reste plus grise dans un fil relu en 304
+  - le plateau des stories relit par différence, et en entier au plus une fois par fenêtre
+  - la fiche d'une personne lit mes réglages pour elle en une réponse
+  - la fiche d'un Sang s'ouvre en une seule requête même quand son lien gardé date de plus d'un jour
+  - un commentaire supprimé hors ligne ne revient plus à la reconnexion, et un fil ouvert sans réseau se lit jusqu'au bout
+  - une photo déjà partie avec une autre ne repart pas, et un envoi coupé reprend aussitôt
+  - une adresse de lien mal formée répond 404, plus 500 (Closes #26742)
+  - le compte de l'assistant ne se nomme pas membre d'une conversation ouverte par lien
+  - revenir sur un fil inchangé, réels, stories, mot-dièse ou à proximité, ne le retélécharge plus
+  - un message gardé montre le visage de son auteur, celui que l'écran avait déjà
+  - une connexion refusée ne fait plus taire l'accusé de réception d'un message
+  - l'app s'ouvre sans un octet de plus après le fil relu en 304
+  - un accord retiré ailleurs s'apprend au retour dans l'app, même sans reconnexion
+  - aucun commentaire ne reste hors d'atteinte après une coupure, une page manquée ou une notification
+  - un accusé de réception n'a plus de second chemin par la file d'envoi
+  - une notification ne redemande plus un message déjà arrivé dans l'app
+  - une pièce du Kernel dit ce qui l'a arrêtée, et un serveur en panne n'est plus « pas de réseau » (#26581)
+  - rouvrir un fil dont seules les coches ont bougé ne retélécharge plus ses messages
+  - les réponses écrites pendant une coupure se montrent dès la reconnexion, sans requête de plus
+  - deux vidages de la file n'envoient jamais deux fois une photo
+  - un champ de recherche vidé rend la liste aussitôt, et un texte nouveau filtre ce qui est déjà là
+  - une réaction reçue pendant une coupure repasse lue à l'ouverture de sa conversation
+  - tous les commentaires d'une publication s'atteignent, dans l'ordre, depuis la feuille, le détail et la story
+  - tirer pour rafraîchir ne vide plus le haut de la liste et oublie les conversations quittées
+  - revenir dans l'app ne redemande que les réglages
+  - le temps réel tient sur un réseau qui bloque le WebSocket
+  - une reprise sans personne à écarter exige le repreneur prouvé parti (#26714)
+  - ouvrir une conversation sans notification non lue n'envoie plus de requête
+  - renouveler le jeton ne retélécharge plus un fil déjà lu, et se déconnecter efface ce qui en était gardé
+  - la qualité ne se mesure, ne se rapporte et ne pilote la vidéo que sur un appel connecté (Refs #26718)
+  - quitter une conversation ne fait plus relire toute la liste
+  - « Partager » n'est retenu qu'une fois sur un message protégé qui a une pièce et un texte
+  - un lieu fixe qui arrive se garde sans rouvrir la conversation, une position en direct jamais
+  - une coche « Lu » reçue pendant l'ouverture d'un fil n'est plus effacée par la page qui arrive
+  - qui redevient détenteur sort des dépossédés, ses candidats ICE retrouvent la voie mémoire (#26714)
+  - une réponse visible sous un commentaire replié se remet à jour après un refus
+  - une langue ajoutée relit aussi un fil ouvert au démarrage de l'app
+  - rouvrir un long fil de réponses ne fait plus disparaître les réponses déjà lues
+  - une réponse groupée illisible ne laisse plus l'écran de mes réglages vide
+  - un fil marqué non lu se solde toujours quand on le lit
+  - une adresse prouvée le reste, même quand une lecture plus ancienne du compte arrive après
+  - l'app ouverte sonne dans l'app dès la connexion, même si son état arrive avant l'authentification
+  - le compte des fichiers orphelins se dit partiel jusqu'au bout du tour, et laisse les fichiers déjà refusés à leur suivi
+  - le témoin de l'ouverture d'un post est joué par la CI
+  - ouvrir un post compte l'ouverture tout de suite, en une seule requête
+  - la bulle renvoyée relie son message d'un seul endroit, et ses copies du Kernel passent par le résolveur (Refs #26581)
+  - changer de langue relit le fil tout de suite, dans la nouvelle langue
+  - une session échue pendant la recherche remet l'envoi en attente, et il repart
+  - rouvrir un fil déjà lu n'écrit plus d'accusé de lecture
+  - une adresse e-mail prouvée s'affiche prouvée tout de suite, et quitter un écran en cours de lecture ne fige plus le profil
+  - les premières réponses d'un commentaire arrivent avec la page
+  - un défilement continu n'envoie qu'un lot d'audience par fenêtre
+  - un sondage sans options se relit avant de se garder, et l'app dit qu'il est indisponible
+  - un réseau instable n'empile plus les relectures du fil ouvert
+  - balayer un réel coûte une seule requête, son impression comprise
+  - une traduction demandée arrive toujours dans le fil, sans relire ses pages pour rien
+  - au lancement, « aucun appel à reprendre » arrive en réponse et plus en erreur
+  - une panne pendant la vérification d'un code refait la même demande, et une ouverture déjà en cours dit combien de temps attendre
+  - mes Scènes se rangent par publication, se cherchent, se parcourent par date et se posent en carte
+  - se reconnecter, liste ouverte, ne relit la liste des conversations qu'une fois
+  - l'état « au premier plan » refusé repart sur la socket même qui l'a refusé
+  - une liste relue en entier ne perd plus le fil de ce qui a changé
+  - l'onglet Meeshy retrouve sa plaque de verre, et le lancé du fil le ferme
+  - mes publications se rangent par sections, se cherchent et se posent en carte (lois)
+  - le fil ouvert se rattrape une seule fois, après la reconnexion
+  - l'écran de mes réglages d'appareil se lit en une réponse
+  - l'iPhone sait que son état « au premier plan » est bien pris en compte
+  - le renvoi d'une description déjà partie ne réattend pas le chunk de négociation, ni ne retient ses candidats
+  - un fil ne reçoit plus que les traductions des langues de son lecteur
+  - huit petites lois de plus partagent un morceau
+  - une pièce qui ne peut que sortir de Meeshy garde « Envoyer », comme sur iPhone
+  - partager une photo ou une vidéo depuis le plein écran dit son avancement et son échec, sans laisser de copie
+  - fermer une session restée derrière revient à celui qui ferme les sessions
+  - la première feuille ne naît plus des images, des budgets ni de la configuration
+  - un lieu rangé par une version précédente attend une lecture avant de se dire fixe
+  - une photo du Kernel téléversée puis refusée ne reste plus dans le cache
+  - « Réessayer » touché pendant un autre ajout reste proposé
+  - le code retapé après une panne ouvre tout de suite, au même essai
+  - les fichiers que plus aucune ligne ne nomme sont comptés, puis effacés sur accord
+  - « Retirer les ajouts illisibles » garde sur le web ce qui s'ouvre, comme sur iPhone et Android
+  - une offre ou une réponse n'attend le chunk de négociation qu'une seconde, puis part telle quelle
+  - une conversation retient la langue qu'on y écrit [xcodegen] (Refs #26727)
+  - « déjà » se prouve aussi sur la dernière part, et une reprise ne laisse ni ligne ni doute
+  - le disque et le seau se parcourent élément par élément
+  - une notification de la conversation à l'écran mène à son message, même sous une feuille
+  - un lieu fixe qui arrive se garde sans rouvrir la conversation
+  - un lien suivi ne s'ouvre jamais depuis une copie gardée, et ses mots redeviennent l'adresse d'origine partout
+  - le composeur d'une conversation s'ouvre sur la dernière langue qu'on y a écrite (Refs #26727)
+  - la porte refait sa demande pendant une panne, et dit dans combien de temps réessayer
+  - renvoyer une pièce ne laisse plus sa ligne terminée dans la file d'envoi
+  - une photo sortie du Kernel ne reste plus dans le cache d'images
+  - « Déjà dans ton Kernel » ne se dit plus d'un élément dont la fin est partie
+  - une panne du serveur pendant la vérification d'un code refait la même demande, et ne dit jamais que le code est faux
+  - un lieu reçu sans la fiche de son message ne se propose au Kernel qu'une fois dit fixe
+  - une base qui manque avant la place d'un essai se redemande, et un refus d'origine est toujours rendu
+  - miroir Swift de la langue qu'une conversation retient (Refs #26727)
+  - « Voir dans la conversation » reste dans le Kernel et le dit quand le serveur refuse la conversation
+  - un sondage que l'écran n'a pas se lit avant de se garder, sinon l'app le dit et « Réessayer » relit
+  - la fiche d'une publication reste dans son budget de cohésion
+  - une conversation retient la dernière langue qu'on y a écrite — loi et vecteurs (Refs #26727)
+  - la rangée des états de l'appel audio fait entrer et sortir ses icônes en mouvement (loi 17)
+  - la survie se tient hors Connected, le palier suit le lien comme iOS (#21043)
+  - l'appel audio dit « Micro coupé » et « Haut-parleur » par leur icône sous la durée, comme iOS
+  - la rejointe de reconnexion qui supplante une reprise non acquittée la redéclare (Refs #26715)
+  - la survie vidéo n'avance que sur un appel connecté, comme iOS (#21043)
+  - la capture d'un appel se souvient de ses conversations, un enregistrement permis ne s'efface plus au raccroché (Refs #26297)
+  - une jointure porte au plus une marque, onRing ou takeOver, composée en un seul site (Refs #26715)
+  - une vidéo fragmentée dit toujours sa vraie durée, et un fichier choisi arrive à l'hôte sous iOS 27 (Refs #26640)
+  - une jointure sans preuve à côté du détenteur n'est plus annoncée au pair (Closes #26717)
+  - rejoindre par un geste un appel en cours le déclare par takeOver (Refs #26715)
+  - le geste « Rejoindre » ne vaut que dix secondes (Refs #26715)
+  - un geste « Rejoindre » que l'écran d'appel ne prend pas est oublié (Refs #26715)
+  - captureRefusedEndToEnd ne dit le bout en bout que s'il abandonne vraiment une capture (#26297)
+  - accepter un enregistrement d'appel et téléverser la capture relisent le régime de la conversation (#26297)
+  - l'avertissement du dernier essai attend la fin de l'essai retenu, il ne se montre qu'une fois (Refs #26547)
+  - sonner en retard n'est pas reprendre — une jointure sans preuve laisse l'appel à l'appareil qui l'a décroché (#24484)
+  - la revendication d'une publication vit dans son propre type ; la secousse du coffre se rejoue
+  - « Réessayer » une story aussitôt après l'échec la renvoie vraiment
+  - ouvert depuis l'aperçu de la bannière, l'écran de sonnerie reprend le focus (Refs #26272)
+  - dans un rail, la légende d'un bouton tient dans sa cellule de 64, comme cellWidth d'iOS (Refs #24247)
+  - la vignette d'un appel repris lit la table des motifs de l'écran de fin, et le silence sur l'avis a un témoin qui peut tomber (#26276)
+  - la phrase de l'appel repris ailleurs est celle d'Android en portugais (#26276)
+  - en plein écran, la capsule du zoom s'écarte du rail légendé (Refs #24247)
+  - la rangée de base garde ses boutons quand elle se légende, et ses légendes vivent avec les contrôles d'appel (Refs #24247)
+  - toucher l'aperçu de la bannière d'appel ouvre le plein écran sans décrocher
+  - la chaîne portugaise de l'appel repris suit le portugais du Brésil du catalogue (#26277)
+  - un appel connecté repris par un autre appareil du compte se range en silence et dit qu'il continue ailleurs (#26277)
+  - un appel connecté repris par un autre appareil du compte se range en silence et dit qu'il continue ailleurs (#26276)
+  - en duo, une légende trop longue tient sur UNE ligne, et les rails lisent la vignette posée
+  - en appel en duo, chaque action du menu porte un libellé visible
+  - un vocal traduit s'écoute, et la voix qu'on entend se nomme
+  - TalkBack lit chaque contenu dans sa langue et dit ce que donne un geste de traduction
+  - un droit déjà refusé ne se redemande pas pour les états des proches
+  - la traduction d'une conversation se règle depuis la feuille, et se propose à la deuxième suite traduite
+  - l'aperçu d'une conversation dit qu'il est traduit
+  - la marque de traduction dit qu'elle attend le réseau, qu'elle a échoué ou que la langue manque
+  - la marque de traduction se relit quand le moteur de l'appareil est chargé (Refs #26433)
+  - trois textes de réglages que rien ne lit quittent les catalogues
+  - la visite du fil porte ce que VoiceOver dit d'une traduction
+  - la rangée dit elle-même si elle porte la marque de sa suite
+  - relecture correctrice du lot — vecteurs, rythme Android, rapport déclaré de la grille web, fuseau de la suite
+  - MediaSaveCoordinator et MessageCardExportSheet passent sous 800 lignes, découpés par type [xcodegen]
+  - la source de démonstration ne demande plus le rôle du compte à la passerelle
+  - « Mes cercles » compile, et le témoin de la cloche aussi
+  - le magasin d'images du cache se lit sans attendre, l'aperçu d'un lien compile
+  - la première peinture ne porte plus la file d'envoi ni le magasin de frappe
+  - la bannière et le bouton d'appel partagent une seule lecture surveillée
+  - l'ouverture d'un envoi importe son journal
+  - ouvrir une conversation récente ne retélécharge plus ses messages
+  - la première pastille de la cloche n'attend plus un compte qui peut ne pas venir
+  - une panne immédiate de la cloche se dit au lieu de laisser le squelette
+  - huit petits modules de moins à télécharger un par un
+  - les trois applications annoncent qu'elles savent relire la liste par ce qui a changé
+  - des réponses toutes masquées ne se redemandent plus
+  - ouvrir une story ne retélécharge plus les cinquante stories
+  - revenir sur le fil ne relit que sa tête
+  - un panier de demandes d'ami se lit aussi sans client de cache
+  - lire un seul fait d'une conversation ne charge plus ses cent participants
+  - un redéploiement de la passerelle ne se voit plus, et n'est plus noyé sous les rejeux
+  - la suite d'un fil de commentaires se charge, et ses réponses aussi
+  - une photo ou un vocal de moins de 4 Mo part en une requête
+  - un fil sans réponse lisible n'est plus redemandé
+  - l'aperçu d'un lien ne fait plus joindre le site par le téléphone
+  - les petites photos d'une même bulle partent en un envoi
+  - une carte du fil télécharge une image à sa taille, pas l'original
+  - supprimer ou republier ne recharge plus tout le fil
+  - une page de fil inchangée revient en 304 au lieu d'être retéléchargée
+  - les vues et les impressions partent ensemble au lieu d'une requête par contenu
+  - la fiche d'une personne s'ouvre en une lecture, et mes demandes aussi
+  - rouvrir mon profil ne recharge plus mon compte ni mes statistiques
+  - un retour dans l'app ne relit plus toutes les préférences
+  - les réglages de partage d'une fiche et de mon profil se lisent en une réponse
+  - les états de mes proches arrivent en une réponse, et seulement ceux qu'un lien ouvre
+  - combien de requêtes le web envoie se mesure d'une commande
+  - ouvrir un fil ne redemande plus son appel en cours ni sa série
+  - l'aperçu d'un lien ne fait plus joindre le site par l'iPhone
+  - la cloche suit le socket et la liste, son compteur ne se redemande plus à part
+  - un redéploiement ou un 429 ne fait plus de rafale de rejeux
+  - les favoris ne sont plus reparcourus toutes les cinq minutes
+  - une traduction demandée n'entraîne plus la relecture du fil
+  - ouvrir un fil ne fait plus compter tous ses messages
+  - la pastille de la cloche suit la connexion et la liste, sans relecture à part
+  - ouvrir un fil ne redemande plus la flamme que la fiche sert déjà
+  - l'appel en cours arrive par événement, il ne se sonde plus au repos
+  - un push ne relit plus trente messages, un fil court inchangé ne se relit plus
+  - une carte du fil charge une seule image, à sa taille
+  - les relectures du tray de stories vivent dans leur propre type
+  - défiler le fil ne lit plus un seul commentaire, et un fil ouvert arrive avec ses réponses
+  - lire le fil et enchaîner des stories n'envoie plus qu'un lot de mesures
+  - un message livré par la socket ne renvoie plus d'accusé de remise
+  - une conversation qui a bougé se repeint en une requête au lieu de deux
+  - ouvrir une conversation ne sonde plus l'appel ni la flamme que sa ligne porte déjà
+  - supprimer le dernier message et ouvrir « @ » ne relisent plus une conversation entière
+  - le compteur de notifications arrive avec la liste, sans requête à part
+  - un message reçu en direct ne coûte plus d'accusé de réception
+  - revenir dans l'app relit la liste et les notifications une seule fois
+  - le temps réel s'ouvre sans attendre la liste d'amis, et n'émet plus rien au repos
+  - une passerelle saturée n'est plus martelée, et quitter un écran arrête ses relances
+  - balayer un réel n'envoie plus qu'un lot d'audience, et une vue survit à une panne
+  - un rattrapage de liste sans nouveauté revient sans corps, sur la connexion déjà ouverte
+  - les demandes d'ami reçues et envoyées arrivent en une lecture
+  - l'écran Moi lit ses réglages d'appareil en une réponse au lieu de dix
+  - le profil se lit une fois par lancement, et l'accueil terminé ne se relit plus
+  - sans lien, aucun état de proche n'est demandé à la connexion
+  - « Mes cercles » et la fiche d'une personne s'ouvrent en deux lectures parallèles
+  - revenir dans l'app relit la liste une fois, et les envois en attente partent aussitôt
+  - le profil se lit une fois au lancement, puis au retour d'un vrai arrière-plan
+  - revenir dans l'app ne relit les réglages qu'une fois, et basculer un interrupteur ne relit rien
+  - revenir sur Meeshy ne déclenche plus qu'une vague de relectures
+  - le temps réel s'ouvre en WebSocket, le long-polling en reste le repli
+  - la liste ne se relit en entier que lorsqu'un geste le demande
+  - la boucle de test locale recompile :core:model
+  - le temps réel s'ouvre en une poignée de main, et rien ne bat plus toutes les 30 s
+  - les états des proches arrivent en une réponse, et rien ne part sans lien
+  - la liste des conversations se lit en une requête au lieu de trois
+  - Le chunk du fil du web repasse sous son plafond de 62 Ko avec une marge : il ne rougit plus au bruit des noms hachés
+  - le mot « Traduit » se lit dans le catalogue chargé
+  - Le garde du rail de mes stories attend la suppression confirmée avant de recharger : il ne rougit plus quand le runner est chargé
+  - Le cliquet des prototypes du web refuse aussi l'affectation d'une propriété propre jamais rendue
+  - les vecteurs des réponses suggérées compilent sous Swift 6
+  - les actes d'un média et le lien gardé rejoignent les petites lois
+  - en plein écran, une publication s'ajoute au Kernel par son lien
+  - sur un téléphone, « Partager », « Ajouter au Kernel » et « Enregistrer » tiennent sur deux lignes
+  - le lien « Code alphanumérique » se lit sans effort, en sombre comme en clair
+  - une photo se manie avec les mêmes gestes et les mêmes mots, dans le fil, en plein écran et sur un post
+  - « Ajouter au Kernel » se lit et s'utilise à 200 %, et annonce ce qu'on ajoute avant le code
+  - ce qu'une autre app partage avec Meeshy peut aussi s'ajouter au Kernel
+  - la feuille « Envoyer » dit les mots de l'iPhone, dans les sept langues
+  - une notification touchée rejoint la conversation déjà ouverte et défile jusqu'au message
+  - la feuille « Envoyer » garde un message dans le Kernel et le partage hors de Meeshy
+  - les chaînes VoiceOver des réponses suggérées portent .a11y.
+  - les drapeaux d'un ancien porteur qui a des réactions se fondent en place (#26609)
+  - une copie gardée ne porte plus aucun lien suivi, quelle que soit la façon dont il est écrit
+  - un média offre les mêmes actes, sous les mêmes mots, partout où on le touche
+  - la bulle d'une pièce qui a trop attendu dit de nouveau sa vraie raison
+  - clavier ouvert, les boutons de la recherche restent entiers, en sombre aussi ; « Annuler » garde la ligne
+  - Gemini Nano ne rédige que dans les langues mesurées
+  - un envoi de fichier coupé en route repart du dernier octet reçu
+  - un envoi de fichier coupé en route continue tant qu'il avance
+  - le gate de la bande juge la fuite du verre contre ce que le texte donne sans lui
+  - un sondage gardé dans le Kernel l'est avec ses options et ses votes, ou ne l'est pas
+  - un ajout refusé se lit et se reprend sur un écran étroit
+  - la voie qui dit les octets d'un envoi se charge à la demande dans le Kernel aussi
+  - une pièce ajoutée au Kernel sans code dit que le message n'est pas gardé avec elle
+  - un nom fabriqué par une app ne se montre plus dans le Kernel
+  - l'envoi d'une part figée s'arrête après 60 secondes, un envoi lent va au bout
+  - les gardes de chaînes acceptent la rangée des réponses suggérées
+  - sorti du Kernel, un élément trouvé « déjà » là se cherche de nouveau, et la feuille nomme ce qui est gardé
+  - « déjà dans ton Kernel » ne se dit plus qu'une fois le contenu rouvert
+  - un fichier déjà gardé ne se garde pas une seconde fois
+  - un contenu flouté ne se lit plus dans le bandeau de réponse ni au lecteur d'écran
+  - le voile d'un commentaire dit aussi quand taire sa langue (Refs #26430)
+  - un choix fait dans la feuille de traduction s'annonce, et une rangée voilée ne déclare plus la langue de son contenu
+  - VoiceOver ne dit plus rien d'un message voilé, supprimé ou échu, et la marque prend deux lignes en très grand texte
+  - « déjà gardé » relit la règle du message, et sa copie se retire à l'ouverture
+  - en mode Rivière, VoiceOver ne lit plus un message flouté
+  - chercher dans les messages, publications et communautés gardés, et depuis la feuille du Kernel
+  - « Voir dans la conversation » rejoint le message dans la conversation déjà ouverte
+  - ajoutée sans code, une pièce dit elle aussi que le message n'est pas gardé
+  - « Voir dans la conversation » ne ferme plus le Kernel pour une conversation qu'on a quittée
+  - retirer une bulle en échec arrête l'envoi de sa pièce
+  - la plaque d'une personne a le budget de mots de ses libellés du kit
+  - une pièce du Kernel refusée par le serveur le dit, et une session expirée ne la perd plus
+  - un envoi pendant un redémarrage du serveur attend au lieu d'être abandonné
+  - ouvrir une story ne charge plus le registre des demandes de traduction
+  - Conversations, Publications et Communautés gardent leur puce, même vides
+  - d'un message gardé, on retourne à sa conversation
+  - enregistrer plusieurs médias de mon espace Meeshy va au bout et dit combien
+  - un 404 du proxy pendant un redémarrage du serveur n'est plus un refus
+  - fermer la feuille d'envoi de mon espace Meeshy n'efface plus ce qu'on garde ou enregistre ensuite
+  - le geste de traduction d'un fil et ce qui s'en dit vivent dans le bureau de traduction ; la marque prend sa ligne en très grand texte et ne se coupe plus
+  - un numéro à virgules ou collé à un mot, un profil après « ... » : masqués aussi
+  - annuler pendant qu'un média se prépare ne rouvre plus la sélection
+  - la rangée plate suit #25144 — un silence de 3 min rompt la suite, un rythme par densité, le filet de mes messages, des grilles aux ratios [xcodegen]
+  - VoiceOver lit chaque contenu dans sa langue, la bulle offre « Voir en français » et « Explorer les langues », et le résultat du geste se dit une fois
+  - la rangée plate lit sa densité — Script dense, Focal aéré — et mes messages gardent leur filet
+  - les grilles de médias lisent la loi partagée et suivent les rapports de leurs pièces
+  - les réponses suggérées se posent au-dessus du composer
+  - après un geste, la marque dit une fois « Traduit en français », « En attente du réseau » ou « Original affiché », et ses mots se lisent dans la langue de l'interface
+  - la rangée plate lit la densité du fil, porte le liseré de mes messages et pose ses grilles aux ratios
+  - la rangée plate lit trois lois communes — rupture de suite à 3 min, rythme par densité, grilles aux ratios
+  - le fil de la conversation se relit pour les réponses suggérées
+  - deux numéros côte à côte sont masqués, et rien ne survit à « Oublier »
+  - un objet ajouté sans code alors qu'il y était déjà ne garde qu'une copie
+  - un élément supprimé n'est plus servi pendant que ses fichiers s'effacent
+  - les éléments envoyés depuis le Kernel arrivent dans l'ordre des coches
+  - le fil entre dans les réponses suggérées tel que l'écran l'a servi
+  - une copie réunie ne revient plus à l'écran pendant qu'elle s'efface
+  - l'analyse d'un manifeste compile aussi sous Xcode 26
+  - l'agent Meeshy s'active et se règle dans les Réglages, et ses messages sont étiquetés
+  - « Oublier » efface toujours, et rien ne part hors du fournisseur accepté
+  - la rangée des réponses suggérées au-dessus du composeur
+  - le contrôleur des réponses suggérées lit le fil servi et l'état réel du protégé
+  - le choix qui vaut encore et les actions d'un message rejoignent les modules déjà chargés, le fil s'allège
+  - le modèle de l'appareil rédige les réponses suggérées, sous la loi
+  - le texte et la marque lisent le même choix, une demande ne refait que la marque de sa suite, et la marque suit la demande d'un autre membre
+  - la marque d'une suite dit d'abord ce qui court, puis ce qui attend le réseau, avant tout échec et avant l'action du porteur
+  - le SDK compile de nouveau en CI
+  - le moteur Chrome ne rejette jamais, même quand le navigateur lève
+  - sur un petit écran, la phrase du code du Kernel ne prend la place d'aucune touche
+  - la rangée des réponses suggérées ne se révèle qu'une fois par ancre
+  - l'échéance des flammes est remise à la rangée, la première peinture ne bouge pas
+  - Serveur : créer un lien reçoit sa cible typée, le compte des visiteurs uniques, les pays autorisés et les règles d'entrée d'une communauté
+  - un appel que personne n'attend s'arrête, et tout appel facturé se compte
+  - le réglage de l'agent privé se lit en portugais du Brésil dans l'administration
+  - masquer les noms ne peut plus geler la passerelle, et un nom déguisé se masque aussi
+  - les réponses suggérées se posent au-dessus du composer du fil
+  - la rangée des réponses suggérées insère sans jamais envoyer
+  - le moteur Gemini Nano des réponses suggérées, derrière un port
+  - une liste de réponses suggérées par ancre, modèle ou plancher
+  - sans clé de modèle, le service démarre et le dit au lieu de redémarrer en boucle
+  - le journal du Kernel dit l'appareil en clair, et garde l'issue des lignes sans type
+  - le fil publie les contenus protégés que le lecteur a révélés
+  - « Ajouter au Kernel » dit quel code ouvrira les photos et fichiers d'un message
+  - la bannière ne laisse plus le système générer de réponses
+  - la garde d'un sondage ne demande au menu que d'envoyer une requête
+  - miroirs Kotlin des lois des réponses suggérées
+  - Réglages › Agent Meeshy — activer, régler, oublier
+  - un message de l'agent dit « Généré par IA », à l'œil et au lecteur d'écran
+  - miroirs Swift des lois des réponses suggérées
+  - le coordinateur rend une liste de réponses suggérées par ancre
+  - le moteur Chrome rédige les réponses suggérées sur l'appareil
+  - le fil se projette vers les éléments des réponses suggérées
+  - une photo se garde encore dans le Kernel quand la garde d'un message n'a pas pu se charger
+  - mon espace Meeshy s'ouvre en grand et ce qu'on y choisit s'envoie, se publie, se garde ou s'enregistre
+  - un trousseau qui ne répond pas ne fait plus oublier un message à retirer du Kernel
+  - ajoutée sans code, la pièce seule d'un message le dit aussi
+  - « Ajouter au Kernel » s'ouvre aussi sur une réponse dont le message cité n'a pas de date
+  - un message trop volumineux pour le Kernel se refuse sans rien télécharger
+  - le Kernel ne garde jamais une copie vide d'un message
+  - un sondage gardé dans le Kernel l'est avec ses réponses, ou ne l'est pas
+  - « Réessayer » renvoie la pièce refusée au lieu de la dire absente
+  - dans l'app, l'écran de partage parle comme le reste de l'écran (#26601)
+  - jvm-check compile de nouveau les tests de :core:model
+  - un silence de 3 minutes rompt le regroupement des messages
+  - les routes de l'agent se nomment en entier, le catalogue les voit appelées
+  - une pièce sortie du Kernel ne survit pas à l'arrêt de l'app
+  - la protection d'un commentaire se lit au site des drapeaux, le lecteur de stories ne charge aucun module de plus
+  - les fiches de la carte posent leurs boutons par le kit — K32 dense en rangée, ⋯ en disque K02
+  - une pièce peut-être déjà gardée reste tenue, où qu'elle soit dans le lot
+  - K32 gagne la taille dense de 36, la rangée et le geste tenu ; les fiches de la carte posent leurs boutons par le kit
+  - « Agent Meeshy » s'active, se règle et s'oublie depuis les Réglages
+  - le budget de links-tracking-token correspond à sa mesure réelle
+  - les fiches de la carte posent leurs boutons par le kit — K32 dense et ⋯ en disque K02
+  - K32 gagne la taille dense de 36 et la grille en rangée, pour les fiches serrées de la carte
+  - messages, publications et communautés ont leur place dans le coffre et les réglages
+  - la première page de la présentation dit tout ce qui se garde
+  - garder la seule pièce d'un message le dit : « Seulement la pièce, pas le message. »
+  - d'un message gardé, on revient à sa conversation
+  - un sticker animé que personne ne voit s'arrête, et reprend où il en était
+  - chaque écran garde dans le Kernel la pièce demandée, VoiceOver compris
+  - un média déjà gardé ne se garde pas une seconde fois, et un ajout sans code ne passe plus pour le vrai message
+  - TalkBack dit d'abord ce qui sera ajouté, puis demande le code
+  - garder la seule pièce d'un message le dit — « Seulement la pièce, pas le message. »
+  - le journal montre l'appareil entier — modèle, système et version
+  - l'agent privé lit l'échange masqué, répond, et dit ses pannes
+  - une pièce redemandée au Kernel ne se garde pas en double
+  - « Réessayer » renvoie la pièce du Kernel que l'app tient encore
+  - un message voilé ne suit pas le geste d'une suite ; le document dit les cinq lois partagées et leurs miroirs
+  - la marque d'une suite dit l'échec d'un de ses membres et ne relance que lui, par la loi partagée
+  - la marque d'une suite dit la demande que l'iPhone dit, et l'échec d'un membre ; « Voir l'original » rend à chacun sa langue
+  - le service répond en privé, par un seul fournisseur et sans secours (#24284)
+  - le compte officiel est semé, et personne ne peut le prendre, s'y connecter ou l'ajouter (#24283)
+  - un message ou un lien déjà gardé ne se garde pas une seconde fois
+  - le panneau « Meeshy » arrive en un seul morceau, et le fil s'allège
+  - « Ouvrir » mène au Kernel même si un écran se ferme encore
+  - l'offre faite pendant une sélection paraît au retour du composeur, et un réglage dépassé le dit (Refs #26427, #26428)
+  - le contenu traduisible est une loi partagée : versions retenues, version montrée, version qui manque
+  - l'agent ne peut plus parler au nom d'un membre (#24282)
+  - le journal montre l'appareil en entier, même en très grand texte
+  - une pièce envoyée depuis le Kernel se voit aussitôt dans la zone de saisie, sous un nom lisible
+  - le panneau « Meeshy » et le Kernel suivent la langue choisie
+  - le journal nomme l'avis envoyé et le changement du réglage d'ajout
+  - un partage survit au changement de compte, sa feuille ouverte
+  - refaire le geste pendant un « Réessayer » n'ajoute pas deux fois
+  - la présentation et le dessin du Kernel montrent aussi messages, publications et communautés
+  - le registre des demandes est une loi partagée, le client ne garde que le compte et le stockage
+  - « Réessayer » s'arrête quand le compte sort
+  - une pièce du Kernel en échec se retire, s'explique et ne repart qu'une fois
+  - l'offre sous un contenu est une loi partagée, jugée sur les mêmes vecteurs par les trois clients
+  - le journal du Kernel dit ce qui s'est passé, avec les mots de l'iPhone
+  - au plus grand texte, le nom de l'auteur et l'aide du champ se lisent en entier
+  - la porte d'affichage est une loi partagée, jugée sur les mêmes vecteurs par les trois clients
+  - une longue vidéo fragmentée n'affiche plus « 0:01 » au lieu de sa vraie durée
+  - la lecture du mode de chiffrement d'un message en direct admet `null` dans son type (#26576)
+  - une ligne que le web et Android ne savent pas ouvrir ne fait plus céder la bonne sur iPhone
+  - un message gardé ouvre ses liens et montre qui l'a écrit
+  - ce qui se garde porte la marque de son objet dans le manifeste scellé, et la liste la relit
+  - l'iPhone dit de la même façon que le web que deux éléments du Kernel sont le même objet
+  - un « Réessayer » qui ne peut pas s'afficher ne perd plus son contenu
+  - une pièce redemandée pendant que « Réessayer » l'attend n'est gardée qu'une fois
+  - « Réessayer » sans réseau redit toujours pourquoi la pièce du Kernel n'est pas partie
+  - « Ajouter au Kernel » reste ouvert quand le profil n'est pas encore lu
+  - une story ne porte plus un accord de sa source que personne ne lisait
+  - ouvrir une conversation ne pèse pas plus lourd avec « Ajouter au Kernel »
+  - « Demander le code à chaque ajout » tient au prochain lancement, même si l'appareil a refusé de l'écrire
+  - l'essai d'un code et la fermeture d'une session sortent du modèle du coffre
+  - un vocal quitté pendant qu'il se prépare ne sonne plus, et « Annuler » renonce au retrait d'un code
+  - après un appui long, le toucher suivant répond, un vocal Ogg s'ouvre et les anciens médias disent leur durée
+  - une conversation qui n'a que des avis d'arrivée s'ouvre sur le fil, pas sur un résumé vide
+  - au plus grand texte, le (+) et le clavier de la barre restent dans leur disque
+  - « Ajouter au Kernel » dans « Plus… » répond à l'appui
+  - quitter juste avant l'envoi ne compte aucun essai, et l'accord du dernier essai ne sert qu'une fois
+  - La mesure de verbosité couvre les fiches d'un lien (partage, suivi, communauté)
+  - « Ajouter au Kernel » garde le message entier, plus sa seule pièce
+  - « Ajouter au Kernel » dit quel message sera gardé, et un envoi coupé se reprend sans doublon
+  - MessageCardLayoutEngine et PostModels passent sous 800 lignes, découpés par type (Refs #23082)
+  - un message entier se scelle sur l'appareil et s'ouvre pareil sur iPhone et Android
+  - une pièce du Kernel coupée par le réseau le dit tout de suite, elle n'attend plus en file
+  - au plus grand texte, les boutons de la galerie restent dans leur place
+  - un message dit s'il se garde entier dans le Kernel, avec les mêmes règles que sur iPhone et Android
+  - la conversation reste hors des captures tant qu'une pièce du Kernel attend l'envoi
+  - un index du schéma ne peut plus manquer en base sans que rien ne le dise
+  - la vignette d'une pièce du Kernel s'efface avec elle
+  - le dernier essai prévient toujours avant de partir
+  - passer d'une puce gardée à l'autre n'interrompt plus la page que toutes attendent
+  - quand l'appareil refuse d'écrire l'épingle du Kernel, le code se demande et aucun retrait dû ne s'oublie
+  - l'état du Kernel d'un compte ne s'applique plus au suivant, et « Réessayer » ouvre celui du compte présent
+  - un dossier refermé pendant qu'il se lit reste refermé
+  - un message gardé sans code se relit quand sa clé arrive, et ne s'efface plus s'il s'ouvre
+  - l'appui long rouvre la sélection multiple, et « Supprimer » se découvre au glissé dans le panneau
+  - une photo partagée deux fois vers le Kernel se reconnaît, et ne s'y garde qu'une fois
+  - une pièce ajoutée deux fois de suite ne se garde qu'une fois, et l'ajout se dit en cours
+  - le journal nomme l'avis d'ouvertures interrompues et le changement du réglage d'ajout
+  - aucun dossier ne reste en attente quand un compte change pendant la première lecture
+  - « Demander le code à chaque ajout » choisi ailleurs pendant l'ouverture reste en place
+  - « Retirer les ajouts illisibles » n'efface plus un ajout que sa clé vient d'ouvrir
+  - seul un geste qui a attendu son tour relit la file ; lire, supprimer et quitter partent comme avant
+  - la déconnexion efface où l'offre de tout traduire a paru, et un geste ne relit plus tout le fil
+  - un réglage refusé revient aussi sur un 403, ne repart pas après la file, et n'atteint jamais le compte suivant
+  - le message ne recouvre plus l'heure quand la galerie est en plein écran, et se lit en entier (Refs #26542)
+  - la mémoire de l'offre n'est pas un singleton, et le projet Xcode cite le nom du fichier
+  - la feuille règle la traduction de la conversation ou du compte, et la deuxième suite traduite propose de tout traduire
+  - la feuille de traduction porte une rangée de réglage à interrupteur
+  - un réglage basculé deux fois vite finit sur le dernier choix, et un réglage de compte refusé revient
+  - la page d'effacement oublie le mot de passe du compte quand on la quitte (#26091)
+  - au plus grand texte, la flamme et la flèche de retour restent dans l'en-tête (Refs #26174)
+  - « Kernel indisponible » ne se dit plus au compte suivant quand le compte change pendant la lecture de l'état
+  - la pause d'un compte ne s'affiche plus sous le suivant quand le compte change pendant l'essai du code
+  - une puce gardée sans ligne lit la suite même après une relecture qui finit au même endroit
+  - passer d'une puce gardée à l'autre pendant une lecture n'interrompt plus la page que toutes attendent
+  - la pause après des ouvertures interrompues se voit, et le coffre reste au-dessus du code alphanumérique
+  - les essais restants s'accordent au singulier et au pluriel, dans les sept langues
+  - un Kernel tout juste créé reçoit ses clés d'ajout même si son état ne se relit pas
+  - une photo HDR ne fige plus le serveur pour tout le monde (Refs #26545, Refs #26543)
+  - une photo n'attend plus 24 s ses variantes AVIF avant d'être envoyée (Refs #26543)
+  - ouvrir le Kernel n'offre aucune clé d'ajout quand la passerelle n'annonce pas l'ajout sans code
+  - la position mesurée pour les alertes s'oublie dès qu'elle ne sert plus (#26500)
+  - Le talkie web dit « quinze secondes au plus » quand il coupe à 15 s
+  - quand le trousseau refuse d'écrire l'épingle du Kernel, le code se demande et rien de dû ne s'oublie
+  - « Position dans les alertes » suit ce que la passerelle a accepté, même si la relecture échoue (#26500)
+  - l'Espace Meeshy ne déclare plus deux fois la même entrée, l'app compile de nouveau
+  - en arabe, l'extrait d'un message ou d'un lien gardé se lit depuis son début (#26081)
+  - la carte d'un lien gardé ne montre qu'une image, d'un poids borné comme sur iOS (#26059)
+  - la carte d'une communauté gardée montre sa nouvelle image (#26059)
+  - « Réessayer » dit encore la panne quand la lecture en route échoue (#26059)
+  - les Scènes de tous les genres restent rangées par date quand la suite arrive (#23089)
+  - l'avertissement du dernier essai paraît toujours, l'état étant relu avant chaque envoi (#24420)
+  - changer de compte pendant la lecture du Kernel ne laisse plus un chargement sans fin
+  - une pièce de « Médias, liens et documents » ne se garde plus une fois son message retiré
+  - un état du Kernel rendu après un changement de compte n'efface plus aucune épingle
+  - une pièce que le code garde encore ne repart pas sans code au second appui
+  - la description d'une photo gardée se relit dans la langue du lecteur
+  - un média de la Galerie ou un partage part au Kernel sous le compte du geste
+  - « Ajout au Kernel en cours… » se dit aussitôt, et la même pièce ne part pas deux fois
+  - une relecture ratée n'efface plus d'ajout du Kernel, et fermer le coffre coupe la conversion en vol
+  - la garde d'un message arrêtée par une coupure se réessaie d'un toucher
+  - les octets d'un élément et l'ouverture d'une page ont leur type, hors du modèle du coffre
+  - redemander un message pendant une autre garde ne fait plus perdre son « Réessayer »
+  - une pièce gardée trop lourde pour ce téléphone le dit, sans « Réessayer » sans issue
+  - un message gardé plein de photos s'ouvre sans épuiser la mémoire du téléphone
+  - chaque sticker porte son alt, ses mots-clés et sa vraie humeur (#26534)
+  - un manifeste précédé d'un BOM n'a pas d'objet, et cinq règles de la loi ont leur cas
+  - un manifeste trop imbriqué n'a pas d'objet, et les derniers relevés de la loi ont leur réponse
+  - une copie que l'iPhone n'ouvre pas ne fait plus partir la bonne, et un miroir faux tombe aux vecteurs
+  - une bonne photo ne cède plus à un média que personne ne sait lire
+  - une origine inconnue ou une clé répétée ne fait plus partir une copie
+  - les trois plateformes disent de la même façon que deux éléments du Kernel sont le même objet
+  - la garde des routes sans appelant compte la recherche de mes fichiers dans l'onglet Meeshy (#23089)
+  - la garde des routes sans appelant sait que le web ouvre le dossier des éléments gardés (#26059)
+  - la garde des routes sans appelant sait que le web règle la position des alertes (#26500)
+  - une humeur ou une story enregistrée se garde sous son vrai genre (#26059)
+  - les essais restants se disent au singulier et au pluriel, dans les sept langues
+  - une pile de navigation rejoue ses animations, et un code Kernel faux secoue le coffre
+  - une session échue redemande le code au lieu de tourner sans fin, et les témoins suivent la voie (#22931, #22950)
+  - la demande de traduction se précharge au repos, le premier geste n'attend aucun module
+  - la puce Conversations paraît dès qu'un message est gardé, et le message se lit en entier (#26081)
+  - l'offre de traduire la conversation se charge entière au premier geste, et le plafond du fil revient à 64 Ko
+  - un réglage basculé deux fois vite finit sur le dernier choix, à l'écran comme à la passerelle
+  - une publication, une story, un réel ou une communauté se garde par son lien, et sa carte se lit dans le Kernel (#26059)
+  - le journal d'audit se filtre par tous les genres de cible qu'il enregistre
+  - ce qu'on ajoute au Kernel dit en entier où il va (#26059)
+  - un vocal gardé se lit et s'écoute dans la même langue (#26055)
+  - l'app ne plante plus sur iOS 16 et 17 à cause de quatre fermetures asynchrones, ni sur iOS 26 dans le Kernel
+  - l'offre de traduire la conversation ne se charge qu'au premier geste de traduction
+  - la présentation du Kernel nomme les messages, les publications et les communautés (#26060)
+  - tes conversations ont leur place dans le dessin du coffre et dans ses réglages (#26081)
+  - les alertes du Kernel portent ma position quand je l'ai demandé (#26500)
+  - un message se garde entier dans le Kernel, et se relit même s'il disparaît du fil (#26055)
+  - la présentation annonce aussi messages, publications et communautés
+  - l'onglet Meeshy montre tout ce que j'ai déjà, et parcourt mes fichiers (#23089)
+  - la rangée de réglage s'aligne sur la feuille et entre au catalogue du kit
+  - au deuxième geste de traduction, la bande du champ propose de toujours traduire la conversation
+  - la feuille de traduction règle la traduction automatique, sous un message comme sous une publication
+  - le fil ne se redessine plus à chaque bascule du réseau, et l'offre ne lit les demandes que d'une façon
+  - la carte de story garde sa taille en remettant l'encre des états à la marque
+  - la marque de traduction dit qu'elle court, attend le réseau, a échoué ou que la langue manque
+  - l'accord de garder une publication se retire toujours, et « Fermer » ne ferme que le Kernel
+  - une compilation ratée se voit, et Peer sait si la suite est allée au bout
+  - une publication ou une communauté se garde par son lien, et sa carte se lit dans le Kernel (#26059)
+  - « voir plus » et « voir moins » s'activent aussi par VoiceOver
+  - relire une traduction ne risque plus de fermer l'app sur iOS 16 et 17
+  - la couleur d'une publication passe par le flux d'enregistrement, sans fonction ni couleur de plus (#23088)
+  - la loi de la feuille rend la rangée de réglage, sur les trois clients
+  - un zip dont on ne peut nommer aucun fichier ne dit plus « les 0 premiers fichiers » (#22775)
+  - à la création, un code à lettres vibre aussi, accepté ou refusé (#25157)
+  - depuis une publication, une story ou un réel, le code du Kernel prend la couleur de l'auteur (#23088)
+  - monter agrandit la feuille sans ouvrir la photothèque, la sélection se tient à droite de la recherche, et les pièces jointes ne vibrent plus
+  - un message disparu est dit avant de quitter le Kernel, même quand sa conversation existe encore (#26055)
+  - la présentation, le coffre et les réglages du Kernel montrent aussi messages, publications et communautés (#26081)
+  - un zip gardé dans le Kernel montre la liste de ses fichiers (#22775)
+  - le code ne vibre qu'une fois accepté, un code faux ne vibre plus « réussi » (#25157)
+  - le coffre s'ouvre sous les yeux quand le serveur accepte le code, et se secoue au code faux (#26437)
+  - une session close par le serveur referme le Kernel et efface ses clés
+  - le premier code sur un appareil neuf ne dit plus qu'une phrase (#26179)
+  - au plus grand texte, le glyphe du bouton de repli reste dans son disque (#26174)
+  - ajouter au Kernel demande ton code en une seule phrase (#26179)
+  - sans mot de passe de compte, effacer ton Kernel te mène tout de suite à le créer (#26091)
+  - le code du Kernel prend la couleur de la conversation ou de la publication (#23088)
+  - les réglages disent la forme de ton code sous « Changer le code » (#23872)
+  - dans la feuille « Ajouter au Kernel », le code d'abord et ce qu'on ajoute dessous (#26100)
+  - un serveur sans mes publications n'en montre plus les puces (#22603)
+  - ajouter au Kernel dit de qui et de quand, d'où que vienne la pièce (#22950)
+  - sortir du Kernel arrête l'envoi, et son plafond compte ce qui est déjà joint (#22931)
+  - un serveur sans mes scènes n'en montre ni la puce ni un « Réessayer » sans issue (#22601)
+  - un son du Kernel se lit depuis sa ligne (#22774)
+  - un document ouvert en plein écran s'ajoute au Kernel (#22602)
+  - « Ajouter au Kernel » demande le code en une seule phrase, « Saisis ton code Kernel » (#26179)
+  - un document ouvert depuis « Médias, liens et documents » s'ajoute au Kernel (#24616)
+  - une photo chiffrée déjà ouverte s'ajoute au Kernel depuis le plein écran (#24618)
+  - une pièce du Kernel part sans laisser de copie en clair sur l'appareil (#24584)
+  - l'onglet du panneau d'ajout s'appelle « Kernel », comme ses fiches (#26175)
+  - « Annuler » de l'avertissement final rend le pavé du code au lieu de quitter le Kernel (#24420)
+  - supprimer une sélection du Kernel dit son échec et laisse coché ce qui reste (#23821)
+  - effacer son Kernel sans mot de passe de compte mène d'emblée à en créer un, et ses courriels parlent la langue du propriétaire (#26091)
+  - une vidéo gardée avec son affiche montre aussi sa durée (#23820)
+  - le journal du Kernel nomme l'appareil par son modèle et son système (#24492)
+  - Sur web, l'avatar mène aux stories, s'ouvre à l'appui long et porte le cercle dans les conversations à plusieurs (jumelle de #24679)
+  - « Voir dans la conversation » dit qu'un groupe supprimé n'existe plus, ferme le panneau, et un Kernel laissé ouvert perd sa clé maîtresse
+  - l'interrupteur de position passe une fermeture, le compilateur Swift ne plante plus (#22777)
+  - ouvrir une conversation depuis un message gardé arrive sur ce message, plus en bas du fil
+  - pendant une coupure de la base, une requête échoue en 3 secondes, plus en 30
+  - Web : sur la fiche d'un Proche, « Lui envoyer un contenu » ouvre la grille de mes contenus — vidéo jouée sur place, diaporama qu'on fait glisser
+  - « Ouvrir » depuis une story garde le Kernel ouvert, la story attend dessous [xcodegen]
+  - une communauté se garde par son lien, et le Kernel a sa puce « Communautés » [xcodegen]
+  - KernelLookup garde ou reconnaît le lien, KernelVaultModel revient sous son budget (#26059)
+  - un signet ouvert depuis Sécurité montre sa publication, sans fausse panne [xcodegen]
+  - ce qu'on écarte ne revient pas par la feuille du code, et un téléchargement figé se reprend (#25160)
+  - la question de langue se lit en portugais du Brésil, et trois gardes disent l'état réel du code
+  - une validation au code qui aboutit après le verrou ne laisse rien à reprendre (#25160)
+  - un même média n'est jamais gardé deux fois par un geste ou une reprise qui se chevauchent (#25160)
+  - les miroirs Swift et Kotlin de l'offre de conversation suivent la loi partagée
+  - « Demander le code à chaque ajout » se relit dans la mémoire du navigateur à chaque garde (#25160)
+  - une publication, une story ou un réel se garde par son lien, et le Kernel a sa puce « Publications » [xcodegen]
+  - l'aperçu local se libère à l'écho du serveur (#24421)
+  - un message supprimé avant d'être arrivé ne se repeint pas à la relance (#26403)
+  - une conversation claire apprise par une trame offre la puce GIF dès l'ouverture (#22993)
+  - Peer lit dans le dépôt comment préparer, tester et essayer Meeshy
+  - une nouvelle recherche de GIF ne saute plus de pages (#22993)
+  - la purge des dépôts illisibles garde sa fonction à elle (#26450)
+  - pas de puce GIF ni d'envoi tant que le mode de la conversation est inconnu (#22993)
+  - un GIF à vue unique ne se demande à KLIPY qu'une fois ouvert (#22993)
+  - un sticker flouté ou à vue unique reste voilé dans la Rivière (#22993)
+  - le bas de l'ancienne grille ne fait plus sauter de page à une nouvelle recherche (#22993)
+  - dev recompile, le projet Xcode inscrit StoryViewerRequest et RootView+OpenMyStories
+  - la boutique des stickers déclare son icône (#26450)
+  - une lecture arrêtée coupe sa connexion au lieu d'attendre la fin du corps (#24653)
+  - l'aperçu d'une pièce envoyée vit jusqu'à l'écho du serveur, et une ligne incomplète ne part pas (#24421)
+  - la suppression d'un message tient aussi en course, en conversation chiffrée et base illisible
+  - un vocal tenu garde sa lecture en place, et le menu ouvert ne déclenche plus « Répondre »
+  - un message supprimé pour tous ne revient plus après la relance de l'app
+  - le focus suit chaque changement d’écran du coffre, sans cadre blanc, et l’avis de reprise tient sur sa ligne (#24421, #24422, #24423)
+  - trois témoins du Kernel disent la règle en vigueur (#23918, #23873)
+  - les photos commencent sous la rangée du titre, la densité attend une sélection ou le panneau agrandi (#25161)
+  - la recherche des stickers retrouve un film des récents par son nom (#22821)
+  - la visionneuse du panneau monte par le plein écran du kit, les stickers prennent leurs icônes au kit
+  - la puce GIF cherche et envoie les médias de KLIPY (#22993)
+  - un GIF s'envoie et se transfère par sa seule référence (#22993)
+  - un GIF reçu s'anime dans sa bulle, chargé chez KLIPY par le lecteur (#22993)
+  - KLIPY s'ouvre avec la clé que la passerelle sert à chaque lancement (#22993)
+  - les deux volets de la recherche de messages lisent le même réglage d'affichage
+  - la région d'annonce de la marque de traduction défile avec son hôte, le cadre de l'écran ne défile plus (Refs #26426)
+  - fermer la feuille sans avoir tapé le code ne dit pas « tu es sorti du Kernel » (#25160)
+  - un message accepté puis revenu « non envoyé » quitte la file dès que le fil le sert (#24421)
+  - abandonner un envoi rend l’adresse blob: de ses pièces (#24421)
+  - une pièce perdue se dit et se rejoint, « Réessayer » ne se propose plus en vain (#24421)
+  - citer ou transférer une pièce du Kernel ne range rien d’elle sur l’appareil (#24421)
+  - un envoi dont la pièce a disparu ne part jamais amputé, quel que soit le nombre de rechargements (#24421)
+  - un lot entamé sans code dit ce qui manque quand on ferme la feuille du code (#25160)
+  - un ajout sans code repris par le reliquat n'est pas gardé deux fois (#25160)
+  - « Demander le code à chaque ajout » le demande à chaque garde (#25160)
+  - les lectures les plus fréquentes suivent un index au lieu de trier la collection
+  - la langue d'interface d'un fil vit dans ses dépendances, plus dans le type du fil
+  - la feuille de la question de langue ne se lève plus sans son titre
+  - les cotes de l'art ne se déclarent qu'une fois (#23115)
+  - une permission illisible faute de réseau laisse « Réessayer » tenir le rendu (#22821)
+  - le retrait du détail des pièces vit avec le ménage du cache rangé (#24421)
+  - une relecture coupée ne vaut plus un refus, et un lot mêlé se dit en un seul message (#22821)
+  - focus, lecteur d’écran, téléchargement et sources absentes de My Kernel (#21489)
+  - un GIF reçu garde sa référence et se dessine en carte titrée (#22993)
+  - un rendu prêté au Kernel garde son fichier tant que « Réessayer » est offert (#22821)
+  - le lecteur dit ce qu'une fenêtre arrêtée garde vraiment (#23873)
+  - ce qu’un lot arrêté n’a pas gardé se reprend en ouvrant My Kernel (#24422)
+  - un dossier du Kernel qui ne se charge pas se dit, au lieu de paraître vide (#21489)
+  - Mes Scènes dit sa panne et sa coupure, et ne redemande plus une suite en échec (#21489)
+  - ajouter au Kernel sans code, avec son réglage et ses mentions (#25160)
+  - une ouverture prouve et donne les clés de dépôt, un ajout s’en sert Kernel fermé (#25160)
+  - une pièce du Kernel ne laisse rien d’elle sur l’appareil, et son envoi interrompu rend le texte (#24421)
+  - la permission de garder se relit au moment de sceller, sur Android et iPhone (#22821)
+  - un rendu partagé ne reste pas plus d'une heure dans le cache (#22821)
+  - la visionneuse oublie le texte montré dès que l'écran s'arrête (#23873)
+  - un nouvel essai en attente s'oublie quand le Kernel se verrouille ou s'efface (#24653)
+  - remettre une pièce en doute à un autre compte la jette sans rien rendre (#22821)
+  - la question de langue à l'envoi a ses mots en portugais du Brésil
+  - la sélection porte ses numéros d'envoi, la préparation se lit dans la zone d'envoi (#24423)
+  - la permission de garder s'écrit jusqu'au bout quand l'écran se recrée (#22821)
+  - prouver, épingler et sceller une clé de dépôt comme les deux apps (#25160)
+  - deux bascules rapides gardent la dernière (#22821)
+  - les points du pavé ondulent pendant la vérification, et le code se sent (#23089)
+  - le pavé ne compte que ses frappes, une pièce du Kernel ne laisse aucun point de reprise (#24421)
+  - une Scène ne se garde que si le serveur nie explicitement la copie (#24422)
+  - la conception de l’ajout sans code, et l’HPKE de libsignal pour le navigateur (#25160)
+  - fermer « Ajouter au Kernel » laisse finir le lot, et un arrêt dit ce qui manque (#24422)
+  - la permission d'un rendu se relit au serveur juste avant de garder (#22821)
+  - la copie d'une source éphémère ne se garde jamais brute (#24654)
+  - un rendu prêté à « Réessayer » ne s'efface plus sous son lecteur (#22821)
+  - le code choisi s'oublie au changement d'onglet et à l'arrière-plan (#23918)
+  - le son du Kernel ne se capture plus (#23873)
+  - téléphone verrouillé, le Kernel se tait et n'a plus aucun clair (#23873)
+  - le suivi des scènes déclare qu'il ne rend rien (#24446)
+  - un signal « ouverte » échoué repart à la sortie suivante (#26446)
+  - une vue unique refermée sans être effacée se retente à la sortie (#26446)
+  - recréer l'activité ne consomme plus une vue unique en cours de lecture (#26446)
+  - un compteur de vues uniques servi hors bornes ne fait plus tomber la page (#26446)
+  - quitter l'app sur un texte à vue unique révélé le consomme et le referme (#26446)
+  - l'écran /kernel entre dans la mesure des mots visibles (#21489)
+  - une pièce portée par deux copies reste noire à la capture dès que l'une la protège (#26446)
+  - une vue unique dont l'effacement échoue se retente à la fermeture suivante (#26446)
+  - quitter l'app avec une vue unique ouverte dans la visionneuse la consomme (#26446)
+  - une seule vue à plat, des puces, une recherche et un type par sticker (#23115, #23116)
+  - la Galerie lit toute la pellicule, se cherche et joue ses vidéos à une par rangée (#25161)
+  - un média gardé dit d'où il vient, un carrousel garde la page montrée (#24654)
+  - My Kernel se parcourt comme une photothèque (#24423)
+  - l'écran Kernel prend ses couleurs dans les jetons, et son témoin rend les globals qu'il pose (#21489)
+  - une pièce à vue unique ou floue voile son message, dans la bulle, la galerie et l'ouverture (#26446)
+  - une publication, ou un seul de ses médias, se garde dans le Kernel depuis l'espace Meeshy (#24422)
+  - une pièce ne sort pas si une copie de son message la refuse (#26446)
+  - lever le voile du message lève aussi celui de sa pièce floutée (#26446)
+  - un nombre d'ouvertures servi hors bornes vaut une seule, sur les trois lectures (#26446)
+  - le verrou pnpm porte la bibliothèque du coffre Kernel (#21489)
+  - les textes sur le chiffrement tiennent dans le nombre de mots de leurs pages (#26113)
+  - le pavé de code est vivant et prend la teinte de son hôte (#23089)
+  - My Kernel s'ouvre dans l'onglet Meeshy du panneau d'ajout, et se verrouille dès qu'on en sort (#24421)
+  - « Réessayer » relit un fichier prêté encore là, un rendu abandonné s'efface (#22821)
+  - la tuile « Meeshy » du panneau d'ajout joint un média de mes stories, réels et publications (#21489)
+  - le crédential ne part que vers la passerelle, et une pièce chiffrée à la protection inconnue ne sort pas (#22603)
+  - une pièce chiffrée suit la protection scellée, et ne se garde que si elle est connue (#26446)
+  - la protection d’une pièce chiffrée part et se lit scellée (#26446)
+  - la Galerie se règle de une à huit images par rangée et son cercle choisit sans joindre (#25161)
+  - sur une bulle à soi, les états de la marque de traduction se lisent à l'encre entière (Refs #26426)
+  - une pièce du plateau et un fichier de l'onglet Meeshy s'ajoutent au Kernel (#23874)
+  - la visionneuse lit les vidéos, les sons et les PDF depuis la mémoire (#23873)
+  - les réglages rejouent la présentation et recommandent les lettres au nouveau code (#23872)
+  - le panneau d'ajout n'ouvre qu'une photothèque, celle de la barre (#23120)
+  - garder le rendu d'une œuvre quand son auteur l'a permis (#22821)
+  - la pause du code se compte sur l'heure du serveur (#24587)
+  - le journal des ouvertures parle comme celui de l'iPhone (#24492)
+  - un lot gardé ne relit chaque dossier qu'une fois, à la fin (#24641)
+  - un code de dossier posé ne se dit plus « pas posé », une ouverture ne part plus au nom d'un compte quitté (#21489)
+  - « Ajouter au Kernel » au menu d'un média et dans la visionneuse (#22603)
+  - la création du Kernel dit à quelle adresse partent les alertes, sur iPhone et Android (#22774, #23876)
+  - l'appel, le talkie-walkie et Apporter tiennent aussi dans leur bouton au plus grand texte (#26174)
+  - l'onglet Meeshy montre mes scènes, à joindre d'un toucher ou à garder d'un appui long (#24446)
+  - position d'alerte bornée à 5 minutes, assistant remis à zéro en sortant, octets d'un envoi annulé effacés (#22777, #23918, #24444, #24618)
+  - au plus grand texte, l'en-tête, la barre de saisie et les filtres du Kernel restent entiers (#26174)
+  - la page de confidentialité dit le chiffrement au choix sous son plafond de poids (#26113)
+  - une réponse OPAQUE d'une autre longueur que 320 octets est refusée, jamais lue (#21489)
+  - les réglages du Kernel disent le type du code (#22846)
+  - un fichier ne change jamais de compte, sortir ne laisse plus d'ouverture interrompue (#21489, #24420)
+  - chaque fermeture du Kernel dit sa raison, au journal et au pavé (#23091)
+  - le pavé s'ouvre au clavier du dernier code qui a ouvert, même pour un Kernel ancien (#22847)
+  - un nouvel essai ne revient qu'au compte de son lot, et un compte inconnu ne garde rien (#22821, #22453)
+  - sur une scène, la feuille d'ajout pose aussi du Meeshy, des fichiers et du Kernel (#23019)
+  - une publication se garde dans le Kernel (#24654)
+  - un contenu ne se garde que chez le compte du geste, et une permission se relit avant de garder (#22821, #22453, #22451)
+  - l'écran du coffre — création guidée, code, catégories, visionneuse et réglages (#21489)
+  - l'espace Meeshy s'ouvre en plein écran depuis le profil et une sélection finit par Envoyer, Publier, Garder ou Enregistrer (#22820)
+  - une rangée garde ses demandes à l'identique sans alourdir la première peinture (Refs #26426)
+  - « Gardé dans … · Ouvrir » se pose en bas, au-dessus de la barre (#22979)
+  - un autre garde le rendu d'une œuvre composée quand son auteur le permet (#22821)
+  - une photo gardée porte enfin sa vignette (#24621)
+  - chaque ligne du journal du Kernel nomme son événement et dit un appareil lisible (#21623)
+  - une garde arrêtée se reprend entière ou s'efface, et un doute se dit (#24653)
+  - une pièce chiffrée ouverte ici se garde part par part, sans clair sur le disque (#24618)
+  - la pastille des onglets du panneau glisse d'un onglet à l'autre, celui du Kernel compris (#23090)
+  - la marque de traduction dit qu'une demande court, attend le réseau, a échoué ou n'aboutira pas (Refs #26426)
+  - les alertes du Kernel portent la position si on l'a voulu, sans jamais attendre un essai (#22777)
+  - une pièce choisie paraît tout de suite en miniature, l'anneau dit son pourcentage (#23875)
+  - le Kernel s'ouvre dans le panneau d'ajout de la conversation et se verrouille dès qu'on en sort (#24444)
+  - une entrée du registre des demandes de traduction se construit hors du SDK, les tests de l'app compilent
+  - une pause du Kernel suit l'heure du serveur, et paraît même hors ligne (#24587)
+  - la feuille « Ajouter au Kernel » dit de qui vient le média et de quand (#22950)
+  - une panne ne retient plus l'alerte, et la position d'une alerte se dit déclarée (#21491, #22777)
+  - un média de la Galerie une fois gardé, son toast propose de supprimer l'original de Photos (#22776)
+  - RootView.swift se lit par responsabilité [xcodegen]
+  - une tuile de la Galerie offre « Favori » et « Supprimer de Photos » (#22961)
+  - un Kernel effacé sans raison connue ne dit que la date, avec les mots d'iOS (#23850)
+  - le coffre en mémoire — quitter, masquer l'onglet ou changer de compte efface tout et révoque la session (#21489)
+  - displayedLanguages relit AppGroupInterfaceLanguageStore, dev recompile — run test (Closes #26440)
+  - la visionneuse du Kernel exporte et supprime l'élément ouvert (#22775)
+  - la sélection du Kernel s'exporte sans rien écrire en clair, un son dit sa durée et un document son type (#22774)
+  - la position GPS entre dans les alertes, si le propriétaire l'active (#22777)
+  - chaque ligne du journal du Kernel nomme son événement et dit son issue (#24492)
+  - une session active n'empêche plus de compter un code faux, et le journal dit tout (#21491, #21621, #21622, #21623)
+  - ouvrir une ancienne vidéo du Kernel dessine son affiche, en mémoire seulement (#23136)
+  - la première ouverture après un lancement se dit, une révocation manquée se journalise (#22782)
+  - la forme servie ne choisit que le pavé de départ, la bascule reste offerte (#22929)
+  - la première ouverture se compte par compte, et ne se rend pas après une réussite (#22782)
+  - changer de compte ou se déconnecter révoque tout Kernel ouvert, sans jamais retenir la sortie (#23677)
+  - aucun Kernel ne se rouvre entre la fin de session et l'effacement des jetons (#24619)
+  - un crochet de fin de session qui ne se construit pas n'empêche plus d'effacer les jetons (#24619)
+  - un Kernel effacé pour une raison inconnue ne se dit plus « à ta demande » (#23850)
+  - le socle du coffre — OPAQUE à la demande, clés au format des apps, client des routes (#21489)
+  - la fiche d'un document et l'aperçu d'un média récent offrent « Ajouter au Kernel » (#24616)
+  - la barre de sélection garde toute la sélection dans le Kernel, lue sur l'appareil (#24617)
+  - la forme servie ne choisit que le clavier de départ du pavé (#22929)
+  - la minute d'un dossier à code propre ne dépend plus de l'heure de l'appareil (#24595)
+  - le pavé du coffre s'ouvre dans la forme de son code (#22929)
+  - un ajout de plusieurs éléments ne relit chaque dossier et l'état qu'une fois, à la fin (#24641)
+  - « Ajouter au Kernel » s'offre à l'appui long de chaque pièce en attente (#23134)
+  - le retour remonte l'assistant étape par étape, sans perte (#23917)
+  - la feuille d'ajout ne sauve plus l'étape de création (#23877)
+  - le pavé suit la place, le texte et l'accent de sa surface, et s'annonce (#23920)
+  - la position GPS dans les alertes, avec le consentement du propriétaire (#22777)
+  - le (i) de l'assistant n'éclaire que le code et le consentement (#23876)
+  - « Ajouter au Kernel » lit d'abord le média déjà sur l'appareil (#24642)
+  - le compte des ouvertures est un acteur, sans verrou à la main (#22782)
+  - la première ouverture après un lancement se dit, une révocation manquée se compte (#22782)
+  - la première ouverture après un lancement referme les sessions d'une app tuée (#22782)
+  - une carte dépliée garde « voir moins » à côté de la marque de traduction
+  - la création du Kernel suit le parcours de l'iPhone (#23876)
+  - core:kernel compile de nouveau, l'import de KernelCodeProof manquait (#26438)
+  - la liste et la sélection du Kernel portent les détails d'iOS (#23920)
+  - quitter le compte révoque chaque Kernel ouvert avant d'effacer le jeton (#23870, #24619)
+  - le pavé s'ouvre dans la forme du code, déclarée à la création et au changement (#22929)
+  - choisir plusieurs éléments du Kernel numérote les pastilles, compte l'envoi et respecte le plafond du panneau (#22931)
+  - le nouveau code se quitte par Annuler (#22845)
+  - une photo ou une vidéo gardée dans le Kernel porte sa vignette (#24621)
+  - les clés tierces s'oublient à la sortie du compte, réponse en vol comprise (#23139)
+  - les tuiles du Kernel gardent la marge des puces (#22848)
+  - une langue choisie vide n'est plus un choix sur les miroirs Swift et Kotlin (Refs #26426)
+  - la garde « aucun disque » lit tout module qui se sert du Kernel (#24584)
+  - « Ouvrir » du toast mène à l'onglet My Kernel du panneau encore à l'écran (#22948)
+  - un nouvel appui sur la marque de traduction réarme sa bascule sur tout système
+  - un ajout qui échoue nomme ses éléments, et une photo sans nom porte sa date de prise de vue (#24594)
+  - le pied « Code propre par catégorie » tient en 80 caractères (#24524)
+  - le dixième échec commence la destruction dans la même écriture, et le coffre dit la forme de son code (#21491, #22929)
+  - le dossier des sons du Kernel s'appelle « Audio », dans les sept langues (#22964)
+  - l'assistant garde la confirmation et survit à l'écran (#23918)
+  - un lot en cours d'ajout ne tient en clair que ce qui lui reste à garder (#24643)
+  - « Télécharger » rejoint la rangée du plein écran d'un vocal, avant « Kernel » (#22963)
+  - « Kernel » garde plusieurs médias depuis le panneau ouvert en feuille (#22960)
+  - une liste en cours ne ramène plus un élément supprimé, iPhone compris (#24586)
+  - un code neuf suit la règle de l'iPhone (#23915)
+  - « Ajouter au Kernel » dans le menu du lecteur de réels, et « ce média » d'un carrousel (#22801)
+  - à la fin de la pause, le pavé revient même hors ligne (#24575)
+  - l'entrée My Kernel se montre depuis le verdict mémorisé, hors ligne compris (#23919)
+  - une vidéo ajoutée depuis l'iPhone porte sa durée et ses dimensions (#23820)
+  - le retour défait la sélection, le dossier et l'assistant avant de fermer (#23917)
+  - ramener une suite à l'original retire aussi le choix d'un membre qui attend encore sa version
+  - une écriture de réglages achevée après la sortie ne referme plus un coffre rouvert (#24521)
+  - une session expirée rend la porte à l'ouverture d'un élément (#23916)
+  - la suite d'une demande acceptée est isolée à l'acteur principal (#26056)
+  - dans une conversation chiffrée de bout en bout, la suite garde sa marque de traduction
+  - une vignette évincée s'efface et l'assistant ne couvre plus un coffre restauré (#23877)
+  - l'effacement demandé par le propriétaire a son propre type au journal de sécurité (#21620)
+  - changer de compte révoque la session du Kernel avant que le jeton ne s'efface (#23677)
+  - l'application compile, le fil lit la langue de l'interface là où elle vit
+  - la pause s'écrit avec l'échec, aucun essai ne passe avant elle (#21491)
+  - une page montée d'avance ne garde plus le Kernel ouvert, et une demande quittée n'emmène plus dans les Chats (#26056, #26067)
+  - aucune clé n'est remplacée avant d'avoir été rouverte, création et retrait d'un code compris (#26438)
+  - le coffre s'ouvre au-dessus du pavé, au rythme de ce qui se déchiffre (#26436)
+  - l'essai du nouveau code ne sert plus à deviner l'ancien, et ne masque plus My Kernel (#26067)
+  - la marque de traduction lit le loquet des boutons à deux gestes, qui passe dans le kit
+  - un message gardé ouvre sa conversation, et le Kernel se referme (#26056)
+  - la marque de traduction d'un post et d'un commentaire est sous leur texte
+  - tenir la marque de traduction ouvre la feuille au seuil du fil, et ce relâcher ne bascule plus
+  - un nouveau code ouvre une fois avant d'être posé (#26067)
+  - dans les bulles, une suite de messages porte une seule marque de traduction
+  - une panne passagère ne perd plus l'annonce d'effacement (#26096, #26097)
+  - les textes publics disent que le bout en bout se choisit par conversation (#26113)
+  - la lecture d'une publication dit quand la session n'est pas reconnue (#26161)
+  - un message supprimé pour tous reste supprimé après la relance (#26403)
+  - un partage vers le Kernel reste sur le disque jusqu'à être gardé (#26230)
+  - ce qui attend le Kernel s'oublie quand le compte change ou qu'il se ferme (#26073)
+  - le nombre de chiffres saisis se dit au bon pluriel, dans les sept langues (#26149)
+  - seul le code en vigueur ouvre, l'effacement s'annonce toujours, et un fichier refusé se retente
+  - le menu d'un commentaire de story reçoit ses arguments dans l'ordre, l'app compile (Refs #26314)
+  - l'application recompile, la rangée de commentaire de story suit l'ordre des arguments du menu (Closes #26420)
+  - une traduction suit son texte jusqu'au bout, et une demande ne se compte qu'une fois
+  - l'application compile de nouveau, la protection d'une bulle porte son vrai type (Refs #26314)
+  - les tests de la marque de traduction importent le module qu'ils comparent (Refs #26314)
+  - la voix d'un vocal passe avant celles d'un post, et un vocal servi ne s'annonce plus en échec (Refs #26330)
+  - un nom avec un point traverse entier
+  - readerPrism garde son paramètre, dev recompile — run test (Closes #26409)
+  - une monnaie ou une distance changée n'est pas une traduction, et le jeu d'essai se documente
+  - la traduction sur l'appareil garde liens, mentions et emojis, et ne saute plus de phrase
+  - un jeu d'essai de 72 messages dans les sept langues, et la comparaison des moteurs
+  - une direction lit toujours dans sa langue source, et ce qui suit un lien reste à sa place
+  - « Traduction incorrecte » se signale depuis la feuille, sans envoyer le texte
+  - la qualité se compte par paire de langues, sans aucun contenu
+  - le lecteur audio plein écran traduit par la marque et la feuille du fil, une garde impose la feuille unique
+  - les anciennes demandes de traduction se retirent, une garde impose la feuille unique
+  - une seule feuille de traduction, les anciennes demandes se retirent et une garde l'impose
+  - dev compile de nouveau, le réglage de traduction se lit une fois les préférences posées (Refs #26314)
+  - partage, export, widgets et journal d'appel suivent l'original par défaut
+  - export, partage et journal d'appel suivent l'original par défaut
+  - aperçus, recherche, widgets et journal d'appel suivent l'original par défaut
+  - un contenu part dans la langue de l'interface, une autre langue se signale à l'envoi
+  - les cotes des drapeaux retirés de l'iPhone quittent aussi le web (Refs #26310)
+  - le texte traduit d'un vocal n'attend plus sa voix (#26330)
+  - la garde de la Lentille ne cherche plus les plafonds de drapeaux qu'iOS a retirés
+  - la marque de traduction reçoit le toucher sur une story, et la tenir ouvre les langues sur iPhone
+  - l'action de traduction arrive après le premier média
+  - la phrase du réglage de traduction est la même partout (Refs #26310)
+  - la phrase du réglage de traduction tient dans le budget de texte (Refs #26310)
+  - un message gardé par « Plus… » ou « Envoyer » arrive toujours dans le Kernel
+  - tenir un vocal ouvre de nouveau le menu du message, « Ajouter au Kernel » compris
+  - un sticker lu garde sa découpe sur une page claire
+  - les stories se traduisent par la marque et la feuille communes
+  - une seule marque et une seule feuille de traduction sur iPhone et Android
+  - un son traduit n'est plus réécouté pour caler ses mots (#26330)
+  - une piste rendue à la passerelle ne reste pas sur le traducteur (#26330)
+  - une traduction vocale dit ce qu'elle est (#26330)
+  - une seule feuille de traduction, des messages aux commentaires
+  - l'original par défaut, la traduction est un réglage
+  - les messages gardés se lisent aussi depuis le (+) d'une conversation
+  - une traduction vocale ne se perd plus et son son se sert (#26330)
+  - sans accord permanent, la boucle ne choisit pas seule un lot iOS ou Android
+  - la recette web part des conversations, et le regard compte comme présence
+  - un sticker du catalogue s'ouvre sur son dessin complet et remplit sa case
+  - « Traduire automatiquement » se règle pour le compte et pour chaque conversation
+  - publications, commentaires, réels, légendes et écran audio suivent la feuille de traduction unique
+  - un témoin complété se prouve en rejouant sa version d’origine
+  - un témoin prouvé accepte les tests que la relecture réclame
+  - « Voir en français » remplace les drapeaux sous les messages
+  - Meeshy se développe seul sur le Mac, jour et nuit, avec un modèle local
+  - le panneau d'ajout et le clavier laissent mieux voir les couleurs du fil
+  - Capacitor chargé dans un navigateur n'est pas pris pour l'app Android
+  - demander une traduction au serveur, et la marque réduite à son verbe
+  - l'offre de traduction d'un contenu et les demandes que l'appareil garde
+  - avec un seul créateur, la Boutique ouvre directement ses packs (Refs #26352)
+  - un seul signal quand la langue affichée change
+  - l'original par défaut, la traduction automatique est un choix
+  - la zone de saisie et le bouton de l'écran de transfert font corps avec la feuille, légèrement translucide
+  - un sticker reçu ne passe plus par un emoji avant de se dessiner (Closes #26350)
+  - un vocal traduit garde la voix de son auteur quand il l'a accepté ; le code mort du serveur est retiré
+  - un sticker ne passe plus par un emoji avant de se dessiner (Refs #26351)
+  - une seule boutique de stickers, nourrie du catalogue Meeshy (Refs #26352)
+  - les packs d'exemple quittent la boutique (Refs #26352)
+  - posts, réels et commentaires s'affichent en version originale, avec la même action de traduction que les messages
+  - Android classe la feuille et les routes de traduction, et le refus de la voix dit la vraie raison
+  - la feuille de traduction compile, et son refus chiffré tient en une phrase courte (Refs #26354)
+  - le texte d'un vocal protégé suit ses lecteurs, dans la recherche, les échecs et chez le traducteur
+  - un vocal protégé ne se transcrit ni ne se traduit avant son ouverture
+  - « Voir en français » se touche sur 44 px, gardes navigateur remises à la nouvelle loi d'affichage
+  - le lecteur de stories suit le réglage de traduction sans s'alourdir, témoins remis à la nouvelle loi
+  - le détail d'un message sert la transcription de ses vocaux sous la même règle que la liste
+  - les demandes de traduction chargent le temps réel à la demande
+  - une caméra morte pendant qu'elle s'allume s'éteint aussi pour l'autre
+  - un message se lit dans sa langue d'origine, « Voir en français » et une seule feuille mènent à la traduction
+  - la feuille de traduction du kit, la même pour tout contenu (K58)
+  - les lois de la traduction, jumelles du contrat partagé
+  - la modale de qui épie montre une présence qui suit en direct (Refs #26325, #26295)
+  - les règles communes de la traduction, prouvées sur les vecteurs partagés
+  - la feuille ancrée du kit et la pilule verte, orange ou rouge
+  - les octets d'une piste traduite sont typés, deux any de moins
+  - demander la langue parlée ne relance plus la traduction
+  - une piste clonée reste clonée, une voix incertaine ne s'apprend pas
+  - les badges d'un avatar se mirent en lecture de droite à gauche, et la recherche vide de stickers déclare sa sortie (Refs #26325)
+  - la voix d'une personne se range sous elle, jamais sous qui transfère ou demande
+  - l'assistant du profil vocal ne demande plus l'âge, et le réglage web n'en parle plus
+  - les conditions disent ce qu'accepte une personne qui envoie un audio (Refs #26309)
+  - l'indice TalkBack d'un fichier à joindre ne compte plus comme un texte affiché (Refs #23090)
+  - la transcription se juge sur la vraie pièce et son vrai porteur (Refs #21818)
+  - une conversation chiffrée sur le serveur sert la transcription et la description de ses médias
+  - l'onglet Meeshy cherche les médias, sons et documents de mes conversations
+  - l'onglet Meeshy ne propose rien d'une conversation verrouillée
+  - l'onglet Meeshy du panneau d'ajout montre les fichiers déjà passés par Meeshy
+  - la fermeture qui dit « toujours dans le Kernel » écrit son isolement
+  - « encore en cours » ne s'écrit plus comme une erreur dans le journal
+  - le texte d'un vocal ne s'écrit plus dans les journaux de la passerelle
+  - en duo, les rails légendent leurs actions et la rangée de base se légende avec (…) (Refs #24247)
+  - la modale de l'épiage compile sur iOS et passe les gardes d'Android
+  - 👀 ne prend que son côté de l'avatar, le visage garde son geste
+  - sans coffre d'épingles, la purge de session ne quitte pas le répartiteur appelant (Refs #25158)
+  - toucher 👀 dit qui épie et quand
+  - une ligne chiffrée que la file refuse ne laisse ni bulle « en cours » ni clair au coffre (#22297, audit)
+  - l'avis d'un refus d'appel chiffré se choisit par une loi testée, et l'écart à iOS est écrit (ADR-055)
+  - le refus d'appel vers une conversation chiffrée part scellé ou se garde sur l'appareil, sans renvoi vers l'iPhone
+  - seule la lecture de régime la plus récente parle au panneau d'enregistrement (Refs #22294)
+  - la fin d'un appel oublie tout régime lu, et la lecture du régime est témoignée de bout en bout (Refs #22294)
+  - en conversation chiffrée de bout en bout, le panneau d'enregistrement dit pourquoi au lieu d'offrir Audio et Vidéo
+  - toucher 👀 dit qui épie la conversation
+  - la loi du décroché reçoit le choix et le refus de la caméra, et décide seule de la forme (Refs #26271)
+  - un échec reçu pour une tâche qui n'est plus attendue se compte sans être annoncé
+  - une langue ratée par le traducteur est signalée, relancée puis annoncée une seule fois
+  - les fermetures async de l'ajout sans code disent leur isolement, l'app ne risque plus de planter sur iOS 16 et 17 (Refs #26288)
+  - l'appel quitté oublie les demandes d'enregistrement qu'il avait annulées ou retirées (#26236)
+  - un candidat ICE ne double plus la description qui attend la négociation, un renvoi reste identique chunk absent (#26280)
+  - la bannière décroche au bandeau quand ma caméra est coupée ou refusée (Closes #26271)
+  - les touches du code gardent leur taille au-dessus de la liste, sans vide sous elles
+  - le siège et l'offre du principal revenu se décident sur deux questions nommées, témoins du décroché et de l'offre en attente (#26279)
+  - les touches du code prennent la place que le coffre leur laisse, même quand la feuille se règle d'un coup (Refs #25158)
+  - la rejointe déclare la connexion gardée, un pair revenu qui la tient n'est pas renégocié
+  - la loi de la connexion gardée au retour du socket (#26279)
+  - une réponse SDP de l'appareil dépossédé ne lui rend pas l'appel (#26247)
+  - une offre de l'appareil dépossédé relit la tenue, la reprise faite sur un autre nœud la refuse aussi (#26247)
+  - l'appui long sur l'emoji ouvre le panneau d'ajout en grand sur l'onglet Emoji
+  - une recherche de lieu en panne se dit et se réessaie, la carte restant utilisable
+  - les onglets Stickers, Emoji et Position se cherchent par le champ du panneau d'ajout
+  - l'onglet Contact du panneau d'ajout montre mes amis et mes cercles, et se cherche une fois agrandi
+  - en sombre, réponses et annonce se détachent du fond de la sonnerie
+  - l'onglet Meeshy propose « Chercher partout » sous chacune de ses puces
+  - chercher dans Stickers, Emoji, Position, Meeshy et le Kernel, en plus de la puce choisie
+  - la bannière du joueur ne revient plus dans un fil ouvert pendant son chargement
+  - l'appareil à qui l'appel est repris l'apprend, et son raccroché ne le termine plus (#26247)
+  - la negociation sort du moteur d appel, chargee a la demande (#26280)
+  - une demande d'enregistrement annulée à l'accusé perdu reste retirée 35 s (Closes #26236)
+  - le pavé d'« Ajouter au Kernel » se pose sur la liste, et l'écran d'un appareil neuf garde sa place (Refs #25158)
+  - une croix ferme le panneau d'ajout en plein écran, et pousser la liste l'agrandit
+  - 👀 se voit aussi en ajoutant une conversation à une communauté, et se dit avec les mêmes mots partout
+  - la relève du bouton vert suit iOS — vidéo seule, jamais retenue, avatar revenu à la caméra rallumée (#24401)
+  - décrochée par le bouton vert, la bannière devient la vignette ou le bandeau (#24401)
+  - la garde des photos suit l'avatar de conversation jusqu'à ses listes
+  - 👀 n'alourdit pas l'avatar d'une personne, et les gardes de présence et de contour couvrent l'avatar de conversation
+  - on voit 👀 sur une conversation que quelqu'un épie, partout où elle se liste
+  - le panneau d'ajout s'ouvre sur une recherche quand on l'agrandit, dans Contact d'abord
+  - regarder une conversation sans l'ouvrir s'annonce, et 👀 se voit sur son avatar partout où elle se liste
+  - une conversation épiée porte 👀 partout où elle se liste, et l'aperçu ne marque plus rien lu
+  - la phrase du code une seule fois vient du catalogue iOS, qui la porte désormais (Refs #25158)
+  - ajouter au Kernel sans code depuis tous les écrans, le code seulement quand il le faut (Refs #25158)
+  - la porte, le sceau et l'envoi d'un ajout au Kernel sans code, message gardé compris (Refs #25158)
+  - ce que le code a commencé ne repasse jamais sans code, et un doute noté dès qu'on l'apprend (Refs #25158)
+  - ajouter au Kernel sans code depuis tous les écrans et le partage, le code seulement quand il le faut (Refs #25158)
+  - l'annonce d'un second Bring montre contour et présence servis, et le bord coupe toujours une réponse
+  - les dates d'un message gardé passent par WireDate
+  - le jeton d'un ajout sans code part dans son en-tête, et les neuf routes de dépôt quittent la dette à porter (Refs #25158)
+  - garder un média ou un message au Kernel sans code, porte, sceau, reprise et retrait dû (Refs #25158)
+  - retirer un compte endormi de la liste efface sa session et son épingle du Kernel, comme iOS (Refs #25158)
+  - la vidéo de l'appelant tapisse la bannière tirée, et « Vous » devant l'écran reçu porte l'ombre partagée
+  - le remplacement d'un dépôt écrit sa condition en clair, les gardes la lisent (Refs #25158)
+  - ce que l'accueil du Kernel lit se compose hors de l'écran, qui repasse sous 80 lignes (Refs #25158)
+  - le pied du réglage du code à chaque ajout tient sous 80 caractères (Refs #25158)
+  - une session quitte l'appareil par un seul endroit, l'épingle du Kernel comprise (Refs #25158)
+  - le Kernel montre le réglage du code à l'ajout, dit ce qui a été ajouté sans code et retire les ajouts illisibles (Refs #25158)
+  - l'épingle de l'ajout sans code vit dans le coffre de l'appareil, une par compte, et part à la déconnexion (Refs #25158)
+  - ouvrir le Kernel prouve, lit, convertit et règle les ajouts faits sans code (Refs #25158)
+  - se déconnecter efface ce que l'appareil retient des ajouts au Kernel sans code (Refs #25158)
+  - les stickers se choisissent dans leur onglet du panneau d'ajout
+  - l'onglet Contact montre le carnet dans le panneau d'ajout
+  - choisir un lieu se fait dans l'onglet Position du panneau d'ajout
+  - le coffre des pièces chiffrées lit ses adresses par le résolveur commun (Refs #10789)
+  - le Kernel ouvre, convertit et retire les ajouts sans code, et tient leur réglage (Refs #25158)
+  - deux appareils, les plafonds, l'avis aux anciens clients et le retour arrière des dépôts sont prouvés (Refs #25158)
+  - chaque ouverture du Kernel prouve, pose et épingle la clé de dépôt de ses dossiers (Refs #25158)
+  - la phrase sur les pièces chiffrées retrouve sa limite de 80 caractères, et le test du jeu lit son libellé actuel
+  - un sondage commencé se retrouve après la croix, et ses textes tutoient sur les trois apps
+  - étendu, le panneau d'ajout garde ses pages à leur place, la question du sondage n'est plus rognée
+  - la passerelle garde un élément sans code, et le code gagne toujours (Refs #25158)
+  - le SDK prouve, épingle et lit les ajouts au Kernel faits sans code (Refs #25158)
+  - chaque requête du Kernel annonce qu'elle lit les ajouts sans code (Refs #25158)
+  - le fil de l'ajout sans code au Kernel, sa règle de réglage et son épingle (Refs #25158)
+  - l'écran d'appel part du cadre de la bannière sous Preact, et les témoins disent l'absence de contour
+  - les octets de l'ajout sans code au Kernel, et son sceau HPKE par libsignal (Refs #25158)
+  - la bannière d'appel décrochée par le bouton vert devient la vignette vidéo, en morphe et fondu (Refs #24402)
+  - poser une demande d'enregistrement n'écrase plus une diffusion reçue au même instant
+  - la migration nommée pose l'index de la boîte des dépôts, et se rejoue avant l'ouverture (Refs #25158)
+  - rendre le focus ne ferme plus le panneau d'ajout ouvert
+  - les neuf routes de dépôt sont déclarées, fermées, et dans les trois catalogues (Refs #25158)
+  - la bannière tirée s'étire comme sur iOS et laisse voir l'appelant ; l'écran d'appel grandit d'elle sur le ressort d'iOS (#24325)
+  - le contrat de l'ajout sans code, octets, corps et vecteurs communs (Refs #25158)
+  - le balayage du coffre tourne toutes les heures, et le coffre a un quota (Refs #25158)
+  - la bannière d'appel tirée vers le bas s'étire et l'écran part d'elle ; petits cadres sans contour
+  - loi de l'étirement de la bannière d'appel tirée vers le bas (vecteurs iOS)
+  - la bannière d'appel tirée vers le bas s'étire jusqu'au plein écran, et les petits cadres n'ont plus de contour
+  - la procédure de production ajoute no-tcp-relay à la configuration de l'hôte au lieu d'y copier le gabarit (#26141)
+  - la pastille Joindre/Dedans se pose au bord droit de la ligne d'appel, en couleur primaire, et la fin locale garde la ligne comme sur iOS (#24314)
+  - la plage de relais de production se réserve au noyau avant la règle UDP (#26141)
+  - le relais TURN de production refuse le TCP, et la coupure UDP des ports de l'hôte est documentée (#26141)
+  - faire défiler une page du panneau d'ajout l'étend ou le ramène, et la même croix le ferme partout
+  - le panneau d'ajout floute la conversation derrière lui, plus un mot ne s'y lit
+  - la ligne d'une conversation en appel dit « En appel vidéo » ou « En appel audio », avec le compteur au-delà de deux
+  - Caméra et Sélectionner sur une seule rangée, poignée dégagée, nom d'onglet écrit une fois
+  - le sondage s'écrit directement dans l'onglet du panneau d'ajout
+  - un seul témoin pour l'avis d'une demande retirée par précaution, la borne nomme sa source partagée (#26224)
+  - une demande annulee dont l'accuse s'est perdu ne retire plus une demande posee apres la fenetre de consentement (#26224)
+  - la démonstration bâtit le bloc du jeu au comptage de l'envoi, la relecture le lit
+  - le panneau d'ajout a un fond plein, plus un mot du fil ne se lit à travers
+  - TalkBack ne s'arrête plus sur la ligne vide sous le titre du code
+  - la position en direct se partage pour 8, 15, 30 min, 1 h, 4 h ou 8 h
+  - la page du code Kernel ne dit qu'une phrase, « Saisis ton code Kernel »
+  - passé 10 % de course, le panneau d'ajout va seul au plein écran ou en revient
+  - le clair gardé d'une pièce chiffrée nomme sa relation sans le pont ancien
+  - la photothèque s'ouvre dès le début de la montée, pas à la fin de l'animation
+  - les filtres prennent la place du titre, et le plein écran se lance à un dixième de fenêtre
+  - le partage entrant arrive au Kernel par un flux, jamais par un fichier
+  - une demande retirée pendant l'attente des accords ne se rallume pas non plus quand son arrêt se perd (#26190)
+  - une demande d'enregistrement retirée est arrêtée de nouveau quand elle reparaît (#26190)
+  - une demande annulee dont l'accuse s'est perdu est retiree meme apres une nouvelle demande (#26197)
+  - le partage venu d'une autre app survit à la rotation et à un envoi en file
+  - la fin de l'appel oublie les demandes d'enregistrement retirees, la numerotation continue (#26197)
+  - une demande d'enregistrement annulee avant son accuse est retiree, ne se rallume pas et ne demarre aucune capture (#26197)
+  - « Ajouter au Kernel » depuis le partage d'une autre app, iOS et Android
+  - une sonnerie refusée sur un autre appareil finit en « refusé » quand la fin arrive par la socket (#26188)
+  - le clavier et le panneau d'ajout laissent voir le fil, sur un seul fond
+  - la feuille « Envoyer » propose « Ajouter au Kernel »
+  - un lancé fort vers le bas ferme aussi le panneau d'ajout
+  - un hôte de feuille désinscrit deux fois ne compte plus en négatif
+  - la position en direct se partage 8, 15, 30 min, 1, 4 ou 8 h
+  - le panneau d'ajout suit chaque pas du doigt, sans à-coup
+  - les cinq textes du Kernel écrits à la main entrent dans l'inventaire
+  - la Galerie remplit le panneau agrandi
+  - la fiche ouverte s'appelle Kernel, et son titre respire
+  - le panneau d'ajout ne part que sur un lancé fort, et son fond part avec lui
+  - le fil se devine derrière le panneau d'ajout, sur un seul fond translucide
+  - le titre « Kernel » suit celui de l'iPhone
+  - un lancé fort ferme le clavier même sur un téléphone lent
+  - la version finale compile, la vitrine reste au développement
+  - le trajet d'un lâcher se déclare dans la pose pure, le crochet du glissé en dépend (Refs #26107)
+  - le panneau d'ajout garde la hauteur où le doigt s'arrête, et le clavier ne part que sur un lancé fort
+  - le clavier ne se ferme que sur un lancé fort vers le bas
+  - le panneau d'ajout suit le doigt et se transforme en photothèque
+  - une échéance illisible est une panne, et « indisponible » offre de réessayer
+  - un crochet par geste de la vignette, CallBubble ne fait plus que composer (Refs #26107)
+  - « Ajouter au Kernel » vibre à un seul endroit, quand quelque chose part
+  - quitter ou perdre le Kernel pendant un essai ne laisse plus de session ouverte
+  - le budget de la suite web couvre sa durée, et le glissé traversé attend son second demi-parcours
+  - les commandes système d'un appel s'abonnent à une offre fixe, sans assertion de type (Refs #26111)
+  - les messages gardés se rangent par conversation d'origine
+  - la création renvoie l'époque servie
+  - garder le lien d'une publication, et la conversation d'un message
+  - la porte Amis se rend aussi sans navigateur (#26118)
+  - la sonnerie ne peut plus arrêter l'app pendant sa mesure sous iOS 26
+  - la conversion en dp de l'arbitre porte son propre nom (#26108)
+  - les gestes de la vignette d'appel vivent dans leurs porteurs d'état (#26108)
+  - l'en-tête d'une conversation ne se redessine plus sans fin quand sa hauteur tremble
+  - l'app rouvre sur l'écran où on l'avait laissée, posé sous le splash (#26156)
+  - l'appelant dont l'appel est refusé lit « refusé » et peut laisser un message (#26112)
+  - raccrocher, micro et caméra depuis le système et l'image dans l'image (Refs #26111)
+  - sur la Galerie, tirer la poignée tout en haut ouvre la photothèque du système
+  - la feuille d'ajout au plus grand texte et les aperçus par rang, suite
+  - la feuille d'ajout reste lisible au plus grand texte, et chaque aperçu lit son propre fichier
+  - la pastille d'appel ne dit qu'un mot, comme iOS (#24306)
+  - le bouton balayé se rogne sur l'axe du glissement, comme la rangée
+  - Rappeler consomme la notification de l'appel manqué et compose un appel sortant ordinaire (#12273)
+  - la mention d'une pièce chiffrée tient dans le poids des catalogues, et le recensement des lectures ignore les témoins
+  - le test des trois couleurs de la pilule compile avec Xcode 26
+  - le relais de la Galerie vers la photothèque compile, ses témoins isolés au fil principal
+  - tout en haut, l'onglet Galerie passe le relais à la photothèque d'Apple
+  - un vocal gardé prend son nom à la source unique des libellés de média
+  - « Rappeler » sur la notification d'un appel manqué (#12273)
+  - tirer la poignée du panneau d'ajout agrandit l'onglet ouvert, jamais la photothèque à sa place
+  - les hauteurs du panneau d'ajout et la loi du relâcher de sa poignée
+  - le nom d'une bannière servie se lit dans le magasin partagé, la vue n'a pas de magasin à elle
+  - la pastille de liste dit « Joindre » en primaire et « Dedans » au vert (#24306)
+  - un refus de mot de passe et un Bring envoyé se disent par la pilule qui descend du haut
+  - la vignette tirée du bandeau et la vignette posée lisent la même place (#24299)
+  - la vignette d'un appel réduit se pose sous l'en-tête de l'écran (#24299)
+  - une pièce chiffrée reste lisible chez son auteur, se renvoie et part sans son lieu
+  - tirer la poignée du panneau d'ajout agrandit l'onglet ouvert, jamais la Galerie à sa place
+  - la sonde refus ne tient jamais un échec sans code pour une admission du pair témoin
+  - les modèles d'un pack servi portent leur nom traduit, plus leur clé
+  - la fiche du chiffrement dit que les pièces reçues s'ouvrent et que leur envoi manque encore
+  - des photos ajoutées ensemble portent chacune un nom différent
+  - une demande retirée avant son accusé s'arrête dès sa diffusion, même quand l'accusé se perd (Refs #24229)
+  - une ouverture en cours ailleurs ne se dit pas interrompue, et une clé retirée ne revient pas
+  - le témoin des sources de la première peinture passe le type-check, sans test.each (Refs #24230)
+  - une demande retirée avant son accusé ne se rallume pas quand sa diffusion croise l'arrêt (Refs #24229)
+  - les lois minuscules partagent un fichier, la première peinture repasse sous son plafond
+  - Android montre les pièces et le lieu d'un message chiffré, déchiffrés en mémoire
+  - l'avis d'interruptions répétées repart tant qu'un courriel n'est pas passé
+  - la citation d'une story survit chez les lecteurs déjà livrés
+  - les relais TURN refusent aussi 100.64/10, 192.0.0/24, 198.18/15 et 240/4
+  - un envoi dont le régime est illisible se rejoue une fois, avec ses pièces, jamais un « envoyé » que personne n'a reçu
+  - Android chiffre, ouvre et lit les pièces client-v1 comme les vecteurs communs
+  - la citation en attente vit sur le tas, l'écran de conversation retrouve son budget de pile (Refs #26087)
+  - la feuille de la question garde son rôle lisible, et le cliquet d'appui descend à 486
+  - la phrase qui explique l'absence d'enregistrement tient en une ligne courte
+  - une ouverture interrompue de My Kernel ne se lit pas comme un échec
+  - un courriel d'interruption perdu repart, et les courses d'ouverture ont leurs témoins
+  - la feuille de première peinture ne lit plus les témoins, dev repasse sous son plafond (Refs #24230)
+  - une question d'enregistrement derrière une annonce garde la pilule et se montre au-dessus d'un mode ; une seule phrase de demande (Refs #24230)
+  - les notifications se règlent pareil sur le web, l'iPhone et Android, sous des noms clairs
+  - le flou d'un nom passe par le contexte d'image partagé, et le dossier gardé du Kernel ne saute plus sous iOS 16 et 17 (Refs #26087)
+  - un appel chiffré de bout en bout ne propose aucun enregistrement et dit pourquoi
+  - la durée d’un média importe Combine, l’app iPhone compile de nouveau
+  - la porte Amis lit le jour vu sans rien décoder, le premier affichage reste sous son plafond
+  - la demande d'enregistrement, son attente et ses avis passent par la plaque (Closes #24230, Closes #24263)
+  - la coche « lu » se distingue enfin sur ma bulle, sur une pastille claire
+  - une ouverture interrompue se compte à part, sans jamais rapprocher de l'effacement
+  - loi de l'enregistrement dans la plaque de l'appel (Refs #24230, #24263)
+  - le dossier gardé dit l'isolement de sa fermeture, iOS 16 et 17 ne plantent plus en le lisant
+  - une alerte de sécurité atteint son destinataire, et Ne pas déranger dit la même chose partout
+  - la langue de lecture n'est ni gardée ni servie en bout en bout
+  - une réponse à une story chiffrée de bout en bout ne laisse aucun instantané au serveur
+  - la demande d'enregistrement, son attente et ses avis passent par la plaque de la barre du bas
+  - un clair admis avant le bout en bout et écrit après est effacé, jamais diffusé
+  - le registre des essais compte à part les ouvertures interrompues. Refs #26124
+  - le bouton Amis annonce les nouveaux amis suggérés sur le web, iOS et Android
+  - un mot de passe ou un code refusé se dit dans la pilule de la Dynamic Island, en orange
+  - Imager — l'écoute d'un extrait suit la politique média (Refs #26087)
+  - la loi des plaques d'enregistrement, miroir de CallRecordingPlaques (Refs #24229, #24262)
+  - un accusé de lecture chiffré de bout en bout ne dit plus aucune langue, et un contact connu chiffré le reste après reset()
+  - la passerelle refuse tout enregistrement d'un appel chiffré de bout en bout
+  - la confirmation d'effacement porte le mot de passe du compte
+  - la file garde les 100 dernières suggestions disponibles, l'absence s'annonce sans e-mail
+  - un appel sans réponse vers une conversation chiffrée finit sans offre de messagerie (#26110)
+  - relire la session au changement de code compte comme une écriture
+  - de deux changements de code simultanés, seul le premier compte
+  - un effacement interrompu reprend tout seul
+  - un effacement en retard ne touche jamais un Kernel recréé
+  - la page d'effacement demande le mot de passe du compte
+  - effacer exige le mot de passe du compte, depuis l'app comme depuis le courriel
+  - proposer d'effacer commence au 5e échec, une loi dérivée de l'échelle
+  - un appel refusé sur un autre appareil s'éteint en « refusé », jamais en manqué (#25581)
+  - l'appel rangé oublie le régime lu et cesse d'écouter sa conversation (#24756)
+  - « Laisser un message » n'est plus offert vers une conversation chiffrée de bout en bout (#24756)
+  - la loi de messagerie reçoit l'état scellé, inconnu compris (#24756)
+  - l'anneau d'avancement part de midi, et rien ne coupe plus le lecteur audio
+  - renoncer deux fois rend la même issue
+  - un second Bring pendant l'écriture ne fait plus perdre le brouillon
+  - le pourcentage se lit au-dessus du bouton lecture, les durées d'un fil au défilement et à la lecture
+  - un Bring nommé demande un identifiant d'envoi, et un message libre arrive à qui n'a coupé que les Bring
+  - un message de l'app nomme le Bring qu'il porte, et cinq réponses de plus
+  - un signet de publication ou de communauté, et une publication supprimée le dit
+  - la présentation propre au Bring d'un autre compte et au talkie sort de userNotificationCenter
+  - effacer se propose dès le 5e échec et dit pourquoi il est refusé
+  - une garde sans réponse dit « peut-être », et ne se double pas
+  - chaque code a sa porte, et la feuille montre son coffre
+  - la création nomme l'époque servie
+  - un seul glyphe réseau pour l'en-tête et la pilule de bord, et la pilule glisse au clavier (Refs #24348)
+  - les touches du code vivent sous le doigt, et « Code incorrect. » ne les déplace plus
+  - les refus de l'effacement ont chacun leur cas
+  - une garde sans réponse au retrait se dit incertaine, jamais gardée
+  - Imager — ses 28 mots neufs sont classés dans l'inventaire des textes (Refs #26088)
+  - Imager — les glyphes et le type du contenu voyagent ensemble, la première peinture reste sous son plafond (Refs #26086)
+  - « Code incorrect. » ne fait plus descendre les touches
+  - la vignette poussée contre un bord devient la pilule de bord, réseau et durée (Refs #24348)
+  - le coffre fermé au-dessus du code, et sa porte suit l'ouverture réelle
+  - l'atelier « Imager » règle l'extrait à deux poignées, l'écoute, s'annule, et nomme les auteurs bloc par bloc
+  - un réel ou une story composés se placent comme toute vidéo, fond de carte compris
+  - Imager — une seule pastille au bas de l'aperçu, le verre reste au plafond du kit (Refs #26086)
+  - un masque illisible ne fige plus ni compteurs, ni rang, ni curseurs, ni citations
+  - Imager — un réel composé se place comme toute vidéo, fond de carte compris (Refs #26086, #26088)
+  - un Bring reçu par un autre compte du téléphone ne s'arrête ni ne se répond sous le compte actif
+  - une seule porte gardée, et un commentaire sonore part avec sa piste et ses mots
+  - un fil ne rend aucun nom masqué, et un son mène l'extrait par-dessus le fond choisi
+  - les touches du code vivent sous le doigt, et la vignette d'appel reste sous le doigt
+  - l'atelier au contrat final — masques, type, lien en carte, son, extrait, vidéo et GIF
+  - la carte peint les noms masqués, les fondus et les icônes de type
+  - quitter pendant qu'on garde un message sans réponse de la passerelle dit « on ne sait pas »
+  - le plus petit manifeste d'un élément gardé fait 8 Kio, sur les trois contrats
+  - un contenu Meeshy public se peint en carte de contenu, un nom tu l'y reste
+  - renoncer sans réponse de la passerelle dit « on ne sait pas », jamais « rien n'est gardé »
+  - l'aperçu d'un site externe ne se laisse plus épuiser, un échange chiffré reste scellé (Refs #25968, #26086)
+  - sur une carte « Imager », un nom masqué n'est nulle part, le type et le son en fond se peignent
+  - l'aperçu d'un site externe passe par le catalogue d'API, sa forme vérifiée (Refs #26086, #25968)
+  - la file hors ligne simulée porte le lien d'un Bring
+  - Imager — la bande de l'extrait se lit d'abord (Refs #26086)
+  - Imager connaît les masques de nom, le type du contenu et l'extrait
+  - Imager — masques d'auteur, type de contenu, carte de contenu, extrait son et vidéo (Refs #26086)
+  - la carte d'une publication dit son type, son audience et ce que dit son son
+  - le bandeau effacé dans la conversation de l'appel ne paraît pas pendant son arrivée, et un vocal effacé n'y reparaît pas à sa fin (Refs #24161)
+  - la rangée de conversation déclare son balayage en une ligne
+  - nommer un auteur, dire le type et couper un extrait se jouent sur les vecteurs partagés
+  - l'action du bord recouvre la piste en opacité, jamais en largeur animée
+  - des participants illisibles ne privent plus toute la conversation d'un événement
+  - une ligne masquée n'écrit plus rien que l'autre lise, et une réponse ne se notifie plus en clair en E2EE
+  - sur un petit iPhone, on voit nettement qu'une autre réponse suit
+  - un message envoyé nomme le Bring qu'il porte, par tous les transports et hors ligne
+  - la confirmation dit d'appeler les secours en cas de danger
+  - le message et la réponse d'un Bring se reconnaissent dans la conversation
+  - les réponses sous la main dès que ça sonne, un cercle vert plus grand
+  - les écrans du Sang tiennent les gardes des ornements d'avatar
+  - rien ne trahit un blocage, et rien ne s'écrit en clair là où la conversation est chiffrée
+  - un message né d'un Bring garde son indicateur dans le fil, la liste et la citation
+  - un message prêt à l'envoi, un cercle vert pour arrêter, sept réponses à l'appui long
+  - un Bring porte un message prêt, et l'arrêter propose sept réponses
+  - en français, la réponse « operational » se dit « Je suis OP »
+  - un Bring porte un message prêt, sa réponse aussi, et les deux entrent dans la conversation
+  - la chute et la batterie donnent la place à ce qui compte
+  - « Comment ça va ? » et un seul bouton, « Arrêter, je vais bien »
+  - la personne occupe l'écran, « Arrêter » et « Je vais bien »
+  - « Je vais bien » accompagne l'arrêt d'un Bring
+  - forcer le balayage d'une conversation déclenche l'action du bord
+  - des médias dont la garde est coupée s'oublient au verrouillage, à la déconnexion et au changement de compte
+  - garder un message, le relire et le supprimer dans « Conversations »
+  - répondre à un Bring en écrivant, sans quitter la sonnerie
+  - un message à garder appartient à un compte et quitte la mémoire avec lui
+  - garder un message, le lister, l'ouvrir et le supprimer
+  - la clé d'un message à garder vit aussi longtemps que sa garde
+  - la passerelle dit qu'elle sait garder un message, Kernel créé ou non
+  - une seule forme réduite à la fois, de la vignette au bandeau par une poussée élastique
+  - la loi des gestes entre vignette et bandeau, aux seuils forcés d'iOS (Refs #24161, #24367)
+  - dev local prend les fichiers du dossier gardé corrigés après audit
+  - l'état de la pilule de bord quitte la couche de la vignette, le jet se prouve (#24349)
+  - la pilule de bord d'appel passe par le verre de l'appel, le cliquet du verre redescend à 63 (#24349)
+  - la vignette d'appel poussée contre un bord devient la pilule de bord, réseau et durée (#24349)
+  - lois pures de la pilule de bord d'appel, vecteurs d'iOS (#24349)
+  - le témoin de la retente d'un appel entrant rend le magasin d'échec moteur en sortie de fichier
+  - la vignette ne dit que le micro coupé de l'autre et tient sa place jusqu'à ce que l'écran d'appel se pose sur elle (Closes #24334)
+  - l'appel réduit lit une seule loi de vidéo, la poussée se teste en dp, le PiP couvre tous les calques (#24160)
+  - un appel réduit n'a qu'une forme, vignette et bandeau se changent l'un en l'autre sous le doigt (#24160, #24369)
+  - la clé d'un média vit aussi longtemps que l'opération qui s'en sert
+  - lois pures de l'appel réduit à une forme, seuils forcés et vecteurs d'iOS (Refs #24160, #24369)
+  - la puce de la plaque garde la marge d'iOS, « quelqu'un a parlé » se lit sur le journal, et la pilule (…) ouverte prouve qu'elle dessine les sous-titres (#24207)
+  - activer la transcription montre aussitôt les sous-titres, menu (…) ouvert (#24207)
+  - le catalogue partagé dit aussi que la route des dossiers gardés attend ses écrans
+  - la route des dossiers gardés du Kernel attend son écran iPhone, et le dit
+  - l'entrée de catalogue des dossiers gardés du Kernel attend son client, nommée avec son issue (Refs #26055)
+  - le type de code se choisit sans grands nombres, et l'accord grise « Continuer »
+  - les catalogues iPhone et Android connaissent les routes des dossiers gardés
+  - tout ce qu'un compte dépose a une forme et une borne, une seule clé par dossier gardé
+  - le serveur range un message gardé sans savoir ce que c'est
+  - (…) ouvert garde les sous-titres, « Journal » réduit, rails au-dessus de la zone
+  - la présentation du Kernel repasse sous le cliquet du texte natif
+  - (…) ouvert garde les sous-titres, barre masquée sans parole ne laisse rien (loi de la pilule)
+  - onze textes de l'atelier Imager que plus aucun code ne lit quittent le catalogue
+  - la rangée dit ce qu'on retire, « Retirer cet accord l'arrête aussitôt » (#26037)
+  - le toast d'un appel entrant sans moteur se retire quand la sonnerie est finie (#26038)
+  - créer son Kernel se comprend avant de se faire, dans la grammaire du kit
+  - les cercles, le Bring et l'écoute partagée tutoient
+  - l'entrée du Kernel et la sélection tutoient
+  - les palettes de profondeur ne ferment plus leur chaîne trop tôt
+  - un micro déjà repris au décroché se dit « En attente » dès la connexion (Closes #26039)
+  - retirer l'accord de transcrire ma voix arrête aussitôt la transcription de l'appel en cours (#26037)
+  - le coordinateur du geste de réglage se libère sans deinit isolée
+  - make the four quietest animated wallpapers clearly livelier
+  - le réglage du volume importe AVFoundation, MeeshyUI compile
+  - l'affiche de ma vidéo envoyée reste nette et reste sur mon iPhone
+  - un document gardé sur l'appareil se vide avec le cache et s'ouvre sans script ni réseau
+  - densify the sparse wallpapers and serve the "Nous deux" illustrated pack
+  - le média envoyé se relit de l'appareil dès l'accusé, documents compris
+  - effacer une vue unique l'efface aussi de la mémoire et arrête son transfert
+  - le média que j'ai envoyé reste sur mon iPhone, même quand son adresse change
+  - ce qu'un compte a enregistré ne se lit pas depuis un autre compte du même navigateur
+  - dev recompile — la pilule de retour importe le SDK dont elle appelle cancellableSleep
+  - enregistrer deux fois le même média demande avant d'en faire une copie
+  - l'arc d'attente d'un vocal ne paraît qu'après 300 ms
+  - une vidéo envoyée garde son lecteur, son image et sa lecture à la fin de l'envoi
+  - dev recompile — le lecteur de réels atteint notificationNavigator depuis son extension
+  - l'expéditeur ne voit plus « télécharger » sur sa vidéo, et un vocal part au premier appui
+  - les fonds peignent leur profondeur, chaque couche à sa vitesse dans le fil
+  - les fonds peignent leur profondeur, chaque couche à sa dérive
+  - les 52 fonds de conversation gagnent profondeur et caractère
+  - une taille de pointeur hors du plafond rend la pièce illisible, l'échéance se compte sur l'horloge continue sans débordement et se réarme quand elle naît à la lecture, une pièce effacée ne se réécrit pas, seuls PDF, bureautique nommée, RTF et images se rendent en page (#10789, Refs #12957)
+  - une pièce non rattachée est balayée que son messageId soit nul ou absent, et un blob chiffré de bout en bout n'entre dans aucun genre de l'index des médias (Closes #13101, Closes #13104)
+  - un document local s'ouvre sous une cage qui ne signale pas sa lecture, un blob se télécharge en flux sous la taille du pointeur, le coffre se vide à la consommation d'une vue unique et à l'échéance d'un éphémère (#10789, Refs #12957)
+  - une photo, une vidéo, un fichier ou un vocal d'une conversation chiffrée de bout en bout part chiffré sur l'appareil, et la bulle du destinataire le rend après vérification — coffre protégé nommé par le secret, pointeurs adoptés à leur place seulement, transcription du vocal dans le pointeur, composeur rouvert, fiche Chiffrement et activation qui disent ce que le mode retire (#10789)
+  - un identifiant de blob n'est lisible que s'il a la forme d'un identifiant serveur, un média local ne se lit que sous la racine que l'app déclare (chemin standardisé, liens résolus), un document local s'ouvre sans script (#10789)
+  - le SDK scelle et envoie une pièce jointe chiffrée sur l'appareil — pointeurs dans OutgoingAttachments, la loi d'envoi n'admet que des pièces entièrement scellées, le corps libsignal ne rattache que leurs blobs, TUS ne déclare que le condensat d'un blob et n'amorce aucun cache, un média local se lit sans copie ; corrections d'audit : tranche de Data, clé et IV réservés aux vecteurs, version lue par l'en-tête d'abord (#10789)
+  - une réservation partielle de blobs rend ceux déjà pris à leur déposant avant de retirer le message — la suppression cascade, mesuré sur mongod (#10789)
+  - audit des pièces chiffrées — la galerie garde les pièces sans encryptionMode (differsOrUnset, mesuré sur mongod), l'admission juge l'union des pièces (un blob ne masque plus une diffusion en clair), les blobs se réservent avant toute enveloppe, une clé ou un IV ne s'imposent que dans les vecteurs, deux vecteurs de plus (bloc PKCS7 plein, au-delà de 64 Kio) et les couches HMAC/SHA-256 sur leurs vecteurs officiels (#10789)
+  - une pièce jointe chiffrée de bout en bout se dit « ouvrez-la dans l'application », sans lien ni nom de blob, dans les sept langues (#10789)
+  - la passerelle garde une pièce jointe chiffrée sur l'appareil comme un blob opaque — contexte TUS e2ee-attachment à métadonnées en liste blanche, condensat vérifié, aucun traitement ; seul ce blob entre dans une conversation e2ee, il est refusé ailleurs, jamais servi par chemin, jamais poussé ; la socket déclare sa session (#10789)
+  - le format client-v1 des pièces jointes — chiffrement de Signal (AES-256-CBC + HMAC-SHA256, remplissage, condensat vérifié avant le HMAC), en Swift et en TypeScript sur des vecteurs écrits par OpenSSL ; le pointeur voyage dans E2EEContent v2, et un contenu d'une version future est gardé pour la mise à jour (#10789)
+  - Retirer sa réaction pendant que le relais tourne ne laisse aucune ligne « X a réagi »
+  - une demande en attente se juge aussi sur la publication que la story montre
+  - un retrait de réaction vaut pour l’emoji posé, et une story visible accepte la réaction
+  - une réaction se retire toujours, et la story d'un autre ne prête pas sa publication
+  - qui voit une story peut y réagir, avec l'emoji de son choix
+  - une conversation disparue n'empêche plus de chercher dans toutes les autres
+  - Les mentions de posts, le partage par lien suivi et les réponses de story hors messagerie comptent pour la paire
+  - Les paires déjà actives au lancement sont comptées depuis l'historique des messages, réactions et vues
+  - après un transfert de numéro, l'adresse d'avant une attente est prévenue même effacée aussitôt
+  - les statistiques de parrainage comptent les liens créés, sans le jeton du code
+  - un numéro se vérifie dans l'écriture qui le pose, et l'équipe débloque un contact encore à vérifier
+  - une connexion refusée demande le même travail pour tous
+  - la remise à zéro des limites d'un compte vise ses contacts vérifiés
+  - deux changements de contact rapprochés préviennent chaque adresse d'avant
+  - le refus d'une connexion ne parle que du compte de la personne
+  - un compte verrouillé ne passe plus devant un compte que le même mot de passe ouvre
+  - seul un changement d'adresse efface l'adresse d'avant son attente
+  - le refus dit qu'un des comptes désignés n'a pas de mot de passe
+  - un mot de passe juste ouvre son compte au seuil d'essais, même à plusieurs comptes désignés
+  - seul un parrain actif parraine, et jamais lui-même
+  - le code d'annulation du SOS compte parmi les essais gardés
+  - un même changement de contact par l'équipe ne s'annonce qu'une fois
+  - l'effacement d'une adresse d'avant s'arrête au dernier changement lu
+  - la remise à zéro des limites juge chaque compteur
+  - à plusieurs comptes désignés, un essai au seuil ne compte jamais comme juste
+  - un pseudo tiré en dernier recours ne se lit jamais comme un numéro
+  - la récupération et la reprise d'un numéro partent du compte qui l'a vérifié
+  - un numéro ouvre aussi les comptes qui le portent sans l'avoir vérifié
+  - une connexion réussie ne ferme jamais un autre compte
+  - la connexion et les compteurs d'essais tiennent les types stricts
+  - l'adresse d'avant ne se garde que le temps de l'attente
+  - les compteurs d'essais d'un compte suivent la règle de son propriétaire
+  - la règle des pseudos vaut aussi pour l'équipe
+  - un contact changé par l'équipe s'annonce à son titulaire
+  - la lecture d'un champ de la console est typée
+  - la console ne réécrit pas les contacts de son propre compte
+  - une demande de suppression de compte exige un compte identifié
+  - sur son propre compte, un membre de l'équipe suit la règle de tout le monde
+  - un pseudo qui se lit comme un numéro de téléphone ne se choisit plus
+  - un code validé pendant un changement de numéro n'ouvre rien, et l'équipe ne suppose jamais un pays
+  - changer de numéro périme les codes de récupération de l'ancien, et l'équipe écrit un numéro comme tout le monde
+  - une preuve vaut pour une seule demande de contact, et l'attente suit chaque changement jusqu'au bout
+  - le SMS de reprise d'un numéro dit ce que fait son code, dans la langue de qui le demande
+  - un numéro saisi sans pays est le même pour s'inscrire et pour reprendre son numéro
+  - une inscription dont la preuve du numéro n'a pas pu être lue se rejoue telle quelle
+  - un numéro qui n'a pas pu être contrôlé ne se dit pas invalide
+  - le titulaire d'un numéro ou d'une adresse déjà pris se montre masqué, sans son image
+  - un compte revient avec le numéro qui est encore le sien, et un numéro non contrôlé se réessaie
+  - l'ancien titulaire d'un numéro transféré l'apprend et garde l'accès à son compte
+  - recevoir un numéro suit la loi des contacts, et un verrou n'est rendu que par qui le tient
+  - la récupération par téléphone se compte par numéro et par compte
+  - un numéro vérifié n'a qu'un titulaire, et le numéro repris est celui de la preuve
+  - un contact posé sans mot de passe attend 48 h avant de récupérer un compte
+  - remplacer un contact vérifié demande une preuve, et l'ancien contact l'apprend
+  - un numéro qui quitte un compte n'en ouvre plus la récupération
+  - un numéro international se lit de partout, et le SMS de reprise parle la langue du titulaire
+  - un pseudo fait de chiffres ouvre toujours son compte
+  - les SMS de reprise se comptent par numéro, et chaque demandeur n'en prend qu'une part
+  - se connecter par numéro ouvre le compte qui l'a vérifié
+  - La citation d'un message éphémère ne livre plus le nom de son fichier
+  - le filtre des codes de parrainage porte son préfixe en littéral
+  - les refus d'une mutation journalisée vivent auprès des routes qui les servent
+  - le code de parrainage d'un compte invite à l'inscription
+  - la réponse d'ouverture d'une conversation suit la loi de présence
+  - le titre d'un groupe créé sans titre nomme ses membres par leur nom
+  - la salle d'une story à la une reste ouverte à qui la lit
+  - une œuvre revenue à son auteur ne lui rend plus l'audience choisie par un autre
+  - la fiche de modération ne montre plus des réacteurs partis
+  - republier une story garde la nature de son vocal
+  - la pièce citée rattrapée hors fenêtre ne sert que les langues demandées
+  - une admission interrompue ne rembourse que les personnes qui ne sont pas entrées
+  - une story expirée ferme sa salle temps réel, même à son audience
+  - une republication ne dit plus qui un autre a choisi, même de relais en relais
+  - la vérification d'index du démarrage garde son rejet au site
+  - rejouer la création d'un salon fait entrer dans la communauté ceux qu'un échec avait laissés dehors
+  - une écriture faite se dit faite, et l'index qui empêche les doublons s'annonce absent au démarrage
+  - une conversation demandée deux fois avec la même clé ne s'ouvre qu'une fois
+  - publier une pièce de conversation deux fois avec la même clé ne crée qu'une publication
+  - un envoi que rien n'a écrit ne se fait plus dire « déjà appliqué »
+  - une migration prépare l'unicité d'une adhésion, une ligne par personne et par communauté
+  - « actif » se lit d'une seule source pour une communauté et ses membres, avant la bascule sur la date
+  - les salles de publication disent pourquoi elles lisent la personne partie, et le sort d'une échéance absente
+  - un son posté dans une publication garde sa nature, du dépôt à la copie
+  - un vocal cité se dit et se joue dans la langue du lecteur, aussi après un rechargement
+  - la réponse d'envoi signe les pièces pour le participant de l'expéditeur, plus pour son compte
+  - Les posts d'un son et ceux « à proximité » écartent l'auteur bloqué sans raccourcir la page
+  - Un blocage retire aussi la republication et les commentaires de l'auteur bloqué qui voyagent avec un post
+  - le compteur d'un bloc est exigé par son type, et l'index des réponses de commentaires sort de la dette
+  - les langues d'un message mort pour son lecteur ne se lisent plus, ni par leurs codes ni par leurs textes
+  - deux gardes de routes redeviennent vertes après les lots groupés
+  - les réponses d'un commentaire suivent un index jusqu'à leur ordre
+  - le rattrapage joint les fenêtres des fils changés
+  - éditer, supprimer et réagir par la socket rend le même verdict qu'en HTTP
+  - revenir dans l'application se lit en une requête (réglages, catégories, conversations, consentements, règles de traduction)
+  - un accusé de lecture seul rend enfin un 304 même quand son auteur vient d'arriver
+  - relire son compte ne coûte plus qu'un 304 quand seule la présence a bougé
+  - un fil lu avec ses seules langues dit lesquelles existent encore
+  - Supprimer son compte efface aussi ses fichiers de stickers
+  - répondre lit l'arriéré, et une panne juste après ne laisse plus l'auteur sans sa coche
+  - chaque message lu ou reçu sans que l'auteur l'apprenne retrouve sa coche, pas seulement le dernier
+  - « Mes cercles » garde un Sang et un Proche même derrière cinq cents Connaissances
+  - La fiche d'une publication pose l'état du lecteur par la même fonction que les listes
+  - une story refermée quitte aussi le plateau de qui était connecté à ce moment-là
+  - un message reçu en ligne partage coupé se dit « remis » dès que le partage est rouvert
+  - une lecture gravée s'annonce même si la fin de son écriture tombe
+  - la coche « lu » ne redescend plus à « remis » quand on ouvre un fil
+  - une coche retenue ou perdue revient à l'auteur au prochain accusé du lecteur
+  - la liste des traductions demandées ne reste plus sur une forme périmée après un déploiement
+  - une story qu'on ne vous montre plus quitte votre plateau à la synchronisation suivante
+  - lire un seul fait d'une conversation ne marque plus ses notifications comme lues
+  - la diffusion des accusés ne charge plus les contrats de route
+  - les lectures de /sync écrivent leur borne en toutes lettres
+  - une première synchronisation ne coûte plus le double à qui a réglé ses conversations
+  - la remise écrite par une lecture nomme toujours son lecteur, invité compris
+  - un accusé qui ne change rien ne réveille plus toute la conversation
+  - une conversation épinglée, archivée ou mise en sourdine pendant une coupure revient au premier rattrapage
+  - rejoindre un appel type sa réponse une seule fois (Refs #26712)
+  - un éphémère déjà éteint pour le lecteur ne fait plus croire qu'il reste des messages après un saut
+  - sauter vers un message dit juste s'il reste plus ancien ou plus récent
+  - les traductions demandées se relisent en 304 tant que rien ne change
+  - le revenant reconnu n'est écarté qu'à la première jointure de sa socket, le « Rejoindre » d'iOS reprend l'appel comme avant (Refs #26712)
+  - seul l'appareil qui a coupé en tenant l'appel est un revenant, un geste non marqué garde son comportement (Refs #26712)
+  - comptes, accès et médias suivent une seule règle par domaine (Closes #26734)
+  - au retour d'une coupure, un appareil ne reprend plus l'appel à celui choisi entre-temps (Closes #26712)
+  - restaurer une conversation s'arrête sans compte reconnu, et cinq fichiers passent les types stricts
+  - lire ses liens ne prend plus sur le droit d'en baisser un
+  - le niveau d'accès a un seul schéma, celui de sa route
+  - les réponses jointes aux commentaires ont leur propre limite, et la page part toujours
+  - le niveau d'une personne, lu avec ses réglages, compte dans la même limite que sa route
+  - un « remis » que la base a refusé se reprend, au lieu d'attendre que le fil soit ouvert
+  - une application déjà livrée garde des non-lus justes, le filigrane de liste ne va qu'à qui l'annonce
+  - restaurer une conversation pour soi ne la fait plus revenir au delta de l'autre membre
+  - rattraper sa liste ne demande plus qu'une requête, la ligne de `/sync` est celle de la liste
+  - les premières réponses arrivent avec la page de commentaires
+  - un fil inchangé se relit en 304 au lieu de se retélécharger
+  - les règles d'affichage des traductions se relisent en 304
+  - les réglages d'une fiche et de l'appareil se lisent en une réponse
+  - un compteur illisible à la connexion ne peut plus arrêter la passerelle
+  - la page récente d'un fil ne compte plus tout le fil quand le client n'en veut pas
+  - ouvrir un fil dit s'il y a un appel en cours, et « aucun appel » n'est plus une erreur
+  - la liste différentielle ne retire plus une conversation où l'on siège, et revoit celle qu'on retrouve
+  - à la connexion, la passerelle dit ce qu'elle tient et donne les compteurs
+  - les états des proches se lisent en une réponse au lieu de quatorze
+  - un pré-vol CORS se garde deux heures, et le web lit la consigne d'attente
+  - MessageHandler ne résout plus de mentions pour personne (#24282)
+  - une demande d'ajout au Kernel compte dès son arrivée, pas à son tour
+  - une lecture que la base manque pendant une ouverture du Kernel rend la place, ou se redemande
+  - Un salon qui n'est finalement pas créé rend le budget des ajouts qu'il a pris à ses cibles
+  - le délai laissé pour rendre une place d'essai au Kernel suit la règle des minuteries
+  - un registre d'essais du Kernel que la base n'écrit pas demande de recommencer
+  - un ajout avec code ne compte le coffre du Kernel qu'une fois, sauf près du plafond
+  - la place d'un coffre du Kernel se compte d'une seule somme
+  - un ajout sans code relit la pause du coffre au moment d'être accepté
+  - la file d'un coffre du Kernel s'arrête à 300 demandes sans réponse
+  - un ajout en cours que l'on remplace au Kernel ne s'efface qu'à l'acceptation du nouveau
+  - l'accord nomme le fournisseur, couper arrête l'appel, « Oublier » se termine même après une panne (#24284)
+  - « Ton Kernel est plein » ne se dit que si des éléments admis le remplissent
+  - un code juste que la base n'inscrit pas dit le vrai délai avant de recommencer
+  - le badge d'un destinataire lit ses participations une seule fois
+  - l'agent privé respecte les gardes du dépôt et annonce son fil partout
+  - les pages de salons, le renommage d'un grand groupe et « Vu par » se lisent aussi par parts
+  - l'agent Meeshy s'active, se règle et s'oublie depuis les Réglages
+  - le type de la conversation relue est déclaré à la lecture
+  - les comptes des membres d'une grande conversation se lisent par parts
+  - Serveur : mes liens de suivi servent leur semaine et leurs pays, mes communautés servent quelques visages
+  - le diffuseur commun relit les participants une seconde fois si la première lecture tombe
+  - un nouveau message s'annonce par un seul code, WebSocket ou REST (#26576)
+  - la règle des listes vides rend le filtre d'origine dès qu'une branche voisine ne filtre rien (#26570)
+  - une liste vide dans un filtre ne fait plus relire toute la collection (#26570)
+  - une passe de fond bloquée se dit une fois par heure, pas à chaque battement
+  - la pastille « écrit… » s'éteint aussi quand le réglage change en cours de frappe
+  - un message retenu par deux recalculs d'affilée ne compte qu'une fois
+  - une collection illisible n'arrête plus le relevé de typage des autres
+  - le message éphémère échu pour un lecteur se retire dans les services, hors des routes
+  - l'extrait traduit d'un dernier message se compose dans les services, hors des routes
+  - la pièce jointe d'un aperçu se compose dans les services, hors des routes
+  - la nature du dernier message se lit dans les services, hors des routes
+  - les services ne lisent plus les schémas de requête des publications
+  - la garde de lecture d'une publication vit dans les services, hors des routes
+  - ce qu'un visiteur sans compte peut lire se décide dans les services, hors des routes
+  - un invité de lien qui revient reste présent
+  - les échéances d'éphémère par lecteur vivent avec les messages, hors des routes
+  - le journal d'une personne sans appel ne relit plus tous les appels
+  - les deux dernières boucles d'imports sont défaites
+  - les invitations d'une personne à un appel se cherchent par un index
+  - le préfixe d'attente du Kernel reste écrit en littéral dans son filtre (#25158)
+  - une traduction que le traducteur n'a pas rendue est une erreur, et l'essai de traduction répond
+  - le rattrapage du mode de déplacement ne repose plus deux fois la même question
+  - la fin de frappe éteint la pastille chez tous ceux qui l'ont vue, quel que soit l'appareil
+  - les mesures du service vocal répondent aux administrateurs
+  - un message envoyé pendant un recalcul des statistiques compte une fois, ni zéro ni deux
+  - la fiche d'une personne ne ramène plus tous les messages partagés pour montrer trente médias
+  - la sonde de typage ne se croit plus faite quand la base n'a pas répondu
+  - une passe de fond qui ne rend jamais la main se dit en erreur dans le journal
+  - deux vues envoyées en même temps par un lecteur ne comptent plus deux personnes
+  - les lieux d'un lien et la mesure des ambiances ne recopient plus leur table à chaque ligne
+  - un succès dont l'annonce échoue s'annonce plus tard, une seule fois
+  - un élément gardé du Kernel n'attend plus de place, quelle que soit la passerelle qui l'a validé (#25158)
+  - l'export lit l'identifiant sur le compte déjà vérifié (Refs #26482)
+  - le relais de batterie ne garde plus le commentaire d'une fonction partie
+  - un envoi réservé part tout de suite, même si le journal d'administration ne s'écrit pas
+  - une base qui répond mal un instant n'arrête plus une diffusion et n'efface plus son compte
+  - une publication dans l'application reprend même quand l'e-mail de la diffusion a échoué
+  - la minuterie d'un tour du Kernel se lit comme la fin d'une promesse (#25158)
+  - un fichier propre sous les options strictes de TypeScript le reste
+  - rejoindre un appel vit dans son module, et setupCallEvents n'enregistre plus que des modules
+  - lancer un appel vit dans son module
+  - le relais des signaux d'un appel vit dans son module
+  - raccrocher un appel vit dans son module
+  - quitter un appel vit dans son module
+  - une ligne du Kernel dont la demande s'est arrêtée ne prend plus de place (#25158)
+  - la coupure d'une socket en appel est jugée dans son module
+  - le premier plan de l'app et le rappel d'un appel en cours vivent dans leur module
+  - le renouvellement des identifiants de relais d'un appel vit dans son module
+  - l'écoute des sous-titres d'un appel vit dans son module
+  - le battement, la mesure de qualité et la reprise d'un appel vivent dans leur module
+  - la liste et l'ordre des événements d'appel écoutés sont tenus par un témoin
+  - les réconciliations et les balayages d'états isolent leurs échecs par le même utilitaire
+  - douze relais d'état envoient par la même fonction, au lieu de douze copies
+  - les pas du jour passent par le relais commun des états rangés
+  - le mode de déplacement passe par le relais commun des états rangés
+  - le sommeil passe par un relais commun aux états rangés avec leurs lecteurs
+  - un état de téléphone oublié ne compile plus, une seule table les tient
+  - la règle d'accès à une conversation vit dans services/, plus dans routes/
+  - la table des routes dit le vrai type d'un greffon Fastify
+  - un dépôt du Kernel ne renouvelle pas un jeton rendu à une demande plus récente (#25158)
+  - dans un coffre du Kernel, une seule demande à la fois cherche sa place (#25158)
+  - une ouverture du Kernel au code juste que la base n'a pas pu inscrire rend toujours sa place (#25158)
+  - une demande du Kernel qui échoue ne retire que sa propre attente (#25158)
+  - une traduction se range aussi sur un vieux message au champ mal formé
+  - le bloc de jeu lit le compte une fois pour les missions, le duo, la saison et la ligue
+  - une diffusion coupée par un redémarrage reprend là où elle s'était arrêtée
+  - les liens suivis d'une conversation se servent par page, un parrainage se lit par index
+  - deux demandes d'ami simultanées n'en laissent qu'une dans la paire
+  - les liens et les jetons d'un compte se lisent par index
+  - deux conversions simultanées d'un parrainage n'en écrivent qu'un
+  - l'export des contacts se lit par pages au lieu de tout charger d'un coup
+  - quatre fonctions que plus rien n'appelle quittent la passerelle
+  - les listes par mot-dièse, à proximité et de recherche lisent trois commentaires par publication
+  - les réactions d'un commentaire se regroupent dans la base
+  - une dépendance de production que rien n'importe ne s'ajoute plus sans se voir
+  - deux modules que seuls leurs témoins faisaient vivre quittent le dépôt
+  - quatre modules et quatre limiteurs que rien n'appelle quittent le dépôt
+  - un test garde le tirage complet au bout de l'annuaire
+  - un test garde l'élan des crédits du jeu
+  - le test du code de parrainage couvre la lecture restée en route
+  - la garde des privilèges ne nomme plus l'effacement retiré des notifications
+  - un compteur illisible n'arrête plus le comptage des autres posts du lot
+  - seul ce qui est admis dans un coffre du Kernel fait refuser un ajout (#25158)
+  - un accusé simultané à la remise groupée d'un message s'enregistre toujours
+  - le test des communautés quittées passe par une réponse complète
+  - l'enregistrement et le retrait d'un jeton push laissent une ligne au journal
+  - l'élan d'un compte se lit une fois par minute pour tous les modules
+  - les mesures de présence lisent le service qui travaille
+  - la latence et les erreurs HTTP se mesurent par route
+  - un arrêt ferme tout, même quand une fermeture échoue ou ne revient pas
+  - une tâche de fond ne se double plus, et son arrêt ne peut plus s'oublier
+  - un redémarrage ne relit plus toute la base
+  - le conteneur lance la passerelle sans attendre dix secondes
+  - un traducteur qui ne répond plus se voit dans l'état de santé
+  - un Redis muet ne fait plus attendre un appel ni remplir la mémoire
+  - les tests du tableau de bord décrivent de nouveau ce que la route lit
+  - une lecture faite pendant la remise groupée d'un message se grave toujours
+  - les dépôts du Kernel n'ouvrent qu'avec leurs index uniques en place (#25158)
+  - l'arrivée dans le salon général ne s'annonce plus qu'aux participations vivantes
+  - les parts du Kernel ne se servent que par les routes du Kernel (#25158)
+  - les trois balayages de la minute ne lisent plus que ce qui est échu
+  - une ouverture du Kernel perdue sur un conflit d'écriture rend sa place (#25158)
+  - un comptage de notifications qui ne revient jamais ne fige plus la pastille
+  - la remise à zéro des essais du Kernel efface aussi la date du dernier échec (#25158)
+  - changer « code à chaque ajout » s'écrit au journal du Kernel (#25158)
+  - le budget du jour des dépôts du Kernel ne paie que les demandes acceptées par l'heure (#25158)
+  - un dépôt du Kernel expiré ne compte plus parmi les dépôts en cours (#25158)
+  - une ligne du Kernel porte l'attente de sa place (#25158)
+  - un dépôt du Kernel relit le droit d'écrire au moment d'être gardé (#25158)
+  - les plafonds du Kernel restent exacts sous des créations simultanées (#25158)
+  - un message envoyé par REST arrive aussi complet que par le socket
+  - l'écriture d'une invitation refusée se lit d'une ligne, comme ses voisines
+  - la remise d'un message à trois cents lecteurs connectés s'écrit en une fois
+  - un message dans un grand groupe ne compte plus que huit badges à la fois, par lot
+  - le comptage groupé des notifications ne s'appelle plus comme une émission Socket.IO
+  - la lecture des succès gravés passe sa liste de clés sans la recopier
+  - noter un push livré n'efface plus ce qu'un autre écrivain vient de noter
+  - dix notifications d'affilée recomptent la pastille deux fois, plus dix
+  - la recherche des têtes-à-têtes ne lit que les participants candidats
+  - les compteurs quotidiens de points se purgent après trois jours, une fois armés
+  - un déploiement n'abandonne plus les pastilles et bannières en attente
+  - une notification montre l'avatar actuel de son auteur
+  - le rattrapage des connaissances passe toutes les heures, une seule passe à la fois
+  - le profil vocal n'annonce que ce qu'il accepte et rend ses dates d'accord
+  - deux mesures de qualité qui se croisent comptent toutes les deux
+  - un enregistrement d'appel jamais terminé s'oublie après douze heures
+  - savoir qui a déjà écrit en tête-à-tête ne lit plus aucun message
+  - une demande mal formée sur une catégorie rend 400, plus une erreur du serveur
+  - une demande d'appel mal formée dit pourquoi elle est refusée
+  - un envoi dans un groupe ne lit plus tous ses membres pour un contrôle qui ne vise que les tête-à-tête
+  - rejeter une invitation déjà acceptée rend 409 et ne l'annule plus
+  - la panne d'un crédit de fin d'appel ne prive plus les autres participants
+  - les suggestions d'amis puisent dans tout l'annuaire, pas ses premiers comptes
+  - une panne d'un instant ne prive plus d'une récompense de succès
+  - un budget quotidien se rouvre toujours le lendemain
+  - une piste audio traduite ne s'écrit qu'une fois
+  - une réponse renvoyée après coup rend le message déjà envoyé, et sa citation se juge une fois
+  - un lien prolongé pendant le ménage des liens expirés reste ouvert
+  - deux premières lectures du code de parrainage rendent le même code
+  - l'alerte de nouvelle connexion se lit dans la langue de son destinataire
+  - un résultat de traduction ne relit plus toute la table de l'heure
+  - la mise en file d'une traduction et le câblage du socket perdent leurs restes
+  - une traduction rangée coûte 4 commandes, et jamais sur un message supprimé
+  - une conversation sans traduction automatique ne traduit plus ses vocaux
+  - une traduction de vocal ne lit plus une empreinte vocale que personne ne recevait
+  - la galerie et la recherche de pièces partent des messages du lecteur
+  - les réactions d'une conversation ne parcourent plus toutes les réactions
+  - retrouver les comptes mentionnés ne parcourt plus tous les comptes
+  - un texte que le traducteur ne rend pas revient tel quel
+  - le compte des accusés dans la base est typé comme Prisma l'attend
+  - la recherche dans une conversation trouve les anciennes traductions
+  - une analyse de voix abandonnée ne repart plus quatre fois
+  - un seul chemin envoie le lien de connexion par e-mail
+  - la suite de PostService retrouve sa taille gelée
+  - l'effacement de toutes les notifications n'existe plus derrière sa route
+  - la durée moyenne de traitement des signalements se calcule dans la base
+  - le budget d'un lecteur sans compte se rouvre toujours
+  - une lens proposée porte tous ses fichiers, ou n'est pas gardée
+  - les compteurs d'un son se gardent une minute
+  - une ouverture ne compte plus deux fois quand un autre effet du lot échoue
+  - une panne du traducteur ne remplit plus la file de copies
+  - dix vues d'un lot lisent l'audience du lecteur une seule fois
+  - un envoi de pièces dit lesquelles n'ont pas été gardées
+  - un traducteur muet depuis une minute se voit dans la sonde de santé
+  - les accusés d'un grand salon se comptent dans la base
+  - un lot de séances de lecture est enregistré en entier
+  - un envoi dont la ligne ne s'écrit pas ne laisse plus de fichiers
+  - la fiche d'une pièce se revalide dès que son contenu change
+  - une vue dont l'écriture échoue se renvoie, et ne compte qu'une fois
+  - le scellement des pièces récentes ne parcourt plus toutes les conversations
+  - le ménage du seau garde les originaux du Kernel et les images d'aperçu
+  - un seau de médias muet rend la main au lieu de suspendre la requête
+  - la recherche globale ne lit les membres que des conversations qu'ils nomment
+  - les médias « En commun » se lisent par la conversation, plus par toutes les pièces de la plateforme
+  - un lien de partage rendu permanent n'est plus supprimé la nuit suivante
+  - les classements d'administration comptent et coupent en base, dans le bon ordre
+  - le bloc de jeu n'est plus calculé pour personne, même avec Redis
+  - une panne pendant un appel rend un 500, et un appel qui change au même moment un 409
+  - la place d'un invité retiré, banni ou révoqué se libère sur un lien limité
+  - les membres d'une conversation se lisent par la lecture bornée commune
+  - une diffusion ne lit plus que les comptes qui ont bloqué ses auteurs
+  - la fiche d'une grande communauté rend « N en ligne » cinq à huit fois plus vite
+  - un message dans un groupe ne relit plus tous ses membres pour compter les échanges
+  - une invitation ne charge plus tous les membres du groupe pour retrouver l'inviteur
+  - une arrivée ou un départ s'annonce en moins de 110 ms dans un groupe de 5 000 membres
+  - le témoin des lignes masquées compte les membres que sert /sync
+  - une conversation supprimée retire ses notifications sans joindre celles des autres
+  - la fiche d'un membre se compte depuis ce qu'il a produit
+  - le relevé des audiences compte l'effectif de la synchronisation
+  - le tableau de bord personnel se lit depuis la personne
+  - la lecture d'une page de liste a son témoin de message effacé en route
+  - la garde des négations oublie une clause qui n'existe plus
+  - la garde des audiences connaît l'effectif de la synchronisation
+  - le résumé quotidien n'efface plus un push livré, et reprend après un arrêt
+  - un nouveau membre n'accuse plus réception de l'histoire d'avant lui
+  - le commentaire du mot cherché dit seulement ce que fait la fonction
+  - une liste vide a son témoin de coût
+  - une page lointaine de la recherche ne nomme que ses messages
+  - un envoi ne recalcule plus les statistiques de la conversation
+  - un gain de points ne calcule plus le bloc de jeu pour personne
+  - une diffusion n'oublie plus ceux qui suivent un destinataire revenu
+  - une diffusion ne part qu'une fois, et un envoi interrompu le dit
+  - les pastilles d'un groupe se comptent sur les mille derniers messages
+  - un seul service de push par passerelle, ouvert une seule fois
+  - la recherche vers l'avant ne fouille que la fenêtre demandée
+  - une récompense de duo dont le crédit échoue est repayée
+  - la récompense de fin de saison se termine après un échec
+  - un placement de ligue interrompu reprend au passage suivant
+  - le comptage des membres de la synchronisation se type sans dépendre d'un autre fichier
+  - la lecture des adhésions d'un compte n'exige que ce qu'elle emploie
+  - le cliquet des audiences voit resolveAudienceTargetLanguages, dev revient vert (Closes #26505)
+  - « mes communautés » part de mes adhésions, plus de celles de toute la plateforme
+  - modifier une publication très regardée tient cinq conflits, plus trois
+  - les langues d'un public et l'effectif servi ne comptent que les membres présents
+  - la vue de recherche trouve un mot traduit où qu'il soit dans le fil
+  - la galerie d'une conversation montre ses pièces ordinaires
+  - les filtres « non vérifié » de l'administration trouvent tous les comptes
+  - un lien de partage et une invitation annoncent le vrai nombre de membres
+  - un message supprimé pendant son rejeu ne revient plus dans la file hors ligne
+  - une ligne de journal a un coût borné, même pour des objets qui se citent tous entre eux
+  - les états demandés ensemble à la connexion partagent leurs lectures
+  - un point de position partagé ne relit plus deux fois les mêmes comptes
+  - un relevé de batterie n'est plus servi au-delà de 24 h
+  - une alerte de chute ou un « je ne me sens pas bien » qu'aucun appareil n'a reçu repart
+  - une alerte d'inactivité qui n'est pas partie repart, et une personne en échec n'arrête plus la passe
+  - « Regarder ensemble » ne perd plus un geste fait en même temps qu'un autre
+  - partager, modifier ou republier une publication regardée n'échoue plus
+  - la synchronisation sert le nombre réel de membres, plus jamais zéro
+  - une alerte SOS qu'aucun appareil n'a reçue repart
+  - une panne de Redis n'empêche plus d'inscrire un SOS
+  - une amitié acceptée ne rouvre plus une conversation supprimée
+  - une communauté qui a reçu une demande d'entrée se supprime
+  - un accusé lu en lot ne va qu'à l'auteur du message, sans attendre Redis
+  - les non-lus d'un lecteur se comptent dans la base quand la fenêtre est longue
+  - un appareil lent ne retarde plus l'alerte SOS des autres
+  - les deux lectures d'invités de l'instantané disent leur portée en toutes lettres
+  - un départ déjà écrit s'annonce, même si sa relecture échoue
+  - après une reprise de départ, un groupe réduit à une personne se termine aussi
+  - un raccroché de groupe croisé par une arrivée ne ferme plus l'appel des autres
+  - deux messages envoyés en même temps comptent tous les deux dans les statistiques
+  - les statistiques d'une grande conversation se recalculent par pages, une seule fois à la fois
+  - les membres en ligne se lisent par la lecture bornée commune
+  - le filtre « en ligne » applique la loi de participation, et l'invitation garde sa porte
+  - l'index de la file hors ligne ne garde aucune entrée partie, et un témoin le tient
+  - la seconde socket d'un même appareil sait quels fils relire après un rejeu
+  - l'accusé d'un message lu en lot va à son auteur et à qui tient le fil ouvert
+  - un membre en ligne se voit en ligne dans la liste, la fiche et le détail d'un groupe
+  - le ramasse-miettes des appels juge chaque ligne, pas leur nombre
+  - un battement d'appel lit deux tables au lieu de cinq
+  - le double des salles d'appel se vérifie sans erreur de type
+  - le compteur de réactions suit le départ d'un invité expiré
+  - un commentaire et ses réponses se retirent d'un seul coup, même si la base flanche
+  - un commentaire ne relit plus tous les commentaires et toutes les réactions de la publication
+  - un sticker posé dans un commentaire se voit chez tous ceux qui voient la publication
+  - un témoin « aucune push » attend que la push ait pu partir
+  - la fin d’une frappe ne recalcule plus toute son audience
+  - l’instantané de présence suit le nombre d’amis, plus la taille de la plateforme
+  - le niveau d’une longue liste de comptes se lit par les liens du sujet
+  - « qui m’a bloqué » passe par son index au lieu de lire tous les comptes
+  - refuser un appel de groupe n'annonce plus un « appel manqué »
+  - l'accusé d'un raccroché n'attend plus les notifications push
+  - un départ en échec ne termine plus l'appel des autres membres du groupe
+  - retirer une réaction ne relit plus les notifications de toute la plateforme
+  - un appel continue quand Redis se tait
+  - deux doubles de test acceptent le compte entier, et la baisse des `any` est enregistrée
+  - publier s'encode une fois, pas une fois par destinataire
+  - supprimer plusieurs messages pour soi ne joint plus tous les membres
+  - deux témoins sur vraie base se vérifient sans erreur de type
+  - chaque lettre après « @ » ne recharge plus la fiche de tous les membres
+  - la suite de recherche garde sa taille
+  - adresser une conversation nomme ses salles en un appel
+  - les témoins de la règle de la paire tiennent les participations de l'autre tête-à-tête
+  - une ligne de liste lue par parts garde la date à laquelle elle a été choisie
+  - ouvrir les réactions d'un message ne charge plus tous les membres
+  - la langue et le pays de l'appareil ne se réécrivent plus à chaque rafale
+  - un raccroché, un départ ou un décroché croisé par une autre écriture n'est plus perdu
+  - une invitation par e-mail qui n'est pas partie se dit, et ne consomme pas de relance
+  - rafraîchir l'aperçu d'un lecteur ne lit plus tous les membres
+  - un éventail de notifications ne fait plus attendre toutes les autres routes
+  - la fiche d'un ami ne dit plus « Demande envoyée »
+  - une alerte de sauvegarde jamais partie se renvoie, un fournisseur d'e-mail muet laisse sa place
+  - l'Atlas des langues et les missions de langue revivent dans les conversations récentes
+  - la liste d'un lecteur aux centaines de conversations se lit par parts
+  - réagir ne charge plus tous les membres de la conversation
+  - un fichier au nom chinois, arabe ou à apostrophe typographique se télécharge
+  - trois boucles d'imports sur cinq sont défaites, et aucune nouvelle ne passe
+  - quitter son groupe, fermer un sondage et retirer une mention aboutissent
+  - la citation d'une publication n'a plus qu'un module, celui que ses tests vérifient
+  - une page de publications ne charge plus tous leurs commentaires pour en montrer trois
+  - l'onglet « Manqués » du journal d'appels s'ouvre, et le journal ne lit plus tous les appels de la plate-forme
+  - les gardes d'audience relisent l'aperçu et les membres de la liste
+  - classement, statistiques, diffusions par langue et duos de stickers répondent au lieu d'une erreur 500
+  - le plateau de stories ne relit plus tout l'historique des stories
+  - la page suivante ne lit plus tous les membres du salon qui la borne
+  - l'export personnel rend tous les messages, une page après l'autre
+  - la Flamme d'un compte créé avant elle s'écrit dès le premier geste
+  - rouvrir un tête-à-tête ne lit plus ceux des autres
+  - mettre un message en file coûte la même chose, que la file soit vide ou pleine
+  - une file hors ligne coupée en pleine livraison revient à la connexion suivante
+  - deux barils de réexport et une méthode que personne n'appelait sont partis
+  - une entrée hors ligne illisible pour l'instant revient enfin dans Redis
+  - une socket fermée pendant son admission n'est plus inscrite comme connectée
+  - un aperçu de conversation ne lit plus tout son historique
+  - les nombres de commentaires déjà faux ont leur script de remise d'accord
+  - un commentaire retiré plusieurs fois à la fois ne se décompte qu'une fois
+  - une réaction diffusée ne relit plus toutes les réactions du contenu
+  - la liste et la recherche ne lisent plus les conversations des autres
+  - les compteurs de réactions déjà faux ont leur script de remise d'accord
+  - une réaction posée ou retirée en même temps qu'une autre ne répond plus en erreur, et son compteur reste juste
+  - un message coûte 7 opérations par destinataire au lieu de 27
+  - une étape de démarrage en échec n'emporte plus les suivantes
+  - le journal nomme la cause de chaque erreur
+  - un réglage sans défaut se demande sans faire échouer les autres (#26312)
+  - donner la permission de garder ne dit pas la publication modifiée (#22821)
+  - l'auteur permet, ou non, de garder le rendu de sa publication dans le Kernel d'un autre (#22821)
+  - un seul courriel par effacement du Kernel, aucune ouverture sur un code changé (#26095, #26096, #26097)
+  - la lecture d'un média se demande en JSON, se borne et s'arrête
+  - une video ou un son recu ne se lit que d'une facon, dans un format connu
+  - recherche, sous-titres et aperçu de lien suivent le réglage d'affichage
+  - Fermer l'écran d'une conversation inconnue ne lit plus la base (viewing:stop)
+  - le balayage des demandes conclues fait le tour complet, et sa panne ne retient rien
+  - la demande d'un vocal protégé suit les mêmes portes que sa lecture, et s'efface avec lui
+  - un vocal protégé se demande en traduction une fois ouvert par la personne
+  - une traduction de vocal se demande sans l'accord de l'auteur, dans sa voix s'il l'accepte
+  - un contenu voilé ne se traduit jamais, et une demande part avec lui
+  - une traduction demandée survit à la fermeture de l'app
+  - chacun règle s'il lit l'original ou la traduction, et l'original est le défaut
+  - le clonage suit l'accord de l'auteur, sans demander l'âge (Refs #26323)
+  - traduire un vocal demande les mêmes consentements partout
+  - traduire ou transcrire un vocal suit les droits de la pièce
+  - publier une pièce jointe suit les droits du message qui la porte
+  - la voix d'une republication est un fichier audio
+  - l'analyse d'un vocal porte sur le fichier de la pièce
+  - l'analyse d'une pièce suit les droits du message qui la porte
+  - 👀 atteint aussi les membres revenus à leur liste, et finit chez tous ceux qui l'ont vu
+  - une republication reprend la voix de sa source
+  - les chemins de médias restent dans leur dossier
+  - les membres voient qui épie la conversation, tant que ça dure
+  - « Tout va bien ? » garde son e-mail pendant « Ne pas déranger », le Jeu y rend son créneau (Refs #26130)
+  - « Ne pas déranger » coupe le push et garde tout dans la liste (Closes #26130)
+  - les gestes sur un message passent par la garde d'historique, et un inventaire le vérifie
+  - un message désigné par son identifiant se juge avec l'historique de qui le nomme
+  - une réponse ne cite à un membre que ce que son historique lui ouvre
+  - modifier une réponse sert sa citation, sous la même audience que l'envoi
+  - modifier et supprimer jugent l'historique dans l'admission partagée, et une pièce suit son message
+  - le refus d'un appareil perdant ne coupe pas l'appel tenu, socket neuve ou REST (Refs #26202)
+  - call:leave reste sans accusé, comme le contrat partagé le déclare (Refs #26202)
+  - call:leave rend son accusé sur toutes ses sorties (Refs #26202)
+  - l'appareil perdant ne coupe plus l'appel qu'un autre appareil du compte tient
+  - une ligne de participant neuve ne relaie jamais une connexion média conservée (Refs #19792)
+  - modifier une réponse ne cite plus un message d'avant le plancher d'historique du lecteur
+  - un rejeu ne cite plus un message d'avant le plancher d'historique du lecteur
+  - une réponse diffusée ne cite plus à un membre ce que son plancher d'historique lui cache
+  - une lecture ne cite plus un message d'avant le plancher d'historique du lecteur
+  - call:participant-joined relaie qu'un revenant tient encore sa connexion média (Refs #19792)
+  - modifier une réponse ne réannonce plus la notification de qui le message cité est échu
+  - transcription, pièce enrichie et traduction partagée suivent l'échéance du message cité
+  - le retour en ligne ne rejoue plus une réponse échue
+  - une traduction ne part plus à qui le message cité est échu
+  - une mention ne part plus à qui le message cité est échu
+  - une absence de tenue lue pendant que le nœud désigne n'efface plus la désignation (#26191)
+  - la tenue d'appel ne coûte plus une lecture par candidat et s'efface à la fin sur tous les nœuds (#26191)
+  - une réponse modifiée part vide à qui le message cité est échu, sur toutes les routes
+  - le règlement d'un envoi vit avec sa loi, MessageProcessor revient sous son budget (#26064)
+  - « Ne pas déranger » suit l'heure de l'appareil, le niveau d'une communauté est appliqué, les jetons push retirés se purgent
+  - l'effacement d'une ligne non réglée se retente sous garde et emporte ses traductions partagées
+  - au retour de Redis, la tenue décidée en mémoire est recopiée, plus effacée (#26106)
+  - Redis muet, la tenue d'appel se replie sur la mémoire du nœud et le chemin ICE ne lit plus Redis (#26106)
+  - un seul appareil du compte tient l'appel, après un redémarrage et depuis tout nœud
+  - l'auteur d'une citation se reconnaît par son participant et par son compte
+  - une citation diffusée porte à part son échéance et ses lecteurs
+  - citer, modifier et retirer un message suivent la même règle quand une lecture échoue
+  - l'aperçu d'un lien lit l'apostrophe Windows sous toute version de Node, et trois doubles de test perdent leurs clés en double (Refs #25968)
+  - l'aperçu d'un site externe, lu par la passerelle sous garde SSRF
+  - répondre « Je vais bien » à un Bring l'arrête et le dit à la personne qui sonne
+  - l'appareil perdant ne signale plus rien au pair — ICE et offres refusés comme sa réponse (#25742)
+  - l'appareil qui tient l'appel a son module, lit le duo par isDuoCall et rend sa place à la fin de l'appel (#25742)
+  - une seule réponse par compte se relaie, l'appareil perdant reste hors de la salle, et le miroir de groupe suit la ligne du répondant (Closes #25742)
+  - « a pris part » n'a plus qu'une définition (#26036)
+  - « X se reconnecte… » n'est annoncé que pour qui a décroché (#26036)
+  - un call:join tardif de l'appareil perdant ne déloge plus celui qui tient l'appel (#25742)
+  - un son reçu ne s'ouvre que dans un format connu
+  - plusieurs vocaux ensemble ne perdent plus leurs voix, et une voix ne se reproduit que sur demande
+  - la transcription décode hors de la boucle principale, le service répond pendant ce temps
+  - la transcription d'un vocal n'attend plus la synthèse des autres vocaux
+  - la colonne Post.reactions quitte le schéma (#7423)
+  - la suite réutilise ses workers au lieu d'en lancer un par fichier
+  - `hasRichText`, que personne n'appelle, quitte le découpage du texte
+  - sous le vrai mongosh, une base qui refuse la lecture arrête la migration d'adhésion en 2
+  - l'unicité d'une adhésion garde le rang le plus haut et refuse de travailler en aveugle
+  - les formes d'un lien, d'une mention et la carte d'une publication posés sur une scène ont une loi commune
+  - les clients savent ce que la passerelle tient déjà pour eux
+  - les types des réponses suggérées se lisent par leur sous-chemin
+  - Un pack qui quitte le registre n'orpheline plus sa couverture : retained.json ne retient que des manifestes
+  - les types des réponses suggérées n'importent plus zod classique
+  - le prompt des réponses suggérées se remplit en une passe littérale
+  - deux paysages se posent côte à côte sans rognage — le plancher d'une paire passe à 0,3 × largeur (#25144)
+  - trois lois communes de la rangée — rupture à 3 min, rythme Script/Focal, grilles de médias par ratios
+  - le catalogue des réponses suggérées est généré vers Swift et Kotlin
+  - lois des réponses suggérées sur l'appareil — contexte, déclenchement, sortie, plancher en 7 langues
+  - une suite de messages porte une marque qui dit l'échec d'un de ses membres et le relance, lui seul
+  - l'index des adresses d'un profil a son fichier de migration
+  - deux index de position déclarent le sens de leur migration
+  - une bonne copie du Kernel ne cède plus à une copie qu'un des téléphones n'ouvre pas
+  - retrouver les notifications d'un message suit un index
+  - cinq index de plus pour les lectures fréquentes, dans le même script
+  - la loi de l'offre « Toujours traduire cette conversation » décide et porte ses transitions
+  - le pointeur d’une pièce chiffrée porte sa protection scellée (#26446)
+  - la loi de la marque dit qu'une traduction attend le réseau, court, a échoué ou n'aboutira pas (Refs #26426)
+  - une seule règle dit ce que montre la feuille de traduction
+  - une seule loi décide de la version affichée, et une seule du moteur qui traduit
+  - la carte des événements repasse sous le budget, la minuterie de l'épiage est gardée
+  - l'épiage d'une conversation a ses noms, ses délais et 👀 sur l'avatar
+
 ## 1.56.0
 
 ### Minor Changes
