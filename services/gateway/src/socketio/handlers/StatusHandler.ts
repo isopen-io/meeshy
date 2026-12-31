@@ -11,11 +11,7 @@ import { PrismaClient } from '@meeshy/shared/prisma/client';
 import { StatusService } from '../../services/StatusService';
 import { PrivacyPreferencesService } from '../../services/PrivacyPreferencesService';
 import { getConnectedUser, normalizeConversationId, type SocketUser } from '../utils/socket-helpers';
-import {
-  resolveParticipant,
-  resolveMembershipDenialReason,
-  type MembershipDenialReason,
-} from '../utils/participant-resolver';
+import { resolveParticipant } from '../utils/participant-resolver';
 import type { TypingEvent } from '@meeshy/shared/types/socketio-events';
 import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
 import { validateSocketEvent } from '../../middleware/validation.js';
@@ -47,8 +43,8 @@ import { TypingVerbQueue } from './typingVerbQueue';
 import { TypingIdentityCache } from './typingIdentityCache';
 import { TypingDeniedCache } from './typingDeniedCache';
 import { burstOfAnotherDevice, rememberShown, roomsLeftOutOfRetraction, shownBy, shownToBlood, type ActiveTyper, type ShownAudience } from './typingRetraction';
-import { expireConversationRooms } from '../conversationRooms';
 import { socketStillAlive } from '../utils/socketStillAlive';
+import { signalTypingMembershipDenial } from './typingMembershipDenial';
 import { bloodTypingRooms, reachOfTyping, widerTypingReach, type TypingReach, type TypingTargets } from '../typingBloodAudience';
 
 /**
@@ -190,15 +186,6 @@ export interface StatusHandlerDependencies {
 
 type BroadcastVerdict = Extract<TypingAudienceVerdict, { kind: 'broadcast' }>;
 type TypingVerb = typeof SERVER_EVENTS.TYPING_START | typeof SERVER_EVENTS.TYPING_STOP;
-
-// Mêmes trois libellés que `ConversationHandler.handleConversationJoin` pour
-// ces trois motifs — le client affiche `message` tel quel (voir
-// `ConversationSocketHandler.handleSocketAccessRevoked` côté iOS).
-const MEMBERSHIP_DENIAL_MESSAGE: Record<MembershipDenialReason, string> = {
-  not_a_member: 'Vous n\'êtes pas membre de cette conversation',
-  banned: 'Vous êtes banni de cette conversation',
-  no_longer_member: 'Vous n\'êtes plus membre de cette conversation',
-};
 
 export class StatusHandler {
   private io: TypingDeviceIO;
@@ -732,56 +719,15 @@ export class StatusHandler {
         connectedUsers: this.connectedUsers,
       });
       if (!participant) {
-        // `resolveParticipant` filters `isActive: true` in its query: a `null`
-        // here does not distinguish "never a member" from "removed/banned/left".
-        // `typing:start` was the ONE membership-gated handler with no callback
-        // to report that back — message/reaction/location handlers all answer
-        // an ack. The room the socket joined at auth time (`_joinUserConversations`)
-        // is never re-verified either, so a removed member keeps receiving
-        // `message:new` in a conversation it can no longer type into: the ONLY
-        // client-visible tell was the missing typing indicator, silently.
-        //
-        // Reusing `conversation:join-error` — not inventing a new channel — is
-        // deliberate: web (`use-socket-cache-sync.ts`) and iOS
-        // (`ConversationSocketHandler`/`MessageSocketManager`) already purge
-        // their cache / close the open thread on a membership-denying reason,
-        // via the shared `isMembershipDeniedJoinError()` policy. No new client
-        // code is needed for the refusal to become visible.
-        // La room est une autorisation mise en cache (#5947) : une non-appartenance
-        // PROUVÉE ici l'expire, sinon l'ancien membre reçoit encore le fil.
-        //
-        // **Dans son PROPRE try** (#6051). Cette expiration a été insérée en
-        // AMONT du signal qu'elle accompagne, sous un `catch` englobant qui se
-        // contente de journaliser : un adapter qui refuse, un socket déjà
-        // parti, et le refus n'était plus signalé DU TOUT — le silence exact
-        // que #5947 existait pour finir.
-        //
-        // Les deux gestes n'ont pas la même raison et ne doivent donc pas
-        // partager un sort : le `leave` est une mesure de SÉCURITÉ (cesser de
-        // livrer le fil à un ancien membre), l'`emit` est ce qui rend le refus
-        // VISIBLE et déclenche la purge de cache côté web et iOS
-        // (`isMembershipDeniedJoinError`). L'échec du premier ne peut pas
-        // emporter le second.
-        try {
-          await expireConversationRooms(socket, normalizedId);
-        } catch (error) {
-          logger.error('typing:start — expiration de la room échouée, le refus est signalé quand même', {
-            error, userId: userIdOrToken, conversationId: normalizedId
-          });
-        }
-        const reason = await resolveMembershipDenialReason({
+        // Le refus est rendu visible (expiration de la room, puis
+        // `conversation:join-error`) — doctrine : `typingMembershipDenial.ts`.
+        await signalTypingMembershipDenial({
+          socket,
           prisma: this.prisma,
-          conversationId: normalizedId,
-          isAnonymous: connectedUser.isAnonymous,
-          // Même repli que `resolveParticipant` ci-dessus, pour la même raison.
-          anonymousParticipantId: connectedUser.participantId || connectedUser.id,
+          userIdOrToken,
           userId,
-        });
-        logger.warn('typing:start — not a participant in conversation', { userId, conversationId: normalizedId, reason });
-        socket.emit(SERVER_EVENTS.CONVERSATION_JOIN_ERROR, {
+          connectedUser,
           conversationId: normalizedId,
-          reason,
-          message: MEMBERSHIP_DENIAL_MESSAGE[reason],
         });
         return;
       }
