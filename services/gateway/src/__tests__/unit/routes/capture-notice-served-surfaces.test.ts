@@ -116,7 +116,11 @@ function messageStore() {
     servingWheres.push(where);
     return 0;
   });
-  return { findMany, count, servingWheres };
+  const aggregateRaw = jest.fn<any>(async ({ pipeline }: { pipeline: MongoDocument[] }) => {
+    servingWheres.push(...pipeline);
+    return [];
+  });
+  return { findMany, count, aggregateRaw, servingWheres };
 }
 
 function buildApp(as: 'late' | 'author') {
@@ -126,7 +130,7 @@ function buildApp(as: 'late' | 'author') {
   (app as any).notificationService = null;
   const prisma: any = {
     participant: { findFirst: jest.fn<any>().mockResolvedValue(readerRow(as)), findMany: jest.fn<any>().mockResolvedValue([]) },
-    message: { findFirst: jest.fn<any>().mockResolvedValue(null), findMany: store.findMany, count: store.count },
+    message: { findFirst: jest.fn<any>().mockResolvedValue(null), findMany: store.findMany, count: store.count, aggregateRaw: store.aggregateRaw },
     conversation: { findUnique: jest.fn<any>().mockResolvedValue({ isAnnouncementChannel: false }) },
     conversationShareLink: { findFirst: jest.fn<any>().mockResolvedValue(null), findUnique: jest.fn<any>().mockResolvedValue(null) },
     userConversationPreferences: { findFirst: jest.fn<any>().mockResolvedValue(null) },
@@ -179,6 +183,7 @@ describe('recherche — GET /conversations/:id/messages/search', () => {
     const author = buildApp('author');
     await author.app.inject({ method: 'GET', url: `/conversations/${CONV}/messages/search?q=captur` });
     const authorWheres = author.store.servingWheres.filter((w) => JSON.stringify(w).includes('captur'));
+    expect(authorWheres.length).toBeGreaterThan(0);
     expect(authorWheres.some((w) => JSON.stringify(w).includes(NOTICE_ID))).toBe(false);
     await author.app.close();
   });

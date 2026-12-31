@@ -100,7 +100,7 @@ describeWithMongod('la recherche dans les traductions', () => {
     const aggregateRaw = jest.spyOn(prisma.message, 'aggregateRaw');
 
     const found = await search(conversationId, 'zygomatique', { base: { createdAt: { gte: at(3), gt: at(990) } } });
-    const passes = aggregateRaw.mock.calls.length;
+    const passes = aggregateRaw.mock.calls.filter(([args]) => JSON.stringify(args).includes('$anyElementTrue')).length;
     aggregateRaw.mockRestore();
 
     expect(found).toEqual([999, 998, 997, 996, 995, 994, 993, 992, 991]);

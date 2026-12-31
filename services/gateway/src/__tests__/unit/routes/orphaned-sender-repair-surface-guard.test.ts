@@ -279,7 +279,7 @@ const SERVICE_SURFACES: Record<string, Classification> = {
   // application pour trois lectures.
   // Une QUATRIÈME depuis #14367, la relecture des messages chiffrés au repos, sous la même réparation.
   // TROIS depuis #26907 : un seul lecteur de lots pour les traductions et les transcriptions.
-  'search/globalMessageSearch.ts': { kind: 'applies', reads: 3, applications: 1 },
+  'search/globalMessageSearch.ts': { kind: 'applies', reads: 1, applications: 1 },
   // #19200 — « En commun », rubrique Liens : le curseur (`createdAt` seul) puis la fenêtre de compte
   // et la page, toutes deux sous `LINK_MESSAGE_SELECT` (id, conversation, contenu, date, colonnes de
   // protection). Jamais la relation `sender` : un lien partagé ne nomme pas son auteur.
