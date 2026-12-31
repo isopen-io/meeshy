@@ -94,17 +94,21 @@ function negationOf(clause: unknown): NativeFilter | null {
   return denied && { $and: [{ [IDENTIFIERS[columns[0]] ?? columns[0]]: PRESENT }, { $nor: [denied] }] };
 }
 
+const saysNothing = (filter: NativeFilter): boolean =>
+  Object.keys(filter).length === 0 || (Array.isArray(filter.$and) && filter.$and.every(saysNothing));
+
 /** Le même ensemble de messages que `where`, ou `null` quand une de ses formes n'est pas connue ici. */
 export function nativeFilterOf(where: unknown): NativeFilter | null {
   if (!isClause(where)) return null;
   const parts = everyOne(Object.entries(where).filter(([, value]) => value !== undefined).map(([key, value]) => {
     if (!COMBINATORS.has(key)) return columnFilter(key, value);
     const branches = everyOne(clausesOf(value).map(key === 'NOT' ? negationOf : nativeFilterOf));
-    if (branches === null || (key === 'OR' && branches.length === 0)) return null;
-    if (branches.length === 0) return {};
-    return key === 'OR' ? { $or: branches } : { $and: branches };
+    if (branches === null) return null;
+    // Dans un OU, une branche qui ne dit rien garde TOUT pour MongoDB et RIEN pour Prisma.
+    if (key === 'OR') return branches.length === 0 || branches.some(saysNothing) ? null : { $or: branches };
+    return { $and: branches };
   }));
-  const filled = parts?.filter((part) => Object.keys(part).length > 0 && !(Array.isArray(part.$and) && part.$and.length === 0));
+  const filled = parts?.filter((part) => !saysNothing(part));
   if (!filled) return null;
   return filled.length === 0 ? {} : { $and: filled };
 }

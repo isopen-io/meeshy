@@ -18,11 +18,21 @@ const plain = (value: unknown): unknown => {
   return value;
 };
 
+/** Une liste se prépare une fois, pas à chaque ligne : un long balayage en nomme 250 à la fois parmi dix mille. */
+const LISTS = new WeakMap<object, ReadonlySet<unknown>>();
+const listOf = (operand: unknown): ReadonlySet<unknown> => {
+  const known = LISTS.get(operand as object);
+  if (known) return known;
+  const list = new Set((operand as readonly unknown[]).map(plain));
+  LISTS.set(operand as object, list);
+  return list;
+};
+
 const OPERATORS: Readonly<Record<string, (value: unknown, operand: unknown) => boolean>> = {
-  $in: (value, operand) => (operand as unknown[]).map(plain).includes(plain(value)),
+  $in: (value, operand) => listOf(operand).has(plain(value)),
   $eq: (value, operand) => plain(value) === plain(operand),
   $ne: (value, operand) => plain(value) !== plain(operand),
-  $nin: (value, operand) => !(operand as unknown[]).map(plain).includes(plain(value)),
+  $nin: (value, operand) => !listOf(operand).has(plain(value)),
   $bitsAnySet: (value, operand) => typeof value === 'number' && (value & (operand as number)) !== 0,
   $options: () => true,
   $exists: (value, operand) => (value !== undefined) === operand,

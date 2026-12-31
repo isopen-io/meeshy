@@ -34,6 +34,8 @@ export type LigneTrouvee = ContentExitProjection & { readonly id: string; readon
 export const FOUND_ROW_SELECT = { id: true, createdAt: true, replyToId: true, ...SEARCH_EXIT_LAW_SELECT } as const;
 
 type Candidate = { readonly id: string; readonly at: number };
+/** Où reprendre : sous ce message, ou à cet instant compris tant qu'aucun n'est lu. */
+type Place = { readonly at: number; readonly id?: string };
 
 /** Identifiants relus à la fois : au-delà, une liste `in` coûte comme son carré. */
 const CANDIDATES_READ = 100;
@@ -42,8 +44,9 @@ const CANDIDATES_READ = 100;
 async function candidatesFrom(
   prisma: Pick<PrismaClient, 'message'>,
   scope: { readonly conversationId: string; readonly term: string; readonly since: Date | null },
-  from: { readonly at: number; readonly seen: readonly string[] },
+  from: Place,
 ): Promise<Candidate[]> {
+  const at = { $date: new Date(from.at).toISOString() };
   const rows = (await prisma.message.aggregateRaw({
     pipeline: [
       {
@@ -52,13 +55,13 @@ async function candidatesFrom(
           deletedAt: null,
           ...DISCOVERABLE_RAW,
           createdAt: {
-            $lte: { $date: new Date(from.at).toISOString() },
+            $lte: at,
             ...(scope.since ? { $gte: { $date: scope.since.toISOString() } } : {}),
           },
-          _id: { $nin: from.seen.map(($oid) => ({ $oid })) },
+          ...(from.id === undefined ? {} : { $or: [{ createdAt: { $lt: at } }, { _id: { $lt: { $oid: from.id } } }] }),
         },
       },
-      { $sort: { createdAt: -1 } },
+      { $sort: { createdAt: -1, _id: -1 } },
       { $match: { $expr: { $and: [someTranslationSays(scope.term), { $not: contentSays(scope.term) }] } } },
       { $limit: CANDIDATES_READ },
       { $project: { _id: 1, at: { $toDouble: '$createdAt' } } },
@@ -88,25 +91,21 @@ export async function messagesWithTranslatedTerm(
 
   const scope = { conversationId, term, since: lowerBoundOf(readable.createdAt) };
 
-  const collect = async (from: { readonly at: number; readonly seen: readonly string[] }, found: readonly LigneTrouvee[]): Promise<LigneTrouvee[]> => {
+  const collect = async (from: Place, found: readonly LigneTrouvee[]): Promise<LigneTrouvee[]> => {
     const candidates = await candidatesFrom(prisma, scope, from);
     if (candidates.length === 0) return [...found];
 
     const rows = (await prisma.message.findMany({
       where: { AND: [readable, { id: { in: candidates.map((candidate) => candidate.id) } }] },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: CANDIDATES_READ,
       select: { ...FOUND_ROW_SELECT, translations: true },
     })) as unknown as LigneTrouvee[];
     const kept = [...found, ...(await served(rows.filter((row) => appearsInSearch(row) && traductionContient(row.translations, term))))];
     if (kept.length >= wanted || candidates.length < CANDIDATES_READ) return kept.slice(0, wanted);
-
-    // La date n'est pas unique : on repart d'elle comprise, moins ce qui en est déjà lu.
-    const at = candidates[candidates.length - 1].at;
-    const sameInstant = candidates.filter((candidate) => candidate.at === at).map((candidate) => candidate.id);
-    return collect({ at, seen: at === from.at ? [...from.seen, ...sameInstant] : sameInstant }, kept);
+    return collect(candidates[candidates.length - 1], kept);
   };
-  return collect({ at: newest.createdAt.getTime(), seen: [] }, []);
+  return collect({ at: newest.createdAt.getTime() }, []);
 }
 
 /** Le second contrôle, sur la ligne relue. Même loi que `someTranslationSays`. */

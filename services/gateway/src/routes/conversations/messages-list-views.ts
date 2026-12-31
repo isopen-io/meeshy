@@ -61,6 +61,7 @@
  */
 
 import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
+import { GLOBAL_SEARCH_MAX_QUERY_LENGTH } from '@meeshy/shared/types/global-search';
 import { applyPersonalHistoryHiding } from '../../services/personalHistoryFilter';
 import { GENRES_DE_MEDIA, lireGenres, ouvertureDeMedia, predicatDeMedia, type OuvertureDeMedia } from './messages-media-kinds';
 import { onlyDiscoverable, vanishingFlagsUnlisted } from '../../services/messaging/searchExitLaw';
@@ -77,6 +78,9 @@ const VUES: readonly CollectionView[] = ['timeline', 'thread', 'pinned', 'search
 
 /** La longueur minimale d'un terme de recherche — celle du schéma de `…/messages/search`. */
 const LONGUEUR_MINIMALE_RECHERCHE = 2;
+
+/** Au-delà, la base refuse le motif : la borne de la recherche globale (#26911). */
+export const termeDemesure = (terme: string): boolean => terme.trim().length > GLOBAL_SEARCH_MAX_QUERY_LENGTH;
 
 /**
  * Ce que la vue apporte à la requête, et rien d'autre.
@@ -110,6 +114,8 @@ export type VueRefusee = { readonly genre: 'refus'; readonly message: string };
 
 export type ResolutionDeVue = VueResolue | VueRefusee;
 
+const refusDeLongueur = (view: CollectionView): VueRefusee => ({ genre: 'refus', message: `view=${view} accepts q of at most ${GLOBAL_SEARCH_MAX_QUERY_LENGTH} characters` });
+
 export type ParametresDeVue = {
   readonly view?: string;
   readonly parentId?: string;
@@ -140,6 +146,7 @@ function vueDesMedias(params: ParametresDeVue): ResolutionDeVue {
       message: `view=media accepts q of at least ${LONGUEUR_MINIMALE_RECHERCHE} characters`,
     };
   }
+  if (terme !== undefined && termeDemesure(terme)) return refusDeLongueur('media');
 
   return {
     genre: 'ok',
@@ -233,6 +240,7 @@ export function resolveCollectionView(params: ParametresDeVue): ResolutionDeVue 
       message: `view=search requires q (at least ${LONGUEUR_MINIMALE_RECHERCHE} characters)`,
     };
   }
+  if (termeDemesure(terme)) return refusDeLongueur('search');
   return {
     genre: 'ok',
     view: 'search',
@@ -280,7 +288,7 @@ export const MESSAGES_VIEW_QUERY_PROPERTIES = {
   q: {
     type: 'string',
     description:
-      "#4340 — requis par view=search : le terme cherché dans le contenu ET les traductions (2 caractères minimum). #8098 — facultatif sur view=media : restreint l'index aux messages dont le contenu ou le nom d'origine d'une pièce contient le terme, sans tenir compte de la casse (2 caractères minimum, sinon 400 INVALID_VIEW). Ignoré par les autres vues.",
+      "#4340 — requis par view=search : le terme cherché dans le contenu ET les traductions (2 à 100 caractères). #8098 — facultatif sur view=media : restreint l'index aux messages dont le contenu ou le nom d'origine d'une pièce contient le terme, sans tenir compte de la casse (2 à 100 caractères, sinon 400 INVALID_VIEW). Ignoré par les autres vues.",
   },
   kinds: {
     type: 'string',

@@ -15,24 +15,25 @@ type Row = Readonly<Record<string, unknown>>;
 type FirstMatch = {
   readonly effectFlags?: { readonly $bitsAnySet: number; readonly $nin: readonly number[] };
   readonly createdAt: { readonly $lte: { readonly $date: string } };
-  readonly _id: { readonly $nin: ReadonlyArray<{ readonly $oid: string }> };
+  readonly $or?: readonly [unknown, { readonly _id: { readonly $lt: { readonly $oid: string } } }];
 };
 
 const time = (row: Row): number => new Date(row.createdAt as Date).getTime();
 
 export const translatedCandidates = (rows: readonly Row[]) =>
   async ({ pipeline }: { readonly pipeline: ReadonlyArray<Readonly<Record<string, unknown>>> }) => {
-    const { createdAt, _id, effectFlags } = pipeline[0].$match as FirstMatch;
+    const { createdAt, $or, effectFlags } = pipeline[0].$match as FirstMatch;
     if (effectFlags) {
       return [...new Set(rows.map((row) => Number(row.effectFlags ?? 0)))]
         .filter((bits) => (bits & effectFlags.$bitsAnySet) !== 0 && !effectFlags.$nin.includes(bits))
         .map((bits) => ({ _id: bits }));
     }
-    const seen = new Set(_id.$nin.map(({ $oid }) => $oid));
+    const at = Date.parse(createdAt.$lte.$date);
+    const below = $or?.[1]._id.$lt.$oid;
     const limit = pipeline.flatMap((stage) => (typeof stage.$limit === 'number' ? [stage.$limit] : []))[0];
     return rows
-      .filter((row) => Boolean(row.translations) && time(row) <= Date.parse(createdAt.$lte.$date) && !seen.has(String(row.id)))
-      .sort((a, b) => time(b) - time(a))
+      .filter((row) => Boolean(row.translations) && (time(row) < at || (time(row) === at && (below === undefined || String(row.id) < below))))
+      .sort((a, b) => time(b) - time(a) || (String(a.id) < String(b.id) ? 1 : -1))
       .slice(0, limit)
       .map((row) => ({ _id: { $oid: String(row.id) }, at: time(row) }));
   };
