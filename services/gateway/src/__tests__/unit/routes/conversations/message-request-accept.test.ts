@@ -19,8 +19,9 @@ const BOB = '6300000000000000000000a2';
 const INTRUS = '6300000000000000000000a3';
 const DM = '6300000000000000000000d1';
 
-function monde() {
+function monde(links: readonly (readonly [string, string, 'ACQUAINTANCE' | 'FRIEND'])[] = []) {
   return messagingWorld({
+    links,
     users: [ALICE, BOB, INTRUS].map((id) => ({ id, birthDate: ADULT_BIRTH })),
     conversations: [{ id: DM, type: 'direct' }],
     participants: [
@@ -74,5 +75,57 @@ describe('POST /conversations/:id/message-request/accept', () => {
   it('un non-membre reçoit 404, comme une conversation qui n\'existe pas', async () => {
     const { res } = await accepter(INTRUS);
     expect(res.statusCode).toBe(404);
+  });
+});
+
+/**
+ * #14452 — accepter déplace la conversation sur TOUS les appareils de
+ * l'acceptant : le serveur prévient la room `user:<acceptant>` avec
+ * `conversation:message-request-updated`, sans rien annoncer de plus à
+ * l'expéditeur que `relation:level-raised`. Le nom est épelé en littéral :
+ * le contrat ne le déclare pas encore, et c'est ce que ces témoins attendent.
+ */
+const MESSAGE_REQUEST_UPDATED = 'conversation:message-request-updated';
+const messageRequestUpdates = (emissions: Awaited<ReturnType<typeof accepter>>['emissions']) =>
+  emissions.filter((e) => e.event === MESSAGE_REQUEST_UPDATED);
+
+describe('POST /conversations/:id/message-request/accept — les autres appareils de l\'acceptant (#14452)', () => {
+  it('une acceptation réelle émet une fois, vers l\'acceptant seul, la demande effacée', async () => {
+    const { res, emissions } = await accepter(BOB);
+    expect(res.statusCode).toBe(200);
+    expect(messageRequestUpdates(emissions)).toEqual([
+      { room: `user:${BOB}`, event: MESSAGE_REQUEST_UPDATED, payload: { conversationId: DM, messageRequest: null } },
+    ]);
+    // Rien de plus vers l'expéditeur : sa seule annonce reste la montée du lien.
+    expect(emissions.filter((e) => e.room === `user:${ALICE}`).map((e) => e.event)).toEqual([SERVER_EVENTS.RELATION_LEVEL_RAISED]);
+  });
+
+  it('une acceptation sans montée de lien émet quand même : l\'émission suit l\'acceptation, pas le lien', async () => {
+    const { res, emissions } = await accepter(BOB, monde([[ALICE, BOB, 'FRIEND']]));
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toEqual({ conversationId: DM, accepted: true });
+    expect(messageRequestUpdates(emissions)).toEqual([
+      { room: `user:${BOB}`, event: MESSAGE_REQUEST_UPDATED, payload: { conversationId: DM, messageRequest: null } },
+    ]);
+    expect(emissions.filter((e) => e.event === SERVER_EVENTS.RELATION_LEVEL_RAISED)).toHaveLength(0);
+  });
+
+  it('rejouer l\'acceptation ne réémet rien', async () => {
+    const world = monde();
+    const first = await accepter(BOB, world);
+    expect(messageRequestUpdates(first.emissions)).toHaveLength(1);
+    const { res, emissions } = await accepter(BOB, world);
+    expect(res.json().data).toEqual({ conversationId: DM, accepted: false });
+    expect(messageRequestUpdates(emissions)).toHaveLength(0);
+  });
+
+  it('l\'expéditeur qui « accepte » sa propre demande n\'émet rien', async () => {
+    const { emissions } = await accepter(ALICE);
+    expect(messageRequestUpdates(emissions)).toHaveLength(0);
+  });
+
+  it('un non-membre ne déclenche aucune émission', async () => {
+    const { emissions } = await accepter(INTRUS);
+    expect(messageRequestUpdates(emissions)).toHaveLength(0);
   });
 });
