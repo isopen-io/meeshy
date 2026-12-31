@@ -52,7 +52,8 @@ android {
         // 3.1.1 : la première après la 3.1.0 publiée — plancher Android du rappel du soir (#20615) et de la messagerie
         // d'appel manqué (`voicemail`, #21239) dans le même fichier. 3.1.2 : la release du 19 décembre (#25030).
         // 3.1.3 : la release du 22 décembre (#25842). 3.1.4 : les plantages de la 3.1.3 (#22091, #26884).
-        versionName = "3.1.4"
+        // 3.1.5 : un message reçu par notification garde son vrai texte dans le fil (#26920).
+        versionName = "3.1.5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // #14628 — le commit EXACT du build, servi par l'offre de source de l'écran Licences (AGPL-3.0 de libsignal).
         // GitHub Actions pose `GITHUB_SHA` ; un build local n'en a aucun et l'écran renvoie au dépôt.
