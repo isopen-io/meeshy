@@ -54,7 +54,7 @@ function table(rows: MongoDocument[]) {
   };
 }
 
-function relationTables() {
+function relationTables(extraConsents: MongoDocument[] = []) {
   return {
     userRelation: table([
       {
@@ -76,6 +76,7 @@ function relationTables() {
     relationFeatureSetting: table([
       { ownerId: ME, otherId: OTHER, listeningTitleShared: true, locationShared: false, locationHistoryShared: false, proximityShared: true, consentedAt: ROSE, locationWithdrawnAt: WITHDRAWN, ghostAt: GHOSTED, proximityRadiusMeters: 250, bloodBundleAcceptedAt: ROSE, bloodBundleVersion: '2026-11-22', callAvailabilityShared: false },
       { ownerId: OTHER, otherId: ME, listeningTitleShared: false, locationShared: true, locationHistoryShared: true, proximityShared: false, consentedAt: OTHER_DROP, ghostAt: OTHER_DROP, proximityRadiusMeters: 4321 },
+      ...extraConsents,
     ]),
     user: {
       findUnique: jest.fn<any>(async ({ where }: { where: { id: string } }) => (where.id === ME ? { locationGhostAt: GHOSTED } : { locationGhostAt: OTHER_DROP })),
@@ -92,9 +93,9 @@ function relationTables() {
   };
 }
 
-async function build(): Promise<FastifyInstance> {
+async function build(extraConsents: MongoDocument[] = []): Promise<FastifyInstance> {
   const app = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
-  app.decorate('prisma', relationTables() as never);
+  app.decorate('prisma', relationTables(extraConsents) as never);
   app.decorate('authenticate', async (req: FastifyRequest) => {
     (req as any).authContext = { isAuthenticated: true, userId: ME, registeredUser: { id: ME } };
   });
@@ -148,6 +149,27 @@ describe('GET /export?types=relations', () => {
       },
     ]);
     expect(relations.hasMore).toEqual({ links: false, interactionDays: false, consents: false, bloodLocationPoints: false, bloodLocationConsultations: false });
+  });
+
+  it('#14477 — une ligne née d’un blocage (`consentedAt: null`) sort dans `consents` avec `consentedAt: null`, sans 500 ni filtre, et les dates vraies sont intactes', async () => {
+    const app = await build([
+      { ownerId: ME, otherId: THIRD, listeningTitleShared: false, locationShared: false, locationHistoryShared: false, proximityShared: false, consentedAt: null },
+    ]);
+
+    const res = await app.inject({ method: 'GET', url: '/export?types=relations' });
+
+    expect(res.statusCode).toBe(200);
+    const relations = res.json().data.relations;
+    expect(relations.consents).toHaveLength(2);
+    expect(relations.consents[0].consentedAt).toBe(ROSE.toISOString());
+    expect(relations.consents[1]).toEqual({
+      userId: THIRD, listeningCategoryShared: false, listeningTitleShared: false, locationShared: false, locationHistoryShared: false, proximityShared: false,
+      consentedAt: null, ghostAt: null, proximityRadiusMeters: null,
+      bloodBundleAcceptedAt: null, bloodBundleVersion: null,
+      callAvailabilityExcluded: false,
+      withdrawnAt: { listeningCategoryShared: null, listeningTitleShared: null, locationShared: null, locationHistoryShared: null, proximityShared: null },
+    });
+    await app.close();
   });
 
   it('sert ma position du Sang : mes points déchiffrés, mon fantôme, les lectures que j\'ai faites et celles dont j\'ai été l\'objet — jamais les points d\'un autre', async () => {
