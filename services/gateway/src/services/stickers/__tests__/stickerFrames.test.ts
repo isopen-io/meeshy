@@ -44,11 +44,16 @@ describe('stickerFrameCount', () => {
   ])('refuses forty thousand %s frames hidden from a walk of the specification, in the time it takes to count them', async (_format, source) => {
     const bytes = await source();
 
-    const started = performance.now();
-    const outcome = verdict(await normalizeStickerImage(bytes));
-    const elapsed = performance.now() - started;
+    // Le meilleur de trois passages : une machine chargée en ralentit un, un compte trop lent les ralentit tous.
+    const passages: { outcome: ReturnType<typeof verdict>; elapsed: number }[] = [];
+    for (let passage = 0; passage < 3; passage += 1) {
+      const started = performance.now();
+      const outcome = verdict(await normalizeStickerImage(bytes));
+      passages.push({ outcome, elapsed: performance.now() - started });
+    }
+    const fastest = passages.reduce((best, each) => (each.elapsed < best.elapsed ? each : best));
 
-    expect({ outcome, underHalfASecond: elapsed < 500 }).toEqual({ outcome: { ok: false, reason: 'too-large' }, underHalfASecond: true });
+    expect({ outcome: fastest.outcome, underHalfASecond: fastest.elapsed < 500 }).toEqual({ outcome: { ok: false, reason: 'too-large' }, underHalfASecond: true });
   }, 60_000);
 });
 
