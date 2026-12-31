@@ -130,6 +130,7 @@ final class KernelDepositor {
             let isCommitSent = OSAllocatedUnfairLock(initialState: item.mayBeKept)
             do {
                 try await stays(account)()
+                KernelAddsUnderWay.shared.move(item.clientItemId, to: .sealing(0))
                 let item = try await item.identified(goOn: stays(account))
                 if !item.mayBeKept, let object = item.object, sent[item.category]?.contains(object) == true {
                     ending.kept += 1
@@ -139,11 +140,13 @@ final class KernelDepositor {
                 }
                 let weight = item.data.count
                 let job = try await Self.job(item, under: pin, box: box)
-                _ = try await sender.send(job, KernelDepositSender.Steps(
-                    goOn: stays(account),
-                    started: { _ in isCommitSent.withLock { $0 = false } },
-                    uploaded: { await shelf?.keep($2, as: $1, of: $0, whole: weight) },
-                    mayCommit: { isCommitSent.withLock { $0 = true }; return true }))
+                _ = try await KernelAddsUnderWay.shared.following(item.clientItemId, plainSize: weight) { _ in
+                    try await sender.send(job, KernelDepositSender.Steps(
+                        goOn: stays(account),
+                        started: { _ in isCommitSent.withLock { $0 = false } },
+                        uploaded: { await shelf?.keep($2, as: $1, of: $0, whole: weight) },
+                        mayCommit: { isCommitSent.withLock { $0 = true }; return true }))
+                }
                 ending.kept += 1
                 if let object = item.object { sent[item.category, default: []].insert(object) }
                 kept(item)

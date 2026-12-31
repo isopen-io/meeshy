@@ -11,7 +11,8 @@ nonisolated enum KernelItemAction: String, CaseIterable, Sendable {
 
 /// Où va ce qu'on choisit, quand le Kernel est ouvert pour choisir.
 nonisolated enum KernelItemMenuLaw {
-    static func actions(picking: Bool, mimeType: String) -> [KernelItemAction] {
+    /// `isUnderWay` : encore en route, un élément se modifie, s'envoie et s'exporte ; il ne se coche ni ne se supprime.
+    static func actions(picking: Bool, mimeType: String, isUnderWay: Bool = false) -> [KernelItemAction] {
         KernelItemAction.allCases.filter { action in
             switch action {
             case .place: picking
@@ -19,14 +20,15 @@ nonisolated enum KernelItemMenuLaw {
             case .send: !picking
             case .scene: !picking && ComposableAttachment.form(mimeType: mimeType) != nil
             case .savePhotos: isPhotoOrVideo(mimeType)
-            case .select, .export, .delete: true
+            case .export: true
+            case .select, .delete: !isUnderWay
             }
         }
     }
 
     /// En tête, la rangée compacte de la galerie : quatre actions au plus. Une pièce qui en a moins de trois y gagne « Exporter ».
-    static func arranged(picking: Bool, mimeType: String) -> (head: [KernelItemAction], items: [KernelItemAction]) {
-        let actions = Self.actions(picking: picking, mimeType: mimeType)
+    static func arranged(picking: Bool, mimeType: String, isUnderWay: Bool = false) -> (head: [KernelItemAction], items: [KernelItemAction]) {
+        let actions = Self.actions(picking: picking, mimeType: mimeType, isUnderWay: isUnderWay)
         let main = actions.filter { [.place, .edit, .send, .scene, .select].contains($0) }
         let head = main.count < 3 ? main + [.export] : main
         return (head, actions.filter { !head.contains($0) })
@@ -89,18 +91,20 @@ struct KernelItemTouch: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .modifier(OpensCard(onHold: menu == nil || isSelecting ? onHold : nil, onOpen: onTouch))
+            .modifier(OpensCard(onHold: opensMenu ? nil : onHold, yieldsHold: opensMenu, onOpen: onTouch))
             .contextMenu { if !isSelecting { menuItems } }
             .accessibilityAddTraits(.isButton)
             .accessibilityActions {
-                if menu == nil || isSelecting { Button(KernelHomeCopy.select, action: onHold) } else { buttons }
+                if opensMenu { buttons } else { Button(KernelHomeCopy.select, action: onHold) }
             }
     }
+
+    private var opensMenu: Bool { menu != nil && !isSelecting }
 
     /// Comme dans la galerie : les actions principales en rangée, le reste dessous.
     @ViewBuilder private var menuItems: some View {
         if let menu {
-            let menuLayout = KernelItemMenuLaw.arranged(picking: menu.picking, mimeType: entry.manifest.mimeType)
+            let menuLayout = KernelItemMenuLaw.arranged(picking: menu.picking, mimeType: entry.manifest.mimeType, isUnderWay: entry.isUnderWay)
             if #available(iOS 16.4, *) {
                 ControlGroup { headButtons(menuLayout.head, of: menu) }
                     .controlGroupStyle(.compactMenu)
@@ -130,7 +134,7 @@ struct KernelItemTouch: ViewModifier {
     }
 
     @ViewBuilder private var buttons: some View {
-        if let menu { list(KernelItemMenuLaw.actions(picking: menu.picking, mimeType: entry.manifest.mimeType), of: menu) }
+        if let menu { list(KernelItemMenuLaw.actions(picking: menu.picking, mimeType: entry.manifest.mimeType, isUnderWay: entry.isUnderWay), of: menu) }
     }
 }
 

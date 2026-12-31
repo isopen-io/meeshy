@@ -174,10 +174,12 @@ nonisolated struct KernelShownReading {
 
 extension KernelVaultModel {
     func readMissing(of entry: KernelEntry, from data: Data, tellsDuration: Bool = true) async {
+        guard !entry.isUnderWay else { return }
         await KernelMissingReading(model: self, entry: entry).read(data, tellsDuration: tellsDuration)
     }
 
     func readShown(_ entry: KernelEntry, sparing: Bool = NetworkConditionMonitor.shared.condition != .wifi) async {
+        guard !entry.isUnderWay else { return await KernelAddsUnderWay.shared.complete(entry.id) }
         await KernelMissingReading(model: self, entry: entry).readShown(sparing: sparing)
     }
 }
@@ -203,6 +205,7 @@ struct KernelMissingReading {
     /// La même chose d'une vidéo lue à mesure : son en-tête et sa première image y suffisent.
     func read(_ content: KernelStreamedContent) async {
         let known = known, startedAt = model.epoch
+        guard !entry.isUnderWay else { return }
         let loader = KernelStreamResourceLoader(content: content)
         guard known.lacksItsReading, let asset = loader.asset(scheme: "meeshy-memory") else { return }
         let reading = await KernelVideoPoster.read(asset, withPoster: known.thumbnail == nil)

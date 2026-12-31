@@ -168,7 +168,7 @@ final class KernelVideoPosterTests: XCTestCase {
         await model.loadEntries(.video)
         phone.gateway.forgetTape()
         let shown = try XCTUnwrap(model.entries[.video]?.first)
-        let screen = RenderedScreen(KernelCategoryView(model: model, category: .video, selection: KernelSelection(), onTouch: { _ in }, onHold: { _ in },
+        let screen = RenderedScreen(KernelCategoryView(model: model, adds: .shared, category: .video, selection: KernelSelection(), onTouch: { _ in }, onHold: { _ in },
                                                        onBack: {}), size: CGSize(width: 402, height: 874))
         defer { screen.dismount() }
         for _ in 0..<200 where model.entries[.video]?.first?.manifest.durationMs == nil { try await Task.sleep(for: .milliseconds(20)) }

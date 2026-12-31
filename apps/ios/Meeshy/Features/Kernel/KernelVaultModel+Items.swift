@@ -354,6 +354,12 @@ extension KernelVaultModel {
     /// lecture. Quitter le Kernel pendant la lecture la rend vaine : rien n'est remis à l'appelant.
     /// `fromGateway` : ce qu'on lit doit prouver ce que la passerelle tient, donc rien ne se prend sur l'iPhone.
     func content(of entry: KernelEntry, fromGateway: Bool = false, progress: @escaping @MainActor (Double) -> Void = { _ in }) async throws -> Data {
+        if entry.isUnderWay { return try await KernelUnderWayReading(model: self, entry: entry).content(progress: progress) }
+        guard let gathering else { return try await servedContent(of: entry, fromGateway: fromGateway, progress: progress) }
+        return try await gathering.yielding { try await servedContent(of: entry, fromGateway: fromGateway, progress: progress) }
+    }
+
+    private func servedContent(of entry: KernelEntry, fromGateway: Bool, progress: @escaping @MainActor (Double) -> Void) async throws -> Data {
         let startedAt = epoch
         reunion?.spare([entry.id])
         let token = try session()
@@ -388,51 +394,11 @@ extension KernelVaultModel {
 
     // MARK: - Envoyer (#23822, #23823)
 
-    /// Envoyer, SANS confirmation : chaque pièce est annoncée aussitôt (nom, vignette) pour que la zone d'envoi
-    /// la montre, puis lue et remise en clair, en mémoire, `sendWidth` à la fois : une sélection de trente pièces
-    /// ne tient jamais trente contenus en clair. `decoded` remet le contenu qu'une visionneuse a déjà déchiffré,
-    /// que l'envoi ne relit pas. Sortir du Kernel l'arrête : ce qui n'est pas encore arrivé ne part plus (#22931).
+    /// Envoyer, SANS confirmation. `decoded` remet le contenu qu'une visionneuse a déjà déchiffré, que l'envoi ne relit pas.
     @discardableResult
     func send(_ picked: [KernelEntry], decoded: [String: Data] = [:],
               deliver: @escaping @MainActor (KernelPickEvent) -> Void) -> Task<Void, Never> {
-        let startedAt = epoch
-        reunion?.spare(picked.map(\.id))
-        let arrivals = picked.map { entry -> String in
-            let arrival = UUID().uuidString
-            deliver(.started(KernelPickStart(id: arrival, name: entry.manifest.shownName, mimeType: entry.manifest.mimeType,
-                                             thumbnail: entry.manifest.thumbnail)))
-            return arrival
-        }
-        return Task {
-            var inFlight: [Task<Void, Never>] = []
-            for (entry, arrival) in zip(picked, arrivals) {
-                if inFlight.count >= Self.sendWidth { await inFlight.removeFirst().value }
-                inFlight.append(Task { await self.hand(entry, arrival: arrival, ready: decoded[entry.id], since: startedAt, to: deliver) })
-            }
-            for read in inFlight { await read.value }
-        }
-    }
-
-    /// Les pièces lues en même temps pendant un envoi.
-    static let sendWidth = 2
-
-    private func hand(_ entry: KernelEntry, arrival: String, ready: Data?, since startedAt: Int,
-                      to deliver: @escaping @MainActor (KernelPickEvent) -> Void) async {
-        do {
-            try stillInside(since: startedAt)
-            let data: Data
-            if let ready {
-                data = ready
-            } else {
-                data = try await content(of: entry) { deliver(.progressed(id: arrival, fraction: $0)) }
-            }
-            deliver(.delivered(id: arrival, KernelPickedItem(data: data, name: entry.manifest.shownName, mimeType: entry.manifest.mimeType,
-                                                             thumbnail: entry.manifest.thumbnail, arrivalId: arrival)))
-        } catch {
-            guard epoch == startedAt else { return deliver(.left(id: arrival)) }
-            deliver(.failed(id: arrival))
-            handle(error)
-        }
+        KernelHandingOver(model: self, startedAt: epoch, deliver: deliver).start(picked, decoded: decoded)
     }
 
     /// Quitter le Kernel (verrouillage, arrière-plan) ARRÊTE l'opération : plus
