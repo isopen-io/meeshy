@@ -85,7 +85,7 @@ export type BringDeps = {
    * Les opérations `…Strict` : la phase (#14469, #23346), la réclamation de la paire et la lecture qui retrouve un
    * Bring à arrêter ne retombent jamais sur la mémoire d'un seul processus.
    */
-  readonly cache: Pick<CacheStore, 'get' | 'getStrict' | 'set' | 'setStrict' | 'setnx' | 'setnxStrict' | 'swapStrict' | 'swapUnlessStrict' | 'advanceStrict' | 'del'>;
+  readonly cache: Pick<CacheStore, 'get' | 'getStrict' | 'set' | 'setStrict' | 'setnx' | 'setnxStrict' | 'swapStrict' | 'swapUnlessStrict' | 'advanceStrict' | 'del' | 'delStrict'>;
   /** Qui a un Bring en vol vers qui (#14474) : sans lui, couper « Recevoir des Bring » ne retrouve pas ce qui sonne. */
   readonly recipients: BringRecipientIndex;
   readonly quota: BringQuota;
@@ -238,11 +238,6 @@ const parseState = (raw: string | null): BringState | null => {
     return null;
   }
 };
-
-/** Le Bring EN VOL d'une paire orientée : l'index de paire PORTE l'état entier (posé d'un seul `SETNX`). */
-async function inFlight(deps: BringDeps, fromUserId: string, toUserId: string): Promise<BringState | null> {
-  return parseState(await deps.cache.get(pairKey(fromUserId, toUserId)));
-}
 
 /**
  * Le Bring en vol, lu sur Redis seul (#23346) : un arrêt qui ne peut pas le lire LÈVE (journalisé par l'appelant),
@@ -431,7 +426,12 @@ export async function sendBring(deps: BringDeps, fromUserId: string, toUserId: s
   if (claimed !== true) {
     await deps.cache.del(phaseKey(state.bringId));
     if (claimed === 'mute') return UNAVAILABLE;
-    const ringing = await inFlight(deps, fromUserId, toUserId);
+    let ringing: BringState | null;
+    try {
+      ringing = await inFlightStrict(deps, fromUserId, toUserId);
+    } catch {
+      return UNAVAILABLE;
+    }
     return ringing ? sameBring(deps, ringing) : UNAVAILABLE;
   }
 
@@ -450,10 +450,10 @@ export async function sendBring(deps: BringDeps, fromUserId: string, toUserId: s
   }
 
   try {
-    await deps.cache.set(stateKey(state.bringId), JSON.stringify(state), WINDOW_SECONDS);
-  } catch (error) {
+    await deps.cache.setStrict(stateKey(state.bringId), JSON.stringify(state), WINDOW_SECONDS);
+  } catch {
     await withdraw(deps, state, true).catch(() => undefined);
-    throw error;
+    return UNAVAILABLE;
   }
 
   const still = await judge(deps, fromUserId, toUserId);
@@ -576,9 +576,9 @@ async function settle(deps: BringDeps, state: BringState, reason: BringStopReaso
   const silence = silencing ? silenceSeconds(deps, state) : 0;
   if (silence > 0) await keepSenderInSilence(deps, state, silence);
   if (silence > 0) await holdSilentPairOnce(deps, state, silence);
-  await deps.cache.del(stateKey(state.bringId));
-  if ((await inFlight(deps, state.fromUserId, state.toUserId))?.bringId === state.bringId) {
-    await deps.cache.del(pairKey(state.fromUserId, state.toUserId));
+  await deps.cache.delStrict(stateKey(state.bringId));
+  if ((await inFlightStrict(deps, state.fromUserId, state.toUserId))?.bringId === state.bringId) {
+    await deps.cache.delStrict(pairKey(state.fromUserId, state.toUserId));
   }
   const verdict = await mayHaveRungBeforeStop(deps, state, audience, silencing);
   await settleSilence(deps, state, { reason, audience, silence, verdict });
@@ -846,7 +846,12 @@ const takeSilence = (deps: BringDeps, bringId: string, actorId: string): Promise
  */
 export async function stopBring(deps: BringDeps, actorId: string, bringId: string, reply?: BringStopReply): Promise<BringOutcome<{ bringId: string; stopped: true; reply?: BringStopReply }>> {
   if (!BRING_ID.test(bringId)) return NOT_FOUND;
-  const state = parseState(await deps.cache.get(stateKey(bringId)));
+  let state: BringState | null;
+  try {
+    state = parseState(await deps.cache.getStrict(stateKey(bringId)));
+  } catch {
+    return UNAVAILABLE;
+  }
   if (!state) {
     const silence = await takeSilence(deps, bringId, actorId);
     if (!silence) return replayedStop(deps, actorId, bringId);
@@ -856,13 +861,17 @@ export async function stopBring(deps: BringDeps, actorId: string, bringId: strin
   }
   if (actorId !== state.toUserId && actorId !== state.fromUserId) return NOT_FOUND;
 
-  if (actorId !== state.toUserId) {
-    await settle(deps, state, 'sender', 'both');
-    return { ok: true, status: 200, data: { bringId, stopped: true } };
+  try {
+    if (actorId !== state.toUserId) {
+      await settle(deps, state, 'sender', 'both');
+      return { ok: true, status: 200, data: { bringId, stopped: true } };
+    }
+    const { rang, ...kept } = await settle(deps, state, 'recipient', 'both', reply && { reply, admission: admitReply(deps, state) });
+    if (rang) await rememberStop(deps, state, kept);
+    return { ok: true, status: 200, data: { bringId, stopped: true, ...kept } };
+  } catch {
+    return UNAVAILABLE;
   }
-  const { rang, ...kept } = await settle(deps, state, 'recipient', 'both', reply && { reply, admission: admitReply(deps, state) });
-  if (rang) await rememberStop(deps, state, kept);
-  return { ok: true, status: 200, data: { bringId, stopped: true, ...kept } };
 }
 
 /** L'arrêt du destinataire, gardé le temps d'une sonnerie : sa réponse HTTP a pu se perdre, et l'app le rejoue. */
@@ -870,12 +879,17 @@ type StoppedTrace = { readonly toUserId: string; readonly reply?: BringStopReply
 
 async function rememberStop(deps: BringDeps, { bringId, toUserId }: BringState, kept: { readonly reply?: BringStopReply }): Promise<void> {
   const trace: StoppedTrace = { toUserId, ...kept };
-  await deps.cache.set(endedKey(bringId), JSON.stringify(trace), WINDOW_SECONDS).catch((error: unknown) => deps.report('Bring stop not remembered', error));
+  await deps.cache.setStrict(endedKey(bringId), JSON.stringify(trace), WINDOW_SECONDS).catch((error: unknown) => deps.report('Bring stop not remembered', error));
 }
 
 /** Le même succès au même destinataire, sans rien écrire ni annoncer une seconde fois ; à tout autre, 404. */
 async function replayedStop(deps: BringDeps, actorId: string, bringId: string): Promise<BringOutcome<{ bringId: string; stopped: true; reply?: BringStopReply }>> {
-  const raw = await deps.cache.get(endedKey(bringId));
+  let raw: string | null;
+  try {
+    raw = await deps.cache.getStrict(endedKey(bringId));
+  } catch {
+    return UNAVAILABLE;
+  }
   const trace = raw === null ? null : (JSON.parse(raw) as StoppedTrace);
   if (trace?.toUserId !== actorId) return NOT_FOUND;
   return { ok: true, status: 200, data: { bringId, stopped: true, ...(trace.reply ? { reply: trace.reply } : {}) } };

@@ -29,6 +29,7 @@ const memCache = () => {
     swapUnlessStrict: async (k: string, v: string, keep: readonly string[]) => { const old = m.get(k) ?? null; if (old !== null && keep.includes(old)) return old; m.set(k, v); return old; },
     advanceStrict: async (k: string, from: string, to: string) => { if (m.get(k) !== from) return false; m.set(k, to); return true; },
     del: async (k: string) => { m.delete(k); },
+    delStrict: async (k: string) => { m.delete(k); },
   };
 };
 
@@ -95,9 +96,15 @@ describe('#14441 — le Bring sous concurrence et en panne', () => {
 
   it('m7 : l’écriture de l’état échoue après le décompte ⇒ décompte rendu, paire libérée, aucun son', async () => {
     const { deps, emits, released, cache } = depsWith({ blocked: { at: null } });
-    const failing = { ...cache, set: jest.fn(async () => { throw new Error('redis'); }) };
-    await expect(sendBring({ ...deps, cache: failing }, MOI, AUTRE)).rejects.toThrow('redis');
+    // L’état s’écrit par `setStrict` (#14470) : c’est lui qui échoue, pas `set` ; l’envoi rend alors
+    // `503 BRING_UNAVAILABLE` au lieu de relancer.
+    const failing = { ...cache, setStrict: jest.fn(async (k: string, v: string) => {
+      if (/^bring:[0-9a-f]{24}$/.test(k)) throw new Error('redis');
+      await cache.setStrict(k, v);
+    }) };
+    const out = await sendBring({ ...deps, cache: failing }, MOI, AUTRE);
 
+    expect(out).toMatchObject({ ok: false, status: 503, code: 'BRING_UNAVAILABLE' });
     expect(released).toHaveLength(1);
     expect(cache.store.size).toBe(0);
     expect(emits).toEqual([]);
@@ -224,7 +231,10 @@ describe('#14441 — le Bring sous concurrence et en panne', () => {
       await sendBring(deps, MOI, AUTRE);
       cache.store.forEach((_v, k) => { if (k.startsWith('bring:rang:')) cache.store.delete(k); });
       emits.length = 0;
-      const stuck = { ...cache, del: async (k: string) => { if (!k.startsWith('bring:pair:')) cache.store.delete(k); } };
+      const stuck = { ...cache,
+        del: async (k: string) => { if (!k.startsWith('bring:pair:')) cache.store.delete(k); },
+        delStrict: async (k: string) => { if (!k.startsWith('bring:pair:')) cache.store.delete(k); },
+      };
       await stopBringsOnBlock({ ...deps, cache: stuck }, { blockerId: AUTRE, blockedId: MOI, scope: 'user' });
 
       expect(emits).toEqual([`user:${AUTRE}:bring:stopped`]);

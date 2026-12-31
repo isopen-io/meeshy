@@ -111,6 +111,13 @@ describe('#24876 — les courses de la marque de silence', () => {
         }
         return w.cache.del(k);
       },
+      delStrict: async (k: string) => {
+        if (k === `bring:${w.bringId}` && !blocked) {
+          blocked = true;
+          await block(w.deps);
+        }
+        return w.cache.delStrict(k);
+      },
     });
 
     statuses.push((await stopBring(deps, MOI, w.bringId)).status);
@@ -248,6 +255,7 @@ describe('#24876 — contre-audit : la première décision reste écrite, la pai
     const w = await ringing();
     const pausedAt = (gate: ReturnType<typeof latch>, reached: ReturnType<typeof latch>) => withCache(w, {
       del: async (k: string) => { if (k === `bring:${w.bringId}`) { reached.open(); await gate.opened; } return w.cache.del(k); },
+      delStrict: async (k: string) => { if (k === `bring:${w.bringId}`) { reached.open(); await gate.opened; } return w.cache.delStrict(k); },
     });
     const [gateStop, reachedStop, gateCut, reachedCut] = [latch(), latch(), latch(), latch()];
     const stop = stopBring(pausedAt(gateStop, reachedStop), AUTRE, w.bringId);
